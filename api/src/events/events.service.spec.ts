@@ -21,6 +21,7 @@ import { UpdateEventDto } from "./dto/update-event.dto";
 import { EVENT_ACTIONS, EVENT_SUBJECT } from "./events.abilities";
 import { inviteNotFound } from "./events.invitation";
 import { EventsService } from "./events.service";
+import { GalleryOpenNotifyService } from "./gallery-open-notify.service";
 import { eventAccessWithUserInclude, eventWithCallerAccessInclude } from "./events.types";
 
 const buildReadAccessibleWhere = (lookupUserId: string): Prisma.EventWhereInput => {
@@ -49,6 +50,7 @@ describe("EventsService", () => {
   let photoPurgeService: { purgeObjects: jest.Mock };
   let photoVisibility: { countVisibleByUploader: jest.Mock };
   let imageUploads: { getDownloadUrl: jest.Mock };
+  let galleryOpenNotify: { kick: jest.Mock };
   let logger: {
     setContext: jest.Mock;
     info: jest.Mock;
@@ -380,6 +382,8 @@ describe("EventsService", () => {
 
   beforeEach(async () => {
     prisma = mockDeep<PrismaClient>();
+    // Nobody is a moderator, so no report is kept for a verdict of its own.
+    prisma.user.findMany.mockResolvedValue([]);
     // No blocks unless a test says otherwise.
     prisma.userBlock.findMany.mockResolvedValue([]);
     // Moderation needs no event unless a test says otherwise.
@@ -398,6 +402,7 @@ describe("EventsService", () => {
     // Nobody has added a photo unless a test says otherwise.
     photoVisibility = { countVisibleByUploader: jest.fn().mockResolvedValue(new Map()) };
     // Mirrors the real service: a URL per key, null for a member without an avatar.
+    galleryOpenNotify = { kick: jest.fn() };
     imageUploads = {
       getDownloadUrl: jest.fn((key: string | null) => Promise.resolve(key ? `https://s3.example/${key}?sig=1` : null)),
     };
@@ -414,6 +419,7 @@ describe("EventsService", () => {
         { provide: PhotoPurgeService, useValue: photoPurgeService },
         { provide: PhotoVisibilityService, useValue: photoVisibility },
         { provide: ImageUploadService, useValue: imageUploads },
+        { provide: GalleryOpenNotifyService, useValue: galleryOpenNotify },
         {
           provide: PinoLogger,
           useValue: logger,
@@ -456,6 +462,7 @@ describe("EventsService", () => {
       expect(failure).toBeInstanceOf(ApiException);
       expect((failure as ApiException).getResponse()).toMatchObject({ code: "ACTIVE_EVENT_LIMIT_REACHED" });
       expect(prisma.event.create).not.toHaveBeenCalled();
+      expect(prisma.$executeRaw.mock.calls.at(-1)).toEqual(expect.arrayContaining(["ACTIVE_EVENTS"]));
     });
 
     it("creates the event on the free plan's newest version, with that version's default gallery", async () => {
@@ -1010,7 +1017,9 @@ describe("EventsService", () => {
       expect((failure as ApiException).getResponse()).toMatchObject({ code: "EVENT_MEMBER_LIMIT_REACHED" });
       // Everyone but the joiner, who may already be in through another request.
       expect(prisma.eventAccess.count).toHaveBeenCalledWith({ where: { eventId, userId: { not: callerId } } });
-      expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+      // The lock, and then the count of the refusal, for this event.
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(2);
+      expect(prisma.$executeRaw.mock.calls[1]).toEqual(expect.arrayContaining(["EVENT_MEMBERS", eventId]));
       expect(prisma.eventAccess.create).not.toHaveBeenCalled();
     });
 
@@ -1441,6 +1450,82 @@ describe("EventsService", () => {
       const result = await service.findOne(eventId, callerId);
 
       expect(result).toEqual(eventCreatedByUser);
+    });
+  });
+
+  describe("findPublicInvite", () => {
+    const organizerRow = (userId: string, name: string | null) => ({
+      userId,
+      user: { details: name === null ? null : { name } },
+    });
+
+    const setupInvite = (event: Event = eventWithAccessOnly, invite: EventInvite = participantInvite) => {
+      prisma.eventInvite.findUnique.mockResolvedValue({ ...invite, eventId: event.id });
+      prisma.event.findUnique.mockResolvedValue(event);
+      prisma.eventAccess.findMany.mockResolvedValue([organizerRow(otherUserId, "Sam")] as never);
+    };
+
+    it("returns the event and its host's name", async () => {
+      setupInvite();
+
+      await expect(service.findPublicInvite(invitationUrl)).resolves.toEqual({
+        event: eventWithAccessOnly,
+        hostName: "Sam",
+      });
+    });
+
+    it("never names an organizer who is suspended or whose account is being deleted", async () => {
+      setupInvite();
+
+      await service.findPublicInvite(invitationUrl);
+
+      expect(prisma.eventAccess.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            eventId: eventWithAccessOnly.id,
+            accessLevel: AccessLevel.ORGANIZER,
+            user: { suspendedAt: null, deletionStartedAt: null },
+          },
+        }),
+      );
+    });
+
+    it("names the next organizer when the creator's account is suspended", async () => {
+      setupInvite();
+      const rows = [
+        { ...organizerRow(eventWithAccessOnly.creatorId ?? otherUserId, "Suspended"), suspendedAt: new Date() },
+        { ...organizerRow(creatorId, "Kai"), suspendedAt: null },
+      ];
+      // The stand-in applies the query's account filter the way the database would.
+      prisma.eventAccess.findMany.mockImplementation(((args: { where: { user?: { suspendedAt?: null } } }) =>
+        Promise.resolve(
+          rows.filter((row) => args.where.user?.suspendedAt !== null || row.suspendedAt === null),
+        )) as never);
+
+      await expect(service.findPublicInvite(invitationUrl)).resolves.toMatchObject({ hostName: "Kai" });
+    });
+
+    it("has no host name when no organizer is left or their profile is gone", async () => {
+      setupInvite();
+      prisma.eventAccess.findMany.mockResolvedValue([]);
+      await expect(service.findPublicInvite(invitationUrl)).resolves.toMatchObject({ hostName: null });
+
+      prisma.eventAccess.findMany.mockResolvedValue([organizerRow(otherUserId, null)] as never);
+      await expect(service.findPublicInvite(invitationUrl)).resolves.toMatchObject({ hostName: null });
+    });
+
+    it.each(["suspendedAt", "underReviewAt"] as const)("answers the unknown-link 404 when %s is set", async (field) => {
+      setupInvite({ ...eventWithAccessOnly, [field]: new Date() });
+
+      await expect(service.findPublicInvite(invitationUrl)).rejects.toThrow(inviteNotFound(invitationUrl));
+    });
+
+    it("answers 404 for an unknown token and a leftover organizer link", async () => {
+      prisma.eventInvite.findUnique.mockResolvedValue(null);
+      await expect(service.findPublicInvite(invalidUrl)).rejects.toThrow(inviteNotFound(invalidUrl));
+
+      setupInvite(eventWithAccessOnly, organizerInvite);
+      await expect(service.findPublicInvite(organizerInvite.token)).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 
@@ -1973,6 +2058,16 @@ describe("EventsService", () => {
           galleryOpensAt: today,
           galleryClosesAt: new Date("2026-10-30T23:59:59.999Z"),
         });
+      });
+
+      it("has the gallery announced right away only when the change opened it", async () => {
+        await service.update(eventId, callerId, { date: "2026-11-14" });
+        expect(galleryOpenNotify.kick).not.toHaveBeenCalled();
+
+        prisma.event.update.mockResolvedValue({ ...upcomingEvent, galleryOpensAt: today });
+        await service.update(eventId, callerId, { date: "2026-10-01" });
+        expect(galleryOpenNotify.kick).toHaveBeenCalledTimes(1);
+        expect(galleryOpenNotify.kick).toHaveBeenCalledWith(eventId);
       });
 
       it("accepts a date-only calendar day", async () => {

@@ -3,23 +3,25 @@ import { ConfigService } from "@nestjs/config";
 import { Event, Prisma, ReportEscalation, ReportQueue, ReportStatus } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
-import { lockEventState } from "src/moderation/pending-moderation";
+import { lockEventState, NOT_HELD_BY_PLATFORM } from "src/moderation/pending-moderation";
 import { lockEventReports } from "src/moderation/report-closure";
 import { escalateToPlatform, logEscalations } from "src/moderation/report-escalation";
 import { EventPlanService } from "src/plans/event-plan.service";
 import { PrismaService } from "src/prisma/prisma.service";
+import { saveGallerySummary } from "./gallery-summary";
 import { PhotoPurgeService } from "./photo-purge.service";
 import { GALLERY_CLOSE_PHOTO_CHUNK_SIZE, GALLERY_EMPTIED_AFTER_MS } from "./photos.constants";
+import { removablePhotos } from "./removable-photos";
 
 /** What one run did. Bytes are a decimal string so the heartbeat stays JSON. */
 export interface GalleryCloseResult {
   /** Galleries whose window had ended and that this run closed. */
   closed: number;
-  /** Galleries closed earlier that still held photos no open report needs, emptied this run. */
+  /** Galleries closed earlier that still held photos nothing holds, emptied this run. */
   swept: number;
   photosRemoved: number;
   bytesRemoved: string;
-  /** Photos left in the galleries closed this run because an OPEN report needs them. */
+  /** Photos left in the galleries closed this run: an OPEN report, a review or a suspension holds them. */
   photosKept: number;
   /** Galleries whose close or sweep threw; the next run retries each one. */
   failed: number;
@@ -37,15 +39,13 @@ interface RemovedPhotos {
 type DueGallery = Pick<Event, "id" | "planId" | "galleryClosesAt">;
 
 /**
- * The photos a closed gallery no longer holds: every one without an OPEN
- * report, in an event that isn't under review. A reported photo stays as
- * evidence until its reports are closed, and every photo of an event under
- * review stays until the platform lifts it (docs/moderation.md §7). The sweep
- * removes them after that.
+ * What the job deletes: what a closed gallery no longer holds, for as long as it
+ * is closed. Restoring a suspended event can open its gallery again while a run
+ * is still working on it, and then nothing goes. Only the job asks for that: the
+ * shared rule also counts for a gallery it hasn't got to yet.
  */
 const REMOVABLE_PHOTOS: Prisma.PhotoWhereInput = {
-  reports: { none: { status: ReportStatus.OPEN } },
-  event: { underReviewAt: null },
+  AND: [removablePhotos(), { event: { galleryClosedAt: { not: null } } }],
 };
 
 /**
@@ -57,14 +57,15 @@ const REMOVABLE_PHOTOS: Prisma.PhotoWhereInput = {
  * Each run makes two passes, each over at most `photos.galleryCloseBatchSize`
  * galleries:
  *
- * 1. Close: claim each due gallery by setting `galleryClosedAt` and move its
- *    open organizer reports to the platform in one transaction, then remove
- *    its photos.
- * 2. Sweep: empty galleries closed earlier that still hold photos no OPEN
- *    report needs: their reports were resolved since, the event's review was
- *    lifted, an upload landed late, or a run stopped half way. One that holds
- *    no photo at all any more is marked `galleryEmptiedAt`, and later runs skip
- *    it, so a run costs what is left to do and not how many galleries ever closed.
+ * 1. Close: claim each due gallery by setting `galleryClosedAt`, save what it
+ *    held (docs/usage-numbers.md) and move its open organizer reports to the
+ *    platform in one transaction, then remove its photos.
+ * 2. Sweep: empty galleries closed earlier that still hold photos nothing
+ *    holds any more: their reports were resolved since, the event's review was
+ *    lifted or it was restored, an upload landed late, or a run stopped half
+ *    way. One that holds no photo at all any more is marked `galleryEmptiedAt`,
+ *    and later runs skip it, so a run costs what is left to do and not how many
+ *    galleries ever closed.
  *
  * Nothing is visible in the meantime: from the close time on, reads show a
  * closed gallery's photos to nobody (PhotoVisibilityService).
@@ -106,7 +107,7 @@ export class GalleryCloseService {
       where: {
         galleryEmptiedAt: null,
         galleryClosedAt: { not: null },
-        underReviewAt: null,
+        ...NOT_HELD_BY_PLATFORM,
         photos: { some: REMOVABLE_PHOTOS },
       },
       take: batchSize,
@@ -138,7 +139,7 @@ export class GalleryCloseService {
 
   /**
    * Marks the closed galleries without a photo, kept ones included: those an
-   * OPEN report or a review still holds come back next run. Also marks the
+   * OPEN report, a review or a suspension still holds come back next run. Also marks the
    * galleries that closed before the column existed, on the first run.
    */
   private async markEmptied(now: Date): Promise<void> {
@@ -157,11 +158,12 @@ export class GalleryCloseService {
    * time moved later since the gallery was picked, or another instance closing
    * it first, leaves it alone (null).
    *
-   * The claim and the escalation commit together: an escalation that fails
+   * The claim, the summary and the escalation commit together: one that fails
    * undoes the claim, so the gallery is due again and the next run retries it.
+   * Photos only go after that, so none goes without the summary.
    */
   private async closeGallery(gallery: DueGallery, now: Date): Promise<{ removed: RemovedPhotos; kept: number } | null> {
-    const escalated = await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    const claimed = await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       await lockEventReports(tx, gallery.id);
       const claim = await tx.event.updateMany({
         where: { id: gallery.id, galleryClosedAt: null, galleryClosesAt: { lte: now } },
@@ -169,32 +171,27 @@ export class GalleryCloseService {
       });
       if (claim.count === 0) return null;
 
+      await saveGallerySummary(tx, gallery.id, now);
+      const summary = await tx.gallerySummary.findUniqueOrThrow({ where: { eventId: gallery.id } });
+
       // Organizers can't see a closed gallery's photos, so they can't judge its
       // reports any more: the open ones go to the platform (docs/moderation.md §3).
       const open = await tx.report.findMany({
         where: { eventId: gallery.id, status: ReportStatus.OPEN, queue: ReportQueue.ORGANIZERS },
         select: { id: true },
       });
-      return escalateToPlatform(
+      const escalated = await escalateToPlatform(
         tx,
         open.map((report) => report.id),
         ReportEscalation.GALLERY_CLOSED,
       );
+      return { summary, escalated };
     });
-    if (escalated === null) return null;
+    if (claimed === null) return null;
+    const { summary, escalated } = claimed;
     logEscalations(this.logger, escalated, ReportEscalation.GALLERY_CLOSED);
 
-    // What the gallery held when it closed, measured before anything goes:
-    // the usage the paid plans' prices are set from (docs/event-quotas.md).
-    const [members, held, plan] = await Promise.all([
-      this.prisma.eventAccess.count({ where: { eventId: gallery.id } }),
-      this.prisma.photo.aggregate({
-        where: { eventId: gallery.id },
-        _count: { _all: true },
-        _sum: { sizeBytes: true },
-      }),
-      this.eventPlanService.planFor(gallery.planId),
-    ]);
+    const plan = await this.eventPlanService.planFor(gallery.planId);
     const removed = await this.removePhotos(gallery.id);
     const kept = await this.prisma.photo.count({ where: { eventId: gallery.id } });
 
@@ -205,9 +202,9 @@ export class GalleryCloseService {
         plan: plan.code,
         planVersion: plan.version,
         galleryClosesAt: gallery.galleryClosesAt,
-        members,
-        photos: held._count._all,
-        bytes: BigInt(held._sum.sizeBytes ?? 0).toString(),
+        members: summary.members,
+        photos: summary.photos,
+        bytes: summary.bytes.toString(),
         photosRemoved: removed.photos,
         photosKept: kept,
         audit: true,
@@ -218,12 +215,12 @@ export class GalleryCloseService {
   }
 
   /**
-   * Removes the gallery's photos that no OPEN report needs, a chunk at a time:
+   * Removes the gallery's photos that nothing holds, a chunk at a time:
    * the rows, then their objects. Small chunks keep every statement short, and
    * a run that stops half way leaves the rest to the next sweep.
    *
    * Each chunk is looked at again with its rows locked: a photo reported, or an
-   * event put under review, since the chunk was picked keeps its photos.
+   * event suspended or put under review, since the chunk was picked keeps its photos.
    */
   private async removePhotos(eventId: string): Promise<RemovedPhotos> {
     const removed: RemovedPhotos = { photos: 0, bytes: 0n };

@@ -91,6 +91,8 @@ describe("Moderation (integration)", () => {
 
   beforeEach(() => {
     mockReset(prisma);
+    // Nobody is a moderator, so no report is kept for a verdict of its own.
+    prisma.user.findMany.mockResolvedValue([]);
     prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
     // Defaults: nothing reported or blocked yet, the photo is visible, the target is an ordinary member.
     prisma.report.findFirst.mockResolvedValue(null);
@@ -630,6 +632,41 @@ describe("Moderation (integration)", () => {
       expect(prisma.eventAccess.deleteMany).not.toHaveBeenCalled();
       expect(s3Service.deleteObject).not.toHaveBeenCalled();
       expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+    });
+
+    it("DISMISS is refused with 409 when a report was filed after the newest one the screen showed", async () => {
+      setup(reportWithAccess([buildOrganizerAccess()]), ReportStatus.DISMISSED);
+      prisma.report.findFirst.mockResolvedValue({ createdAt: new Date(TEST_NOW.getTime() + 1) } as never);
+
+      const response = await patch({
+        action: "DISMISS",
+        shown: { newestTargetReportAt: TEST_NOW.toISOString() },
+      }).expect(409);
+
+      expectApiError(response.body as ErrorResponse, "CHANGED_SINCE_SHOWN");
+      // Nobody is named: an organizer never learns who filed a report.
+      expect(response.body).toMatchObject({ lastChange: null });
+      expect(prisma.report.updateMany).not.toHaveBeenCalled();
+    });
+
+    it("DISMISS goes through when the screen showed the newest report", async () => {
+      setup(reportWithAccess([buildOrganizerAccess()]), ReportStatus.DISMISSED);
+      prisma.report.findFirst.mockResolvedValue({ createdAt: TEST_NOW } as never);
+
+      await patch({ action: "DISMISS", shown: { newestTargetReportAt: TEST_NOW.toISOString() } }).expect(200);
+    });
+
+    it.each([
+      null,
+      {},
+      "yesterday",
+      { newestTargetReportAt: null },
+      { newestTargetReportAt: "yesterday" },
+      { newestTargetReportAt: TEST_NOW.toISOString(), loss: null },
+    ])("returns 400 for a DISMISS that showed %j", async (shown) => {
+      await patch({ action: "DISMISS", shown }).expect(400);
+
+      expect(prisma.report.findUnique).not.toHaveBeenCalled();
     });
 
     it.each([{ action: "DELETE" }, { status: "DISMISSED" }, {}, { action: "REMOVE_MEMBER", photos: "SOME" }])(

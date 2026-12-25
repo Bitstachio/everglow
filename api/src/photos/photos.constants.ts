@@ -1,3 +1,4 @@
+import { AccessLevel } from "generated/prisma/client";
 import { S3_KEY_UUID_SEGMENT } from "src/storage/storage.constants";
 
 export const ALLOWED_PHOTO_CONTENT_TYPES = [
@@ -7,6 +8,9 @@ export const ALLOWED_PHOTO_CONTENT_TYPES = [
   "image/heic",
   "image/heif",
 ] as const;
+
+/** The members who may add photos. Viewers look and save. */
+export const PHOTO_UPLOAD_ACCESS_LEVELS: AccessLevel[] = [AccessLevel.ORGANIZER, AccessLevel.PARTICIPANT];
 
 export const MAX_PHOTO_SIZE_BYTES = 25 * 1024 * 1024; // 25MB
 
@@ -110,17 +114,9 @@ const PHOTO_S3_KEY_PATTERNS = [
 /** True for keys the API could have minted; anything else under the prefix is not ours to touch. */
 export const isPhotoS3Key = (key: string): boolean => PHOTO_S3_KEY_PATTERNS.some((pattern) => pattern.test(key));
 
-// Upload reservation runs as a Serializable transaction. When reservations for
-// the same gallery overlap, Postgres aborts all but one per round with a
-// serialization failure (SQLSTATE 40001); the losers retry with a short
-// jittered linear backoff before giving up with 409. Five attempts cleared
-// bursts of eight parallel in-quota batches without a 409 when measured
-// against Postgres 16; three attempts started giving up at four.
-export const STORAGE_RESERVATION_MAX_ATTEMPTS = 5;
-
-// Attempt n waits DELAY * n plus up to DELAY of jitter so retries do not
-// re-collide in lockstep.
-export const STORAGE_RESERVATION_RETRY_DELAY_MS = 25;
+// Longest wait for its turn before a reservation starts, when many people add
+// photos at once. The app gives up on a request after 10 seconds.
+export const STORAGE_RESERVATION_MAX_WAIT_MS = 8_000;
 
 // Stale PENDING rows (never confirmed) are swept after this age. Must exceed
 // UPLOAD_URL_TTL_SECONDS so in-flight background uploads can finish and confirm.

@@ -3,6 +3,18 @@
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from "./client";
 import { client } from "./client.gen";
 import type {
+  AccountLookupControllerListEventsData,
+  AccountLookupControllerListEventsErrors,
+  AccountLookupControllerListEventsResponses,
+  AccountLookupControllerOpenData,
+  AccountLookupControllerOpenErrors,
+  AccountLookupControllerOpenResponses,
+  AccountLookupControllerSearchData,
+  AccountLookupControllerSearchErrors,
+  AccountLookupControllerSearchResponses,
+  AdminAuditLogControllerListData,
+  AdminAuditLogControllerListErrors,
+  AdminAuditLogControllerListResponses,
   AppControllerGetHelloData,
   AppControllerGetHelloResponses,
   BlocksControllerBlockData,
@@ -20,6 +32,15 @@ import type {
   DevicesControllerUnregisterData,
   DevicesControllerUnregisterErrors,
   DevicesControllerUnregisterResponses,
+  EventLookupControllerListMembersData,
+  EventLookupControllerListMembersErrors,
+  EventLookupControllerListMembersResponses,
+  EventLookupControllerOpenData,
+  EventLookupControllerOpenErrors,
+  EventLookupControllerOpenResponses,
+  EventLookupControllerSearchData,
+  EventLookupControllerSearchErrors,
+  EventLookupControllerSearchResponses,
   EventsControllerConfirmCoverUploadData,
   EventsControllerConfirmCoverUploadErrors,
   EventsControllerConfirmCoverUploadResponses,
@@ -77,6 +98,24 @@ import type {
   EventsControllerUpdateParticipantAccessErrors,
   EventsControllerUpdateParticipantAccessResponses,
   EventsControllerUpdateResponses,
+  MetricsControllerAppHealthData,
+  MetricsControllerAppHealthErrors,
+  MetricsControllerAppHealthResponses,
+  MetricsControllerEventsData,
+  MetricsControllerEventsErrors,
+  MetricsControllerEventsResponses,
+  MetricsControllerGrowthData,
+  MetricsControllerGrowthErrors,
+  MetricsControllerGrowthResponses,
+  MetricsControllerOverviewData,
+  MetricsControllerOverviewErrors,
+  MetricsControllerOverviewResponses,
+  MetricsControllerPlansData,
+  MetricsControllerPlansErrors,
+  MetricsControllerPlansResponses,
+  MetricsControllerSafetyData,
+  MetricsControllerSafetyErrors,
+  MetricsControllerSafetyResponses,
   PhotosControllerConfirmUploadsData,
   PhotosControllerConfirmUploadsErrors,
   PhotosControllerConfirmUploadsResponses,
@@ -92,9 +131,15 @@ import type {
   PhotosControllerRemoveData,
   PhotosControllerRemoveErrors,
   PhotosControllerRemoveResponses,
+  PlatformAccountControllerGetMeData,
+  PlatformAccountControllerGetMeErrors,
+  PlatformAccountControllerGetMeResponses,
   PlatformModerationControllerDeleteEventData,
   PlatformModerationControllerDeleteEventErrors,
   PlatformModerationControllerDeleteEventResponses,
+  PlatformModerationControllerDeleteUserData,
+  PlatformModerationControllerDeleteUserErrors,
+  PlatformModerationControllerDeleteUserResponses,
   PlatformModerationControllerEditEventData,
   PlatformModerationControllerEditEventErrors,
   PlatformModerationControllerEditEventResponses,
@@ -137,6 +182,9 @@ import type {
   PlatformModerationControllerUnsuspendUserData,
   PlatformModerationControllerUnsuspendUserErrors,
   PlatformModerationControllerUnsuspendUserResponses,
+  PublicInvitesControllerFindOneData,
+  PublicInvitesControllerFindOneErrors,
+  PublicInvitesControllerFindOneResponses,
   ReportsControllerListReportsData,
   ReportsControllerListReportsErrors,
   ReportsControllerListReportsResponses,
@@ -576,7 +624,7 @@ export const reportsControllerReportEvent = <ThrowOnError extends boolean = fals
 /**
  * Resolve a report (organizers only)
  *
- * Not available to the organizer the report is about. Resolving never deletes anything by itself.
+ * Not available to the organizer the report is about. Resolving never deletes anything by itself. 409 REPORT_ALREADY_RESOLVED once it is closed, and 409 CHANGED_SINCE_SHOWN when DISMISS would close a report filed after `shown`: nothing is done, and the reports have to be read again.
  */
 export const reportsControllerResolveReport = <ThrowOnError extends boolean = false>(
   options: Options<ReportsControllerResolveReportData, ThrowOnError>,
@@ -972,9 +1020,208 @@ export const eventsControllerConfirmCoverUpload = <ThrowOnError extends boolean 
   });
 
 /**
+ * What an invite leads to, for someone who isn't signed in
+ *
+ * Public: no access token. Anyone with the link gets the event's title, description, date and host name; no cover or photos. An unknown token, a reset one, and an event that is suspended or under review are the same 404.
+ */
+export const publicInvitesControllerFindOne = <ThrowOnError extends boolean = false>(
+  options: Options<PublicInvitesControllerFindOneData, ThrowOnError>,
+): RequestResult<PublicInvitesControllerFindOneResponses, PublicInvitesControllerFindOneErrors, ThrowOnError> =>
+  (options.client ?? client).get<
+    PublicInvitesControllerFindOneResponses,
+    PublicInvitesControllerFindOneErrors,
+    ThrowOnError
+  >({
+    responseType: "json",
+    url: "/api/v2/events/invites/{token}/public",
+    ...options,
+  });
+
+/**
+ * Get the signed-in platform moderator or admin
+ *
+ * Their account and role. Signing in to the dashboard never creates an Everglow account.
+ */
+export const platformAccountControllerGetMe = <ThrowOnError extends boolean = false>(
+  options?: Options<PlatformAccountControllerGetMeData, ThrowOnError>,
+): RequestResult<PlatformAccountControllerGetMeResponses, PlatformAccountControllerGetMeErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    PlatformAccountControllerGetMeResponses,
+    PlatformAccountControllerGetMeErrors,
+    ThrowOnError
+  >({
+    responseType: "json",
+    url: "/api/v2/admin/me",
+    ...options,
+  });
+
+/**
+ * Find accounts by username or id (platform moderators)
+ *
+ * Newest first. Every request is logged with the moderator's id (user.listed), without the search text.
+ */
+export const accountLookupControllerSearch = <ThrowOnError extends boolean = false>(
+  options?: Options<AccountLookupControllerSearchData, ThrowOnError>,
+): RequestResult<AccountLookupControllerSearchResponses, AccountLookupControllerSearchErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    AccountLookupControllerSearchResponses,
+    AccountLookupControllerSearchErrors,
+    ThrowOnError
+  >({
+    responseType: "json",
+    url: "/api/v2/admin/users",
+    ...options,
+  });
+
+/**
+ * Delete an account for the person it belongs to (platform moderators)
+ *
+ * For someone who asks for it and can't use the app. The same deletion as DELETE /users/me, for good. When it can't finish, 503 ACCOUNT_DELETION_UNAVAILABLE and nothing is changed. When it stops halfway, the hourly job finishes it, and calling again resumes it. 204 also when it is being deleted already. A platform moderator, the caller included, can't be deleted here (403 CANNOT_DELETE_MODERATOR). 403 CANNOT_DECIDE_OWN_CASE and OWN_REPORT_WAITS as for suspending an account.
+ */
+export const platformModerationControllerDeleteUser = <ThrowOnError extends boolean = false>(
+  options: Options<PlatformModerationControllerDeleteUserData, ThrowOnError>,
+): RequestResult<
+  PlatformModerationControllerDeleteUserResponses,
+  PlatformModerationControllerDeleteUserErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).delete<
+    PlatformModerationControllerDeleteUserResponses,
+    PlatformModerationControllerDeleteUserErrors,
+    ThrowOnError
+  >({ url: "/api/v2/admin/users/{userId}", ...options });
+
+/**
+ * Get an account in context (platform moderators)
+ *
+ * Its events and roles, its bans, and counts of the reports and blocks it made and received. Who blocked it, or whom it blocked, is not here. Every request is logged with the moderator's id (user.viewed).
+ */
+export const accountLookupControllerOpen = <ThrowOnError extends boolean = false>(
+  options: Options<AccountLookupControllerOpenData, ThrowOnError>,
+): RequestResult<AccountLookupControllerOpenResponses, AccountLookupControllerOpenErrors, ThrowOnError> =>
+  (options.client ?? client).get<AccountLookupControllerOpenResponses, AccountLookupControllerOpenErrors, ThrowOnError>(
+    {
+      responseType: "json",
+      url: "/api/v2/admin/users/{userId}",
+      ...options,
+    },
+  );
+
+/**
+ * List the events an account is in (platform moderators)
+ *
+ * Last joined first, closed ones included. The account itself comes with the first page. Every request is logged with the moderator's id (user.events.listed).
+ */
+export const accountLookupControllerListEvents = <ThrowOnError extends boolean = false>(
+  options: Options<AccountLookupControllerListEventsData, ThrowOnError>,
+): RequestResult<AccountLookupControllerListEventsResponses, AccountLookupControllerListEventsErrors, ThrowOnError> =>
+  (options.client ?? client).get<
+    AccountLookupControllerListEventsResponses,
+    AccountLookupControllerListEventsErrors,
+    ThrowOnError
+  >({
+    responseType: "json",
+    url: "/api/v2/admin/users/{userId}/events",
+    ...options,
+  });
+
+/**
+ * Find events by title or id (platform moderators)
+ *
+ * Newest first, with how full each one is. Every request is logged with the moderator's id (event.listed), without the search text.
+ */
+export const eventLookupControllerSearch = <ThrowOnError extends boolean = false>(
+  options?: Options<EventLookupControllerSearchData, ThrowOnError>,
+): RequestResult<EventLookupControllerSearchResponses, EventLookupControllerSearchErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    EventLookupControllerSearchResponses,
+    EventLookupControllerSearchErrors,
+    ThrowOnError
+  >({
+    responseType: "json",
+    url: "/api/v2/admin/events",
+    ...options,
+  });
+
+/**
+ * Delete an event (platform moderators)
+ *
+ * Whatever its state. Its OPEN reports close first as EVENT_DELETED and outlive it. Child-safety ones outlive it OPEN, for a verdict of their own. Reports about a moderator stay open, marked TARGET_IS_MODERATOR, each for a verdict of its own. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, filed one of those reports, or is reported in the event, unless that report was dismissed.
+ */
+export const platformModerationControllerDeleteEvent = <ThrowOnError extends boolean = false>(
+  options: Options<PlatformModerationControllerDeleteEventData, ThrowOnError>,
+): RequestResult<
+  PlatformModerationControllerDeleteEventResponses,
+  PlatformModerationControllerDeleteEventErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).delete<
+    PlatformModerationControllerDeleteEventResponses,
+    PlatformModerationControllerDeleteEventErrors,
+    ThrowOnError
+  >({ url: "/api/v2/admin/events/{eventId}", ...options });
+
+/**
+ * Get an event in context (platform moderators)
+ *
+ * Its schedule, how full it is, its open reports by queue, its organizers and its members. No photos, cover, description or invite links. Every request is logged with the moderator's id (event.viewed).
+ */
+export const eventLookupControllerOpen = <ThrowOnError extends boolean = false>(
+  options: Options<EventLookupControllerOpenData, ThrowOnError>,
+): RequestResult<EventLookupControllerOpenResponses, EventLookupControllerOpenErrors, ThrowOnError> =>
+  (options.client ?? client).get<EventLookupControllerOpenResponses, EventLookupControllerOpenErrors, ThrowOnError>({
+    responseType: "json",
+    url: "/api/v2/admin/events/{eventId}",
+    ...options,
+  });
+
+/**
+ * Fix a reported event's title (platform moderators)
+ *
+ * 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, has an OPEN report about it, or is reported in it, unless that report was dismissed.
+ */
+export const platformModerationControllerEditEvent = <ThrowOnError extends boolean = false>(
+  options: Options<PlatformModerationControllerEditEventData, ThrowOnError>,
+): RequestResult<
+  PlatformModerationControllerEditEventResponses,
+  PlatformModerationControllerEditEventErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).patch<
+    PlatformModerationControllerEditEventResponses,
+    PlatformModerationControllerEditEventErrors,
+    ThrowOnError
+  >({
+    url: "/api/v2/admin/events/{eventId}",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * List an event's members (platform moderators)
+ *
+ * In every role, first joined first. The event itself comes with the first page. Every request is logged with the moderator's id (event.members.listed).
+ */
+export const eventLookupControllerListMembers = <ThrowOnError extends boolean = false>(
+  options: Options<EventLookupControllerListMembersData, ThrowOnError>,
+): RequestResult<EventLookupControllerListMembersResponses, EventLookupControllerListMembersErrors, ThrowOnError> =>
+  (options.client ?? client).get<
+    EventLookupControllerListMembersResponses,
+    EventLookupControllerListMembersErrors,
+    ThrowOnError
+  >({
+    responseType: "json",
+    url: "/api/v2/admin/events/{eventId}/members",
+    ...options,
+  });
+
+/**
  * List reports across events (platform moderators)
  *
- * The platform's OPEN reports by default, oldest first. Filter by queue, status or event. Reports about the caller come apart in aboutCaller, without who filed them or what they say.
+ * The platform's OPEN reports by default, oldest first. Sort by time left or by when they closed. Filter by queue, status, reason, event, who filed it or whom it is about, or search by event title or report id. Reports about the caller come apart in aboutCaller, whatever the queue, without who filed them or what they say.
  */
 export const platformModerationControllerListReports = <ThrowOnError extends boolean = false>(
   options?: Options<PlatformModerationControllerListReportsData, ThrowOnError>,
@@ -996,7 +1243,7 @@ export const platformModerationControllerListReports = <ThrowOnError extends boo
 /**
  * Get a report with who filed it and its evidence summary (platform moderators)
  *
- * Every request is logged with the moderator's id (report.viewed). 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.
+ * Every request is logged with the moderator's id (report.viewed). 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize.
  */
 export const platformModerationControllerGetReport = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerGetReportData, ThrowOnError>,
@@ -1018,7 +1265,7 @@ export const platformModerationControllerGetReport = <ThrowOnError extends boole
 /**
  * Resolve any report (platform moderators)
  *
- * The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. 409 REPORT_ALREADY_RESOLVED once it is closed. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator filed, or one about them or an event they organize, and another moderator can decide it.
+ * The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason, that a removal leaves open the child-safety ones, unless it decides one about the same photo or member, and that every other report about a moderator stays open, marked TARGET_IS_MODERATOR. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. UPHOLD closes one report about a member or an event as right, when it is for child safety or about a moderator (400 on any other, and on an intimate image), once the account or event is suspended or gone, or the member is removed from the event: until then 422 REPORTED_MEMBER_STILL_ACTIVE or REPORTED_EVENT_STILL_ACTIVE. It needs no report to the authorities; authorityReportedAt in the answer is null when there is none. 409 REPORT_ALREADY_RESOLVED once it is closed. 409 CHANGED_SINCE_SHOWN when a DISMISS would now delete more than lossIfDismissed said, or close a report filed after newestTargetReportAt. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator filed, or one about them or an event they organize. REMOVE_MEMBER is 403 OWN_REPORT_WAITS for every member of an event in which a report about the moderator is OPEN.
  */
 export const platformModerationControllerResolveReport = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerResolveReportData, ThrowOnError>,
@@ -1044,7 +1291,7 @@ export const platformModerationControllerResolveReport = <ThrowOnError extends b
 /**
  * Look at what a report is about (platform moderators)
  *
- * Streams the evidence copy once there is one, the live object before that, as the raw image with Cache-Control: no-store; no URL is handed out. Every request is logged with the moderator's id (report.evidence.viewed). 403 EVIDENCE_REPORT_CLOSED for a closed report that isn't held. 404 EVIDENCE_NOT_AVAILABLE for a member report, or a report whose object was never kept or was discarded. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.
+ * Streams the evidence copy once there is one, the live object before that, as the raw image with Cache-Control: no-store; no URL is handed out. Every request is logged with the moderator's id (report.evidence.viewed). 403 EVIDENCE_REPORT_CLOSED for a closed report that isn't held. 404 EVIDENCE_NOT_AVAILABLE for a member report, or a report whose object was never kept or was discarded. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize.
  */
 export const platformModerationControllerEvidence = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerEvidenceData, ThrowOnError>,
@@ -1066,7 +1313,7 @@ export const platformModerationControllerEvidence = <ThrowOnError extends boolea
 /**
  * Release a report's hold (platform moderators)
  *
- * 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.
+ * An actioned intimate image's copy is deleted with it. 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize.
  */
 export const platformModerationControllerReleaseHold = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerReleaseHoldData, ThrowOnError>,
@@ -1088,7 +1335,7 @@ export const platformModerationControllerReleaseHold = <ThrowOnError extends boo
 /**
  * Hold a report and its evidence past the retention window (platform moderators)
  *
- * 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.
+ * 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize.
  */
 export const platformModerationControllerSetHold = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerSetHoldData, ThrowOnError>,
@@ -1114,7 +1361,7 @@ export const platformModerationControllerSetHold = <ThrowOnError extends boolean
 /**
  * Record that a report went to NCMEC or the police (platform moderators)
  *
- * Stores the reference and holds the report and its evidence for a year from the submission. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize, and another moderator can act on it.
+ * Stores the reference and holds the report and its evidence for a year from the submission. 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. 403 CANNOT_HANDLE_OWN_REPORT when it is about the moderator, their photo, a cover they set or an event they organize.
  */
 export const platformModerationControllerRecordAuthorityReport = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerRecordAuthorityReportData, ThrowOnError>,
@@ -1140,7 +1387,7 @@ export const platformModerationControllerRecordAuthorityReport = <ThrowOnError e
 /**
  * Lift an event's review (platform moderators)
  *
- * Joins and uploads work again. Idempotent. Its reports stay as they are; resolve them separately. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
+ * Joins and uploads work again. Its reports stay as they are; resolve them separately. The photos only the review keeps are deleted within the hour once its gallery has closed, and an event nobody is in goes as a whole (lossIfReviewEnds). 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. Also 409 CHANGED_SINCE_SHOWN when it would now delete more than the page said, because the gallery has closed or the last member has left since. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, has an OPEN report about it, or is reported in it, unless that report was dismissed.
  */
 export const platformModerationControllerLiftReview = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerLiftReviewData, ThrowOnError>,
@@ -1153,12 +1400,19 @@ export const platformModerationControllerLiftReview = <ThrowOnError extends bool
     PlatformModerationControllerLiftReviewResponses,
     PlatformModerationControllerLiftReviewErrors,
     ThrowOnError
-  >({ url: "/api/v2/admin/events/{eventId}/lift-review", ...options });
+  >({
+    url: "/api/v2/admin/events/{eventId}/lift-review",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
 
 /**
  * Suspend an event (platform moderators)
  *
- * Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). Closes its OPEN reports about the event itself as EVENT_SUSPENDED. Idempotent. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
+ * Hides its photos, cover and description from its members and makes it read-only (403 EVENT_SUSPENDED). Its photos are kept for as long as it is suspended, also when its gallery closes meanwhile. Closes its OPEN reports about the event itself as EVENT_SUSPENDED, except the child-safety and intimate-image ones, which need a verdict of their own. Idempotent. Reports about a moderator stay open, marked TARGET_IS_MODERATOR, each for a verdict of its own. When the reports it closes are all that keeps an event nobody is in, the event is deleted soon after (lossIfSuspended): 409 CHANGED_SINCE_SHOWN unless the page said so. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, has an OPEN report about it, or is reported in it, unless that report was dismissed.
  */
 export const platformModerationControllerSuspendEvent = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerSuspendEventData, ThrowOnError>,
@@ -1171,12 +1425,19 @@ export const platformModerationControllerSuspendEvent = <ThrowOnError extends bo
     PlatformModerationControllerSuspendEventResponses,
     PlatformModerationControllerSuspendEventErrors,
     ThrowOnError
-  >({ url: "/api/v2/admin/events/{eventId}/suspend", ...options });
+  >({
+    url: "/api/v2/admin/events/{eventId}/suspend",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
 
 /**
  * Restore an event (platform moderators)
  *
- * Lifts a suspension and a review, and dismisses its OPEN reports about the event itself. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
+ * Lifts a suspension, and dismisses its OPEN reports about the event itself, except the child-safety and intimate-image ones, which need a verdict of their own. The review ends too, unless one of its reports stays open: the event then comes back with status UNDER_REVIEW. The gallery gets back the days the suspension took, rounded up to whole days, so one that closed meanwhile is open again with its photos. One that had closed before, or that an organizer closed early, stays closed, and its photos are removed within the hour. GET /admin/events/{eventId} says the closing date before (galleryClosesAtOnceRestored) and after (galleryClosesAt), and lossIfRestored how many photos go. 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. Also 409 CHANGED_SINCE_SHOWN when it would now delete more than the page said, because the gallery has closed or the last member has left since. And when a report it would dismiss was filed since (newestEventReportAt). Reports about a moderator stay open, marked TARGET_IS_MODERATOR, each for a verdict of its own. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, has an OPEN report about it, or is reported in it, unless that report was dismissed.
  */
 export const platformModerationControllerRestoreEvent = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerRestoreEventData, ThrowOnError>,
@@ -1189,44 +1450,8 @@ export const platformModerationControllerRestoreEvent = <ThrowOnError extends bo
     PlatformModerationControllerRestoreEventResponses,
     PlatformModerationControllerRestoreEventErrors,
     ThrowOnError
-  >({ url: "/api/v2/admin/events/{eventId}/restore", ...options });
-
-/**
- * Delete an event (platform moderators)
- *
- * Whatever its state. Its OPEN reports close first as EVENT_DELETED and outlive it. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, or filed or is named in one of those reports, and another moderator can decide it.
- */
-export const platformModerationControllerDeleteEvent = <ThrowOnError extends boolean = false>(
-  options: Options<PlatformModerationControllerDeleteEventData, ThrowOnError>,
-): RequestResult<
-  PlatformModerationControllerDeleteEventResponses,
-  PlatformModerationControllerDeleteEventErrors,
-  ThrowOnError
-> =>
-  (options.client ?? client).delete<
-    PlatformModerationControllerDeleteEventResponses,
-    PlatformModerationControllerDeleteEventErrors,
-    ThrowOnError
-  >({ url: "/api/v2/admin/events/{eventId}", ...options });
-
-/**
- * Fix a reported event's title or description (platform moderators)
- *
- * 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
- */
-export const platformModerationControllerEditEvent = <ThrowOnError extends boolean = false>(
-  options: Options<PlatformModerationControllerEditEventData, ThrowOnError>,
-): RequestResult<
-  PlatformModerationControllerEditEventResponses,
-  PlatformModerationControllerEditEventErrors,
-  ThrowOnError
-> =>
-  (options.client ?? client).patch<
-    PlatformModerationControllerEditEventResponses,
-    PlatformModerationControllerEditEventErrors,
-    ThrowOnError
   >({
-    url: "/api/v2/admin/events/{eventId}",
+    url: "/api/v2/admin/events/{eventId}/restore",
     ...options,
     headers: {
       "Content-Type": "application/json",
@@ -1237,7 +1462,7 @@ export const platformModerationControllerEditEvent = <ThrowOnError extends boole
 /**
  * Remove a reported event's cover (platform moderators)
  *
- * 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event or has an OPEN report about it, and another moderator can decide it.
+ * 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice. 403 CANNOT_DECIDE_OWN_CASE when the moderator organizes the event, has an OPEN report about it, or is reported in it, unless that report was dismissed.
  */
 export const platformModerationControllerRemoveCover = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerRemoveCoverData, ThrowOnError>,
@@ -1255,7 +1480,7 @@ export const platformModerationControllerRemoveCover = <ThrowOnError extends boo
 /**
  * Suspend an account (platform moderators)
  *
- * Every request but reading and deleting the account answers 403 ACCOUNT_SUSPENDED. Closes its OPEN reports as ACCOUNT_SUSPENDED, and suspends the events it organizes alone. Idempotent. A platform moderator, the caller included, can't be suspended (403 CANNOT_SUSPEND_MODERATOR). 403 CANNOT_DECIDE_OWN_CASE when the moderator has an OPEN report about the account, or it has one about them, and another moderator can decide it.
+ * Every request but reading and deleting the account answers 403 ACCOUNT_SUSPENDED. Closes its OPEN reports as ACCOUNT_SUSPENDED, except the child-safety ones, which need a verdict of their own, and suspends the events it organizes alone. Idempotent. A platform moderator, the caller included, can't be suspended (403 CANNOT_SUSPEND_MODERATOR). 403 CANNOT_DECIDE_OWN_CASE when the moderator has an OPEN report about the account. While a report about the moderator is OPEN, every account answers 403 OWN_REPORT_WAITS, before anything else is checked: a refusal for one account would say who filed it.
  */
 export const platformModerationControllerSuspendUser = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerSuspendUserData, ThrowOnError>,
@@ -1273,7 +1498,7 @@ export const platformModerationControllerSuspendUser = <ThrowOnError extends boo
 /**
  * Lift an account's suspension (platform moderators)
  *
- * Takes a deleted account's id too: its suspension is lifted from what the deletion left behind, or from the account the person signed in to since. 404 when nothing under that id can be lifted. Idempotent.
+ * Takes a deleted account's id too: its suspension is lifted from what the deletion left behind, or from the account the person signed in to since. 404 when nothing under that id can be lifted. 409 CHANGED_SINCE_SHOWN when what the page showed is no longer so: nothing is done, and lastChange says which moderator changed it. Sending the same action again is fine: the same moderator gets the same answer, and nothing is done twice.
  */
 export const platformModerationControllerUnsuspendUser = <ThrowOnError extends boolean = false>(
   options: Options<PlatformModerationControllerUnsuspendUserData, ThrowOnError>,
@@ -1286,4 +1511,113 @@ export const platformModerationControllerUnsuspendUser = <ThrowOnError extends b
     PlatformModerationControllerUnsuspendUserResponses,
     PlatformModerationControllerUnsuspendUserErrors,
     ThrowOnError
-  >({ url: "/api/v2/admin/users/{userId}/unsuspend", ...options });
+  >({
+    url: "/api/v2/admin/users/{userId}/unsuspend",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * List what moderators did (platform moderators)
+ *
+ * Newest first. Filter by who did it, by action and by date. Names and titles are today's, and null once the account or event is gone. What other moderators did to a report about the caller, to an open report they filed, or to an event or account that is their own case, is left out.
+ */
+export const adminAuditLogControllerList = <ThrowOnError extends boolean = false>(
+  options?: Options<AdminAuditLogControllerListData, ThrowOnError>,
+): RequestResult<AdminAuditLogControllerListResponses, AdminAuditLogControllerListErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    AdminAuditLogControllerListResponses,
+    AdminAuditLogControllerListErrors,
+    ThrowOnError
+  >({
+    responseType: "json",
+    url: "/api/v2/admin/audit-log",
+    ...options,
+  });
+
+/**
+ * Get the headline numbers (platform moderators)
+ *
+ * New accounts, events, joins and photos per day, and how things stood last night. A number is null when the day wasn't counted, never zero.
+ */
+export const metricsControllerOverview = <ThrowOnError extends boolean = false>(
+  options?: Options<MetricsControllerOverviewData, ThrowOnError>,
+): RequestResult<MetricsControllerOverviewResponses, MetricsControllerOverviewErrors, ThrowOnError> =>
+  (options?.client ?? client).get<MetricsControllerOverviewResponses, MetricsControllerOverviewErrors, ThrowOnError>({
+    responseType: "json",
+    url: "/api/v2/admin/metrics/overview",
+    ...options,
+  });
+
+/**
+ * Get where new accounts come from (platform moderators)
+ *
+ * The accounts made in the range, by how their first event came about and how far they have come.
+ */
+export const metricsControllerGrowth = <ThrowOnError extends boolean = false>(
+  options?: Options<MetricsControllerGrowthData, ThrowOnError>,
+): RequestResult<MetricsControllerGrowthResponses, MetricsControllerGrowthErrors, ThrowOnError> =>
+  (options?.client ?? client).get<MetricsControllerGrowthResponses, MetricsControllerGrowthErrors, ThrowOnError>({
+    responseType: "json",
+    url: "/api/v2/admin/metrics/growth",
+    ...options,
+  });
+
+/**
+ * Get how events turn out (platform moderators)
+ *
+ * Told by the galleries that closed in the range: how many people were in them, how many added photos and when. `openGalleries` is about now, whatever the range.
+ */
+export const metricsControllerEvents = <ThrowOnError extends boolean = false>(
+  options?: Options<MetricsControllerEventsData, ThrowOnError>,
+): RequestResult<MetricsControllerEventsResponses, MetricsControllerEventsErrors, ThrowOnError> =>
+  (options?.client ?? client).get<MetricsControllerEventsResponses, MetricsControllerEventsErrors, ThrowOnError>({
+    responseType: "json",
+    url: "/api/v2/admin/metrics/events",
+    ...options,
+  });
+
+/**
+ * Get where the plan gets in the way (platform moderators)
+ *
+ * How often each limit refused someone, how much is stored, and how full galleries were when they closed. `plan` holds the limits as they are now.
+ */
+export const metricsControllerPlans = <ThrowOnError extends boolean = false>(
+  options?: Options<MetricsControllerPlansData, ThrowOnError>,
+): RequestResult<MetricsControllerPlansResponses, MetricsControllerPlansErrors, ThrowOnError> =>
+  (options?.client ?? client).get<MetricsControllerPlansResponses, MetricsControllerPlansErrors, ThrowOnError>({
+    responseType: "json",
+    url: "/api/v2/admin/metrics/plans",
+    ...options,
+  });
+
+/**
+ * Get whether moderation keeps up (platform moderators)
+ *
+ * Reports filed in the range and what became of them, and how long moderators took. `open`, and an intimate image's `overdue`, are about now, whatever the range. A `from` so old that closed reports of that day are deleted is refused.
+ */
+export const metricsControllerSafety = <ThrowOnError extends boolean = false>(
+  options?: Options<MetricsControllerSafetyData, ThrowOnError>,
+): RequestResult<MetricsControllerSafetyResponses, MetricsControllerSafetyErrors, ThrowOnError> =>
+  (options?.client ?? client).get<MetricsControllerSafetyResponses, MetricsControllerSafetyErrors, ThrowOnError>({
+    responseType: "json",
+    url: "/api/v2/admin/metrics/safety",
+    ...options,
+  });
+
+/**
+ * Get whether the background work is getting done (platform moderators)
+ *
+ * How every scheduled job is doing now, the push notifications of the last 24 hours, and what is stuck. Each request uses the database, which sleeps when nobody does, so don't ask on a short timer.
+ */
+export const metricsControllerAppHealth = <ThrowOnError extends boolean = false>(
+  options?: Options<MetricsControllerAppHealthData, ThrowOnError>,
+): RequestResult<MetricsControllerAppHealthResponses, MetricsControllerAppHealthErrors, ThrowOnError> =>
+  (options?.client ?? client).get<MetricsControllerAppHealthResponses, MetricsControllerAppHealthErrors, ThrowOnError>({
+    responseType: "json",
+    url: "/api/v2/admin/metrics/app-health",
+    ...options,
+  });

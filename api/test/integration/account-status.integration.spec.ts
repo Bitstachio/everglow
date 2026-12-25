@@ -157,6 +157,7 @@ describe("Account status through the guard (integration)", () => {
     prisma.photo.deleteMany.mockResolvedValue({ count: 0 });
     prisma.report.updateMany.mockResolvedValue({ count: 0 });
     prisma.report.findMany.mockResolvedValue([]);
+    prisma.event.findMany.mockResolvedValue([]);
     prisma.reportEvidence.updateMany.mockResolvedValue({ count: 0 });
     prisma.accountDeletionOutbox.createMany.mockResolvedValue({ count: 0 });
     prisma.accountDeletionOutbox.findMany.mockResolvedValue([]);

@@ -2,11 +2,12 @@ import { createApiError } from "@/lib/api/errors";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 import { Alert, Button, Text, View } from "react-native";
+import { isLastDay } from "../lib/events";
 import { buildEvent } from "../testing/fixtures";
 import { useEventsScreen } from "./use-events-screen";
 
 const mockFindAll = jest.fn();
-const mockPush = jest.fn();
+const mockNavigate = jest.fn();
 
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
 jest.mock("@/lib/api/generated", () => ({
@@ -16,7 +17,7 @@ jest.mock("@/context/auth-context", () => ({
   useAuth: () => ({ user: { id: "user-1", details: { name: "Ada", avatarUrl: null } } }),
 }));
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ push: mockPush }),
+  useRouter: () => ({ navigate: mockNavigate }),
   useFocusEffect: (callback: () => void) => {
     const { useEffect } = jest.requireActual<typeof import("react")>("react");
     useEffect(callback, [callback]);
@@ -24,7 +25,8 @@ jest.mock("expo-router", () => ({
 }));
 
 const Probe = () => {
-  const { groups, isLoading, isOffline, loadFailure, onNewEvent, onOpenEvent, onScan, onRefresh } = useEventsScreen();
+  const { groups, now, isLoading, isOffline, loadFailure, onNewEvent, onOpenEvent, onScan, onRefresh } =
+    useEventsScreen();
   const firstLive = groups.live[0];
   return (
     <View>
@@ -32,6 +34,7 @@ const Probe = () => {
       <Text testID="offline">{isOffline ? "offline" : "online"}</Text>
       <Text testID="load-failed">{loadFailure ? (loadFailure.offline ? "offline" : "failed") : "ok"}</Text>
       <Text testID="live">{groups.live.length}</Text>
+      <Text testID="last-day">{firstLive && isLastDay(firstLive, now) ? "last day" : "later"}</Text>
       <Text testID="upcoming">{groups.upcoming.length}</Text>
       <Text testID="closed">{groups.closed.length}</Text>
       <Button title="New event" onPress={onNewEvent} />
@@ -55,7 +58,7 @@ const renderHome = async () => {
 
 beforeEach(() => {
   mockFindAll.mockReset().mockResolvedValue({ data: { data: [] } });
-  mockPush.mockReset();
+  mockNavigate.mockReset();
   jest.spyOn(Alert, "alert").mockImplementation(() => {});
 });
 
@@ -84,11 +87,11 @@ test("routes to create, to the scanner and to a roll's page", async () => {
   await screen.findByText("Loaded");
   const user = userEvent.setup();
   await user.press(screen.getByRole("button", { name: "New event" }));
-  expect(mockPush).toHaveBeenCalledWith("/events/create");
+  expect(mockNavigate).toHaveBeenCalledWith("/events/create");
   await user.press(screen.getByRole("button", { name: "Scan" }));
-  expect(mockPush).toHaveBeenCalledWith("/join");
+  expect(mockNavigate).toHaveBeenCalledWith("/join");
   await user.press(screen.getByRole("button", { name: "Open roll" }));
-  expect(mockPush).toHaveBeenCalledWith("/events/roll-7");
+  expect(mockNavigate).toHaveBeenCalledWith("/events/roll-7");
 });
 
 test("a connection failure shows the offline state without alerting", async () => {
@@ -131,6 +134,45 @@ test("an unexpected failure behind a saved list keeps the list and raises an ale
   await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith("Couldn’t load your events", expect.any(String)));
   expect(screen.getByTestId("live")).toHaveTextContent("1");
   expect(screen.getByTestId("load-failed")).toHaveTextContent("ok");
+});
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const closesIn = (ms: number) => ({
+  data: { data: [buildEvent({ galleryState: "OPEN", galleryClosesAt: new Date(Date.now() + ms).toISOString() })] },
+});
+
+test("a last day that starts while Home is open starts counting down", async () => {
+  jest.useFakeTimers();
+  try {
+    mockFindAll.mockResolvedValue(closesIn(DAY_MS + 90 * 1000));
+    await renderHome();
+    await screen.findByText("Loaded");
+    expect(screen.getByTestId("last-day")).toHaveTextContent("later");
+
+    await act(async () => jest.advanceTimersByTime(2 * 60 * 1000));
+
+    expect(screen.getByTestId("last-day")).toHaveTextContent("last day");
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("events that load long after Home opened are timed from when they loaded", async () => {
+  jest.useFakeTimers();
+  try {
+    const answer = closesIn(DAY_MS + 5 * 60 * 1000);
+    let load: (events: typeof answer) => void = () => undefined;
+    mockFindAll.mockReturnValue(new Promise((resolve) => (load = resolve)));
+    await renderHome();
+
+    await act(async () => jest.advanceTimersByTime(10 * 60 * 1000));
+    await act(async () => load(answer));
+    await screen.findByText("Loaded");
+
+    expect(screen.getByTestId("last-day")).toHaveTextContent("last day");
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test("fetches the rolls again once a roll's last day runs out", async () => {

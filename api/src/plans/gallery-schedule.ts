@@ -1,3 +1,4 @@
+import { Event } from "generated/prisma/client";
 import { DateTime } from "luxon";
 
 /** When an event's gallery opens and closes. */
@@ -76,4 +77,32 @@ export const gallerySchedule = (
     .endOf("day")
     .toJSDate();
   return { galleryOpensAt, galleryClosesAt };
+};
+
+/**
+ * When the gallery closes if the platform restores its event at `now`. A
+ * suspension stops the clock: the days the gallery should have been open but
+ * nobody could use it are added, rounded up to whole days on the event's
+ * calendar, so it still closes at the end of a day and nobody gets back less
+ * than they lost. The time since a closing date that passed meanwhile counts
+ * too, or the new one could be over already (docs/event-quotas.md).
+ *
+ * The date stays as it is for a gallery that lost nothing: one that hasn't
+ * opened yet, one that had closed before the suspension, and one an organizer
+ * closed on purpose, before it or during it.
+ */
+export const galleryClosesAtOnceRestored = (
+  event: Pick<Event, "suspendedAt" | "galleryOpensAt" | "galleryClosesAt" | "deactivatedAt" | "timezone">,
+  now: Date = new Date(),
+): Date | null => {
+  const { suspendedAt, galleryOpensAt, galleryClosesAt, deactivatedAt, timezone: zone } = event;
+  if (!galleryClosesAt || !suspendedAt || deactivatedAt || galleryClosesAt <= suspendedAt) return galleryClosesAt;
+
+  const stoppedAt = suspendedAt > galleryOpensAt ? suspendedAt : galleryOpensAt;
+  if (stoppedAt >= now) return galleryClosesAt;
+
+  const lost = DateTime.fromJSDate(now, { zone }).diff(DateTime.fromJSDate(stoppedAt, { zone }), "days").days;
+  return DateTime.fromJSDate(galleryClosesAt, { zone })
+    .plus({ days: Math.ceil(lost) })
+    .toJSDate();
 };

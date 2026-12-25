@@ -51,7 +51,7 @@ pnpm test:coverage     # unit + coverage
 pnpm test:integration  # screen-integration only (15s, maxWorkers: 2)
 ```
 
-CI runs `pnpm test --maxWorkers=2 --coverage`, then `pnpm test:integration --coverage`, and posts one sticky "Mobile test coverage" comment on the PR with a column per suite. See `.github/workflows/ci.yml`. Maestro is not in CI.
+CI runs `pnpm test --maxWorkers=2 --coverage` and `pnpm test:integration --coverage` in two jobs side by side, and posts one sticky "Mobile test coverage" comment on the PR with a column per suite. See `.github/workflows/ci.yml`. Maestro is not part of `ci.yml`; [Mac smoke](./mac-smoke.md) runs it nightly and on pull requests labelled `mac-smoke`.
 
 Both suites measure the same files, set once in `jest.coverage.js`: the app's own source under `app`, `components`, `constants`, `context`, `features`, `hooks`, `i18n`, `lib`, `locales`, `providers` and `theme`, excluding tests, `testing/` fixtures and the generated API client. Reports land in `coverage/unit` and `coverage/integration`.
 
@@ -90,6 +90,9 @@ gestures can be driven with `fireGestureHandler` and `getByGestureTestId` from
 `react-native-gesture-handler/jest-utils`. Use fake timers and advance them once after render so
 the pager's UI-thread reactions start, and again after a gesture so its springs settle.
 
+The photo filter's upload dates are picked in the app's own calendar, so `gallery-filters-sheet.test.tsx`
+taps its days like any other button; only the clock is faked.
+
 Create, detail and join routes are separate from this page; this suite tests navigation to those routes.
 
 ## Join (chapter 06)
@@ -115,7 +118,7 @@ pnpm test:integration -- features/events/screens/new-event-screen.integration.te
 The integration suite renders the real screen, form, hooks and React Query, with the film on offer
 from a mocked `GET /users/me/limits`. Only the generated SDK, navigation and the keyboard's show and
 hide events are replaced, and only `Date` is faked, so labels such as "Tonight · 20:00" are stable.
-It covers the default time and film, picking a day and a time in the slip, the days the API allows,
+It covers the default day and film, picking a day in the calendar, the days the API allows,
 lengths without a name, the guest line, a failed create, and limits that fail to load. The first
 frame goes through the photo picker, the on-device crop and the byte upload, which are mocked at
 their native boundaries; the suite checks the cover is minted and confirmed for the new roll, and

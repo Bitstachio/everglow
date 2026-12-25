@@ -1,12 +1,15 @@
 # Infrastructure
 
-Terraform for the shared AWS account that holds dev and staging: each
-environment's photos bucket and its privacy controls, the image processors,
-the API's log alerts, and the GitHub Actions identity that can deploy the
-API to staging. What each file holds is in its header comment; why is in
-[docs/photo-privacy.md](../docs/photo-privacy.md) and
+Terraform for the shared AWS account that holds dev, staging, and production:
+each environment's photos bucket and its privacy controls, the image
+processors, the API's alerts, and the GitHub Actions identity that can deploy
+the API to staging and production. What each file holds is in its header
+comment; why is in [docs/photo-privacy.md](../docs/photo-privacy.md) and
 [api/docs/alerting.md](../api/docs/alerting.md). [github-actions.tf](github-actions.tf)
 is the Actions identity.
+
+Auth0 tenant settings are a separate Terraform root in
+[`auth0/`](auth0/README.md). They share this state bucket and nothing else.
 
 Each environment's photo storage is one instance of
 [modules/photo-storage](modules/photo-storage): the bucket and its policy, the
@@ -14,8 +17,12 @@ photos KMS key, the image processor and its queue, and the alert on reads by
 people. The instances are in [photos.tf](photos.tf): `everglow-photos-dev`,
 which every developer's database shares and the dev IAM user reads, and
 `everglow-photos-staging`, which only the staging Copilot service's task role
-reads and which expires every object after 30 days. What they share (the
-trail, the alert topic, the alert on changes to the controls) is in
+reads and which expires every object after 30 days, and
+`everglow-photos-production`, which only the production task role reads and
+which keeps objects until the API deletes them. The production bucket is
+created when `production_photos_enabled` is on, after that task role exists,
+and stays even if a later lookup of the role fails. What they share (the trail, the
+alert topic, the alert on changes to the controls) is in
 [photo-privacy.tf](photo-privacy.tf), which lists every instance in
 `local.photo_storage`. [moved.tf](moved.tf) records where resources used to
 live in the state, so a refactor moves them instead of recreating them.
@@ -35,7 +42,9 @@ apply from it, and don't copy it into this folder.
 
 You need an IAM user in the account with rights to the resources you change,
 plus the `everglow-terraform-state` policy (read and write the state and its
-lock). The account owner attaches it in IAM → Users → Add permissions.
+lock). The account owner attaches it in IAM → Users → Add permissions. A plan
+also needs `tag:GetResources`, which finds the API's load balancer and ECS
+service for their alarms.
 
 ## GitHub Actions deploy identity
 
@@ -59,8 +68,19 @@ credentials, and a role cannot assume itself.
 `AWS_ENV_MANAGER_ROLE_ARN` is unused. Leave it or delete it; the workflow
 does not read it.
 
-The GitHub Environment and its branch rule are not in this Terraform. There
-is no `api-production` role yet.
+The GitHub Environment and its branch rule are not in this Terraform.
+
+[github-actions.tf](github-actions.tf) also creates `github-actions-api-production`
+once `everglow-production-EnvManagerRole` exists. After that apply, put these
+on the `api-production` environment:
+
+| Name | Value |
+| --- | --- |
+| `AWS_ROLE_ARN` | output `github_actions_api_production_role_arn` |
+| `AWS_REGION` | `us-east-1` |
+
+The production job stays on that role. Copilot then assumes
+`everglow-production-EnvManagerRole` itself.
 
 ## Plan and apply
 
@@ -83,6 +103,12 @@ terraform apply
 - Staging's bucket trusts the Copilot service's task role, which Terraform
   looks up by name. Deploy the `api` service to staging before the first
   apply, and apply again if the service is ever deleted and recreated.
+- Production's bucket is created when `production_photos_enabled` is on.
+  Deploy the production `api` service first, set that flag, and leave it on.
+  If the task role is then missing, the plan stops with an error. The deploy
+  role and alarms wait until the matching Copilot environment or service
+  exists. A plan before that still succeeds; it just skips those production
+  resources.
 
 ## If a lock is stuck
 

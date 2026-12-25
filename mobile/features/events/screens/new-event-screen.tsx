@@ -10,7 +10,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { CloseButton, TopBar } from "@/components/ui/top-bar";
 import { Controller } from "react-hook-form";
 import { Trans, useTranslation } from "react-i18next";
-import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
+import { KeyboardAvoidingView, ScrollView, Text, View } from "react-native";
 import { COVER_ASPECT } from "../lib/cover-image";
 import { DurationChoice } from "../components/duration-choice";
 import { CoverPicker } from "../components/cover-picker";
@@ -18,8 +18,7 @@ import { GuestLine } from "../components/guest-line";
 import { EventCard } from "../components/event-card";
 import { EventNameField } from "../components/event-name-field";
 import { EventLimitReached } from "../components/event-limit-reached";
-import { WhenField } from "../components/when-field";
-import { DatePickerCard } from "../components/date-picker-card";
+import { WhenPicker } from "../components/when-picker";
 import { useNewEventScreen } from "../hooks/use-new-event-screen";
 
 /**
@@ -39,7 +38,6 @@ const NewEventScreen = () => {
     isLoading,
     error,
     onLoad,
-    whenField,
     guestLineRef,
     onNameSubmit,
     film,
@@ -95,7 +93,7 @@ const NewEventScreen = () => {
           />
         </View>
       ) : (
-        <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === "ios" ? "padding" : "height"}>
+        <KeyboardAvoidingView className="flex-1" behavior="padding">
           <ScrollView
             className="flex-1"
             contentContainerClassName="gap-4 px-5 pb-4 pt-4"
@@ -145,13 +143,7 @@ const NewEventScreen = () => {
               )}
             />
 
-            <WhenField
-              testID="new-event-when"
-              heading={t("when.heading")}
-              disabled={isLoading}
-              onPress={when.onOpen}
-              {...whenField}
-            />
+            <WhenPicker disabled={isLoading} {...when} />
 
             <DurationChoice
               heading={t("duration.heading")}
@@ -193,10 +185,6 @@ const NewEventScreen = () => {
       <FilmGrain />
 
       <PhotoCropModal {...coverCrop} shape={{ aspect: COVER_ASPECT }} />
-
-      <BottomSheet visible={when.visible} onClose={when.onClose} kind="confirm" accessibilityLabel={t("when.edge")}>
-        <DatePickerCard edge={t("when.edge")} {...when.slip} />
-      </BottomSheet>
 
       <BottomSheet
         visible={leave.visible}

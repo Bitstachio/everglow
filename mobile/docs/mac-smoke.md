@@ -32,6 +32,12 @@ Every run signs in as the same seeded staging user, so the job uses one concurre
 
 Because runs never overlap, two CI runs never delete each other's `Smoke-…` event. A local run at the same time as CI still can.
 
+## When a nightly fails
+
+A nightly run belongs to no pull request, so the `report` job opens a GitHub issue with the `mac-smoke` label. While one is open, later failures add nothing. The first nightly that passes closes it. This alert is the one use of GitHub Issues here: work is tracked in Linear.
+
+If the app stops at "Your name" and "Username", the test account has no profile in staging's database. Run `pnpm run seed:staging-e2e` from `api/`, with staging's `DATABASE_URL` and the `E2E_PROVIDER_SUB_…` values set. Those are the accounts' ids in the Auth0 tenant that staging uses.
+
 ## Required secrets
 
 | Secret                        | Purpose                                                                            |
@@ -44,6 +50,10 @@ Because runs never overlap, two CI runs never delete each other's `Smoke-…` ev
 
 Seeded users come from `api` `pnpm run seed:staging-e2e` and skip onboarding.
 
+Only the steps that use the test account get it: the secrets check, the smoke and the scrub. The others run without it.
+
+To change the Maestro version, set `MAESTRO_VERSION` and `MAESTRO_SHA256` together. The checksum of `maestro.zip` is in `checksums_sha256.txt` on that release. The job stops when the download doesn't match.
+
 ## Artifacts and secrets
 
 Artifacts upload `.maestro/results/` (including failures) and are kept for 7 days. The repository is public, so its workflow artifacts are too. Maestro writes every `-e` value into `commands.json`, including `E2E_PASSWORD`, so the workflow runs `pnpm exec tsx scripts/scrub-maestro-results.ts` first. It replaces the password with `***` in text files, deletes any binary file that holds it, and fails the step if the password is still present. The upload is skipped when the scrub step fails. Pass any new secret you add as a Maestro `-e` value to that step too.
@@ -53,7 +63,7 @@ Artifacts upload `.maestro/results/` (including failures) and are kept for 7 day
 - **Staging preflight.** Right after the secrets check, `scripts/check-maestro-api.sh` calls the API's liveness route `GET /api/v2` (`api/src/app.controller.ts`, the same path as the load balancer health check) up to four times with a 10 s timeout. If staging does not answer, the job fails in under a minute instead of after the build.
 - **Pinned simulator.** `SIM_DEVICE` and `SIM_RUNTIME` in the workflow pin the iPhone model and iOS runtime (`iPhone 17` on `iOS 26.5`, from the `macos-26-arm64` image). `scripts/pick-maestro-simulator.ts` prints the device it chose. When the image no longer has that runtime, it uses the newest iOS runtime with the same model and adds a warning annotation to the run; when no runtime has the model, it fails and lists every available iPhone.
 - **Boot overlaps the build.** The simulator starts booting before `pnpm install` and finishes while the app compiles. The job waits on `simctl bootstatus` only before installing the app. An already booted simulator is fine; any other boot error fails the step.
-- **Sign-in errors in the app.** `helpers/login.yaml` asserts that the app's "Couldn’t sign in" alert is not showing once the sign-in tap has had time to open Auth0, so an app error fails in seconds instead of after the 60 s wait for the Auth0 page. When any later step fails, the CI script reads the screen hierarchy Maestro saved for the failing command (`commands.json` points at `screen-hierarchy/step-*.json`), prints it as `Screen at failure (attempt N): …`, and classifies it with the log. "Couldn’t sign in", `OSStatus`, `errSec…`, "… the Keychain" and Auth0's "Wrong email or password" on screen are clear failures, so they are not retried.
+- **Sign-in errors in the app.** `helpers/login.yaml` asserts that the app's "Couldn’t sign in" alert is not showing once the sign-in tap has had time to open Auth0, so an app error fails in seconds instead of after the two-minute wait for the Auth0 page. When any later step fails, the CI script reads the screen hierarchy Maestro saved for the failing command (`commands.json` points at `screen-hierarchy/step-*.json`), prints it as `Screen at failure (attempt N): …`, and classifies it with the log. "Couldn’t sign in", `OSStatus`, `errSec…`, "… the Keychain" and Auth0's "Wrong email or password" on screen are clear failures, so they are not retried.
 
 ## Retries
 
@@ -102,7 +112,7 @@ The hosted runner is ephemeral. Cross-run speedups come from Actions caches. Bum
 | ------------------- | ---------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | pnpm store          | via `actions/setup-node`     | `mobile/pnpm-lock.yaml`        | Already present before EV-210                                                                                                                                                                                                                                                                                                    |
 | CocoaPods downloads | `~/Library/Caches/CocoaPods` | epoch + lockfile + Expo config | Speeds `pod install` fetches during prebuild; does not cache `ios/Pods`                                                                                                                                                                                                                                                          |
-| Maestro CLI         | `~/.maestro`                 | `MAESTRO_VERSION`              | Skips the curl install on a hit                                                                                                                                                                                                                                                                                                  |
+| Maestro CLI         | `~/.maestro`                 | version + checksum             | Skips the download on a hit                                                                                                                                                                                                                                                                                                      |
 | Xcode DerivedData   | not cached                   |                                | Measured and dropped: prebuild regenerates `ios/` and `pnpm install` writes `node_modules` fresh each run, so Xcode recompiled a restored tree anyway (warm run `42901234610`). Reusing the built `.app` is [EV-230](https://linear.app/mehrshadfb/issue/EV-230/reuse-the-built-mac-smoke-app-when-its-native-and-js-inputs-are) |
 
 A run restores caches saved on its own branch or on `main` (and, for a pull request, on its base branch), never from a sibling branch ([GitHub docs](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)). Caches saved on a feature branch only speed up later runs of that branch; caches saved by a run on `main` speed up every branch.

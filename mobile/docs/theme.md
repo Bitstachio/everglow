@@ -41,7 +41,7 @@ Without it, layout classes such as `flex-1` are ignored and a screen can collaps
 
 Do not import or call React Native `StyleSheet` (`StyleSheet.create`, `StyleSheet.absoluteFill`, …). Layout, color, spacing, and typography belong in `className` with tokens from `global.css`.
 
-ESLint enforces this via `local/no-stylesheet`. A short allowlist of pre-NativeWind files is exempt in `eslint.config.js` until those screens are migrated — do not add new paths to that list.
+ESLint enforces this via `local/no-stylesheet`, with no exceptions.
 
 Animated values (opacity, `translateY`, …) may still use a `style` prop when NativeWind cannot drive the animation. Keep that `style` limited to the animated properties and put everything else on `className`.
 
@@ -102,7 +102,7 @@ If you change a hex in `global.css`, change the matching key in `theme/tokens.ts
 | `leader` / `on-leader`                                        | `#f4f4f4` / `#0e0e0e` | Leader buttons and their labels                  |
 | `leader-pressed`                                              | `#d4d4d4`             | A leader while pressed                           |
 | `pencil`                                                      | `#ff4f6d`             | Grease pencil and error text. Never a fill       |
-| `stamp`                                                       | `#e11d48`             | The invite's decorative stamp                    |
+| `stamp`                                                       | `#e11d48`             | The invite's stamps and seal, on paper           |
 | `paper`, `paper-ink`, `paper-ink-2`, `paper-rule`, `ink-blue` | `#eee8df` …           | The envelope, ticket and lab card                |
 | `viewer`                                                      | `#000000`             | The photo viewer                                 |
 | `paper-flap`                                                  | `#e2dbd0`             | The envelope's flap                              |

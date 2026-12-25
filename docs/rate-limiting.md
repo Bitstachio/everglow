@@ -48,7 +48,7 @@ default (`parseIntegerEnv`, same convention as the other config files).
 | `default`   | 1000 / 60 s | client IP                          | all routes   | Every route, automatically (global guard). `GET /api/v2` is exempt.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `sensitive` | 10 / 60 s   | user id (IP if the route has none) | one route    | `POST /events/join`, `GET /events/invites/:token/preview`, `POST /events/:eventId/regenerate-url`, `POST /events/:eventId/invites/:accessLevel/regenerate`, `DELETE /events/:eventId/bans/:userId`, `POST /users/me/onboarding`, `POST /users/me/password-change-ticket`, `DELETE /users/me`, `POST /photos/:photoId/reports`, `POST /events/:eventId/participants/:targetUserId/reports`, `POST /events/:eventId/reports`, `PATCH /reports/:reportId`, `PUT /users/me/blocks/:userId`, `DELETE /users/me/blocks/:userId`, `GET /admin/reports/:reportId/evidence` |
 | `uploads`   | 30 / 60 s   | user id (IP if the route has none) | one route    | `POST /events/:eventId/photos/upload-urls` (up to 20 slots per request), `POST /users/me/avatar/upload-url`, `POST /events/:eventId/cover/upload-url`                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `lookup`    | 120 / 60 s  | user id (IP if the route has none) | one route    | `GET /users/username-availability` (debounced while typing; `sensitive` would throttle normal use)                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `lookup`    | 120 / 60 s  | user id (IP if the route has none) | one route    | `GET /users/username-availability` (debounced while typing; `sensitive` would throttle normal use); `GET /events/invites/:token/public` (by address, since nobody is signed in; a venue's guests share one) |
 
 Semantics: a caller may make `limit` requests per window. The request that exceeds it starts a block lasting one
 window (`Retry-After` counts it down); requests during a block are rejected and not counted. Every request that
@@ -86,7 +86,7 @@ So there are two guards sharing one base class (`rate-limit.guard.ts`):
    flood ceiling per address, not a per-user quota, and its default is sized for many guests behind one venue NAT.
 2. **`UserRateLimitGuard`**, attached by `@RateLimit(tier)` with `UseGuards` at **handler** level. Handler-level
    guards run after controller-level ones, so by then `JwtAuthGuard` has verified the token and `req.user.id` is
-   trustworthy. It keys on that id. On a route with no authenticated user (none exists today) it falls back to the
+   trustworthy. It keys on that id. On a route with no authenticated user (the public invite) it falls back to the
    client IP.
 
 This is why `@RateLimit` is typed as a method decorator: on a class it could be ordered before
@@ -95,6 +95,8 @@ This is why `@RateLimit` is typed as a method decorator: on a class it could be 
 Other keying details:
 
 - Trackers are prefixed (`user:<id>`, `ip:<addr>`), so a user id can never collide with an address.
+- The admin dashboard calls the API from its own server, so everyone on it shares that server's address and its one
+  `default` bucket. The `sensitive` limit on report evidence is per moderator as usual.
 - IPv6 addresses are folded to their /64 (throttler's `normalizeIp`), so one host cannot rotate through its own
   subnet.
 - Storage keys are SHA-256 hashes of `tier:scope:tracker`; raw ids and addresses are not stored as keys.

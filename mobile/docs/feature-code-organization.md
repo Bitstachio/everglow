@@ -263,10 +263,9 @@ JPEG before `uploadImage`.
 `useSetEventCoverMutation` and `useRemoveEventCoverMutation` put the returned
 event in the detail cache and refresh the list. After a `409` that survives
 the retry, or a `403` because the caller is no longer an organizer, they
-refetch the event and its members so the screen reflects the change. The
-`EventCover` component shows the cover at 16:9 at the top of event cards and
-the detail screen, renders nothing when `coverUrl` is null, and caches by
-event id and uploaded object like `Avatar`.
+refetch the event and its members so the screen reflects the change. Covers
+are cached by event id and uploaded object (`getEventCoverCacheKey`), not by
+their signed URL, which changes on every fetch.
 
 A new roll's first frame (04.5) is picked before the roll exists:
 `useNewEventCover` crops and re-encodes it on the device, and once the create
@@ -309,6 +308,8 @@ the preview needs an account. "Sign in to open it" keeps the token in
 lands on the envelope after sign-in, or after onboarding's last step for a
 new account. Links in the app's own scheme (`everglowmobile://join/<token>`
 or `…/invite/<token>`) reach the envelope through `app/+native-intent.tsx`.
+On Android a link opens the app only if its host is in `android.intentFilters`
+in `app.json`: the Auth0 plugin removes the app's scheme when no host is named.
 Universal links and the invite web page are EV-140.
 
 ## Legal pages

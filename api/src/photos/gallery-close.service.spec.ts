@@ -31,7 +31,12 @@ describe("GalleryCloseService", () => {
   };
   const due = (id: string) => ({ id, planId: freePlan.id, galleryClosesAt: new Date("2026-11-01T11:00:00.000Z") });
   const photo = (id: string, sizeBytes = 1000) => ({ id, s3Key: `photos/u/e/${id}`, sizeBytes });
-  const removable = { reports: { none: { status: "OPEN" } }, event: { underReviewAt: null } };
+  const removable = {
+    AND: [
+      { reports: { none: { status: "OPEN" } }, event: { suspendedAt: null, underReviewAt: null } },
+      { event: { galleryClosedAt: { not: null } } },
+    ],
+  };
 
   /** The first findMany is the due galleries, the second the closed ones to sweep. */
   const mockPasses = (dueGalleries: ReturnType<typeof due>[], leftovers: { id: string }[] = []) =>
@@ -44,26 +49,25 @@ describe("GalleryCloseService", () => {
   /** The updates that closed a gallery; the other one a run makes marks the emptied ones. */
   const claims = () => prisma.event.updateMany.mock.calls.filter(([{ data }]) => "galleryClosedAt" in data);
 
-  /** What a gallery holds when it is measured before anything is removed. */
-  const mockHeld = (photos: number, bytes: number) =>
-    prisma.photo.aggregate.mockResolvedValue({ _count: { _all: photos }, _sum: { sizeBytes: bytes } } as never);
+  /** The saved summary of what a gallery held when it closed (gallery-summary.ts, checked in test/db). */
+  const mockHeld = (photos: number, bytes: bigint) =>
+    prisma.gallerySummary.findUniqueOrThrow.mockResolvedValue({ members: 12, photos, bytes } as never);
 
   beforeEach(async () => {
     prisma = mockDeep<PrismaClient>();
     prisma.plan.findUnique.mockResolvedValue(freePlan);
     prisma.event.findMany.mockResolvedValue([]);
     prisma.event.updateMany.mockResolvedValue({ count: 1 });
-    // The claim and the escalation run in one transaction on the same client.
+    // The claim, the summary and the escalation run in one transaction on the same client.
     prisma.$transaction.mockImplementation(((fn: (tx: typeof prisma) => Promise<unknown>) => fn(prisma)) as never);
     // The row locks; what they guard is read with findMany.
     prisma.$queryRaw.mockResolvedValue([]);
-    prisma.eventAccess.count.mockResolvedValue(12);
     prisma.photo.findMany.mockResolvedValue([]);
     prisma.photo.deleteMany.mockResolvedValue({ count: 0 });
     prisma.photo.count.mockResolvedValue(0);
     // No open report in the gallery unless a test says otherwise.
     prisma.report.findMany.mockResolvedValue([]);
-    mockHeld(0, 0);
+    mockHeld(0, 0n);
     purge = { purgeObjects: jest.fn().mockResolvedValue({ requested: 0, deleted: 0, failed: 0 }) };
     logger = { setContext: jest.fn(), info: jest.fn(), error: jest.fn(), warn: jest.fn() };
 
@@ -121,7 +125,7 @@ describe("GalleryCloseService", () => {
   describe("closing a due gallery", () => {
     beforeEach(() => {
       mockPasses([due("event-1")]);
-      mockHeld(3, 3000);
+      mockHeld(3, 3000n);
       mockChunk([photo("p1"), photo("p2")]);
       prisma.photo.count.mockResolvedValue(1);
     });
@@ -257,6 +261,7 @@ describe("GalleryCloseService", () => {
       where: {
         galleryEmptiedAt: null,
         galleryClosedAt: { not: null },
+        suspendedAt: null,
         underReviewAt: null,
         photos: { some: removable },
       },
@@ -336,6 +341,24 @@ describe("GalleryCloseService", () => {
         }),
         expect.any(String),
       );
+    });
+
+    it("keeps every photo of a gallery whose summary can't be saved, and closes it on a later run", async () => {
+      answerFromClaimState(() => false);
+      let summariesFail = true;
+      prisma.$executeRaw.mockImplementation(((sql: TemplateStringsArray) =>
+        summariesFail && sql.join("").includes('INSERT INTO "GallerySummary"')
+          ? Promise.reject(new Error("connection reset"))
+          : Promise.resolve(1)) as never);
+
+      await expect(service.closeDueGalleries(now)).resolves.toMatchObject({ closed: 0, failed: 1 });
+      expect(prisma.photo.deleteMany).not.toHaveBeenCalled();
+
+      summariesFail = false;
+      await expect(service.closeDueGalleries(new Date(now.getTime() + 60 * 60 * 1000))).resolves.toMatchObject({
+        closed: 1,
+        failed: 0,
+      });
     });
 
     it("counts a gallery failed when purging throws after the claim, and the next sweep empties it", async () => {

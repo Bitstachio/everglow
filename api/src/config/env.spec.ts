@@ -40,6 +40,18 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ ...valid, AWS_S3_BUCKET: "" })).toThrow(/Invalid API env:.*AWS_S3_BUCKET/s);
   });
 
+  it("starts without the dashboard's client id, and reads an empty one as none", () => {
+    expect(parseEnv({ ...valid }).AUTH0_ADMIN_CLIENT_ID).toBeUndefined();
+    expect(parseEnv({ ...valid, AUTH0_ADMIN_CLIENT_ID: "" }).AUTH0_ADMIN_CLIENT_ID).toBeUndefined();
+  });
+
+  it("keeps the dashboard's client id, and refuses the mobile app's in its place", () => {
+    expect(parseEnv({ ...valid, AUTH0_ADMIN_CLIENT_ID: "dashboard-id" }).AUTH0_ADMIN_CLIENT_ID).toBe("dashboard-id");
+    expect(() => parseEnv({ ...valid, AUTH0_ADMIN_CLIENT_ID: valid.AUTH0_NATIVE_CLIENT_ID })).toThrow(
+      /Invalid API env:.*AUTH0_ADMIN_CLIENT_ID/s,
+    );
+  });
+
   it.each([
     ["a malformed AUTH0_DOMAIN", "AUTH0_DOMAIN", "https://tenant.auth0.com"],
     ["an unknown NODE_ENV", "NODE_ENV", "prod"],

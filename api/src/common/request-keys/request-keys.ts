@@ -63,10 +63,9 @@ export interface RequestKeyEntry {
 
 /**
  * What earlier requests with these keys left, by key, for a create that takes
- * several keys at once. Run it in a Serializable transaction, with
- * `addRequestKeys` for the keys it didn't find: a request with one of the same
- * keys at once then fails with a serialization failure, to be retried, instead
- * of creating twice.
+ * several keys at once. Run it with `addRequestKeys` for the keys it didn't
+ * find, in a transaction that first takes a lock the same request sent again
+ * also takes: the second one then waits, and finds the first one's keys.
  */
 export const earlierRequestKeys = async (
   tx: Prisma.TransactionClient,

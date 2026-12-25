@@ -18,9 +18,12 @@ import { UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Test, TestingModule } from "@nestjs/testing";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
+import { PinoLogger } from "nestjs-pino";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
+import { ApiException } from "src/common/errors/api.exception";
 import { UsersService } from "src/users/users.service";
 import { UserWithDetails } from "src/users/users.types";
+import { RequestToAuthenticate } from "./auth.types";
 import { JwtPayloadDto } from "./jwt-payload.dto";
 import { JwtStrategy } from "./jwt.strategy";
 import { SigningKeySet } from "./signing-key-set";
@@ -28,12 +31,18 @@ import { SigningKeySet } from "./signing-key-set";
 describe("JwtStrategy", () => {
   let strategy: JwtStrategy;
   let usersService: DeepMockProxy<UsersService>;
+  let logger: DeepMockProxy<PinoLogger>;
 
   const userId = "11111111-1111-1111-1111-111111111111";
   const providerSub = "auth0|abc123";
   const now = new Date("2026-06-10T12:00:00.000Z");
 
   const nativeClientId = "native-app-client-id";
+  const adminClientId = "dashboard-client-id";
+
+  /** What JwtAuthGuard hands over: whether the route is marked @DashboardOnly(). */
+  const appRoute = { dashboardOnly: false } as RequestToAuthenticate;
+  const dashboardRoute = { dashboardOnly: true } as RequestToAuthenticate;
 
   const payload: JwtPayloadDto = {
     sub: providerSub,
@@ -58,15 +67,14 @@ describe("JwtStrategy", () => {
     details: null,
   };
 
-  beforeEach(async () => {
-    usersService = mockDeep<UsersService>();
-
+  const createStrategy = async (dashboardClientId?: string): Promise<JwtStrategy> => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         JwtStrategy,
         {
           provide: ConfigService,
           useValue: {
+            get: (key: string) => (key === "auth0.adminClientId" ? dashboardClientId : undefined),
             getOrThrow: jest.fn((key: string) => {
               const config: Record<string, string> = {
                 "auth0.domain": "test.example.auth0.com",
@@ -91,10 +99,20 @@ describe("JwtStrategy", () => {
           provide: SigningKeySet,
           useValue: mockDeep<SigningKeySet>(),
         },
+        {
+          provide: PinoLogger,
+          useValue: logger,
+        },
       ],
     }).compile();
 
-    strategy = module.get<JwtStrategy>(JwtStrategy);
+    return module.get<JwtStrategy>(JwtStrategy);
+  };
+
+  beforeEach(async () => {
+    usersService = mockDeep<UsersService>();
+    logger = mockDeep<PinoLogger>();
+    strategy = await createStrategy();
   });
 
   afterEach(() => {
@@ -105,7 +123,7 @@ describe("JwtStrategy", () => {
     it("resolves the user by provider sub and returns the authenticated user", async () => {
       usersService.resolveByProviderSub.mockResolvedValue(resolvedUser);
 
-      const result = await strategy.validate(payload);
+      const result = await strategy.validate(appRoute, payload);
 
       expect(usersService.resolveByProviderSub).toHaveBeenCalledWith(providerSub, payload.iat);
       expect(result).toEqual({ id: userId, sub: providerSub, suspended: false, deletionInProgress: false });
@@ -114,13 +132,13 @@ describe("JwtStrategy", () => {
     it("marks an account whose deletion has started, for JwtAuthGuard to refuse", async () => {
       usersService.resolveByProviderSub.mockResolvedValue({ ...resolvedUser, deletionStartedAt: new Date() });
 
-      await expect(strategy.validate(payload)).resolves.toMatchObject({ deletionInProgress: true });
+      await expect(strategy.validate(appRoute, payload)).resolves.toMatchObject({ deletionInProgress: true });
     });
 
     it("marks a suspended account, for JwtAuthGuard to refuse", async () => {
       usersService.resolveByProviderSub.mockResolvedValue({ ...resolvedUser, suspendedAt: new Date() });
 
-      await expect(strategy.validate(payload)).resolves.toMatchObject({ suspended: true });
+      await expect(strategy.validate(appRoute, payload)).resolves.toMatchObject({ suspended: true });
     });
 
     it("uses the resolved user id rather than the jwt subject as id", async () => {
@@ -130,7 +148,7 @@ describe("JwtStrategy", () => {
         id: otherUserId,
       });
 
-      const result = await strategy.validate(payload);
+      const result = await strategy.validate(appRoute, payload);
 
       expect(result.id).toBe(otherUserId);
       expect(result.sub).toBe(providerSub);
@@ -140,13 +158,13 @@ describe("JwtStrategy", () => {
       const error = new Error("Database unavailable");
       usersService.resolveByProviderSub.mockRejectedValue(error);
 
-      await expect(strategy.validate(payload)).rejects.toThrow(error);
+      await expect(strategy.validate(appRoute, payload)).rejects.toThrow(error);
       expect(usersService.resolveByProviderSub).toHaveBeenCalledWith(providerSub, payload.iat);
     });
 
     describe("refuses a token that isn't the app's, before resolving anyone", () => {
       const expectRefused = async (claims: JwtPayloadDto, reason: string) => {
-        await expect(strategy.validate(claims)).rejects.toEqual(
+        await expect(strategy.validate(appRoute, claims)).rejects.toEqual(
           new UnauthorizedException(RESPONSE_TEMPLATES.TOKEN_REJECTED(reason)),
         );
         expect(usersService.resolveByProviderSub).not.toHaveBeenCalled();
@@ -171,7 +189,141 @@ describe("JwtStrategy", () => {
     it("propagates UnauthorizedException when the identity is tombstoned or deleting", async () => {
       usersService.resolveByProviderSub.mockRejectedValue(new UnauthorizedException());
 
-      await expect(strategy.validate(payload)).rejects.toThrow(new UnauthorizedException());
+      await expect(strategy.validate(appRoute, payload)).rejects.toThrow(new UnauthorizedException());
+    });
+  });
+
+  describe("validate, with the dashboard's client configured", () => {
+    const dashboardPayload: JwtPayloadDto = { ...payload, azp: adminClientId };
+
+    const expectRefused = async (
+      route: RequestToAuthenticate,
+      claims: JwtPayloadDto,
+      refusal: UnauthorizedException | ApiException,
+    ) => {
+      await expect(strategy.validate(route, claims)).rejects.toEqual(refusal);
+      expect(usersService.resolveByProviderSub).not.toHaveBeenCalled();
+      expect(usersService.findByProviderSub).not.toHaveBeenCalled();
+    };
+
+    beforeEach(async () => {
+      strategy = await createStrategy(adminClientId);
+    });
+
+    it("looks up the account of a dashboard token on a dashboard route, without creating one", async () => {
+      usersService.findByProviderSub.mockResolvedValue(resolvedUser);
+
+      const result = await strategy.validate(dashboardRoute, dashboardPayload);
+
+      expect(result).toEqual({ id: userId, sub: providerSub, suspended: false, deletionInProgress: false });
+      expect(usersService.findByProviderSub).toHaveBeenCalledWith(providerSub, payload.iat);
+      expect(usersService.resolveByProviderSub).not.toHaveBeenCalled();
+    });
+
+    it("refuses a dashboard token with no Everglow account as it does one with no role", async () => {
+      usersService.findByProviderSub.mockResolvedValue(null);
+
+      await expect(strategy.validate(dashboardRoute, dashboardPayload)).rejects.toMatchObject({
+        status: 403,
+        response: { code: "PLATFORM_MODERATOR_ONLY" },
+      });
+      expect(usersService.resolveByProviderSub).not.toHaveBeenCalled();
+    });
+
+    it("marks a suspended or deleting account of a dashboard token, for JwtAuthGuard to refuse", async () => {
+      usersService.findByProviderSub.mockResolvedValue({
+        ...resolvedUser,
+        suspendedAt: new Date(),
+        deletionStartedAt: new Date(),
+      });
+
+      await expect(strategy.validate(dashboardRoute, dashboardPayload)).resolves.toMatchObject({
+        suspended: true,
+        deletionInProgress: true,
+      });
+    });
+
+    it("still takes the app's token on every other route", async () => {
+      usersService.resolveByProviderSub.mockResolvedValue(resolvedUser);
+
+      await expect(strategy.validate(appRoute, payload)).resolves.toMatchObject({ id: userId });
+      expect(usersService.findByProviderSub).not.toHaveBeenCalled();
+    });
+
+    it("refuses the app's token on a dashboard route with 403, before looking anyone up", async () => {
+      await expectRefused(
+        dashboardRoute,
+        payload,
+        new ApiException("TOKEN_NOT_FOR_ROUTE", { issuedTo: "app", takes: "dashboard" }),
+      );
+    });
+
+    it.each([
+      ["is not marked", appRoute],
+      ["says nothing", {} as RequestToAuthenticate],
+    ])("refuses a dashboard token with 403 on a route that %s, before looking anyone up", async (_case, route) => {
+      await expectRefused(
+        route,
+        dashboardPayload,
+        new ApiException("TOKEN_NOT_FOR_ROUTE", { issuedTo: "dashboard", takes: "app" }),
+      );
+    });
+
+    it.each([
+      ["app", appRoute],
+      ["dashboard", dashboardRoute],
+    ])("refuses a machine-to-machine token naming the dashboard with 401 on the %s's routes", async (_case, route) => {
+      await expectRefused(
+        route,
+        { ...dashboardPayload, gty: "client-credentials" },
+        new UnauthorizedException(RESPONSE_TEMPLATES.TOKEN_REJECTED("a client-credentials (machine-to-machine) token")),
+      );
+    });
+
+    it.each([
+      ["another application's token", "other-client-id", "other-client-id"],
+      ["a token that names no application", undefined, "none"],
+    ])("refuses %s with 401 on a dashboard route", async (_case, azp, named) => {
+      await expectRefused(
+        dashboardRoute,
+        { ...payload, azp },
+        new UnauthorizedException(
+          RESPONSE_TEMPLATES.TOKEN_REJECTED(`issued to client ${named}, not the app or the dashboard`),
+        ),
+      );
+    });
+  });
+
+  describe("while the dashboard's client is not configured", () => {
+    it("takes the app's token on a dashboard route", async () => {
+      usersService.resolveByProviderSub.mockResolvedValue(resolvedUser);
+
+      await expect(strategy.validate(dashboardRoute, payload)).resolves.toMatchObject({ id: userId });
+    });
+
+    it.each([
+      ["the dashboard's id", adminClientId],
+      ["no application", undefined],
+    ])("refuses a token naming %s with 401 on a dashboard route", async (_case, azp) => {
+      await expect(strategy.validate(dashboardRoute, { ...payload, azp })).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
+      expect(usersService.resolveByProviderSub).not.toHaveBeenCalled();
+      expect(usersService.findByProviderSub).not.toHaveBeenCalled();
+    });
+
+    it("says so once at boot, and says nothing when it is configured", async () => {
+      strategy.onApplicationBootstrap();
+
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith(
+        { event: "auth.dashboard_client.not_configured" },
+        expect.stringContaining("AUTH0_ADMIN_CLIENT_ID"),
+      );
+
+      logger.warn.mockClear();
+      (await createStrategy(adminClientId)).onApplicationBootstrap();
+      expect(logger.warn).not.toHaveBeenCalled();
     });
   });
 });

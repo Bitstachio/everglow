@@ -3,8 +3,8 @@ import { extractInvitationToken, firstName, looksLikeInvite, routeForIncomingLin
 describe("extractInvitationToken", () => {
   test.each([
     ["a bare token", "  k8Qm2  ", "k8Qm2"],
-    ["a link on the API's domain", "https://events.everglow.app/invite/k8Qm2", "k8Qm2"],
-    ["a link on another domain", "https://everglow.social/join/k8Qm2", "k8Qm2"],
+    ["a link on the API's domain", "https://everglow.social/join/k8Qm2", "k8Qm2"],
+    ["a link on the old domain", "https://events.everglow.app/invite/k8Qm2", "k8Qm2"],
     ["a link without a scheme", "everglow.social/join/k8Qm2", "k8Qm2"],
     ["the app's own scheme", "everglowmobile://join/k8Qm2", "k8Qm2"],
     ["a trailing slash", "https://everglow.social/join/k8Qm2/", "k8Qm2"],
@@ -63,5 +63,18 @@ describe("routeForIncomingLink", () => {
     "/join/k8Qm2/extra",
   ])("leaves %s alone", (path) => {
     expect(routeForIncomingLink(path)).toBe(path);
+  });
+
+  test.each([`everglowmobile://events/roll-1?${"a&".repeat(1100)}`, `/join/${"a".repeat(2100)}`])(
+    "sends a link that is too long to be ours Home",
+    (path) => {
+      expect(routeForIncomingLink(path)).toBe("/");
+    },
+  );
+
+  test("opens an invite with a long query", () => {
+    expect(routeForIncomingLink(`https://everglow.social/join/k8Qm2?utm_source=${"a".repeat(2100)}`)).toBe(
+      "/join/k8Qm2",
+    );
   });
 });

@@ -4,7 +4,9 @@
 # Pair with api-logs.tf: same var.api_log_group_name, same short name in
 # api-log-group.tf. This file only alarms (metric filter + alarm per §3 rule).
 # Saved queries and the dashboard live next door. Moderation is why this file
-# is named for it, but every rule in alerting.md §3 lives here.
+# is named for it, but every rule in alerting.md §3 lives here. What the API
+# can't log itself (no healthy copy, the load balancer's errors, CPU) is in
+# api-service-alerts.tf.
 #
 #   Severity    The alarm name says PAGE or TICKET (alerting.md §2), so the
 #               subject of the email says how fast to act. Both go to the
@@ -137,7 +139,7 @@ locals {
     }
     # Nothing else deletes the dropped objects where the orphan reconciler is off.
     user_account_deletion_outbox_given_up = {
-      severity = var.api_jobs_enabled.photo_orphan_reconciler ? "ticket" : "page"
+      severity = "page"
       event    = "user.account.deletion_outbox.given_up"
       summary  = "S3 refused a deleted account's objects too many times; they were dropped from the outbox and are still stored."
       pattern  = "{ $.event = \"user.account.deletion_outbox.given_up\" }"
@@ -165,7 +167,7 @@ locals {
 
     # Nothing retries a failed purge where the orphan reconciler is off.
     photos_purge_failed = {
-      severity = var.api_jobs_enabled.photo_orphan_reconciler ? "ticket" : "page"
+      severity = "page"
       event    = "user.account.photos_purged"
       summary  = "Photo rows were deleted but some of their S3 objects were not. They are billed orphans until the orphan reconciler takes them."
       pattern  = "{ (($.event = \"user.account.photos_purged\") || ($.event = \"event.photos.purged\") || ($.event = \"event.member.photos_purged\") || ($.event = \"event.gallery.photos_purged\")) && ($.level = ${local.log_level_error}) }"
@@ -218,7 +220,7 @@ locals {
       pattern            = "{ ($.event = \"photo.pending_cleanup.run_completed\") && (($.failed > 0) || ($.expired.failed > 0)) }"
       period             = 3600
       evaluation_periods = 3
-      enabled            = var.api_jobs_enabled.photo_pending_cleanup
+      enabled            = true
     }
     storage_orphan_reconcile_incomplete = {
       severity           = "ticket"
@@ -227,7 +229,7 @@ locals {
       pattern            = "{ ($.event = \"storage.orphan_reconcile.run_completed\") && (($.failed > 0) || ($.completed IS FALSE)) }"
       period             = 86400
       evaluation_periods = 3
-      enabled            = var.api_jobs_enabled.photo_orphan_reconciler
+      enabled            = true
     }
 
     # --- Notifications (docs/notifications.md §4) ----------------------------
@@ -248,7 +250,7 @@ locals {
       event    = "notification.credentials_invalid"
       summary  = "Apple or Google refused our push credentials. Pushes on that platform fail until the APNs key or FCM credentials in EAS are fixed."
       pattern  = "{ $.event = \"notification.credentials_invalid\" }"
-      enabled  = var.api_jobs_enabled.notification_sender
+      enabled  = true
     }
 
     # --- Requests --------------------------------------------------------------
@@ -286,14 +288,14 @@ locals {
   }
 
   # Every scheduled job (alerting.md, "Scheduler heartbeats"). `enabled` is
-  # whether the environment runs it, mirroring the flags in the Copilot manifest.
-  api_jobs = {
+  # whether that environment runs it, mirroring the flags in the Copilot manifest.
+  api_job_catalog = {
     user_account_deletion_reconcile = {
       event_prefix   = "user.account.deletion_reconcile"
       name           = "account deletion reconciler"
       interval       = 3600
       severity       = "page"
-      enabled        = var.api_jobs_enabled.account_deletion_reconciler
+      flag           = "account_deletion_reconciler"
       disabled_event = "user.account.deletion_reconciler.disabled"
     }
     photo_pending_cleanup = {
@@ -301,7 +303,7 @@ locals {
       name           = "pending photo cleanup"
       interval       = 3600
       severity       = "ticket"
-      enabled        = var.api_jobs_enabled.photo_pending_cleanup
+      flag           = "photo_pending_cleanup"
       disabled_event = null
     }
     storage_orphan_reconcile = {
@@ -309,7 +311,7 @@ locals {
       name           = "orphaned S3 object reconciler"
       interval       = 86400
       severity       = "ticket"
-      enabled        = var.api_jobs_enabled.photo_orphan_reconciler
+      flag           = "photo_orphan_reconciler"
       disabled_event = null
     }
     # Runs the 24-hour and 48-hour moderation deadlines, so it pages.
@@ -318,7 +320,7 @@ locals {
       name           = "stale report check"
       interval       = 3600
       severity       = "page"
-      enabled        = true
+      flag           = null
       disabled_event = null
     }
     event_gallery_close = {
@@ -326,15 +328,33 @@ locals {
       name           = "gallery close job"
       interval       = 3600
       severity       = "ticket"
-      enabled        = var.api_jobs_enabled.gallery_close
+      flag           = "gallery_close"
       disabled_event = "event.gallery_close.disabled"
+    }
+    # No flag: these two always run. The first runs more often than its
+    # interval here, so that one slow run can't raise the alarm.
+    event_gallery_open_notify = {
+      event_prefix   = "event.gallery_open_notify"
+      name           = "gallery open notice job"
+      interval       = 900
+      severity       = "ticket"
+      flag           = null
+      disabled_event = null
+    }
+    event_gallery_closing_reminder = {
+      event_prefix   = "event.gallery_closing_reminder"
+      name           = "gallery closing reminder job"
+      interval       = 900
+      severity       = "ticket"
+      flag           = null
+      disabled_event = null
     }
     report_evidence_job = {
       event_prefix   = "report.evidence_job"
       name           = "evidence job"
       interval       = 86400
       severity       = "ticket"
-      enabled        = var.api_jobs_enabled.moderation_evidence_job
+      flag           = "moderation_evidence_job"
       disabled_event = "report.evidence_job.disabled"
     }
     photo_hash_backfill = {
@@ -342,7 +362,7 @@ locals {
       name           = "photo hash backfill"
       interval       = 3600
       severity       = "ticket"
-      enabled        = var.api_jobs_enabled.photo_hash_backfill
+      flag           = "photo_hash_backfill"
       disabled_event = "photo.hash_backfill.disabled"
     }
     # The send and receipts jobs share NOTIFICATIONS_SENDER_ENABLED; the
@@ -352,7 +372,7 @@ locals {
       name           = "notification sender"
       interval       = 60
       severity       = "ticket"
-      enabled        = var.api_jobs_enabled.notification_sender
+      flag           = "notification_sender"
       disabled_event = "notification.sender.disabled"
     }
     notification_receipts = {
@@ -360,7 +380,7 @@ locals {
       name           = "notification receipts job"
       interval       = 900
       severity       = "ticket"
-      enabled        = var.api_jobs_enabled.notification_sender
+      flag           = "notification_sender"
       disabled_event = null
     }
     notification_retention = {
@@ -368,9 +388,15 @@ locals {
       name           = "notification retention job"
       interval       = 86400
       severity       = "ticket"
-      enabled        = true
+      flag           = null
       disabled_event = null
     }
+  }
+
+  api_jobs = {
+    for key, job in local.api_job_catalog : key => merge(job, {
+      enabled = job.flag == null ? true : var.api_jobs_enabled[job.flag]
+    })
   }
 
   # Two failed runs in a row, for every job: a disabled job logs nothing.
@@ -386,7 +412,8 @@ locals {
   }
 
   # No run_completed for two intervals (2 min for the notification sender,
-  # 30 min for receipts, 2 h hourly, 48 h daily), where the job is on.
+  # 30 min for receipts, gallery open notices and closing reminders, 2 h hourly, 48 h daily),
+  # where the job is on.
   api_job_heartbeat_alerts = {
     for key, job in local.api_jobs : "${key}_heartbeat" => {
       severity            = job.severity
@@ -418,7 +445,19 @@ locals {
       local.api_job_failure_alerts,
       local.api_job_heartbeat_alerts,
       local.api_job_disabled_alerts,
-    ) : key => merge(local.api_alert_defaults, alert)
+      ) : key => merge(local.api_alert_defaults, alert, {
+        severity = (
+          contains(["user_account_deletion_outbox_given_up", "photos_purge_failed"], key) && var.api_jobs_enabled.photo_orphan_reconciler
+          ? "ticket"
+          : alert.severity
+        )
+        enabled = (
+          key == "photo_pending_cleanup_item_failures" ? var.api_jobs_enabled.photo_pending_cleanup :
+          key == "storage_orphan_reconcile_incomplete" ? var.api_jobs_enabled.photo_orphan_reconciler :
+          key == "notification_credentials_invalid" ? var.api_jobs_enabled.notification_sender :
+          try(alert.enabled, true)
+        )
+    })
   }
 
   api_alarms = {
@@ -471,6 +510,142 @@ resource "aws_cloudwatch_metric_alarm" "api" {
   alarm_description   = each.value.description
   namespace           = local.api_metric_namespace
   metric_name         = aws_cloudwatch_log_metric_filter.api[each.key].metric_transformation[0].name
+  statistic           = "Sum"
+  period              = each.value.period
+  evaluation_periods  = each.value.evaluation_periods
+  datapoints_to_alarm = each.value.evaluation_periods
+  comparison_operator = each.value.comparison_operator
+  threshold           = each.value.threshold
+  treat_missing_data  = each.value.treat_missing_data
+  alarm_actions       = [aws_sns_topic.security_alerts.arn]
+
+  tags = {
+    Severity = each.value.severity
+  }
+
+  lifecycle {
+    precondition {
+      condition     = length(each.value.description) <= 1024
+      error_message = "The description of ${each.value.name} is over CloudWatch's 1024 characters; shorten its summary or set link_pattern."
+    }
+  }
+}
+
+# --- Production: the same rules, against the production log group ------------
+
+locals {
+  production_api_metric_namespace = "Everglow/${local.production_api_log_name_prefix}"
+  production_api_log_group_exists = contains(tolist(data.aws_cloudwatch_log_groups.production_api.log_group_names), var.production_api_log_group_name)
+  production_api_log_console      = "https://${local.region}.console.aws.amazon.com/cloudwatch/home?region=${local.region}#logsV2:log-groups/log-group/${replace(urlencode(urlencode(var.production_api_log_group_name)), "%", "$")}/log-events$3FfilterPattern$3D"
+
+  production_api_jobs = {
+    for key, job in local.api_job_catalog : key => merge(job, {
+      enabled = job.flag == null ? true : var.production_api_jobs_enabled[job.flag]
+    })
+  }
+
+  production_api_job_failure_alerts = {
+    for key, job in local.production_api_jobs : "${key}_run_failed" => {
+      severity           = job.severity
+      event              = "${job.event_prefix}.run_failed"
+      summary            = "The ${job.name} threw on two runs in a row."
+      pattern            = "{ $.event = \"${job.event_prefix}.run_failed\" }"
+      period             = job.interval
+      evaluation_periods = 2
+    }
+  }
+
+  production_api_job_heartbeat_alerts = {
+    for key, job in local.production_api_jobs : "${key}_heartbeat" => {
+      severity            = job.severity
+      event               = "${job.event_prefix}.run_completed"
+      summary             = "The ${job.name} has not completed a run for two intervals. Check the service is up and the job's flag is set."
+      pattern             = "{ $.event = \"${job.event_prefix}.run_completed\" }"
+      period              = job.interval
+      evaluation_periods  = 2
+      comparison_operator = "LessThanThreshold"
+      treat_missing_data  = "breaching"
+      enabled             = job.enabled
+    }
+  }
+
+  production_api_job_disabled_alerts = {
+    for key, job in local.production_api_jobs : "${key}_disabled" => {
+      severity = job.severity
+      event    = job.disabled_event
+      summary  = "The ${job.name} is switched off in an environment that should run it. Set its flag and redeploy."
+      pattern  = "{ $.event = \"${job.disabled_event}\" }"
+      enabled  = job.enabled
+    } if job.disabled_event != null
+  }
+
+  production_api_alarm_definitions = {
+    for key, alert in merge(
+      local.api_event_alerts,
+      local.production_api_job_failure_alerts,
+      local.production_api_job_heartbeat_alerts,
+      local.production_api_job_disabled_alerts,
+      ) : key => merge(local.api_alert_defaults, alert, {
+        severity = (
+          contains(["user_account_deletion_outbox_given_up", "photos_purge_failed"], key) && var.production_api_jobs_enabled.photo_orphan_reconciler
+          ? "ticket"
+          : alert.severity
+        )
+        enabled = (
+          key == "photo_pending_cleanup_item_failures" ? var.production_api_jobs_enabled.photo_pending_cleanup :
+          key == "storage_orphan_reconcile_incomplete" ? var.production_api_jobs_enabled.photo_orphan_reconciler :
+          key == "notification_credentials_invalid" ? var.production_api_jobs_enabled.notification_sender :
+          try(alert.enabled, true)
+        )
+    })
+  }
+
+  production_api_alarms = {
+    for key, alert in local.production_api_alarm_definitions : key => merge(alert, {
+      name = "${local.production_api_log_name_prefix}-${alert.severity}-${replace(key, "_", "-")}"
+      description = join(" ", [
+        "[${upper(alert.severity)}]",
+        alert.summary,
+        "What to do: api/docs/alerting.md, ${alert.event}.",
+        "Log lines: ${local.production_api_log_console}${replace(urlencode(replace(urlencode(coalesce(alert.link_pattern, alert.pattern)), "+", "%20")), "%", "$")}",
+      ])
+    }) if alert.enabled && local.production_api_log_group_exists
+  }
+}
+
+data "aws_cloudwatch_log_groups" "production_api" {
+  log_group_name_prefix = var.production_api_log_group_name
+}
+
+check "production_api_log_group_exists" {
+  assert {
+    condition     = local.production_api_log_group_exists
+    error_message = "Log group ${var.production_api_log_group_name} does not exist, so no production API log alerts were planned. Deploy the service with Copilot, then apply again."
+  }
+}
+
+resource "aws_cloudwatch_log_metric_filter" "production_api" {
+  for_each = local.production_api_alarms
+
+  name           = each.value.name
+  log_group_name = var.production_api_log_group_name
+  pattern        = each.value.pattern
+
+  metric_transformation {
+    namespace = local.production_api_metric_namespace
+    name      = each.key
+    value     = "1"
+    unit      = "Count"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "production_api" {
+  for_each = local.production_api_alarms
+
+  alarm_name          = each.value.name
+  alarm_description   = each.value.description
+  namespace           = local.production_api_metric_namespace
+  metric_name         = aws_cloudwatch_log_metric_filter.production_api[each.key].metric_transformation[0].name
   statistic           = "Sum"
   period              = each.value.period
   evaluation_periods  = each.value.evaluation_periods

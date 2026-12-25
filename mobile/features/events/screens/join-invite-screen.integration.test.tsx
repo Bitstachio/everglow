@@ -1,6 +1,7 @@
 import "../testing/native-mocks";
 import { createApiError } from "@/lib/api/errors";
 import { clearPendingInvite, takePendingInvite } from "@/lib/pending-invite";
+import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
 // Integration tests compose the real screen with its data hooks.
 // eslint-disable-next-line no-restricted-imports
@@ -38,6 +39,8 @@ jest.mock("expo-router", () => ({
     canGoBack: () => mockRouter.canGoBack(),
   },
   useLocalSearchParams: () => ({ token: mockToken }),
+  useNavigation: () => ({ isFocused: () => true }),
+  useFocusEffect: jest.fn(),
 }));
 
 const previewed = (overrides: Partial<InvitePreviewResponseDto> = {}) =>
@@ -162,6 +165,25 @@ describe("06.6 Joining", () => {
     pending.resolve({ data: { data: buildEvent({ id: "roll-1" }) } });
   });
 
+  test("joins once when two taps land together", async () => {
+    mockJoin.mockReturnValue(new Promise(() => {}));
+    await renderScreen();
+    await screen.findByText("Sam & Jo’s wedding");
+    await pressTwice(screen.getByRole("button", { name: "Join and add photos" }));
+    await waitFor(() => expect(mockJoin).toHaveBeenCalled());
+    expect(mockJoin).toHaveBeenCalledTimes(1);
+  });
+
+  test("a failed join can be tried again", async () => {
+    mockJoin.mockRejectedValueOnce(new Error("Offline"));
+    await renderScreen();
+    await screen.findByText("Sam & Jo’s wedding");
+    await press("Join and add photos");
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+    await press("Join and add photos");
+    await waitFor(() => expect(mockJoin).toHaveBeenCalledTimes(2));
+  });
+
   test("shows the roll as it is now when it changed since the envelope opened", async () => {
     mockJoin.mockImplementation(() => refused(403, "EVENT_MEMBER_LIMIT_REACHED"));
     await renderScreen();
@@ -243,12 +265,12 @@ describe("Refusals", () => {
     expect(mockRouter.replace).toHaveBeenCalledWith("/join");
   });
 
-  test("06.10 removed by an organizer", async () => {
+  test("removed from the event, without saying who did it", async () => {
     mockPreview.mockImplementation(() => previewed({ state: "REMOVED_FROM_EVENT" }));
     await renderScreen();
 
     expect(
-      await screen.findByText("An organizer removed you from this event. Only an organizer can let you back in."),
+      await screen.findByText("You were removed from this event. Only an organizer can let you back in."),
     ).toBeOnTheScreen();
     expect(stampText("Removed")).toBeOnTheScreen();
   });
@@ -444,7 +466,7 @@ describe("06.3 Not signed in yet", () => {
     expect(screen.getByLabelText("A sealed invite")).toBeOnTheScreen();
     expect(screen.getByRole("header", { name: "You’ve been invited\nto an event." })).toBeOnTheScreen();
     expect(screen.getByText("Sign in to open the invite and see whose it is.")).toBeOnTheScreen();
-    expect(stampText("Sealed")).toBeOnTheScreen();
+    expect(stampText("for you")).toBeOnTheScreen();
     expect(screen.queryByText("— — —")).not.toBeOnTheScreen();
     expect(mockPreview).not.toHaveBeenCalled();
   });

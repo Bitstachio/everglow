@@ -2,13 +2,13 @@ import { I18nProvider } from "@/providers/i18n-provider";
 import { act, renderHook } from "@testing-library/react-native";
 import { useProfileScreen } from "./use-profile-screen";
 
-const mockPush = jest.fn();
+const mockNavigate = jest.fn();
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
 let mockCanGoBack = true;
 jest.mock("expo-router", () => ({
   router: {
-    push: (path: string) => mockPush(path),
+    navigate: (path: string) => mockNavigate(path),
     back: () => mockBack(),
     replace: (path: string) => mockReplace(path),
     canGoBack: () => mockCanGoBack,
@@ -41,10 +41,12 @@ jest.mock("@/context/auth-context", () => ({
     isSuspended: false,
   }),
 }));
+let mockLimit: number | null = 2;
+let mockActive = 1;
 jest.mock("../api/queries", () => ({
   useBlocksQuery: () => ({ data: [{ userId: "u2" }, { userId: "u3" }] }),
   useMyLimitsQuery: () => ({
-    data: { plan: "FREE", limits: { activeEvents: 2 }, usage: { activeEvents: 1 } },
+    data: { plan: "FREE", limits: { activeEvents: mockLimit }, usage: { activeEvents: mockActive } },
   }),
 }));
 const mockChangePassword = jest.fn();
@@ -64,6 +66,8 @@ beforeEach(() => {
   mockLogout.mockResolvedValue(undefined);
   mockSub = "auth0|user-1";
   mockCanGoBack = true;
+  mockLimit = 2;
+  mockActive = 1;
 });
 
 test.each([
@@ -73,7 +77,7 @@ test.each([
 ] as const)("%s opens %s", async (handler, path) => {
   const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
   result.current[handler]();
-  expect(mockPush).toHaveBeenCalledWith(path);
+  expect(mockNavigate).toHaveBeenCalledWith(path);
 });
 
 test.each([
@@ -84,14 +88,14 @@ test.each([
   const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
   result.current[handler]();
   expect(mockOpenBrowser).toHaveBeenCalledWith(url);
-  expect(mockPush).not.toHaveBeenCalled();
+  expect(mockNavigate).not.toHaveBeenCalled();
 });
 
 test("an email and password account opens Auth0's page for Password", async () => {
   const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
   result.current.onOpenPassword?.();
   expect(mockChangePassword).toHaveBeenCalledTimes(1);
-  expect(mockPush).not.toHaveBeenCalled();
+  expect(mockNavigate).not.toHaveBeenCalled();
 });
 
 test("an Apple or Google account's Password names the provider and opens nothing", async () => {
@@ -104,7 +108,7 @@ test("an Apple or Google account's Password names the provider and opens nothing
   await rerender({});
   expect(result.current.passwordProvider).toBe("Managed by Google");
   expect(result.current.onOpenPassword).toBeUndefined();
-  expect(mockPush).not.toHaveBeenCalled();
+  expect(mockNavigate).not.toHaveBeenCalled();
 });
 
 test("an email and password account's Password row has no provider value", async () => {
@@ -144,4 +148,14 @@ test("shows the sign-in email, usage and blocked count", async () => {
   expect(result.current.usageLabel).toBe("Usage");
   expect(result.current.usageValue).toBe("1 / 2 events");
   expect(result.current.blockedCount).toBe(2);
+});
+
+test.each([
+  [1, "1 event"],
+  [4, "4 events"],
+])("shows how many events run when the account has no cap: %i", async (active, value) => {
+  mockLimit = null;
+  mockActive = active;
+  const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
+  expect(result.current.usageValue).toBe(value);
 });

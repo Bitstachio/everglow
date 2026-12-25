@@ -1,4 +1,5 @@
 import { createApiError } from "@/lib/api/errors";
+import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
 import { fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
 import { KEYBOARD_HEIGHT, keyboardLift, openKeyboard } from "@/testing/keyboard";
@@ -60,7 +61,7 @@ const initialMetrics = {
   insets: { top: 47, left: 0, right: 0, bottom: 34 },
 };
 /** Leave the name out of `draft` to take it from the sign-in. */
-const renderStep = (username = "", draft: { name?: string } = { name: "Maya Chen" }) =>
+const renderStep = (username = "", draft: { name?: string; acceptedTerms?: boolean } = { name: "Maya Chen" }) =>
   renderWithI18n(<OnboardingDetailsScreen />, {
     wrapper: ({ children }: { children: ReactNode }) => (
       <SafeAreaProvider initialMetrics={initialMetrics}>
@@ -208,6 +209,14 @@ test("Continue waits for an available name and the terms, completes onboarding, 
   expect(mockReplace).toHaveBeenCalledWith("/onboarding/photo");
 });
 
+test("two quick taps on Continue send one sign-up", async () => {
+  mockAvailability.mockReturnValue(state({ status: "available", username: "maya.c", canSubmit: true }));
+  mockCompleteOnboarding.mockReturnValue(new Promise(() => {}));
+  await renderStep("maya.c", { name: "Maya Chen", acceptedTerms: true });
+  await pressTwice(screen.getByRole("button", { name: "Continue" }));
+  expect(mockCompleteOnboarding).toHaveBeenCalledTimes(1);
+});
+
 test("Continue also waits for a name of two characters", async () => {
   const user = userEvent.setup();
   mockAvailability.mockReturnValue(state({ status: "available", username: "maya.chen", canSubmit: true }));
@@ -250,7 +259,7 @@ test("an onboarding that already went through goes on to the photo", async () =>
   const user = userEvent.setup();
   mockAvailability.mockReturnValue(state({ status: "available", username: "maya.chen", canSubmit: true }));
   mockCompleteOnboarding.mockRejectedValue(createApiError("exists", { status: 409, code: "DETAILS_ALREADY_EXIST" }));
-  mockRefreshProfile.mockResolvedValue(null);
+  mockRefreshProfile.mockResolvedValue({ id: "user-1", isOnboarded: true });
   await renderStep("maya.chen");
 
   await user.press(screen.getByRole("checkbox", { name: "I agree to the terms and the privacy policy" }));
@@ -261,18 +270,24 @@ test("an onboarding that already went through goes on to the photo", async () =>
   expect(mockAlert).not.toHaveBeenCalled();
 });
 
-test("goes on to the photo even if reloading the finished profile fails", async () => {
+test.each([
+  ["the API fails", () => mockRefreshProfile.mockResolvedValueOnce(null)],
+  ["there is no connection", () => mockRefreshProfile.mockRejectedValueOnce(new Error("offline"))],
+])("a finished profile that can't be reloaded because %s says so, and Continue tries again", async (_why, fail) => {
   const user = userEvent.setup();
   mockAvailability.mockReturnValue(state({ status: "available", username: "maya.chen", canSubmit: true }));
   mockCompleteOnboarding.mockRejectedValue(createApiError("exists", { status: 409, code: "DETAILS_ALREADY_EXIST" }));
-  mockRefreshProfile.mockRejectedValue(new Error("offline"));
+  fail();
   await renderStep("maya.chen");
 
   await user.press(screen.getByRole("checkbox", { name: "I agree to the terms and the privacy policy" }));
   await user.press(screen.getByRole("button", { name: "Continue" }));
+  await waitFor(() => expect(mockAlert).toHaveBeenCalledTimes(1));
+  expect(mockReplace).not.toHaveBeenCalled();
 
+  mockRefreshProfile.mockResolvedValue({ id: "user-1", isOnboarded: true });
+  await user.press(screen.getByRole("button", { name: "Continue" }));
   await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/onboarding/photo"));
-  expect(mockAlert).not.toHaveBeenCalled();
 });
 
 test("any other failure is said in an alert", async () => {

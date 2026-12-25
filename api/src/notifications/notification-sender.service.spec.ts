@@ -317,7 +317,7 @@ describe("NotificationSenderService", () => {
       await service.sendPending();
 
       expect(render).toHaveBeenCalledTimes(1);
-      expect(render).toHaveBeenCalledWith({ nonce: "n1" }, "en");
+      expect(render).toHaveBeenCalledWith({ nonce: "n1" }, "en", null);
       const [messages] = expo.send.mock.calls[0] as [{ body: string }[]];
       expect(messages[0].body).toBe(messages[1].body);
     });
@@ -794,6 +794,34 @@ describe("NotificationSenderService", () => {
       expect(result).toMatchObject({ sent: 1, skipped: 0 });
     });
 
+    describe("what it says and opens, by the recipient's role as it is sent", () => {
+      const eventId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+
+      const sentMessage = async (type: NotificationType, role: AccessLevel | null) => {
+        claimOnce(claim({ type, data: { eventId, photoId: "p1", reportId: "r1" } }));
+        withMember(role === null ? [] : [{ eventId, accessLevel: role }]);
+        expo.send.mockResolvedValue([{ status: "ok", id: "ticket-1" }]);
+        await service.sendPending();
+        return (expo.send.mock.calls as unknown as [[{ body: string; data: { url: string } }]][])[0][0][0];
+      };
+
+      it.each([
+        [AccessLevel.ORGANIZER, "Add your photos."],
+        [AccessLevel.PARTICIPANT, "Add your photos."],
+        [AccessLevel.VIEWER, "See the photos as people add them."],
+      ])("tells a %s that an event opened: %s", async (role, body) => {
+        expect((await sentMessage(NotificationType.GALLERY_OPENED, role)).body).toBe(body);
+      });
+
+      it.each([
+        [NotificationType.MEMBER_REMOVED, null, "/"],
+        [NotificationType.PHOTO_REMOVED, null, "/"],
+        [NotificationType.PHOTO_REMOVED, AccessLevel.PARTICIPANT, `/events/${eventId}`],
+      ])("opens from %s for role %s: %s", async (type, role, url) => {
+        expect((await sentMessage(type, role)).data.url).toBe(url);
+      });
+    });
+
     const suspended = { ...liveEvent, suspendedAt: new Date("2026-11-05T11:00:00.000Z") };
     const closed = { ...liveEvent, galleryClosedAt: new Date("2026-11-05T11:00:00.000Z") };
     const pastClosingTime = { ...liveEvent, galleryClosesAt: new Date(Date.now() - 1000) };
@@ -923,6 +951,92 @@ describe("NotificationSenderService", () => {
 
       expect(second).toBe(first);
       await first;
+    });
+  });
+
+  describe("sendDue, the minute tick", () => {
+    const start = new Date("2026-12-01T10:00:20.000Z");
+    const at = (time: string) => jest.setSystemTime(new Date(`2026-12-01T${time}.000Z`));
+    /** Runs the tick; the number of times it looked in the outbox. */
+    const looksAt = async (time: string) => {
+      at(time);
+      prisma.$queryRaw.mockClear();
+      await service.sendDue();
+      return prisma.$queryRaw.mock.calls.length;
+    };
+    const unsentDueAt = (nextAttemptAt: Date | null) =>
+      prisma.notification.findFirst.mockResolvedValue((nextAttemptAt && { nextAttemptAt }) as never);
+
+    beforeEach(() => {
+      jest.useFakeTimers({ now: start });
+      prisma.$queryRaw.mockResolvedValue([] as never);
+      unsentDueAt(null);
+    });
+
+    afterEach(() => jest.useRealTimers());
+
+    it("leaves the database alone while nothing waits, and looks again on the quarter hour", async () => {
+      expect(await looksAt("10:00:20")).toBe(1); // The first tick after boot.
+      prisma.notification.findFirst.mockClear();
+
+      for (const time of ["10:01:00", "10:07:00", "10:14:00"]) expect(await looksAt(time)).toBe(0);
+      expect(prisma.notification.findFirst).not.toHaveBeenCalled();
+      await expect(service.sendDue()).resolves.toMatchObject({ claimed: 0, sent: 0 });
+
+      expect(await looksAt("10:15:00")).toBe(1);
+      expect(await looksAt("10:16:00")).toBe(0);
+    });
+
+    it("looks in the minute an unsent notification is due", async () => {
+      unsentDueAt(new Date("2026-12-01T10:05:00.000Z"));
+      expect(await looksAt("10:00:20")).toBe(1);
+
+      expect(await looksAt("10:04:00")).toBe(0);
+      expect(await looksAt("10:05:00")).toBe(1);
+      expect(prisma.notification.findFirst).toHaveBeenCalledWith({
+        where: { status: NotificationStatus.PENDING },
+        orderBy: { nextAttemptAt: "asc" },
+        select: { nextAttemptAt: true },
+      });
+    });
+
+    it("keeps looking while another pass holds a notification that is due", async () => {
+      unsentDueAt(new Date("2026-12-01T09:59:00.000Z"));
+
+      for (const time of ["10:00:20", "10:01:00", "10:02:00"]) expect(await looksAt(time)).toBe(1);
+    });
+
+    it("sends what a kick brings at once, and learns from that run when to look next", async () => {
+      await looksAt("10:00:20");
+      at("10:03:30");
+      unsentDueAt(new Date("2026-12-01T10:08:00.000Z"));
+      prisma.$queryRaw.mockClear();
+
+      service.kick();
+      await service.whenIdle();
+
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(await looksAt("10:07:00")).toBe(0);
+      expect(await looksAt("10:08:00")).toBe(1);
+    });
+
+    it("looks again at the next tick after a run that failed", async () => {
+      await looksAt("10:00:20");
+      at("10:15:00");
+      prisma.$queryRaw.mockRejectedValueOnce(new Error("db down"));
+      await expect(service.sendDue()).rejects.toThrow("db down");
+
+      expect(await looksAt("10:16:00")).toBe(1);
+    });
+
+    it("looks again at the next tick after a run that stopped at its last full batch", async () => {
+      for (let batch = 0; batch < NOTIFICATION_SEND_MAX_BATCHES_PER_RUN; batch++) {
+        prisma.$queryRaw.mockResolvedValueOnce(claimBatch(NOTIFICATION_SEND_BATCH_SIZE, batch) as never);
+      }
+      prisma.user.findMany.mockResolvedValue([]);
+      expect(await looksAt("10:00:20")).toBe(NOTIFICATION_SEND_MAX_BATCHES_PER_RUN);
+
+      expect(await looksAt("10:01:00")).toBe(1);
     });
   });
 

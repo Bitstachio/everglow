@@ -25,9 +25,11 @@ jobs:
       api: ${{ steps.filter.outputs.api }}
       mobile: ${{ steps.filter.outputs.mobile }}
       functions: ${{ steps.filter.outputs.functions }}
+      landing: ${{ steps.filter.outputs.landing }}
+      admin: ${{ steps.filter.outputs.admin }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dorny/paths-filter@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
         id: filter
         with:
           filters: |
@@ -42,6 +44,13 @@ jobs:
               - 'functions/**'
               # The job also validates the Terraform, which deploys the function.
               - 'infra/**'
+              - '.github/workflows/**'
+            landing:
+              - 'landing/**'
+              - '.github/workflows/**'
+            admin:
+              - 'admin/**'
+              - 'api/openapi/**'
               - '.github/workflows/**'
             mobile:
               - 'mobile/**'
@@ -62,13 +71,13 @@ jobs:
       run:
         working-directory: api
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           version: 11.25.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
           cache: pnpm
@@ -96,24 +105,11 @@ jobs:
 
       - run: pnpm run build
 
-      - name: Validate docker-compose config
-        # compose requires .env to exist (env_file); stub it from the example
-        run: cp .env.example .env && docker compose config -q
-
-      - uses: docker/setup-buildx-action@v3
-
-      - name: Docker image builds
-        uses: docker/build-push-action@v6
-        with:
-          context: api
-          target: production
-          push: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
       # Last step: only reached when the whole job is green.
       - name: Post coverage comment on PR
         if: github.event_name == 'pull_request'
+        # A fork PR's read-only token can't comment; don't fail the job for it.
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -124,14 +120,51 @@ jobs:
           "Unit suite only; controllers are exercised by the integration suite."
           "Unit=coverage/coverage-summary.json"
 
+  # Its own job: the image installs and builds by itself, so it needn't wait for the tests.
+  api-image:
+    name: API Docker image
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Validate docker-compose config
+        # compose requires .env to exist (env_file); stub it from the example
+        run: cp .env.example .env && docker compose config -q
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Docker image builds
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: api
+          target: production
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
   # The locks, claims and raw SQL the other suites mock, on a real Postgres.
   # Its own job: it needs a database, and it would slow the API job down.
+  # The files share one database, so they run one after another. The two slowest
+  # take as long as all the others together, so each half has its own machine.
   api-database:
-    name: API database tests
+    name: API database tests (${{ matrix.half }})
     needs: changes
     if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - half: slowest files
+            files: own-report-secrecy access-matrix
+          - half: other files
+            files: --testPathIgnorePatterns own-report-secrecy access-matrix
     services:
       postgres:
         image: postgres:16
@@ -152,38 +185,37 @@ jobs:
       run:
         working-directory: api
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           version: 11.25.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
           cache: pnpm
           cache-dependency-path: api/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec prisma migrate deploy
-      - run: pnpm run test:db
+      - run: pnpm run test:db ${{ matrix.files }}
 
   mobile:
     name: Mobile
     needs: changes
     if: needs.changes.outputs.mobile == 'true'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: write # coverage comment
+    outputs:
+      coverage: ${{ steps.coverage.outputs.total }}
     defaults:
       run:
         working-directory: mobile
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           version: 11.25.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
           cache: pnpm
@@ -201,27 +233,72 @@ jobs:
         background: true
       - wait-all:
 
-      # Sequential: RNTL suites starve if they share a 2-core runner with tsc/lint
-      # Coverage settings live in jest.coverage.js; collecting them adds no
-      # measurable time to either suite.
+      # After the checks, not beside them: RNTL suites starve if they share the
+      # machine with tsc and lint. Coverage settings live in jest.coverage.js;
+      # collecting them adds no measurable time to either suite.
       - name: Unit tests
         run: pnpm test --maxWorkers=2 --coverage
-      - name: Integration tests
-        run: pnpm test:integration --coverage
+      - id: coverage
+        run: echo "total=$(jq -c '{total}' coverage/unit/coverage-summary.json)" >> "$GITHUB_OUTPUT"
 
-      # Last step: only reached when the whole job is green.
+  # Its own job: this suite takes as long as the checks and unit tests together.
+  mobile-integration:
+    name: Mobile integration tests
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      coverage: ${{ steps.coverage.outputs.total }}
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11.25.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: mobile/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm test:integration --coverage
+      - id: coverage
+        run: echo "total=$(jq -c '{total}' coverage/integration/coverage-summary.json)" >> "$GITHUB_OUTPUT"
+
+  # One comment with both suites. CI doesn't wait for it, as it checks nothing.
+  mobile-coverage:
+    name: Mobile coverage comment
+    needs: [mobile, mobile-integration]
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    # A fork PR's read-only token can't comment; don't fail the run for it.
+    continue-on-error: true
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Post coverage comment on PR
-        if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: >-
-          bash ../.github/scripts/post-coverage-comment.sh
-          everglow-mobile-coverage
-          "Mobile test coverage"
-          "Same source files measured by each suite; screens are mostly exercised by the integration suite. Excludes the generated API client."
-          "Unit=coverage/unit/coverage-summary.json"
-          "Integration=coverage/integration/coverage-summary.json"
+          UNIT: ${{ needs.mobile.outputs.coverage }}
+          INTEGRATION: ${{ needs.mobile-integration.outputs.coverage }}
+        run: |
+          printf '%s' "$UNIT" > unit.json
+          printf '%s' "$INTEGRATION" > integration.json
+          bash .github/scripts/post-coverage-comment.sh \
+            everglow-mobile-coverage \
+            "Mobile test coverage" \
+            "Same source files measured by each suite; screens are mostly exercised by the integration suite. Excludes the generated API client." \
+            "Unit=unit.json" \
+            "Integration=integration.json"
 
   functions:
     name: Functions
@@ -229,26 +306,134 @@ jobs:
     if: needs.changes.outputs.functions == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           version: 11.25.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
       - run: pnpm install --frozen-lockfile
         working-directory: functions/image-processor
       - run: pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build
         working-directory: functions/image-processor
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
         with:
           terraform_version: "1.13.3"
       - run: terraform fmt -check && terraform init -backend=false && terraform validate
         working-directory: infra
+      - run: terraform fmt -check && terraform init -backend=false && terraform validate
+        working-directory: infra/auth0
+
+  landing:
+    name: Landing
+    needs: changes
+    if: needs.changes.outputs.landing == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: landing
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: landing/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check && pnpm lint && pnpm build
+      # The tests use Node alone, so the worker's packages aren't installed.
+      - run: pnpm test
+        working-directory: landing/workers/waitlist
+
+  admin:
+    name: Admin
+    needs: changes
+    if: needs.changes.outputs.admin == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: admin
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: admin/.nvmrc
+          cache: pnpm
+          cache-dependency-path: admin/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Generated API types are up to date
+        run: pnpm api:check
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+  admin-database:
+    name: Admin database tests
+    needs: changes
+    if: needs.changes.outputs.admin == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: admin
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 2s --health-retries 30
+    env:
+      WORK_TEST_SERVER_URL: postgresql://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: admin/.nvmrc
+          cache: pnpm
+          cache-dependency-path: admin/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:db
+
+  admin-secrets:
+    name: Admin secret scan
+    needs: changes
+    if: needs.changes.outputs.admin == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # Every commit: a secret that was added and then removed is still public.
+          fetch-depth: 0
+      - name: Install gitleaks
+        run: |
+          curl -fsSL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum --check
+          tar -xzf gitleaks.tar.gz -C "$RUNNER_TEMP" gitleaks
+      # Scan the monorepo history, but only the commits that touch admin/.
+      - run: '"$RUNNER_TEMP/gitleaks" git --redact --verbose --config admin/.gitleaks.toml --log-opts="-- admin" .'
 
   ci-success:
     name: CI
-    needs: [changes, api, api-database, mobile, functions]
+    needs: [changes, api, api-image, api-database, mobile, mobile-integration, functions, landing, admin, admin-database, admin-secrets]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -267,9 +452,15 @@ jobs:
           # not read as a pass, or a PR can merge with nothing tested.
           check_job "Detect changes" "${{ needs.changes.result }}"
           check_job "API" "${{ needs.api.result }}"
+          check_job "API Docker image" "${{ needs.api-image.result }}"
           check_job "API database tests" "${{ needs.api-database.result }}"
           check_job "Mobile" "${{ needs.mobile.result }}"
+          check_job "Mobile integration tests" "${{ needs.mobile-integration.result }}"
           check_job "Functions" "${{ needs.functions.result }}"
+          check_job "Landing" "${{ needs.landing.result }}"
+          check_job "Admin" "${{ needs.admin.result }}"
+          check_job "Admin database tests" "${{ needs.admin-database.result }}"
+          check_job "Admin secret scan" "${{ needs.admin-secrets.result }}"
           if [ "$FAILED" = "1" ]; then
             exit 1
           fi

@@ -5,6 +5,7 @@
  *
  *   DB_TEST_DATABASE_URL=postgresql://…/everglow_dbtest pnpm run test:db
  */
+import { once } from "node:events";
 import { type AddressInfo, connect, createServer, type Server, type Socket } from "node:net";
 import { ConfigService } from "@nestjs/config";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -42,6 +43,9 @@ const silenceableWire = async (target: URL) => {
   return {
     port: (server.address() as AddressInfo).port,
     silence: () => (silenced = new Set(sockets)),
+    /** Once the pool has dropped every connection that went silent. */
+    silentOnesClosed: () =>
+      Promise.all([...silenced].filter(({ closed }) => !closed).map((socket) => once(socket, "close"))),
     close: () => {
       for (const socket of sockets) socket.destroy();
       server.close();
@@ -148,20 +152,29 @@ describeDbSuite("database timeouts")("a database that stops answering", () => {
     const unhandled = jest.fn();
     process.on("unhandledRejection", unhandled);
     try {
-      const running = prisma.$transaction(
-        async (tx) => {
-          await tx.$queryRaw`SELECT 1`;
-          wire.silence();
-          await tx.$queryRaw`SELECT 1`;
-        },
-        { timeout: 500 },
+      const starting: ReturnType<typeof timed>[] = [];
+      const running = await timed(
+        prisma.$transaction(
+          async (tx) => {
+            await tx.$queryRaw`SELECT 1`;
+            // Opens a second connection and leaves it idle, for the transaction that starts in the silence.
+            await prisma.$queryRaw`SELECT 1`;
+            wire.silence();
+            starting.push(
+              timed(prisma.$transaction((other) => other.$queryRaw`SELECT 1`, { maxWait: 300, timeout: 500 })),
+            );
+            await tx.$queryRaw`SELECT 1`;
+          },
+          { timeout: 500 },
+        ),
       );
-      const starting = prisma.$queryRaw`SELECT 1`.then(() =>
-        prisma.$transaction((tx) => tx.$queryRaw`SELECT 1`, { maxWait: 300, timeout: 500 }),
-      );
-      const [first] = await Promise.all([timed(running), timed(starting)]);
-      expect(first.error).not.toBeNull();
-      expect(first.ms).toBeLessThan(DATABASE_QUERY_TIMEOUT_MS + SLACK_MS);
+      expect(running.error).not.toBeNull();
+      expect(running.ms).toBeLessThan(DATABASE_QUERY_TIMEOUT_MS + SLACK_MS);
+      const [started] = await Promise.all(starting);
+      expect(started.error).not.toBeNull();
+      // Both were in use, so both are dropped for not answering, well before the pool would drop them for being idle.
+      const dropped = await timed(wire.silentOnesClosed());
+      expect(dropped.ms).toBeLessThan(SLACK_MS);
       await new Promise((resolve) => setTimeout(resolve, 500));
       expect(unhandled).not.toHaveBeenCalled();
       await expect(prisma.$queryRaw`SELECT 1 AS one`).resolves.toEqual([{ one: 1 }]);

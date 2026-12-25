@@ -43,8 +43,11 @@ If a word could leave someone unsure what will happen, pick a plainer one.
 ## Tone
 
 - Short and a little dry, the way a photo lab writes a note: "Pick up by 17 Nov, then it's gone."
-- Say what happened, then what to do: "An organizer removed you from this event. Only an organizer can let you back in."
+- Say what happened, then what to do: "You were removed from this event. Only an organizer can let you back in."
+- Name who did something only when it can't have been anyone else. An organizer or an Everglow moderator can remove a
+  person, a photo or a cover, so say "You were removed", not "An organizer removed you".
 - Real numbers as they are: "1.2 GB of 3 GB". Never turn storage into a number of photos.
+- Words that fit the number, buttons included: "Delete this photo?" with "Delete it", "Delete 3 photos?" with "Delete them". In the locale files that is a `_one` and an `_other` form.
 - Never imply photos survive a closed event.
 - Don't hard-code plan limits in copy ("2 events", "30 people"). Read them from the API, or leave the number out, so paid plans don't need new strings.
 - No exclamation marks and no emoji.
@@ -73,8 +76,9 @@ opens the event).
 |                   | 20 reports to check        | 3 photos are hidden until you review them. (One: A photo is hidden until you review it.) |
 | `PHOTO_HIDDEN`    | A photo is hidden          | It stays hidden until you review it.                                   |
 | `PHOTO_REMOVED`   | A photo was removed        | One of your photos was removed from an event.                          |
-| `MEMBER_REMOVED`  | Removed from an event      | An organizer removed you. Only an organizer can let you back in.                   |
+| `MEMBER_REMOVED`  | You were removed from an event | Only an organizer can let you back in.                             |
 | `GALLERY_OPENED`  | An event is open           | Add your photos.                                                       |
+|                   |                            | For a viewer: See the photos as people add them.                       |
 | `GALLERY_CLOSING` | An event closes tomorrow   | The photos are removed when it closes. Save the ones you want.         |
 |                   | An event closes today      | The photos are removed when it closes. Save the ones you want.         |
 |                   | An event closes in 7 days  | The photos are removed when it closes. Save the ones you want.         |

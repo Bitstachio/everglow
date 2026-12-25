@@ -6,6 +6,7 @@
 import { PrismaClient } from "generated/prisma/client";
 import { stdSerializers } from "pino-http";
 import { withoutQuery } from "src/common/logging/without-query";
+import { isWriteConflict } from "src/prisma/prisma.errors";
 import { describeDbSuite, newClient } from "./helpers";
 
 describeDbSuite("prisma errors")("A query Prisma refuses (Postgres)", () => {
@@ -34,5 +35,26 @@ describeDbSuite("prisma errors")("A query Prisma refuses (Postgres)", () => {
     expect(logged).not.toContain("Doe");
     expect(logged).toContain("update()");
     expect(logged).toContain("Argument `username`");
+  });
+
+  it("is known as a write conflict when Postgres ended a raw query to resolve a deadlock", async () => {
+    const lockBoth = (first: number, second: number, bothHaveOne: () => Promise<void>) =>
+      prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(4242, ${first}::int)`;
+        await bothHaveOne();
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(4242, ${second}::int)`;
+      });
+    let having = 0;
+    let release: () => void;
+    const both = new Promise<void>((resolve) => (release = resolve));
+    const bothHaveOne = () => {
+      if (++having === 2) release();
+      return both;
+    };
+
+    const outcomes = await Promise.allSettled([lockBoth(1, 2, bothHaveOne), lockBoth(2, 1, bothHaveOne)]);
+
+    const refused = outcomes.flatMap((outcome) => (outcome.status === "rejected" ? [outcome.reason as unknown] : []));
+    expect(refused.map(isWriteConflict)).toEqual([true]);
   });
 });

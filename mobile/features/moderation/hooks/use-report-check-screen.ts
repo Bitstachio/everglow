@@ -1,8 +1,10 @@
 import { useEventParticipantsQuery, useEventPhotosQuery, useEventQuery } from "@/features/events/api/queries";
+import { formatEventMoment } from "@/features/events/lib/event-clock";
 import { useAuth } from "@/context/auth-context";
 import { useLoadFailure } from "@/hooks/use-load-failure";
+import { useOneAtATime } from "@/hooks/use-one-at-a-time";
+import { useWhenInFront } from "@/hooks/use-when-in-front";
 import { getErrorCode, getErrorMessage } from "@/lib/api/errors";
-import { formatDateTime } from "@/lib/format-date";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -32,6 +34,8 @@ export const useReportCheckScreen = () => {
   /** A removal waits for its confirm: the frame (09.10's slip) or the person (11.4's). */
   const [confirming, setConfirming] = useState<"frame" | "person" | null>(null);
   const resolve = useResolveReportMutation();
+  const { start, finish } = useOneAtATime();
+  const whenInFront = useWhenInFront();
 
   const eventQuery = useEventQuery(eventId);
   const participantsQuery = useEventParticipantsQuery(eventId);
@@ -77,32 +81,35 @@ export const useReportCheckScreen = () => {
             : t("decide.topPhotoNoNumber", { count })
           : t("decide.topPerson", { name, count });
 
-  const addedAt = photo ? formatDateTime(photo.createdAt) : null;
+  const addedAt = photo && eventQuery.data ? formatEventMoment(eventQuery.data, photo.createdAt) : null;
 
   const onBack = () =>
     router.canGoBack() ? router.back() : router.replace({ pathname: "/events/[id]/reports", params: { id: eventId } });
 
   const decide = async (action: ResolveReportDto["action"], photos?: MemberPhotos) => {
-    const candidates = group?.decidable ?? [];
-    if (!candidates.length || resolve.isPending) return;
+    if (!group?.decidable.length || !start()) return;
     setError(null);
     let failure: unknown;
+    // Keeping it closes every report on it, so say which was the newest on the screen: the API refuses to close one
+    // that came in since (CHANGED_SINCE_SHOWN). The screen then stays, and the mutation loads the reports again.
+    const shown = action === "DISMISS" ? { newestTargetReportAt: group.newestAt } : undefined;
     // An organizer can't decide on a report they filed themselves, but another
     // report on the same frame or person closes theirs with it.
-    for (const report of candidates) {
+    for (const report of group.decidable) {
       try {
-        await resolve.mutateAsync({ eventId, reportId: report.id, action, ...(photos ? { photos } : {}) });
-        onBack();
+        await resolve.mutateAsync({ eventId, reportId: report.id, action, photos, shown });
+        whenInFront(onBack);
         return;
       } catch (caught) {
         failure = caught;
         if (getErrorCode(caught) !== "CANNOT_RESOLVE_OWN_REPORT") break;
       }
     }
+    finish();
     const code = getErrorCode(failure);
     // Another organizer decided first: the list has caught up, so go back to it.
     if (code === "REPORT_ALREADY_RESOLVED") {
-      onBack();
+      whenInFront(onBack);
       return;
     }
     // REPORT_ESCALATED: it moved to Everglow meanwhile; the refetch turns this into 10.10.

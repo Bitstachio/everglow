@@ -1,13 +1,14 @@
 import { useAuth } from "@/context/auth-context";
 import { useLoadFailure } from "@/hooks/use-load-failure";
+import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { getErrorMessage } from "@/lib/api/errors";
-import { formatDate } from "@/lib/format-date";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Share } from "react-native";
 import { useRegenerateInviteMutation } from "../api/mutations";
-import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
+import { useEventQuery } from "../api/queries";
+import { formatEventDay } from "../lib/event-clock";
 import {
   closedOn,
   ENVELOPE_KINDS,
@@ -32,21 +33,21 @@ export const useInviteScreen = () => {
   const { user } = useAuth();
 
   const eventQuery = useEventQuery(eventId);
-  const participantsQuery = useEventParticipantsQuery(eventId);
   const regenerate = useRegenerateInviteMutation(eventId ?? "");
+  const share = useOneAtATime();
+  const resetting = useOneAtATime();
   const [kind, setKind] = useState<InviteKind>("participant");
   const [resetVisible, setResetVisible] = useState(false);
   // Which invite the reset slip will reset: the one on the table unless the organizer picks the other.
   const [resetKind, setResetKind] = useState<InviteKind>("participant");
 
   const event = eventQuery.data;
-  const isLoading = eventQuery.isLoading || participantsQuery.isLoading;
-  const loadFailure = useLoadFailure([eventQuery, participantsQuery], !!event && !!participantsQuery.data);
+  const isLoading = eventQuery.isLoading;
+  const loadFailure = useLoadFailure(eventQuery, !!event);
 
   // Only organizers hold the invites; the API lists invites for no one else.
-  const role = participantsQuery.data?.find((participant) => participant.userId === user?.id)?.accessLevel;
-  const isOrganizer = role === "ORGANIZER";
-  const notOrganizer = participantsQuery.isSuccess && !isOrganizer;
+  const isOrganizer = event?.accessLevel === "ORGANIZER";
+  const notOrganizer = event !== undefined && !isOrganizer;
   useEffect(() => {
     if (notOrganizer && eventId) router.replace(`/events/${eventId}`);
   }, [notOrganizer, eventId, router]);
@@ -58,8 +59,8 @@ export const useInviteScreen = () => {
 
   const pickUpBy = () => {
     if (!event) return undefined;
-    if (state === "closed") return formatDate(closedOn(event));
-    return event.galleryClosesAt ? formatDate(event.galleryClosesAt) : t("pickUp.never");
+    if (state === "closed") return formatEventDay(event, closedOn(event));
+    return event.galleryClosesAt ? formatEventDay(event, event.galleryClosesAt) : t("pickUp.never");
   };
 
   const invite =
@@ -67,7 +68,7 @@ export const useInviteScreen = () => {
       ? {
           title: event.title,
           from: user?.details?.name,
-          startsAt: formatDate(event.date),
+          startsAt: formatEventDay(event, event.date),
           pickUpBy: pickUpBy(),
           admits: shown,
           accessibilityLabel: t(`label.${shown}`, { title: event.title }),
@@ -82,20 +83,23 @@ export const useInviteScreen = () => {
           state,
           stamp: t(`${state}.stamp`),
           stampLine: t(`${state}.stampLine`),
-          date: state === "closed" ? formatDate(closedOn(event)) : undefined,
+          date: state === "closed" ? formatEventDay(event, closedOn(event)) : undefined,
         }
       : null;
 
   const onShare = async () => {
-    if (!event || !invitationUrl) return;
+    if (!event || !invitationUrl || !share.start()) return;
     try {
       await Share.share({ message: t("share.message", { title: event.title, url: invitationUrl }) });
     } catch (error) {
       Alert.alert(t("share.failedTitle"), getErrorMessage(error));
+    } finally {
+      share.finish();
     }
   };
 
   const onConfirmReset = async () => {
+    if (!resetting.start()) return;
     try {
       await regenerate.mutateAsync(inviteAccessLevel(resetKind));
       setResetVisible(false);
@@ -104,6 +108,8 @@ export const useInviteScreen = () => {
     } catch (error) {
       setResetVisible(false);
       Alert.alert(t("reset.failedTitle"), getErrorMessage(error));
+    } finally {
+      resetting.finish();
     }
   };
 
@@ -116,7 +122,7 @@ export const useInviteScreen = () => {
     kind,
     isLoading,
     loadFailure,
-    retryingLoad: eventQuery.isFetching || participantsQuery.isFetching,
+    retryingLoad: eventQuery.isFetching,
     reset: {
       visible: resetVisible,
       choice: resetKind,
@@ -139,10 +145,7 @@ export const useInviteScreen = () => {
       if (!regenerate.isPending) setResetVisible(false);
     },
     onConfirmReset,
-    onRetry: () => {
-      void eventQuery.refetch();
-      void participantsQuery.refetch();
-    },
+    onRetry: () => void eventQuery.refetch(),
     onClose: () => {
       if (justCreated && eventId) router.replace(`/events/${eventId}`);
       else if (router.canGoBack()) router.back();

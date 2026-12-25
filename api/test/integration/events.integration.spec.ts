@@ -11,7 +11,7 @@ import { EventsController } from "src/events/events.controller";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
 import request from "supertest";
-import { expectApiError } from "./helpers/expect-api-error";
+import { expectApiError, expectOnlyApiError } from "./helpers/expect-api-error";
 import { BAD_REQUEST_CODE, FORBIDDEN_CODE, NOT_FOUND_CODE, UNAUTHORIZED_CODE } from "src/common/errors/http.errors";
 import {
   TEST_DELETING_ACCESS_TOKEN,
@@ -153,6 +153,8 @@ describe("EventsController (integration)", () => {
 
   beforeEach(() => {
     mockReset(prisma);
+    // Nobody is a moderator, so no report is kept for a verdict of its own.
+    prisma.user.findMany.mockResolvedValue([]);
     // Every event is on the free plan's first version unless a test says otherwise.
     prisma.plan.findUnique.mockResolvedValue(buildFreePlan());
     prisma.plan.findFirst.mockResolvedValue(buildFreePlan());
@@ -330,7 +332,7 @@ describe("EventsController (integration)", () => {
 
       const response = await request(httpServer).post(path).set(authHeader()).send(createEventPayload()).expect(403);
 
-      expect(response.body).toMatchObject({ code: "ACTIVE_EVENT_LIMIT_REACHED" });
+      expectOnlyApiError(response.body, "ACTIVE_EVENT_LIMIT_REACHED", { limit: 2 });
       expect(prisma.event.create).not.toHaveBeenCalled();
     });
 
@@ -775,7 +777,8 @@ describe("EventsController (integration)", () => {
         .send({ invitationUrl: "invite-token" })
         .expect(403);
 
-      expect(response.body).toMatchObject({ code: "EVENT_MEMBER_LIMIT_REACHED" });
+      expectOnlyApiError(response.body, "EVENT_MEMBER_LIMIT_REACHED", { limit: 30 });
+      expect(response.text).not.toContain(buildFreePlan().id);
       expect(prisma.eventAccess.create).not.toHaveBeenCalled();
     });
 
@@ -863,6 +866,65 @@ describe("EventsController (integration)", () => {
     });
   });
 
+  describe("GET /events/invites/:token/public", () => {
+    const path = (token = TEST_INVITE_TOKEN) => `${EVENTS_BASE_PATH}/invites/${token}/public`;
+
+    const setupInvite = (event: Event = buildEvent()) => {
+      prisma.eventInvite.findUnique.mockResolvedValue(buildEventInvite({ eventId: event.id }));
+      prisma.event.findUnique.mockResolvedValue(event);
+      prisma.eventAccess.findMany.mockResolvedValue([
+        { userId: TEST_USER_ID, user: { details: { name: "Jane Doe" } } },
+      ] as never);
+    };
+
+    it("answers without an access token, with these five fields and nothing else", async () => {
+      const event = buildEvent({
+        description: "Bring a jacket.",
+        galleryClosesAt: new Date("2099-11-17T00:00:00.000Z"),
+      });
+      setupInvite(event);
+
+      const response = await request(httpServer).get(path()).expect(200);
+
+      expect((response.body as WrappedResponse<unknown>).data).toEqual({
+        title: event.title,
+        description: "Bring a jacket.",
+        date: "2026-08-15",
+        hostName: "Jane Doe",
+        galleryState: expect.any(String) as string,
+      });
+      expect(response.headers["cache-control"]).toBe("no-store");
+      expect(JSON.stringify(response.body)).not.toContain(TEST_USER_ID);
+      expect(JSON.stringify(response.body)).not.toContain(event.id);
+    });
+
+    it("says the event is closed once its gallery has closed", async () => {
+      setupInvite(buildEvent({ galleryClosesAt: new Date("2020-01-01T00:00:00.000Z") }));
+
+      const response = await request(httpServer).get(path()).expect(200);
+
+      expect((response.body as WrappedResponse<{ galleryState: string }>).data.galleryState).toBe("CLOSED");
+    });
+
+    it("returns 404 for an unknown token", async () => {
+      prisma.eventInvite.findUnique.mockResolvedValue(null);
+
+      const response = await request(httpServer).get(path("missing-token")).expect(404);
+
+      expectApiError(response.body, NOT_FOUND_CODE);
+    });
+
+    it("returns the same 404 for a suspended event, without its title", async () => {
+      const event = buildEvent({ suspendedAt: new Date() });
+      setupInvite(event);
+
+      const response = await request(httpServer).get(path()).expect(404);
+
+      expectApiError(response.body, NOT_FOUND_CODE);
+      expect(JSON.stringify(response.body)).not.toContain(event.title);
+    });
+  });
+
   describe("GET /events/invites/:token/preview", () => {
     const path = (token = TEST_INVITE_TOKEN) => `${EVENTS_BASE_PATH}/invites/${token}/preview`;
 
@@ -930,6 +992,7 @@ describe("EventsController (integration)", () => {
         eventId: null,
         title: event.title,
         date: "2026-08-15",
+        timezone: event.timezone,
         invitationUrl: buildInvitationUrl(TEST_INVITE_TOKEN),
         accessLevel: "PARTICIPANT",
         galleryState: expect.any(String) as string,

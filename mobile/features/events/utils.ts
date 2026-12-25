@@ -1,35 +1,5 @@
 import { formatDate } from "@/lib/format-date";
-import type { AccessLevel, Event } from "./types";
-
-export const getAccessLevelLabel = (accessLevel: AccessLevel) => {
-  switch (accessLevel) {
-    case "ORGANIZER":
-      return "Organizer";
-    case "PARTICIPANT":
-      return "Participant";
-    case "VIEWER":
-      return "Viewer";
-    default:
-      return accessLevel;
-  }
-};
-
-/** Prefer `invites`; fall back to the legacy single URL as Participant. */
-export const resolveEventInvites = (
-  event: Pick<Event, "invitationUrl" | "invites">,
-): { accessLevel: AccessLevel; invitationUrl: string }[] => {
-  if (event.invites?.length) return event.invites;
-  if (!event.invitationUrl) return [];
-  return [{ accessLevel: "PARTICIPANT", invitationUrl: event.invitationUrl }];
-};
-
-export const inviteUrlForRole = (
-  event: Pick<Event, "invitationUrl" | "invites">,
-  accessLevel: AccessLevel,
-): string | null => {
-  const match = resolveEventInvites(event).find((invite) => invite.accessLevel === accessLevel);
-  return match?.invitationUrl ?? event.invitationUrl;
-};
+import type { Event } from "./types";
 
 export const parseFilterDay = (value: string | null): Date => {
   if (!value) return new Date();

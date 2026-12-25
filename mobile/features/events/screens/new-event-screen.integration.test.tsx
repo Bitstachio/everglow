@@ -53,7 +53,16 @@ const mockDispatch = jest.fn();
 const mockFindAll = jest.fn();
 const mockListPhotos = jest.fn();
 let mockPrevent: { prevent: boolean; callback: (event: { data: { action: unknown } }) => void };
+/** Comes back to New event from a screen opened over it. */
+let mockReturnToScreen: () => void = () => undefined;
 jest.mock("expo-router", () => ({
+  useFocusEffect: (callback: () => void) => {
+    const { useEffect } = jest.requireActual<typeof import("react")>("react");
+    useEffect(() => {
+      mockReturnToScreen = callback;
+      callback();
+    }, [callback]);
+  },
   useRouter: () => ({ replace: mockReplace, navigate: mockNavigate, back: mockBack }),
   useNavigation: () => ({ dispatch: mockDispatch, isFocused: () => true }),
 }));
@@ -188,6 +197,21 @@ test("names the roll, sets when it happens and the film, then opens it", async (
   });
   // The new roll counts toward the account's active rolls, so the limits load again.
   await waitFor(() => expect(mockLimits).toHaveBeenCalledTimes(2));
+});
+
+test("the field follows a tapped day, and closing the calendar without setting it changes nothing", async () => {
+  await renderScreen();
+  const user = userEvent.setup();
+
+  await user.press(screen.getByRole("button", { name: "When it happens: Today. Change" }));
+  await user.press(screen.getByRole("button", { name: "Sat, 7 Nov" }));
+  expect(
+    screen.getByRole("button", { name: "When it happens: Sat, 7 Nov. Change", includeHiddenElements: true }),
+  ).toBeOnTheScreen();
+
+  await user.press(screen.getAllByLabelText("Dismiss")[0]);
+  await user.press(await screen.findByRole("button", { name: "When it happens: Today. Change" }));
+  expect(screen.getByRole("button", { name: "Set Sun, 1 Nov" })).toBeOnTheScreen();
 });
 
 /** Opens the first photo's menu and picks a photo from the library, which opens the cover crop. */
@@ -517,7 +541,7 @@ const party = buildEvent({
   id: "party",
   title: "Nadia turns 30",
   galleryState: "OPEN",
-  galleryClosesAt: new Date(2026, 10, 14, 19).toISOString(),
+  galleryClosesAt: "2026-11-14T19:00:00.000Z",
 });
 const wedding = buildEvent({ id: "wedding", title: "Sam & Jo", galleryState: "UPCOMING" });
 const full = {
@@ -551,6 +575,24 @@ test("shows the open events as cards instead of the form when the plan's slots a
 
   await user.press(screen.getByRole("button", { name: "Back to your events" }));
   expect(mockBack).toHaveBeenCalledTimes(1);
+});
+
+test("opens the form once an event was ended from the list to make room", async () => {
+  mockCreate.mockRejectedValueOnce(
+    createApiError("Active event limit reached", { status: 403, code: "ACTIVE_EVENT_LIMIT_REACHED" }),
+  );
+  await renderScreen();
+  mockLimits.mockResolvedValue(limits({}, full));
+  const user = userEvent.setup();
+  await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
+  await user.press(screen.getByRole("button", { name: "Create the event" }));
+  expect(await screen.findByText("Free plan · 2 of 2 running")).toBeOnTheScreen();
+
+  mockLimits.mockResolvedValue(limits({}, { usage: { activeEvents: 1 } }));
+  await act(async () => mockReturnToScreen());
+
+  expect(await screen.findByLabelText("Event name")).toBeOnTheScreen();
+  expect(screen.queryByText("Limit reached.")).not.toBeOnTheScreen();
 });
 
 test("shows the open events when the create is refused for the limit", async () => {

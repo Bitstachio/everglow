@@ -16,7 +16,7 @@ import { UserWithDetails } from "src/users/users.types";
 import { UploadFileDto } from "./dto/create-upload-urls.dto";
 import { buildPhotoS3Key, PHOTO_HASH_TIMEOUT_MS, UPLOAD_URL_TTL_SECONDS } from "./photos.constants";
 import { PhotoStorageService } from "./photo-storage.service";
-import { UploadReservationRow } from "./photo-upload-request";
+import { UploadReservationRow } from "./photo-request-key";
 import { PhotosService } from "./photos.service";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { buildEvidenceServiceMock, EvidenceServiceMock } from "src/moderation/evidence/testing/evidence-service.mock";
@@ -145,6 +145,8 @@ describe("PhotosService", () => {
 
   beforeEach(async () => {
     prisma = mockDeep<PrismaClient>();
+    // Nobody is a moderator, so no report is kept for a verdict of its own.
+    prisma.user.findMany.mockResolvedValue([]);
     s3Service = {
       getPresignedUploadUrl: jest.fn().mockResolvedValue("https://signed-put"),
       getPresignedDownloadUrl: jest
@@ -1464,6 +1466,13 @@ describe("PhotosService", () => {
       await expect(service.findOne(photoId, callerId)).rejects.toBeInstanceOf(NotFoundException);
     });
 
+    it("throws NotFoundException when the event was deleted before it was read with its photo", async () => {
+      prisma.user.findUnique.mockResolvedValue(callerWithDetails);
+      prisma.photo.findUnique.mockResolvedValue({ ...photoWithEvent([]), event: null } as never);
+
+      await expect(service.findOne(photoId, callerId)).rejects.toBeInstanceOf(NotFoundException);
+    });
+
     it("throws NotFoundException, as the list would omit it, when the photo is not visible to the caller", async () => {
       prisma.user.findUnique.mockResolvedValue(callerWithDetails);
       const photo = photoWithEvent([callerAccess("VIEWER")]);
@@ -1576,6 +1585,13 @@ describe("PhotosService", () => {
 
       await expect(service.deletePhoto(photoId, callerId)).rejects.toBeInstanceOf(NotFoundException);
       expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+    });
+
+    it("throws NotFoundException when the event was deleted before it was read with its photo", async () => {
+      prisma.user.findUnique.mockResolvedValue(callerWithDetails);
+      prisma.photo.findUnique.mockResolvedValue({ ...photoWithEvent([]), event: null } as never);
+
+      await expect(service.deletePhoto(photoId, callerId)).rejects.toBeInstanceOf(NotFoundException);
     });
 
     it("throws ForbiddenException when a participant deletes someone else's photo", async () => {

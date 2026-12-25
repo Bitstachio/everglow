@@ -1,4 +1,5 @@
 import { useAuth } from "@/context/auth-context";
+import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { getErrorCode, getErrorMessage } from "@/lib/api/errors";
 import { openLegalPage } from "@/lib/website";
 import { router } from "expo-router";
@@ -40,21 +41,25 @@ export const useOnboardingDetailsScreen = () => {
   const hasName = trimmedName.length >= ONBOARDING_NAME_MIN_LENGTH;
   const canContinue = hasName && view.kind === "available" && acceptedTerms && !isLoading;
 
+  const { start, finish } = useOneAtATime();
   const onContinue = async () => {
-    if (!canContinue) return;
+    if (!canContinue || !start()) return;
     try {
       await completeOnboarding({ name: trimmedName, username: normalized, acceptedTerms: true });
       router.replace("/onboarding/photo");
     } catch (err) {
+      finish();
       const code = getErrorCode(err);
       if (code === "USERNAME_TAKEN" || code === "USERNAME_RESERVED") {
         onTaken();
         return;
       }
       // Onboarding already went through (an earlier Continue): load that profile and go on.
+      // Without it the photo step can't lead anywhere, so stay here, where Continue tries again.
       if (code === "DETAILS_ALREADY_EXIST") {
-        await refreshProfile().catch(() => null);
-        router.replace("/onboarding/photo");
+        const profile = await refreshProfile().catch(() => null);
+        if (profile) router.replace("/onboarding/photo");
+        else Alert.alert(t("username.failedTitle"), t("common:actions.tryAgain"));
         return;
       }
       Alert.alert(t("username.failedTitle"), getErrorMessage(err, t("common:actions.tryAgain")));

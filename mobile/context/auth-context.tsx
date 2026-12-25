@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from "react";
 import { focusManager, hydrate, onlineManager, useQueryClient } from "@tanstack/react-query";
 import { CantConnectScreen } from "@/components/cant-connect-screen";
-import { LaunchCurtain, LaunchScreen } from "@/components/launch-screen";
+import { LaunchCurtain } from "@/components/launch-screen";
 import i18n from "@/i18n/instance";
 import { router } from "expo-router";
 import { authService, OnboardingData, User } from "@/lib/auth";
@@ -12,7 +12,8 @@ import { runBeforeSignOut, type SignOutReason } from "@/lib/before-sign-out";
 import { clearImageCaches } from "@/lib/image-cache";
 import { clearPendingInvite, takeLandingRoute } from "@/lib/pending-invite";
 import { createSessionPersister } from "@/lib/query/session-persister";
-import { readSessionSnapshot } from "@/lib/session-cache";
+import { resolveWithin } from "@/lib/resolve-within";
+import { readSessionSnapshot, type SessionSnapshot } from "@/lib/session-cache";
 import { View } from "react-native";
 import {
   clearLocalCredentials,
@@ -58,8 +59,24 @@ const LOGIN_ROUTE = "/login" as const;
 const SUSPENDED_ROUTE = "/account-suspended" as const;
 const ACCOUNT_DELETED_ROUTE = "/account-deleted" as const;
 
+/**
+ * How long a launch waits to hear who is signed in before it opens the session
+ * saved on this phone. A valid token answers from the phone in milliseconds;
+ * one due for renewal needs Auth0, which can take as long as the network does.
+ */
+export const IDENTITY_WAIT_MS = 1000;
+
 /** How often a profile opened from the phone is asked for again while the app stays open. */
 export const PROFILE_RELOAD_INTERVAL_MS = 30_000;
+
+/**
+ * Whether a saved session can open before Everglow has confirmed it: it is the
+ * signed-in person's (`signedIn` is undefined while Auth0 hasn't said), and it
+ * opens Home. A suspended account, or one still onboarding, waits for the answer,
+ * since that may have changed.
+ */
+const opensWithoutAsking = ({ identity, profile }: SessionSnapshot, signedIn: SignedInIdentity | undefined) =>
+  profile.isOnboarded && !profile.suspendedAt && (!signedIn || identity?.sub === signedIn.sub);
 
 /**
  * Where signing out lands: the welcome, or Deleted (14.12) after deleting the
@@ -76,15 +93,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // The step that couldn't reach Everglow (01.7), repeated by Try again.
   const [pendingStep, setPendingStep] = useState<(() => Promise<User | null>) | null>(null);
   const [isRetrying, setIsRetrying] = useState(false);
-  // The profile came from this phone because Everglow was out of reach at
-  // launch; it's loaded again once the network is back.
+  // The profile came from this phone, which is how a launch opens without
+  // waiting; it's loaded again behind the screen, as soon as Everglow answers.
   const [profileFromPhone, setProfileFromPhone] = useState(false);
   const queryClient = useQueryClient();
   const [persister] = useState(() => createSessionPersister(queryClient));
 
   useEffect(() => () => persister.stop(), [persister]);
 
-  // What was loaded offline is already on disk; saving it again would only
+  // What was opened from this phone is already on disk; saving it again would only
   // make it look newer than it is.
   useEffect(() => {
     persister.setSession(user && !profileFromPhone ? { userId: user.id, identity, profile: user } : null);
@@ -98,6 +115,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const signedOutRef = useRef(false);
   const userRef = useRef<User | null>(null);
   const checkingSuspensionRef = useRef(false);
+  // Goes up each time an account is cleared, so an answer asked for before that is known to be late.
+  const clearedCountRef = useRef(0);
 
   useEffect(() => {
     userRef.current = user;
@@ -116,8 +135,18 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     router.replace(profile.isOnboarded ? takeLandingRoute() : ONBOARDING_ROUTE);
   }, []);
 
+  // Home's own refused requests and the launch's reload can both find the suspension; one of them moves the person on.
+  const openSuspended = useCallback((profile: User) => {
+    if (userRef.current?.suspendedAt) return;
+    userRef.current = profile;
+    router.replace(SUSPENDED_ROUTE);
+  }, []);
+
   const refreshProfile = useCallback(async (): Promise<User | null> => {
+    const clearedCount = clearedCountRef.current;
     const profile = await authService.getUserProfile();
+    // No profile means Everglow answered with an error, which doesn't sign anyone out.
+    if (!profile || clearedCount !== clearedCountRef.current) return null;
     setUser(profile);
     return profile;
   }, []);
@@ -128,6 +157,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // The saved session and every cached image go with it, whatever the reason.
   const clearAccount = useCallback(
     (reason: AccountClearedReason) => {
+      clearedCountRef.current += 1;
       persister.clear();
       queryClient.clear();
       clearImageCaches();
@@ -182,96 +212,70 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     checkingSuspensionRef.current = true;
     try {
       const profile = await refreshProfile();
-      if (profile?.suspendedAt) router.replace(SUSPENDED_ROUTE);
+      if (profile?.suspendedAt) openSuspended(profile);
     } catch {
       // The next refused request checks again.
     } finally {
       checkingSuspensionRef.current = false;
     }
-  }, [refreshProfile]);
+  }, [refreshProfile, openSuspended]);
 
   useEffect(() => {
     setSuspendedHandler(() => void handleSuspended());
     return () => setSuspendedHandler(null);
   }, [handleSuspended]);
 
-  // Offline, Auth0 may not say who is signed in (the token is due for renewal);
-  // the session on this phone is still theirs, and so is what it saved.
-  const loadSession = useCallback(async (): Promise<User | null> => {
-    if (!isAuth0Configured()) return null;
-    if (!(await hasValidSession())) {
-      // Nobody is signed in: whatever is saved is someone's who left, and
-      // must not be there for the next person who opens the app offline.
-      persister.clear();
-      return null;
-    }
-    const signedIn = await getSignedInIdentity();
-    setIdentity(signedIn);
-    try {
-      return await refreshProfile();
-    } catch (err) {
-      if (!isConnectionError(err)) throw err;
-      const saved = readSessionSnapshot({ sub: signedIn?.sub });
-      if (!saved) throw err;
+  const openSavedSession = useCallback(
+    (saved: SessionSnapshot, signedIn: SignedInIdentity | null): User | null => {
       try {
         hydrate(queryClient, saved.queries);
       } catch {
         // A snapshot that can't be loaded is no use on any later launch either.
         persister.clear();
-        throw err;
+        return null;
       }
       setIdentity(signedIn ?? saved.identity);
       setProfileFromPhone(true);
       setUser(saved.profile);
       return saved.profile;
-    }
-  }, [queryClient, refreshProfile, persister]);
+    },
+    [queryClient, persister],
+  );
 
-  // A profile from this phone is loaded again once Everglow answers: on
-  // reconnect, on return to the app, and every half minute meanwhile, since
-  // an API that was down comes back without the phone's network changing.
-  useEffect(() => {
-    if (!profileFromPhone) return;
-    let reloading = false;
-    // Set once the account is cleared, so an answer arriving after a sign-out can't bring it back.
-    let stopped = false;
-    const reload = async () => {
-      if (reloading || !onlineManager.isOnline()) return;
-      reloading = true;
-      try {
-        const signedIn = await getSignedInIdentity();
-        const profile = await authService.getUserProfile();
-        if (stopped || signedOutRef.current) return;
-        // No profile means the API answered with an error (a 500, a 429), not
-        // that the session ended: the saved profile stands and a later try
-        // asks again. A session that really ended comes through the 401 handler.
-        if (!profile) return;
-        setUser(profile);
-        if (signedIn) setIdentity(signedIn);
-        setProfileFromPhone(false);
-        // Home is already open; only a change of standing moves the person on.
-        if (profile.suspendedAt || !profile.isOnboarded) routeForUser(profile);
-      } catch {
-        // Still out of reach: the next reconnect tries again.
-      } finally {
-        reloading = false;
+  // A launch opens the session saved on this phone without asking Everglow
+  // first; the effect below asks behind it. With nothing saved it waits for the
+  // profile, and a session it can't ask about opens from the phone all the same.
+  const loadSession = useCallback(async (): Promise<User | null> => {
+    if (!isAuth0Configured()) return null;
+    if (!(await hasValidSession())) {
+      // Nobody is signed in: whatever is saved is someone's who left, and
+      // must not be there for the next person who opens the app.
+      persister.clear();
+      return null;
+    }
+    const identityAnswer = getSignedInIdentity();
+    const knownSoon = await resolveWithin(identityAnswer, IDENTITY_WAIT_MS);
+    // Null is Auth0 refusing, or out of reach, with the token due for renewal: ask Everglow first.
+    if (knownSoon !== null) {
+      const saved = readSessionSnapshot({ sub: knownSoon?.sub });
+      if (saved && opensWithoutAsking(saved, knownSoon)) {
+        const profile = openSavedSession(saved, knownSoon ?? null);
+        if (profile) return profile;
       }
-    };
-    void reload();
-    const stopOnline = onlineManager.subscribe((online) => {
-      if (online) void reload();
-    });
-    const stopFocus = focusManager.subscribe((focused) => {
-      if (focused) void reload();
-    });
-    const timer = setInterval(() => void reload(), PROFILE_RELOAD_INTERVAL_MS);
-    return () => {
-      stopped = true;
-      stopOnline();
-      stopFocus();
-      clearInterval(timer);
-    };
-  }, [profileFromPhone, routeForUser]);
+    }
+    const signedIn = await identityAnswer;
+    setIdentity(signedIn);
+    try {
+      return await refreshProfile();
+    } catch (err) {
+      // Offline, Auth0 may not say who is signed in; the session on this phone
+      // is still theirs, and so is what it saved.
+      const saved = isConnectionError(err) ? readSessionSnapshot({ sub: signedIn?.sub }) : null;
+      const profile = saved && openSavedSession(saved, signedIn);
+      if (!profile) throw err;
+      return profile;
+    }
+  }, [openSavedSession, refreshProfile, persister]);
 
   useEffect(() => {
     const bootstrap = async () => {
@@ -292,6 +296,68 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     };
     void bootstrap();
   }, [loadSession]);
+
+  // What opened was someone else's, left behind by a sign-out that couldn't
+  // delete it. All of it goes at once, and the person signed in starts over.
+  const startOver = useCallback(async () => {
+    clearAccount("sessionExpired");
+    try {
+      routeForUser(await loadSession());
+    } catch {
+      setPendingStep(() => loadSession);
+    }
+  }, [clearAccount, routeForUser, loadSession]);
+
+  // A profile from this phone is loaded again once Everglow answers: at once,
+  // on reconnect, on return to the app, and every half minute meanwhile, since
+  // an API that was down comes back without the phone's network changing.
+  const openedSub = identity?.sub;
+  useEffect(() => {
+    if (!profileFromPhone) return;
+    let reloading = false;
+    // Set once the account is cleared, so an answer arriving after a sign-out can't bring it back.
+    let stopped = false;
+    const reload = async () => {
+      if (reloading || !onlineManager.isOnline()) return;
+      reloading = true;
+      try {
+        const signedIn = await getSignedInIdentity();
+        if (stopped || signedOutRef.current) return;
+        if (signedIn && openedSub && signedIn.sub !== openedSub) return void startOver();
+        const profile = await authService.getUserProfile();
+        if (stopped || signedOutRef.current) return;
+        // No profile means the API answered with an error (a 500, a 429), not
+        // that the session ended: the saved profile stands and a later try
+        // asks again. A session that really ended comes through the 401 handler.
+        if (!profile) return;
+        if (profile.id !== userRef.current?.id) return void startOver();
+        setUser(profile);
+        if (signedIn) setIdentity(signedIn);
+        setProfileFromPhone(false);
+        // Home is already open; only a change of standing moves the person on.
+        if (profile.suspendedAt) openSuspended(profile);
+        else if (!profile.isOnboarded) routeForUser(profile);
+      } catch {
+        // Still out of reach: the next reconnect tries again.
+      } finally {
+        reloading = false;
+      }
+    };
+    void reload();
+    const stopOnline = onlineManager.subscribe((online) => {
+      if (online) void reload();
+    });
+    const stopFocus = focusManager.subscribe((focused) => {
+      if (focused) void reload();
+    });
+    const timer = setInterval(() => void reload(), PROFILE_RELOAD_INTERVAL_MS);
+    return () => {
+      stopped = true;
+      stopOnline();
+      stopFocus();
+      clearInterval(timer);
+    };
+  }, [profileFromPhone, openedSub, routeForUser, openSuspended, startOver]);
 
   const retryConnection = useCallback(async () => {
     if (!pendingStep) return;
@@ -322,6 +388,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         // A new sign-in starts from nothing saved, in case an earlier account's snapshot outlived it.
         persister.clear();
         setIdentity(await loginWithUniversalLogin(options));
+        // Whoever was signed in before is gone, even if the new profile can't load.
+        setUser(null);
         let profile: User | null;
         try {
           profile = await refreshProfile();
@@ -391,7 +459,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     [clearAccount],
   );
 
-  const updateUser = useCallback((updatedUser: User) => setUser(updatedUser), []);
+  // A slow answer, such as a profile photo's, can arrive after its account signed out.
+  const updateUser = useCallback(
+    (updatedUser: User) => setUser((current) => (current?.id === updatedUser.id ? updatedUser : current)),
+    [],
+  );
   const clearError = useCallback(() => setError(null), []);
 
   const value: AuthContextType = {
@@ -412,14 +484,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     clearError,
   };
 
-  if (!isInitialized) {
-    return <LaunchScreen />;
-  }
-
   return (
     <AuthContext.Provider value={value}>
-      {children}
-      <LaunchCurtain />
+      {isInitialized ? children : null}
+      <LaunchCurtain ready={isInitialized} />
       {pendingStep ? (
         <View className="absolute inset-0">
           <CantConnectScreen onRetry={() => void retryConnection()} isRetrying={isRetrying} />

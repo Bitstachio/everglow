@@ -220,6 +220,8 @@ describe("ReportsService", () => {
 
   beforeEach(async () => {
     prisma = mockDeep<PrismaClient>();
+    // Nobody is a moderator, so no report is kept for a verdict of its own.
+    prisma.user.findMany.mockResolvedValue([]);
     photoVisibilityService = { isVisibleTo: jest.fn().mockResolvedValue(true) };
     s3Service = {
       deleteObject: jest.fn().mockResolvedValue(undefined),
@@ -375,6 +377,12 @@ describe("ReportsService", () => {
       await expect(service.reportPhoto(photoId, callerId, dto)).rejects.toThrow(
         new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Photo", "ID", photoId)),
       );
+    });
+
+    it("throws NotFoundException when the event was deleted before it was read with its photo", async () => {
+      prisma.photo.findUnique.mockResolvedValue({ ...photoFor(AccessLevel.PARTICIPANT), event: null } as never);
+
+      await expect(service.reportPhoto(photoId, callerId, dto)).rejects.toBeInstanceOf(NotFoundException);
     });
 
     it("throws NotFoundException for a photo that is not READY, as the read paths do", async () => {
@@ -630,6 +638,7 @@ describe("ReportsService", () => {
               queue: "ORGANIZERS",
               escalationReasons: ["severe_reason"],
               severity: "ticket",
+              nobodyFree: null,
             },
             expect.any(String),
           );
@@ -892,7 +901,7 @@ describe("ReportsService", () => {
 
       await service.reportEvent(eventId, callerId, dto);
 
-      expect(prisma.$executeRaw.mock.calls[0]).toContain(`event-organizers:${eventId}`);
+      expect(prisma.$executeRaw.mock.calls[0]).toContainEqual([`event-organizers:${eventId}`]);
       expect(prisma.$executeRaw.mock.calls[1]).toContain(`report-limit:${eventId}:${callerId}`);
     });
 
@@ -1900,11 +1909,15 @@ describe("ReportsService", () => {
         expect(prisma.report.updateMany).toHaveBeenCalledWith({
           where: {
             AND: [
-              { id: { not: reportId } },
-              { status: "OPEN" },
-              { queue: "ORGANIZERS" },
-              { OR: [{ reporterId: null }, { reporterId: { not: callerId } }] },
-              { photoId },
+              {
+                AND: [
+                  { id: { not: reportId } },
+                  { status: "OPEN" },
+                  { queue: "ORGANIZERS" },
+                  { OR: [{ reporterId: null }, { reporterId: { not: callerId } }] },
+                  { photoId },
+                ],
+              },
               { reason: { notIn: ["NUDITY_OR_SEXUAL", "VIOLENCE", "CHILD_SAFETY", "NON_CONSENSUAL_INTIMATE_IMAGE"] } },
             ],
           },
@@ -1933,11 +1946,15 @@ describe("ReportsService", () => {
           expect.objectContaining({
             where: {
               AND: [
-                { id: { not: reportId } },
-                { status: "OPEN" },
-                { queue: "ORGANIZERS" },
-                { OR: [{ reporterId: null }, { reporterId: { not: callerId } }] },
-                { eventId, targetType: "MEMBER", reportedUserId: uploaderId },
+                {
+                  AND: [
+                    { id: { not: reportId } },
+                    { status: "OPEN" },
+                    { queue: "ORGANIZERS" },
+                    { OR: [{ reporterId: null }, { reporterId: { not: callerId } }] },
+                    { eventId, targetType: "MEMBER", reportedUserId: uploaderId },
+                  ],
+                },
                 {
                   reason: { notIn: ["NUDITY_OR_SEXUAL", "VIOLENCE", "CHILD_SAFETY", "NON_CONSENSUAL_INTIMATE_IMAGE"] },
                 },
@@ -2158,22 +2175,24 @@ describe("ReportsService", () => {
       prisma.photo.findUnique.mockResolvedValue({ id: photoId, s3Key: "photos/k" } as never);
       prisma.report.updateManyAndReturn.mockResolvedValue([buildReport({ status: ReportStatus.ACTIONED })]);
       prisma.report.findMany.mockResolvedValue([]);
+      prisma.report.count.mockResolvedValue(0);
+      prisma.reportEvidence.findMany.mockResolvedValue([]);
+      prisma.reportFormerOrganizer.findMany.mockResolvedValue([]);
       prisma.eventAccess.findMany.mockResolvedValue([]);
       prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
     });
 
     describe("a moderator's own case", () => {
-      const anotherModeratorId = "88888888-8888-8888-8888-888888888888";
-
       beforeEach(() => {
         prisma.report.findUnique.mockResolvedValue(loadedReport() as never);
-        prisma.user.findMany.mockResolvedValue([{ id: moderatorId }, { id: anotherModeratorId }] as never);
+        // None had to move to the platform.
+        prisma.$queryRaw.mockResolvedValue([]);
       });
 
       it.each([
         ["filed one of the reports the verdict closes", { reporterId: moderatorId, reportedUserId: uploaderId }],
         ["are reported in one of them", { reporterId: callerId, reportedUserId: moderatorId }],
-      ])("is another moderator's to settle when they %s", async (_case, report) => {
+      ])("isn't theirs to settle when they %s", async (_case, report) => {
         prisma.report.findMany.mockResolvedValue([report] as never);
 
         await expect(service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO")).rejects.toMatchObject({
@@ -2181,22 +2200,6 @@ describe("ReportsService", () => {
         });
         expect(prisma.report.updateManyAndReturn).not.toHaveBeenCalled();
         expect(prisma.photo.deleteMany).not.toHaveBeenCalled();
-      });
-
-      it("is theirs to settle when no other moderator can, and the log says so", async () => {
-        prisma.report.findMany.mockResolvedValue([{ reporterId: moderatorId, reportedUserId: uploaderId }] as never);
-        prisma.user.findMany.mockResolvedValue([{ id: moderatorId }] as never);
-
-        await service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO");
-
-        expect(prisma.user.findMany).toHaveBeenCalledWith({
-          where: { platformRole: "MODERATOR", suspendedAt: null, deletionStartedAt: null },
-          select: { id: true },
-        });
-        expect(logger.info).toHaveBeenCalledWith(
-          expect.objectContaining({ event: "report.resolved", moderatorId, ownCase: true }),
-          expect.any(String),
-        );
       });
 
       it("includes a report about an event they organize", async () => {
@@ -2231,7 +2234,14 @@ describe("ReportsService", () => {
         data: closure,
       });
       expect(prisma.report.updateManyAndReturn).toHaveBeenNthCalledWith(2, {
-        where: { AND: [{ id: { not: reportId } }, { status: "OPEN" }, { photoId }] },
+        where: {
+          AND: [
+            { id: { not: reportId } },
+            { status: "OPEN" },
+            { photoId },
+            { OR: [{ reason: { not: "CHILD_SAFETY" } }] },
+          ],
+        },
         data: closure,
         select: { id: true },
       });
@@ -2256,6 +2266,7 @@ describe("ReportsService", () => {
               { id: { not: reportId } },
               { status: "OPEN" },
               { evidence: { is: { objectS3Key: `photos/${uploaderId}/${eventId}/${photoId}` } } },
+              { OR: [{ reason: { not: "CHILD_SAFETY" } }] },
             ],
           },
         }),
@@ -2394,6 +2405,7 @@ describe("ReportsService", () => {
                 reason: "NON_CONSENSUAL_INTIMATE_IMAGE",
                 evidence: { is: { objectS3Key: coverKey } },
               },
+              { OR: [{ reason: { not: "CHILD_SAFETY" } }] },
             ],
           },
           data: actioned,
@@ -2611,6 +2623,7 @@ describe("ReportsService", () => {
                 { id: { not: reportId } },
                 { status: "OPEN" },
                 { eventId, reportedUserId: uploaderId, OR: [{ targetType: "MEMBER" }] },
+                { OR: [{ reason: { not: "CHILD_SAFETY" } }] },
               ],
             },
           }),
@@ -2701,6 +2714,7 @@ describe("ReportsService", () => {
                   reportedUserId: uploaderId,
                   OR: expect.arrayContaining([{ targetType: "MEMBER" }]) as unknown,
                 }),
+                { OR: [{ reason: { not: "CHILD_SAFETY" } }] },
               ],
             },
           }),

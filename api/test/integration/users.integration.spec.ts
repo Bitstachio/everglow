@@ -196,6 +196,8 @@ describe("UsersController (integration)", () => {
     // mockReset (unlike jest.clearAllMocks) also removes mockResolvedValue
     // implementations, preventing stubs from leaking between tests
     mockReset(prisma);
+    // Nobody is a moderator, so no report is kept for a verdict of its own.
+    prisma.user.findMany.mockResolvedValue([]);
     mockReset(auth0Management);
     mockReset(appleSiwa);
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
@@ -217,6 +219,7 @@ describe("UsersController (integration)", () => {
     // Account deletion scrubs the subject username off evidence about it.
     prisma.reportEvidence.updateMany.mockResolvedValue({ count: 0 });
     prisma.report.findMany.mockResolvedValue([]);
+    prisma.event.findMany.mockResolvedValue([]);
     prisma.photo.deleteMany.mockResolvedValue({ count: 0 });
     prisma.photo.updateMany.mockResolvedValue({ count: 0 });
     // No recent username changes: the username can be changed now.
@@ -1866,13 +1869,18 @@ describe("UsersController (integration)", () => {
         prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
         prisma.user.delete.mockResolvedValue(buildUserWithDetails());
         let releaseAuth0!: () => void;
-        auth0Management.deleteUser.mockImplementation(() => new Promise<void>((resolve) => (releaseAuth0 = resolve)));
+        const auth0Reached = new Promise<void>((reached) => {
+          auth0Management.deleteUser.mockImplementation(() => {
+            reached();
+            return new Promise<void>((resolve) => (releaseAuth0 = resolve));
+          });
+        });
 
         const inFlight = request(httpServer)
           .delete(keepPath)
           .set(authHeader())
           .then((response) => response.status);
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        await auth0Reached;
 
         // The request's claim is live: the reconciler's SKIP LOCKED / lease check passes over the row.
         pendingStore = [{ ...pending(), held: true }];
