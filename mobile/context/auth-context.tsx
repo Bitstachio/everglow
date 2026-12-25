@@ -388,6 +388,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         // A new sign-in starts from nothing saved, in case an earlier account's snapshot outlived it.
         persister.clear();
         setIdentity(await loginWithUniversalLogin(options));
+        // Whoever was signed in before is gone, even if the new profile can't load.
+        setUser(null);
         let profile: User | null;
         try {
           profile = await refreshProfile();

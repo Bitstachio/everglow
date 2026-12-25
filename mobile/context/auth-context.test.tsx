@@ -820,6 +820,16 @@ test("a profile reload that Everglow answers with an error keeps the person sign
   expect(result.current.user).toEqual(profile);
 });
 
+test("signing in as someone else never leaves the first person's profile behind", async () => {
+  mockGetUserProfile.mockResolvedValueOnce(profile).mockResolvedValue(null);
+  const { result } = await renderAuth();
+  await waitFor(() => expect(result.current.user).toEqual(profile));
+
+  await act(async () => result.current.login());
+
+  expect(result.current.user).toBeNull();
+});
+
 test("signing out forgets who was signed in, and the next sign-in is someone else", async () => {
   mockGetUserProfile.mockResolvedValue(profile);
   const { result } = await renderAuth();
