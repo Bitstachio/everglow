@@ -12,9 +12,9 @@
     "event": "The whole event"
   },
   "ticket": {
-    "photo": "What’s wrong with this photo",
+    "photo": "What’s wrong with it",
     "person": "What’s wrong with {{name}}",
-    "event": "What’s wrong with this event",
+    "event": "What’s wrong with it",
     "anonymous": "Anonymous",
     "everglow": "Goes straight to Everglow",
     "footer": {
