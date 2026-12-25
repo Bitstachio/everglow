@@ -1,7 +1,7 @@
 import { useMyLimitsQuery } from "@/features/profile/api/queries";
 import { formatDate } from "@/lib/format-date";
-import { useNavigation, useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useFocusEffect, useNavigation, useRouter } from "expo-router";
+import { useCallback, useRef, useState } from "react";
 import { useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { useLoadFailure } from "@/hooks/use-load-failure";
@@ -66,11 +66,14 @@ export const useNewEventScreen = () => {
   const loadFailure = useLoadFailure(limitsQuery, !!newEvent || !!full);
   const leave = useLeaveUnsaved((isDirty || cover !== null) && !full);
 
-  // A roll may have closed since the limits were last read.
+  // A roll may have closed since the limits were last read, or been ended from the list shown here.
   const { refetch: refetchLimits } = limitsQuery;
-  useEffect(() => {
-    void refetchLimits({ cancelRefetch: false });
-  }, [refetchLimits]);
+  useFocusEffect(
+    useCallback(() => {
+      setHitLimit(false);
+      void refetchLimits({ cancelRefetch: false });
+    }, [refetchLimits]),
+  );
   const guestLineRef = useRef<TextInput>(null);
 
   const now = new Date();

@@ -15,3 +15,7 @@ alert_emails = ["you@example.com"]
 #   moderation_evidence_job     = true
 #   notification_sender         = true # on unless NOTIFICATIONS_SENDER_ENABLED=false
 # }
+#
+# Turn this on once the production Copilot api service exists, and leave it
+# on. Off skips the production photos bucket so a plan still succeeds.
+# production_photos_enabled = true

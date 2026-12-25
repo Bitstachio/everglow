@@ -22,6 +22,7 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiProduces,
+  ApiServiceUnavailableResponse,
   ApiTags,
   ApiUnauthorizedResponse,
 } from "@nestjs/swagger";
@@ -33,6 +34,7 @@ import { DashboardOnly } from "src/auth/dashboard-only.decorator";
 import { JwtAuthGuard } from "src/auth/jwt-auth.guard";
 import { RateLimit } from "src/common/rate-limit/rate-limit.decorator";
 import { ApiWrappedResponse } from "src/common/swagger/api-wrapped-response.decorator";
+import { DeleteAccountQueryDto } from "src/users/dto/delete-account-query.dto";
 import { PLATFORM_RESOLUTION_ACTIONS } from "../moderation.constants";
 import { ReportsService } from "../reports.service";
 import { ListPlatformReportsQueryDto } from "./dto/list-platform-reports-query.dto";
@@ -51,6 +53,7 @@ import {
   SuspendEventDto,
   UnsuspendUserDto,
 } from "./dto/platform-event-actions.dto";
+import { PlatformAccountDeletionService } from "./platform-account-deletion.service";
 import { PlatformEnforcementService } from "./platform-enforcement.service";
 import { PlatformModerationService } from "./platform-moderation.service";
 import { PlatformModeratorGuard } from "./platform-moderator.guard";
@@ -103,6 +106,7 @@ export class PlatformModerationController {
     private readonly platformModerationService: PlatformModerationService,
     private readonly platformEnforcementService: PlatformEnforcementService,
     private readonly platformUpholdService: PlatformUpholdService,
+    private readonly platformAccountDeletionService: PlatformAccountDeletionService,
     private readonly reportsService: ReportsService,
   ) {}
 
@@ -414,6 +418,29 @@ export class PlatformModerationController {
     @Body() { shown }: UnsuspendUserDto,
   ) {
     await this.platformEnforcementService.unsuspendUser(userId, user.id, shown);
+  }
+
+  @Delete("users/:userId")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: "Delete an account for the person it belongs to (platform moderators)",
+    description:
+      "For someone who asks for it and can't use the app. The same deletion as DELETE /users/me, for good. When it " +
+      "can't finish, 503 ACCOUNT_DELETION_UNAVAILABLE and nothing is changed. When it stops halfway, the hourly job " +
+      "finishes it, and calling again resumes it. 204 also when it is being deleted already. A platform moderator, " +
+      "the caller included, can't be deleted here (403 CANNOT_DELETE_MODERATOR). 403 CANNOT_DECIDE_OWN_CASE and " +
+      "OWN_REPORT_WAITS as for suspending an account.",
+  })
+  @ApiNoContentResponse({ description: "Account deleted (empty data envelope at runtime)" })
+  @ApiServiceUnavailableResponse({
+    description: "ACCOUNT_DELETION_UNAVAILABLE: the deletion could not finish right now, so nothing was changed",
+  })
+  async deleteUser(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("userId", ParseUUIDPipe) userId: string,
+    @Query() { photos }: DeleteAccountQueryDto,
+  ) {
+    await this.platformAccountDeletionService.deleteUser(userId, user.id, photos);
   }
 
   /** A single report, with what it says of the event as it is now. */
