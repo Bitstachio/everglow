@@ -1017,6 +1017,30 @@ describe("closed (07.9)", () => {
     expect(mockFindOne).toHaveBeenCalledTimes(fetches);
   });
 
+  test("coming back to the app while the event is being deleted still ends on Home", async () => {
+    const deleted = deferred<unknown>();
+    mockRemoveEvent.mockReturnValue(deleted.promise);
+    const client = await renderScreen({
+      event: { ...closedEvent(), title: "Lake weekend" },
+      participants: [organizer, participant],
+    });
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Event menu" }));
+    await user.press(screen.getByRole("button", { name: "Delete the event" }));
+    const nativeDismiss = screen.getByTestId("event-dialog", { includeHiddenElements: true }).props.onDismiss;
+    await user.press(await screen.findByRole("button", { name: "Delete Lake weekend" }));
+
+    // The event is asked for again on the way back, and is already gone.
+    mockFindOne.mockRejectedValue(createApiError("Event not found", { status: 404 }));
+    await act(() => client.refetchQueries({ queryKey: eventsKeys.detail("event-1") }));
+    expect(screen.getByRole("header", { name: "Lake weekend", includeHiddenElements: true })).toBeOnTheScreen();
+
+    await act(async () => deleted.resolve({ data: undefined }));
+    await waitFor(() => expect(screen.queryByTestId("event-dialog", { includeHiddenElements: true })).toBeNull());
+    await act(async () => nativeDismiss());
+    expect(mockReplace).toHaveBeenCalledWith("/events");
+  });
+
   test("a refused delete says why in the slip and stays", async () => {
     mockRemoveEvent.mockRejectedValue(createApiError("Forbidden", { status: 403, code: "EVENT_HAS_OPEN_REPORTS" }));
     await renderScreen({ event: { ...closedEvent(), title: "Lake weekend" }, participants: [organizer, participant] });
@@ -2657,6 +2681,19 @@ test.each([403, 404])("an event that answers %i says so after one request", asyn
   expect(mockFindOne).toHaveBeenCalledTimes(1);
 });
 
+test.each([403, 404])("a refresh the server answers with %i takes the event off the page", async (status) => {
+  await renderScreen();
+  await screen.findByText("Weekend meetup");
+  const refused = createApiError("Event not found", { status });
+  mockFindOne.mockRejectedValue(refused);
+  mockListPhotos.mockRejectedValue(refused);
+  mockGetParticipants.mockRejectedValue(refused);
+  await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
+
+  expect(await screen.findByRole("header", { name: "Couldn’t load this event" })).toBeOnTheScreen();
+  expect(screen.queryByText("Weekend meetup")).not.toBeOnTheScreen();
+});
+
 test("a refresh that fails keeps the roll on screen and says so", async () => {
   await renderScreen();
   await screen.findByText("Weekend meetup");
@@ -3437,6 +3474,27 @@ describe("chapter 09 gallery", () => {
 
       await user.press(screen.getByRole("button", { name: "Share" }));
       await waitFor(() => expect(mockSharePhotos).toHaveBeenCalledTimes(2));
+      await waitFor(expectMarkingOver);
+    });
+
+    test("sharing: one deleted meanwhile comes off, and another try shares the rest", async () => {
+      await renderScreen({ photos: threeWithUrls, participants: [organizer] });
+      const user = await markAll();
+      // Its object is gone, and the API no longer finds it.
+      mockDownloadFile.mockImplementation(async (url: string, destination: { uri: string }) => {
+        if (url.endsWith("/b.jpg")) throw new Error("UnableToDownload: response has status 403");
+        return { uri: destination.uri, delete: mockDeleteDownload };
+      });
+      mockFindPhoto.mockRejectedValue(createApiError("Photo not found", { status: 404 }));
+      await user.press(screen.getByRole("button", { name: "Share" }));
+
+      expect(await screen.findByText("2 marked · organizer")).toBeOnTheScreen();
+      expect(screen.getByText("Couldn’t share. Try again.")).toBeOnTheScreen();
+      expect(mockSharePhotos).not.toHaveBeenCalled();
+
+      await user.press(screen.getByRole("button", { name: "Share" }));
+      await waitFor(() => expect(mockSharePhotos).toHaveBeenCalledTimes(1));
+      expect(mockSharePhotos.mock.calls[0][0].urls).toHaveLength(2);
       await waitFor(expectMarkingOver);
     });
 

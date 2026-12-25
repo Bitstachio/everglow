@@ -14,6 +14,7 @@ const names: Record<string, string> = {
   "photo.pending_cleanup": "Clean up unfinished uploads",
   "report.evidence_job": "Evidence and retention",
   "report.stale_check": "Check overdue reports",
+  "request_key.retention": "Purge old request keys",
   "storage.orphan_reconcile": "Find orphaned files",
   "totals.daily": "Count the day",
   "user.account.deletion_reconcile": "Finish account deletions",
