@@ -159,8 +159,6 @@ export const useLeaveEventMutation = () => {
       const keys = [eventsKeys.detail(eventId), eventsKeys.photos(eventId), eventsKeys.participants(eventId)];
       await Promise.all(keys.map((queryKey) => queryClient.cancelQueries({ queryKey })));
       keys.forEach((queryKey) => queryClient.removeQueries({ queryKey }));
-      // An invite opened while they were in still says so, and would lead straight back to the event.
-      queryClient.removeQueries({ queryKey: eventsKeys.invitePreviews() });
       await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
   });

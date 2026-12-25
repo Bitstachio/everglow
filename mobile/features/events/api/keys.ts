@@ -39,6 +39,4 @@ export const eventsKeys = {
   refusedWhileAway: (eventId: string) => ["refusedWhileAway", eventId] as const,
   /** The invite behind an invite token (06.4–06.13). */
   invitePreview: (token: string) => eventsControllerPreviewInviteQueryKey({ path: { token } }),
-  /** Every invite opened on this phone. */
-  invitePreviews: () => [{ _id: "eventsControllerPreviewInvite" }] as const,
 };
