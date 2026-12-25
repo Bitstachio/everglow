@@ -413,6 +413,8 @@
     "photoBy": "Photo by {{name}}",
     "unknownUploader": "Unknown photographer",
     "shareFailed": "Couldn’t share. Try again.",
+    "shareLeftOut_one": "{{count}} photo was deleted and left out.",
+    "shareLeftOut_other": "{{count}} photos were deleted and left out.",
     "loadFailed": "Couldn’t load the photos. Try again.",
     "all": "All",
     "marked": "{{count}} marked · {{mine}} yours",

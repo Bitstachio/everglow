@@ -57,6 +57,8 @@ const failedLoads = new Map<string, number>();
 
 /** Of those, the ones that left their place empty: neither the image nor a fallback could be had. */
 const leftBlank = new Set<string>();
+/** Images whose fallback has been on screen, so their place isn't empty even if another copy gave up on them. */
+const stoodInFor = new Set<string>();
 const askAgainListeners = new Set<() => void>();
 
 /**
@@ -65,7 +67,9 @@ const askAgainListeners = new Set<() => void>();
  * images that aren't there. Those with a fallback on screen are left alone.
  */
 export const askAgainForBlankImages = () => {
-  leftBlank.forEach((key) => failedLoads.delete(key));
+  leftBlank.forEach((key) => {
+    if (!stoodInFor.has(key)) failedLoads.delete(key);
+  });
   leftBlank.clear();
   askAgainListeners.forEach((listener) => listener());
 };
@@ -120,6 +124,10 @@ type FallbackPhotoProps = Omit<RetryingPhotoProps, "uri" | "cacheKey" | "fallbac
  */
 const FallbackPhoto = ({ fallback, ...props }: FallbackPhotoProps) => {
   const retryKey = `${fallback.cacheKey ?? fallback.uri}:fallback`;
+  const onDisplay = () => {
+    if (props.insteadOf) stoodInFor.add(props.insteadOf);
+    props.onDisplay?.();
+  };
   return (
     <RemotePhoto
       {...props}
@@ -130,6 +138,7 @@ const FallbackPhoto = ({ fallback, ...props }: FallbackPhotoProps) => {
       mayBeLate
       priority="low"
       enforceEarlyResizing
+      onDisplay={onDisplay}
     />
   );
 };
@@ -189,7 +198,13 @@ const RemotePhoto = ({ uri, cacheKey, retryKey, mayBeLate, fallback, insteadOf, 
     // it gets one more try: by then a re-signed link or the network is back.
     const next = failures + 1 > delays.length ? GAVE_UP : failures + 1;
     failedLoads.set(retryKey, next);
-    if (next === GAVE_UP && !fallback) [retryKey, insteadOf].forEach((key) => key && leftBlank.add(key));
+    if (next === GAVE_UP && !fallback) {
+      leftBlank.add(retryKey);
+      if (insteadOf) {
+        leftBlank.add(insteadOf);
+        stoodInFor.delete(insteadOf);
+      }
+    }
     setFailures(next);
     setWaiting(next !== GAVE_UP);
   };

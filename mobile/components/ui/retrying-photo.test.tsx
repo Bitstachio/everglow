@@ -496,6 +496,26 @@ describe("asking again", () => {
     expect(screen.getByTestId("preview").props.source).toEqual([original]);
     await view.unmount();
   });
+
+  test("leaves a fallback on screen alone when the viewer gave up on the image too", async () => {
+    const viewer = await render(
+      <RetryingPhoto
+        testID="preview"
+        uri="https://bucket/both.webp"
+        cacheKey="photo:both:thumbnail"
+        mayBeLate={false}
+      />,
+    );
+    await failForGood();
+    await viewer.unmount();
+    const view = await render(preview("both"));
+    await fireEvent(screen.getByTestId("preview"), "display");
+
+    await act(async () => askAgainForBlankImages());
+
+    expect(screen.getByTestId("preview").props.source).toEqual([original]);
+    await view.unmount();
+  });
 });
 
 describe("without a network", () => {

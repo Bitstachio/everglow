@@ -110,6 +110,25 @@ test("a role change refused because you're no longer an organizer takes the orga
   expect(screen.queryByRole("button", { name: "Change role" })).not.toBeOnTheScreen();
 });
 
+test("a role change refused because you were taken off the event takes the organizer's actions away", async () => {
+  await renderScreen();
+  const user = userEvent.setup();
+  await user.press(await screen.findByRole("button", { name: /Grace Hopper/ }));
+  await user.press(await screen.findByRole("button", { name: "Change role" }));
+  await user.press(await screen.findByRole("radio", { name: /^Viewer/ }));
+
+  const refused = createApiError("You are not on this event.", { status: 403 });
+  mockUpdateAccess.mockRejectedValue(refused);
+  mockFindOne.mockRejectedValue(refused);
+  mockGetParticipants.mockRejectedValue(refused);
+  await user.press(screen.getByRole("button", { name: "Save" }));
+
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Save" })).not.toBeOnTheScreen());
+  await user.press(await screen.findByRole("button", { name: /Grace Hopper/ }));
+  expect(await screen.findByRole("button", { name: /^Report/ })).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Change role" })).not.toBeOnTheScreen();
+});
+
 test.each([
   { done: "blocking", says: "Grace Hopper is blocked", blocked: false, action: /^Block/, confirms: true },
   { done: "unblocking", says: "Grace Hopper is unblocked", blocked: true, action: /^Unblock/, confirms: false },

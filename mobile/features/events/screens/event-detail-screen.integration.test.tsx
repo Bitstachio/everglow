@@ -3477,24 +3477,20 @@ describe("chapter 09 gallery", () => {
       await waitFor(expectMarkingOver);
     });
 
-    test("sharing: one deleted meanwhile comes off, and another try shares the rest", async () => {
+    test("sharing leaves out photos deleted meanwhile, and says so", async () => {
       await renderScreen({ photos: threeWithUrls, participants: [organizer] });
       const user = await markAll();
-      // Its object is gone, and the API no longer finds it.
+      // Two objects are gone, and the API no longer finds them.
       mockDownloadFile.mockImplementation(async (url: string, destination: { uri: string }) => {
-        if (url.endsWith("/b.jpg")) throw new Error("UnableToDownload: response has status 403");
+        if (!url.endsWith("/b.jpg")) throw new Error("UnableToDownload: response has status 403");
         return { uri: destination.uri, delete: mockDeleteDownload };
       });
       mockFindPhoto.mockRejectedValue(createApiError("Photo not found", { status: 404 }));
       await user.press(screen.getByRole("button", { name: "Share" }));
 
-      expect(await screen.findByText("2 marked · organizer")).toBeOnTheScreen();
-      expect(screen.getByText("Couldn’t share. Try again.")).toBeOnTheScreen();
-      expect(mockSharePhotos).not.toHaveBeenCalled();
-
-      await user.press(screen.getByRole("button", { name: "Share" }));
       await waitFor(() => expect(mockSharePhotos).toHaveBeenCalledTimes(1));
-      expect(mockSharePhotos.mock.calls[0][0].urls).toHaveLength(2);
+      expect(mockSharePhotos.mock.calls[0][0].urls).toHaveLength(1);
+      expect(await screen.findByText("2 photos were deleted and left out.")).toBeOnTheScreen();
       await waitFor(expectMarkingOver);
     });
 
