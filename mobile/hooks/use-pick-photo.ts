@@ -53,12 +53,18 @@ export const usePickPhoto = () => {
   };
 
   const openMenu = ({ title, onPick, remove }: PhotoMenu) => {
-    Alert.alert(title, undefined, [
-      { text: t("picker.take"), onPress: () => onPick("camera") },
-      { text: t("picker.choose"), onPress: () => onPick("library") },
-      ...(remove ? [{ text: remove.label, style: "destructive" as const, onPress: remove.onPress }] : []),
-      { text: t("actions.cancel"), style: "cancel" as const },
-    ]);
+    Alert.alert(
+      title,
+      undefined,
+      [
+        { text: t("picker.take"), onPress: () => onPick("camera") },
+        { text: t("picker.choose"), onPress: () => onPick("library") },
+        ...(remove ? [{ text: remove.label, style: "destructive" as const, onPress: remove.onPress }] : []),
+        { text: t("actions.cancel"), style: "cancel" as const },
+      ],
+      // Android shows three buttons at most, so with Remove there is no Cancel: back or a tap outside closes it.
+      { cancelable: true },
+    );
   };
 
   return { pick, openMenu };
