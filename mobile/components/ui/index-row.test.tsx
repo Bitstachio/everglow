@@ -77,3 +77,9 @@ test("the value is as bright as its label, except in a dimmed row", async () => 
   await render(<IndexRow muted label="Delete account" value="After it closes" />);
   expect(screen.getByText("After it closes")).toHaveProp("className", expect.stringContaining("text-edge "));
 });
+
+test("a row that can't be undone is red", async () => {
+  await render(<IndexRow danger label="Delete account" onPress={jest.fn()} />);
+  expect(screen.getByText("Delete account")).toHaveProp("className", expect.stringContaining("text-pencil"));
+  expect(screen.getByText("›")).toHaveProp("className", expect.stringContaining("text-pencil"));
+});
