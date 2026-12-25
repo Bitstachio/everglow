@@ -14,6 +14,8 @@ export const runChange = async <T>(
   schema: z.ZodType<T>,
   input: unknown,
   change: (values: T) => Promise<Refusal | null | void>,
+  /** When the page goes with what it is about: showing it again would only say that it can't be found. */
+  { isPageGone = false } = {},
 ): Promise<Refusal | null> => {
   const values = schema.safeParse(input);
   if (!values.success) return describeRefusal({ code: "INVALID", status: 400 });
@@ -31,6 +33,6 @@ export const runChange = async <T>(
     return refusal;
   }
   // Shows the page as it is now, together with the answer.
-  refresh();
+  if (!isPageGone) refresh();
   return null;
 };

@@ -1748,6 +1748,50 @@ export type AccountLookupControllerSearchResponses = {
 
 export type AccountLookupControllerSearchResponse = AccountLookupControllerSearchResponses[keyof AccountLookupControllerSearchResponses];
 
+export type PlatformModerationControllerDeleteUserData = {
+    body?: never;
+    path: {
+        userId: string;
+    };
+    query: {
+        /**
+         * What happens to photos the account uploaded into events that outlive it. KEEP: they stay in the event with no uploader. DELETE: they are removed everywhere. Uploads still in progress are always discarded. The choice is stored with the deletion intent, so a resumed saga honours it. Required: the two outcomes are both irreversible, so a caller that omits it gets a 400 rather than a guess.
+         */
+        photos: 'KEEP' | 'DELETE';
+    };
+    url: '/api/v2/admin/users/{userId}';
+};
+
+export type PlatformModerationControllerDeleteUserErrors = {
+    /**
+     * Missing or invalid access token
+     */
+    401: unknown;
+    /**
+     * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+     */
+    403: unknown;
+    /**
+     * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+     */
+    429: ApiErrorDto;
+    /**
+     * ACCOUNT_DELETION_UNAVAILABLE: the deletion could not finish right now, so nothing was changed
+     */
+    503: unknown;
+};
+
+export type PlatformModerationControllerDeleteUserError = PlatformModerationControllerDeleteUserErrors[keyof PlatformModerationControllerDeleteUserErrors];
+
+export type PlatformModerationControllerDeleteUserResponses = {
+    /**
+     * Account deleted (empty data envelope at runtime)
+     */
+    204: void;
+};
+
+export type PlatformModerationControllerDeleteUserResponse = PlatformModerationControllerDeleteUserResponses[keyof PlatformModerationControllerDeleteUserResponses];
+
 export type AccountLookupControllerOpenData = {
     body?: never;
     path: {

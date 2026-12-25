@@ -30,6 +30,7 @@ const routes = [
   "POST /api/v2/admin/events/{eventId}/lift-review",
   "POST /api/v2/admin/users/{userId}/suspend",
   "POST /api/v2/admin/users/{userId}/unsuspend",
+  "DELETE /api/v2/admin/users/{userId}",
 ];
 
 export default defineConfig({
