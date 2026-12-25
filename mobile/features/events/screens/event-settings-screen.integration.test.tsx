@@ -295,6 +295,7 @@ test("opens the cover menu to add a photo", async () => {
       expect.objectContaining({ text: "Choose from Photos" }),
       expect.objectContaining({ text: "Cancel" }),
     ]),
+    { cancelable: true },
   );
   const buttons = alert.mock.calls[0][2] as { text?: string }[];
   expect(buttons.map((button) => button.text)).not.toContain("Remove the cover");

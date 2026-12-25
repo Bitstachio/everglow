@@ -1,6 +1,6 @@
 import { useNotice } from "@/hooks/use-notice";
 import { useAuth } from "@/context/auth-context";
-import { getErrorMessage } from "@/lib/api/errors";
+import { getErrorMessage, isApiError } from "@/lib/api/errors";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useBlockMutation } from "@/features/moderation/api/mutations";
@@ -76,6 +76,8 @@ export const useEventPeopleScreen = () => {
       {
         onSuccess: () => closeSheet(),
         onError: (error) => {
+          // Not theirs to change any more, so trying again can't work.
+          if (isApiError(error) && error.status === 403) closeSheet();
           Alert.alert(getErrorMessage(error));
         },
         onSettled: roleSave.finish,

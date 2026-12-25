@@ -3,7 +3,7 @@ import "../testing/native-mocks";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
-import { screen, userEvent, waitFor } from "@testing-library/react-native";
+import { screen, userEvent, waitFor, within } from "@testing-library/react-native";
 // The share sheet, clipboard and alerts are the native boundary.
 // eslint-disable-next-line no-restricted-imports
 import { Alert, Share } from "react-native";
@@ -98,6 +98,13 @@ test("Close is on the top bar's left, and Reset sits quietly right under Share",
   const share = labels.indexOf("Share link");
   expect(share).toBeGreaterThan(0);
   expect(labels[share + 1]).toBe("Reset an invite");
+});
+
+test("scrolls down to Reset, which a small phone has no room for", async () => {
+  await renderScreen();
+
+  const invite = within(await screen.findByTestId("invite-scroll"));
+  expect(invite.getByRole("button", { name: "Reset an invite" })).toBeOnTheScreen();
 });
 
 test("shows a blank envelope while the roll loads", async () => {

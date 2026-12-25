@@ -284,7 +284,10 @@ const run = async (eventId: string) => {
           },
           onFile: (index, update) => {
             const item = waiting[index];
-            if (item && isCurrent()) applyUpdate(eventId, item.key, update);
+            if (!item || !isCurrent()) return;
+            // One landed, so the connection works: the next drop gets its own tries.
+            if (update.kind === "uploaded") retryAttempts.delete(eventId);
+            applyUpdate(eventId, item.key, update);
           },
         },
       );
