@@ -20,7 +20,7 @@ type ButtonVariant = "primary" | "secondary" | "danger" | "ghost";
 
 type ButtonTone = "ground" | "paper";
 
-type ButtonProps = Omit<PressableProps, "children"> & {
+type ButtonProps = Omit<PressableProps, "children" | "style"> & {
   title: string;
   variant?: ButtonVariant;
   isLoading?: boolean;
@@ -101,7 +101,6 @@ export const Button = ({
   className = "",
   accessibilityLabel,
   onLayout,
-  style,
   ...props
 }: ButtonProps) => {
   const isDisabled = disabled || isLoading;
@@ -138,10 +137,8 @@ export const Button = ({
       ]
         .filter(Boolean)
         .join(" ")}
-      style={(state) => [
-        typeof style === "function" ? style(state) : style,
-        isLoading && idleSize ? { minWidth: idleSize.width, minHeight: idleSize.height } : null,
-      ]}
+      // Not a function: next to a className, that would be dropped.
+      style={isLoading && idleSize ? { minWidth: idleSize.width, minHeight: idleSize.height } : undefined}
       {...props}
     >
       {isLoading ? (
