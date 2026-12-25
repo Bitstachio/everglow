@@ -2169,6 +2169,20 @@ describe("EventsService", () => {
         expect(prisma.event.update).toHaveBeenCalledWith({ where: { id: eventId }, data: {} });
       });
 
+      it.each([
+        ["Asia/Kolkata", "Asia/Kolkata"],
+        ["Asia/Calcutta", "Asia/Kolkata"],
+        ["europe/berlin", "Europe/Berlin"],
+      ])("takes the same zone as no change: stored as %s, sent as %s", async (stored, sent) => {
+        const event = { ...openEvent, timezone: stored };
+        asOrganizerOf(event);
+        prisma.event.update.mockResolvedValue(event);
+
+        await service.update(eventId, callerId, { timezone: sent });
+
+        expect(prisma.event.update).toHaveBeenCalledWith({ where: { id: eventId }, data: {} });
+      });
+
       it("takes the current date and length as no change, so a form that sends every field still works", async () => {
         prisma.event.update.mockResolvedValue({ ...openEvent, title: "Renamed" });
 

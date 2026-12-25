@@ -477,7 +477,10 @@ export class EventsService {
    */
   private async rescheduleFor(event: Event, dto: UpdateEventDto, now: Date): Promise<Prisma.EventUpdateInput> {
     const date = dto.date === undefined ? calendarDateOf(event.date) : this.requireCalendarDate(dto.date);
-    const timezone = dto.timezone === undefined ? event.timezone : this.requireTimeZone(dto.timezone);
+    const askedTimezone = dto.timezone === undefined ? event.timezone : this.requireTimeZone(dto.timezone);
+    // Stored before names were canonical, or under its other name: the same zone is not a change.
+    const sameZone = askedTimezone === (canonicalizeIanaTimeZone(event.timezone) ?? event.timezone);
+    const timezone = sameZone ? event.timezone : askedTimezone;
     const galleryWindowDays = dto.galleryWindowDays === undefined ? event.galleryWindowDays : dto.galleryWindowDays;
     if (
       date === calendarDateOf(event.date) &&
