@@ -1,3 +1,4 @@
+import { askAgainForBlankImages } from "@/components/ui/retrying-photo";
 import { useEventGallery } from "./use-event-gallery";
 import { useGalleryQuery, type GalleryPage, type SignedPhoto } from "../api/gallery";
 import { useDeletingPhotos } from "../api/photo-deletes";
@@ -89,9 +90,25 @@ export const useEventDetailScreen = () => {
   const eventQuery = useEventQuery(eventId, !leavingEventPreview);
   const listedEvent = useListedEvent(eventId);
   // Home's copy stands in until the event answers, and while it can't be reached. Once the
-  // server says it's gone (404) or not yours (403), nothing does.
+  // server says it's gone (404) or not yours (403), nothing does, the copy loaded before included.
   const eventRevoked = isApiError(eventQuery.error) && [403, 404].includes(eventQuery.error.status ?? 0);
-  const eventNow = eventQuery.data ?? (eventRevoked ? null : listedEvent);
+  const loadedEvent = eventQuery.data ?? listedEvent;
+  // One sheet over the roll whose content changes, so one modal never opens
+  // from another: iOS drops a modal presented while another is closing.
+  const [sheet, setSheet] = useState<EventSheet | null>(null);
+  // What waits for the sheet to be fully gone: the library picker can't open over it.
+  const afterSheetCloses = useRef<(() => void) | null>(null);
+  const closeSheet = () => setSheet(null);
+  // A closed roll's organizer deletes it from the menu, through the same slip as in its settings.
+  const deleteEvent = useDeleteEvent(loadedEvent, {
+    onDeleted: () => {
+      afterSheetCloses.current = deleteEvent.leaveIfDeleted;
+      closeSheet();
+    },
+  });
+  const isEventDeleted = deleteEvent.isDeleted;
+  // While it's being deleted the answer is expected, and Home waits for its sheet to close: keep it until then.
+  const eventNow = eventRevoked && !deleteEvent.isDeletingOrDeleted ? null : loadedEvent;
   // Photos being deleted are off the page and out of every count from the tap on.
   const { photos: deleting, counted: stillCounted } = useDeletingPhotos(eventId ?? "");
   const event = useMemo(
@@ -128,25 +145,11 @@ export const useEventDetailScreen = () => {
 
   const { notice, showNotice } = useNotice();
 
-  // One sheet over the roll whose content changes, so one modal never opens
-  // from another: iOS drops a modal presented while another is closing.
-  const [sheet, setSheet] = useState<EventSheet | null>(null);
   const [leavePhotos, setLeavePhotos] = useState<MemberPhotos>("KEEP");
   const [leaveError, setLeaveError] = useState<string | null>(null);
   const [blockTarget, setBlockTarget] = useState<BlockTarget | null>(null);
   const [blockError, setBlockError] = useState<string | null>(null);
   const blockMutation = useBlockMutation();
-  // What waits for the sheet to be fully gone: the library picker can't open over it.
-  const afterSheetCloses = useRef<(() => void) | null>(null);
-  const closeSheet = () => setSheet(null);
-  // A closed roll's organizer deletes it from the menu, through the same slip as in its settings.
-  const deleteEvent = useDeleteEvent(event, {
-    onDeleted: () => {
-      afterSheetCloses.current = deleteEvent.leaveIfDeleted;
-      closeSheet();
-    },
-  });
-  const isEventDeleted = deleteEvent.isDeleted;
 
   // Access taken away (403) or the roll gone (404): its frames go too.
   const photosRevoked = isApiError(photosQuery.error) && [403, 404].includes(photosQuery.error.status ?? 0);
@@ -248,6 +251,7 @@ export const useEventDetailScreen = () => {
       participantsQuery.refetch(),
       ...(hasPhotos ? [photosQuery.refetch()] : []),
     ]);
+    askAgainForBlankImages();
     // The roll stays on screen; say the refresh failed instead of leaving.
     if (refreshed.isError) {
       showNotice(isConnectionError(refreshed.error) ? t("refresh.offline") : t("refresh.failed"));
@@ -309,12 +313,14 @@ export const useEventDetailScreen = () => {
       { eventId, photos: photosChoice },
       {
         onSuccess: () => {
+          // Android crashes when the screen is replaced while its sheet is still closing.
+          afterSheetCloses.current = () =>
+            whenInFront(() => {
+              // Home keeps its card, strip and all, while it goes (13.3).
+              handOverLeftEvent({ event, photos: toEventPhotos(photos) });
+              router.replace("/events");
+            });
           closeSheet();
-          whenInFront(() => {
-            // Home keeps its card, strip and all, while it goes (13.3).
-            handOverLeftEvent({ event, photos: toEventPhotos(photos) });
-            router.replace("/events");
-          });
         },
         onError: (error) => {
           // The slip stays up, with the choice still selected, so a refusal can be read and retried.

@@ -5,6 +5,13 @@ import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import AccountSettingsScreen from "./account-settings-screen";
 
+jest.mock("expo-router", () => ({
+  useFocusEffect: (callback: () => void | (() => void)) => {
+    const { useEffect } = jest.requireActual<typeof import("react")>("react");
+    useEffect(callback, [callback]);
+  },
+}));
+
 const mockEditName = jest.fn();
 const mockEditUsername = jest.fn();
 

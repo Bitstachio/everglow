@@ -113,8 +113,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // token answers 401 at once, and a refetch racing the sign-out must not turn
   // Deleted (14.12) into the signed-out welcome.
   const signedOutRef = useRef(false);
+  // Set when a session ends on its own, until the next sign-in: where the person lands says why.
+  const sessionEndedRef = useRef(false);
   const userRef = useRef<User | null>(null);
   const checkingSuspensionRef = useRef(false);
+  // Goes up each time an account is cleared, so an answer asked for before that is known to be late.
+  const clearedCountRef = useRef(0);
 
   useEffect(() => {
     userRef.current = user;
@@ -143,7 +147,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const refreshProfile = useCallback(async (): Promise<User | null> => {
+    const clearedCount = clearedCountRef.current;
     const profile = await authService.getUserProfile();
+    // No profile means Everglow answered with an error, which doesn't sign anyone out.
+    if (!profile || clearedCount !== clearedCountRef.current) return null;
     setUser(profile);
     return profile;
   }, []);
@@ -154,6 +161,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // The saved session and every cached image go with it, whatever the reason.
   const clearAccount = useCallback(
     (reason: AccountClearedReason) => {
+      clearedCountRef.current += 1;
       persister.clear();
       queryClient.clear();
       clearImageCaches();
@@ -169,6 +177,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const handleSessionExpired = useCallback(
     async (code?: string) => {
       if (signedOutRef.current) return;
+      sessionEndedRef.current = true;
       await clearLocalCredentials();
       // A sign-out that began meanwhile clears the account and picks where to
       // land: a delete asked for again and refused because it was already done.
@@ -360,6 +369,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     setIsRetrying(true);
     try {
       const profile = await pendingStep();
+      // Still signed in, but Everglow answered with an error: stay, so it can be tried again.
+      if (!profile && !sessionEndedRef.current && (await hasValidSession())) return;
       setPendingStep(null);
       if (profile) routeForUser(profile);
     } catch (err) {
@@ -381,9 +392,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setIsLoading(true);
         setError(null);
         signedOutRef.current = false;
+        sessionEndedRef.current = false;
         // A new sign-in starts from nothing saved, in case an earlier account's snapshot outlived it.
         persister.clear();
         setIdentity(await loginWithUniversalLogin(options));
+        // Whoever was signed in before is gone, even if the new profile can't load.
+        setUser(null);
         let profile: User | null;
         try {
           profile = await refreshProfile();
@@ -394,6 +408,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           }
           throw err;
         }
+        if (!profile && sessionEndedRef.current) return;
+        // Signed in, but Everglow answered with an error: say so instead of showing the welcome again.
+        if (!profile) throw new Error(i18n.t("auth.failed", { ns: "common" }));
         routeForUser(profile);
       } catch (err: any) {
         if (isUserCancellation(err)) {
@@ -453,7 +470,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     [clearAccount],
   );
 
-  const updateUser = useCallback((updatedUser: User) => setUser(updatedUser), []);
+  // A slow answer, such as a profile photo's, can arrive after its account signed out.
+  const updateUser = useCallback(
+    (updatedUser: User) => setUser((current) => (current?.id === updatedUser.id ? updatedUser : current)),
+    [],
+  );
   const clearError = useCallback(() => setError(null), []);
 
   const value: AuthContextType = {

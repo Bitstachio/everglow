@@ -50,6 +50,14 @@ gh pr view <number> --json headRefOid -q '"Rejected commit: \(.headRefOid)"'
 
 That clears `Review` for the current version. A later `needs a fix` review, or a new change, needs another look.
 
+If the last review says `needs a fix` and the author has since changed the PR, the author posts one comment that starts with `**Review resolved**`, says what changed, and ends with the commit line this prints:
+
+```sh
+gh pr view <number> --json headRefOid -q '"Resolved commit: \(.headRefOid)"'
+```
+
+That clears `Review` for the current version. Resolving the same version the review asked to fix does not. A later `needs a fix` review, or a new change, needs another look.
+
 Use `needs the owner` when the change touches any of these, even if you found nothing:
 
 - what people see in the app or on the website
