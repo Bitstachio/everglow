@@ -32,6 +32,12 @@ Every run signs in as the same seeded staging user, so the job uses one concurre
 
 Because runs never overlap, two CI runs never delete each other's `Smoke-…` event. A local run at the same time as CI still can.
 
+## When a nightly fails
+
+A nightly run belongs to no pull request, so the `report` job opens a GitHub issue with the `mac-smoke` label. While one is open, later failures add nothing. The first nightly that passes closes it. This alert is the one use of GitHub Issues here: work is tracked in Linear.
+
+If the app stops at "Your name" and "Username", the test account has no profile in staging's database. Run `pnpm run seed:staging-e2e` from `api/`, with staging's `DATABASE_URL` and the `E2E_PROVIDER_SUB_…` values set. Those are the accounts' ids in the Auth0 tenant that staging uses.
+
 ## Required secrets
 
 | Secret                        | Purpose                                                                            |
@@ -57,7 +63,7 @@ Artifacts upload `.maestro/results/` (including failures) and are kept for 7 day
 - **Staging preflight.** Right after the secrets check, `scripts/check-maestro-api.sh` calls the API's liveness route `GET /api/v2` (`api/src/app.controller.ts`, the same path as the load balancer health check) up to four times with a 10 s timeout. If staging does not answer, the job fails in under a minute instead of after the build.
 - **Pinned simulator.** `SIM_DEVICE` and `SIM_RUNTIME` in the workflow pin the iPhone model and iOS runtime (`iPhone 17` on `iOS 26.5`, from the `macos-26-arm64` image). `scripts/pick-maestro-simulator.ts` prints the device it chose. When the image no longer has that runtime, it uses the newest iOS runtime with the same model and adds a warning annotation to the run; when no runtime has the model, it fails and lists every available iPhone.
 - **Boot overlaps the build.** The simulator starts booting before `pnpm install` and finishes while the app compiles. The job waits on `simctl bootstatus` only before installing the app. An already booted simulator is fine; any other boot error fails the step.
-- **Sign-in errors in the app.** `helpers/login.yaml` asserts that the app's "Couldn’t sign in" alert is not showing once the sign-in tap has had time to open Auth0, so an app error fails in seconds instead of after the 60 s wait for the Auth0 page. When any later step fails, the CI script reads the screen hierarchy Maestro saved for the failing command (`commands.json` points at `screen-hierarchy/step-*.json`), prints it as `Screen at failure (attempt N): …`, and classifies it with the log. "Couldn’t sign in", `OSStatus`, `errSec…`, "… the Keychain" and Auth0's "Wrong email or password" on screen are clear failures, so they are not retried.
+- **Sign-in errors in the app.** `helpers/login.yaml` asserts that the app's "Couldn’t sign in" alert is not showing once the sign-in tap has had time to open Auth0, so an app error fails in seconds instead of after the two-minute wait for the Auth0 page. When any later step fails, the CI script reads the screen hierarchy Maestro saved for the failing command (`commands.json` points at `screen-hierarchy/step-*.json`), prints it as `Screen at failure (attempt N): …`, and classifies it with the log. "Couldn’t sign in", `OSStatus`, `errSec…`, "… the Keychain" and Auth0's "Wrong email or password" on screen are clear failures, so they are not retried.
 
 ## Retries
 
