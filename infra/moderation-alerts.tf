@@ -391,6 +391,14 @@ locals {
       flag           = null
       disabled_event = null
     }
+    totals_daily = {
+      event_prefix   = "totals.daily"
+      name           = "daily totals job"
+      interval       = 86400
+      severity       = "ticket"
+      flag           = null
+      disabled_event = null
+    }
   }
 
   api_jobs = {
