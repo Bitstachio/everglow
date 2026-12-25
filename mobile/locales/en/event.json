@@ -1,7 +1,9 @@
 {
   "menu": "Event menu",
   "sub": {
-    "until": "until {{when}}"
+    "until": "Photos kept until {{when}}",
+    "upcoming": "Opens {{opens}} · photos until {{when}}",
+    "untilOnly": "until {{when}}"
   },
   "band": {
     "storage": "<value>{{used}}</value> / {{limit}}",
