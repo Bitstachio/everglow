@@ -54,13 +54,15 @@
     "minutes_one": "Try again in {{count}} minute.",
     "minutes_other": "Try again in {{count}} minutes."
   },
+  "access": {
+    "cameraTitle": "No access to the camera",
+    "camera": "Allow camera access in Settings to take a photo.",
+    "savePhotosTitle": "No access to Photos",
+    "savePhotos": "Allow photo access in Settings to save photos."
+  },
   "picker": {
     "take": "Take a photo",
     "choose": "Choose from Photos",
-    "cameraDeniedTitle": "No access to the camera",
-    "cameraDenied": "Allow camera access in Settings to take a photo.",
-    "libraryDeniedTitle": "No access to Photos",
-    "libraryDenied": "Allow access to Photos in Settings to choose a photo.",
     "cropTitle": "Move and scale",
     "cropUse": "Use",
     "cropHint": "Pinch to zoom · drag to move"

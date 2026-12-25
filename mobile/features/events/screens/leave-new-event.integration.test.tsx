@@ -55,7 +55,6 @@ jest.mock("expo-localization", () => ({
   getCalendars: () => [{ timeZone: "America/Toronto" }],
 }));
 jest.mock("expo-image-picker", () => ({
-  requestMediaLibraryPermissionsAsync: () => Promise.resolve({ granted: true }),
   launchImageLibraryAsync: () =>
     Promise.resolve({ canceled: false, assets: [{ uri: "file://picked.heic", width: 4032, height: 3024 }] }),
 }));
