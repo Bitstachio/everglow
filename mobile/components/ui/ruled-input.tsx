@@ -33,7 +33,7 @@ const SIZES: Record<RuledInputSize, { text: string; height: number; rule: string
 
 // Nine letters of edge print, "Checking…" and "Available", in points. Kept free from the start: a field that
 // gets narrower when the status comes moves a long value while it is being typed.
-const STATUS_WIDTH = 69;
+const STATUS_WIDTH = 71;
 
 /**
  * One value on a ruled line, typed in Funnel Display with a pencil caret. The
