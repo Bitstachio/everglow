@@ -24,28 +24,33 @@ type EventFacesProps = {
   people: EventParticipantResponseDto[];
   /** Everyone in the event. */
   count: number;
+  /** What they lie on: the band under an event's name, or the page itself. */
+  on?: "band" | "ground";
 };
 
-// Each place covers the edge of the one before, with a ring of the band's colour between them.
-const PLACE = "-ml-2.5 rounded-full border-2 border-rebate";
+// Each place covers the edge of the one before, with a ring of the colour under them in between.
+const PLACE = {
+  band: "-ml-2.5 rounded-full border-2 border-rebate",
+  ground: "-ml-2.5 rounded-full border-2 border-ground",
+};
 
 /** The people in an event as overlapping faces. Its button carries the words for a screen reader. */
-export const EventFaces = ({ people, count }: EventFacesProps) => {
+export const EventFaces = ({ people, count, on = "band" }: EventFacesProps) => {
   const { faces, empty, more } = pickFaces(people, count);
   return (
     <View className="flex-row items-center pl-2.5">
       {faces.map((person) => (
-        <View key={person.userId} testID="event-face" className={PLACE}>
+        <View key={person.userId} testID="event-face" className={PLACE[on]}>
           <Avatar userId={person.userId} name={person.name} uri={person.avatarUrl} size="face" />
         </View>
       ))}
       {Array.from({ length: empty }, (_, place) => (
-        <View key={place} testID="event-face-empty" className={PLACE}>
+        <View key={place} testID="event-face-empty" className={PLACE[on]}>
           <View className="size-7 rounded-full bg-frame-empty" />
         </View>
       ))}
       {more > 0 ? (
-        <View className={PLACE}>
+        <View className={PLACE[on]}>
           <View className="h-7 min-w-7 items-center justify-center rounded-full bg-frame-empty px-1.5">
             <EdgePrint>
               <EdgeValue>{`+${more}`}</EdgeValue>

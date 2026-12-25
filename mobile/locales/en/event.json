@@ -74,7 +74,7 @@
     "justNow": "Closed just now",
     "edge": "{{range}}",
     "edgeCut": "{{range}} · ended early",
-    "whoWasThere": "Who was there · {{count}}"
+    "whoWasThere": "Who was there"
   },
   "notice": {
     "reviewEdge": "Under review",

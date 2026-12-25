@@ -913,7 +913,9 @@ describe("closed (07.9)", () => {
     expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
     expect(mockListPhotos).not.toHaveBeenCalled();
 
-    await userEvent.setup().press(screen.getByRole("button", { name: "Who was there · 2" }));
+    const people = screen.getByRole("button", { name: "Who was there, 2" });
+    expect(within(people).getAllByTestId(/^event-face/, { includeHiddenElements: true })).toHaveLength(2);
+    await userEvent.setup().press(people);
     expect(mockPush).toHaveBeenCalledWith("/events/event-1/people");
   });
 
