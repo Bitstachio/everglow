@@ -114,18 +114,37 @@ export const saveEventPhoto = async (photo: PhotoResponseDto, signedAt: number, 
  */
 let sharedFiles: File[] = [];
 
-/** Downloads frames for the share sheet, after removing what the previous share left behind. */
+/**
+ * Downloads frames for the share sheet, after removing what the previous share
+ * left behind. One deleted meanwhile is left out; any other failure stops the share.
+ */
 export const prepareSharedPhotos = async (
   photos: { photo: PhotoResponseDto; signedAt: number }[],
-  { signal, onProgress }: { signal?: AbortSignal; onProgress?: (done: number) => void } = {},
+  {
+    signal,
+    onProgress,
+    onGone,
+  }: {
+    signal?: AbortSignal;
+    onProgress?: (done: number) => void;
+    /** Told which photo was left out because it was deleted meanwhile. */
+    onGone?: (photoId: string) => void;
+  } = {},
 ): Promise<File[]> => {
   sharedFiles.forEach(removeQuietly);
   sharedFiles = [];
   const files: File[] = [];
+  let done = 0;
   try {
     for (const { photo, signedAt } of photos) {
-      files.push(await downloadEventPhoto(photo, signedAt, { signal, purpose: "share" }));
-      onProgress?.(files.length);
+      try {
+        files.push(await downloadEventPhoto(photo, signedAt, { signal, purpose: "share" }));
+      } catch (error) {
+        if (!isGonePhotoError(error)) throw error;
+        onGone?.(photo.id);
+      }
+      done += 1;
+      onProgress?.(done);
     }
   } catch (error) {
     // No share sheet saw these, so they go now.

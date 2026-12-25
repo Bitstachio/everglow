@@ -274,21 +274,32 @@ export const useEventGallery = ({
    */
   const sharePhotos = async (task: Task, ids: string[]) => {
     const photos = byId(ids);
+    let gone = 0;
     setProgress({ kind: "share", done: 0, total: photos.length });
     const files = await prepareSharedPhotos(photos, {
       signal: task.signal,
       onProgress: (done) => {
         if (task.active()) setProgress({ kind: "share", done, total: photos.length });
       },
+      // Someone deleted it: it comes off the page and out of the marks, and the rest are shared.
+      onGone: (id) => {
+        if (task.scopeGone()) return;
+        gone += 1;
+        markGone([id]);
+        unmark([id]);
+      },
     });
     if (!task.active()) return;
+    if (!files.length) return showNotice(t("result.gone", { count: gone }));
     const { success } = await Share.open({
       urls: files.map((file) => file.uri),
       type: "image/*",
       failOnCancel: false,
     });
+    if (task.scopeGone()) return;
     // Closed without picking an app: the photos stay marked.
-    if (success && !task.scopeGone()) unmark(ids);
+    if (success) unmark(ids);
+    if (gone) showNotice(t("gallery.shareLeftOut", { count: gone }));
   };
   const share = (ids: string[]) => {
     if (!ids.length) return;
@@ -297,8 +308,6 @@ export const useEventGallery = ({
       (task) => sharePhotos(task, ids),
       (error, task) => {
         if (task.scopeGone() || isAbort(error)) return;
-        // Someone deleted one of them: reload the roll so another try leaves it out.
-        if (isGonePhotoError(error)) void refreshEvent(eventId).catch(() => undefined);
         showNotice(t("gallery.shareFailed"));
       },
     );

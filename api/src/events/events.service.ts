@@ -30,7 +30,14 @@ import { PrismaService } from "src/prisma/prisma.service";
 import { userWithDetailsInclude } from "src/users/users.types";
 import { CreateEventDto } from "./dto/create-event.dto";
 import { UpdateEventDto } from "./dto/update-event.dto";
-import { MEMBER_PHOTOS, MemberPhotos, removeMemberInTransaction } from "./event-membership";
+import {
+  accessLevelOnJoin,
+  lockEventAndMember,
+  MEMBER_PHOTOS,
+  MemberPhotos,
+  recordRoleChange,
+  removeMemberInTransaction,
+} from "./event-membership";
 import { eventCreatedBy, hashEventDetails } from "./event-request-key";
 import { assertNotLastOrganizer, WORKING_ORGANIZER } from "./last-organizer";
 import {
@@ -223,18 +230,23 @@ export class EventsService {
 
     // The member check and the insert share a transaction, so two joins to a
     // nearly full event can't both pass it (docs/event-quotas.md).
-    await this.prisma
+    const accessLevel = await this.prisma
       .$transaction(async (tx) => {
         // Again under a lock on the event: the platform may have acted since the read above.
         const held = await lockEventState(tx, event.id);
         if (held) assertNotHeldByPlatform(held);
         await this.eventPlanService.assertCanJoin(tx, event, callerId);
+        const granted = await accessLevelOnJoin(tx, {
+          eventId: event.id,
+          userId: callerId,
+          invited: invite.accessLevel,
+        });
         await tx.eventAccess
           .create({
             data: {
               userId: callerId,
               eventId: event.id,
-              accessLevel: invite.accessLevel,
+              accessLevel: granted,
             },
           })
           .catch((error: unknown) => {
@@ -242,6 +254,7 @@ export class EventsService {
             if (isUniqueConstraintViolation(error)) throw new ApiException("ALREADY_A_MEMBER", { eventId: event.id });
             throw error;
           });
+        return granted;
       })
       .catch(async (error: unknown) => {
         // Deleted by an organizer since the read above: the link now leads nowhere.
@@ -251,7 +264,7 @@ export class EventsService {
       });
 
     this.logger.info(
-      { event: "event.joined", eventId: event.id, callerId, accessLevel: invite.accessLevel },
+      { event: "event.joined", eventId: event.id, callerId, accessLevel },
       "User joined event via invitation URL",
     );
 
@@ -355,13 +368,14 @@ export class EventsService {
   async previewInvite(callerId: string, token: string): Promise<InvitePreview> {
     const { invite, event } = await this.findInvite(token);
 
-    const [membership, ban, blocks, organizer, memberCount, limits] = await Promise.all([
+    const [membership, ban, blocks, organizer, memberCount, limits, accessLevel] = await Promise.all([
       this.prisma.eventAccess.findUnique({ where: { userId_eventId: { userId: callerId, eventId: event.id } } }),
       this.prisma.eventBan.findUnique({ where: { eventId_userId: { eventId: event.id, userId: callerId } } }),
       this.findBlocksWithOrganizers(event.id, callerId),
       this.findInviteHost(event),
       this.prisma.eventAccess.count({ where: { eventId: event.id } }),
       this.eventPlanService.limitsOf(event),
+      accessLevelOnJoin(this.prisma, { eventId: event.id, userId: callerId, invited: invite.accessLevel }),
     ]);
 
     if (blocks.byOrganizer && !membership && !ban) {
@@ -387,7 +401,7 @@ export class EventsService {
       state,
       event,
       token: invite.token,
-      accessLevel: invite.accessLevel,
+      accessLevel,
       memberCount,
       memberLimit: limits.memberLimit,
       host,
@@ -647,10 +661,11 @@ export class EventsService {
 
   /**
    * Leaving records no ban, so the member can rejoin through the link while
-   * the gallery is open. With DELETE their photos in the event go too; with
-   * KEEP they stay in the gallery until it closes. On a closed event `photos`
-   * is ignored: its gallery is gone, and what the close job kept (photos with
-   * open reports) is evidence a member must not be able to delete.
+   * the gallery is open, as a viewer if an organizer made them one. With
+   * DELETE their photos in the event go too; with KEEP they stay in the
+   * gallery until it closes. On a closed event `photos` is ignored: its
+   * gallery is gone, and what the close job kept (photos with open reports) is
+   * evidence a member must not be able to delete.
    */
   async leaveEvent(eventId: string, callerId: string, photos: MemberPhotos = MEMBER_PHOTOS.KEEP): Promise<void> {
     const loaded = await this.prisma.event.findUnique({
@@ -766,6 +781,7 @@ export class EventsService {
     // hands their OPEN reports to the platform (docs/moderation.md §3).
     const { updated, escalated } = await this.prisma.$transaction(async (tx) => {
       if (demotesOrganizer) await assertNotLastOrganizer(tx, eventId, targetUserId);
+      await lockEventAndMember(tx, eventId, targetUserId);
       const access = await tx.eventAccess
         .update({
           where: { userId_eventId: { userId: targetUserId, eventId }, ...LISTED_MEMBER },
@@ -777,6 +793,7 @@ export class EventsService {
           if (isRecordNotFound(error)) throw new ApiException("TARGET_NOT_A_MEMBER", { userId: targetUserId, eventId });
           throw error;
         });
+      await recordRoleChange(tx, { eventId, userId: targetUserId, accessLevel });
       if (accessLevel !== AccessLevel.ORGANIZER) return { updated: access, escalated: [] };
 
       const reports = await tx.report.findMany({

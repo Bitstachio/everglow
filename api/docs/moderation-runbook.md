@@ -25,7 +25,7 @@ Everything here about a moderator holds for an admin too: their own case goes to
 SELECT id, "providerSub" LIKE 'google-oauth2|%' AS signs_in_with_google FROM "User" WHERE id = '<user id>';
 ```
 
-The role is checked on every request (`PlatformModeratorGuard`), so revoking it takes effect at once. Every `/admin` action is logged with the moderator's id, and everything but listing the queue is also kept for good in the audit log ([moderation.md §8](../../docs/moderation.md#the-audit-log)).
+The role is checked on every request (`PlatformModeratorGuard`), so revoking it takes effect at once. Every `/admin` action is logged with the moderator's id. Opening a report, looking at its evidence, every verdict, hold and report to the authorities, and every change to an event or an account are also kept for good in the audit log ([moderation.md §8](../../docs/moderation.md#the-audit-log)). Listing the queue, looking up accounts, events and their members, and reading the audit log are only logged, and log lines are deleted after 90 days.
 
 A moderator or admin can't be suspended, by themselves or by anyone else (403 `CANNOT_SUSPEND_MODERATOR`): a suspended account can't reach `/admin`, so a sole moderator would be locked out. To suspend a moderator's account, revoke the role in the database first.
 
