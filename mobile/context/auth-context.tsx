@@ -125,6 +125,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, [user]);
 
   const routeForUser = useCallback((profile: User | null) => {
+    // An invite link opens over the welcome, which would stay underneath, one back press away.
+    if (router.canDismiss()) router.dismissAll();
     if (!profile) {
       router.replace(LOGIN_ROUTE);
       return;
