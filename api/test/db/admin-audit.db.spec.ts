@@ -466,6 +466,21 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
       expect(await entriesOf()).toHaveLength(1);
     });
 
+    it("has one entry when it takes more than one request, and none when the person had started it", async () => {
+      const { auth0, platform } = accountDeletionOn(prisma, logger);
+      auth0.deleteUser.mockRejectedValueOnce(new Error("Auth0 is down"));
+      await expect(platform.deleteUser(memberId, moderatorId, KEEP)).rejects.toThrow("Auth0 is down");
+      await platform.deleteUser(memberId, moderatorId, KEEP);
+      expect(await exists()).toBe(false);
+      expect(await entriesOf()).toHaveLength(1);
+
+      const person = await createUser(prisma, SUB_PREFIX);
+      await prisma.user.update({ where: { id: person }, data: { deletionStartedAt: new Date() } });
+      await platform.deleteUser(person, moderatorId, KEEP);
+      expect(await prisma.user.count({ where: { id: person } })).toBe(0);
+      expect(await entriesOf()).toHaveLength(1);
+    });
+
     it("has no entry when it could not finish, or somebody else's request is deleting the account", async () => {
       const { preflight, platform } = accountDeletionOn(prisma, logger);
       preflight.assertCanFinish.mockRejectedValueOnce(new ApiException("ACCOUNT_DELETION_UNAVAILABLE"));
