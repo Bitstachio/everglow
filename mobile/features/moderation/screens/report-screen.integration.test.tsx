@@ -15,7 +15,8 @@ const mockRouter = { back: jest.fn(), canGoBack: () => true, replace: jest.fn(),
 const mockReportPhoto = jest.fn();
 const mockReportMember = jest.fn();
 const mockReportEvent = jest.fn();
-const mockEvent = buildEvent({ id: "event-1", title: "Sam & Jo’s wedding" });
+const mockOpenEvent = buildEvent({ id: "event-1", title: "Sam & Jo’s wedding" });
+let mockEvent = mockOpenEvent;
 const mockParticipants = [
   buildParticipant({ userId: "u-organizer", name: "Sam Rivera", username: "sam" }),
   buildParticipant({ userId: "u-leila", name: "Leila Haddad", username: "leila.h", accessLevel: "PARTICIPANT" }),
@@ -65,6 +66,7 @@ const renderScreen = () => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockUserId = "u-participant";
+  mockEvent = mockOpenEvent;
   mockPhoto = buildPhoto({ id: "photo-144", addedById: "u-leila" });
   mockReportPhoto.mockImplementation(filed);
   mockReportMember.mockImplementation(filed);
@@ -107,7 +109,7 @@ describe("a frame (10.1–10.4)", () => {
 
   test("a serious reason goes only to Everglow, and the ticket has no footer line", async () => {
     await renderScreen();
-    expect(screen.getByText(/The organizers see what was reported/)).toBeOnTheScreen();
+    expect(await screen.findByText(/The organizers see what was reported/)).toBeOnTheScreen();
     await user().press(screen.getByRole("checkbox", { name: "A child is at risk" }));
 
     // The "Goes straight to Everglow" divider already says where it goes.
@@ -167,6 +169,19 @@ describe("a frame (10.1–10.4)", () => {
     expect(screen.queryByText(/You stop seeing this photo/)).not.toBeOnTheScreen();
   });
 
+  test("an organizer's photo goes to Everglow, and the ticket says they won't see the report", async () => {
+    mockEvent = { ...mockOpenEvent, accessLevel: "PARTICIPANT" };
+    mockPhoto = buildPhoto({ id: "photo-144", addedById: "u-organizer" });
+    await renderScreen();
+
+    expect(
+      await screen.findByText(
+        "This report goes to Everglow. Sam won’t see it, and the organizers never see who reported it. You stop seeing this photo right away.",
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(/The organizers see what was reported/)).not.toBeOnTheScreen();
+  });
+
   test("Android's back goes back to the frame too", async () => {
     const listen = jest.spyOn(BackHandler, "addEventListener");
     await renderScreen();
@@ -188,6 +203,22 @@ describe("a frame (10.1–10.4)", () => {
       params: { id: "event-1", resume: "photo-144" },
     });
   });
+});
+
+test.each([
+  ["an organizer", "u-organizer", "Sam", "OPEN" as const],
+  ["anyone in a closed event", "u-leila", "Leila", "CLOSED" as const],
+])("a report about %s goes to Everglow", async (_who, userId, name, galleryState) => {
+  mockEvent = { ...mockOpenEvent, galleryState };
+  mockParams.mockReturnValue({ id: "event-1", userId });
+  await renderScreen();
+
+  expect(
+    await screen.findByText(
+      `This report goes to Everglow. ${name} won’t see it, and the organizers never see who reported it.`,
+    ),
+  ).toBeOnTheScreen();
+  expect(screen.queryByText(/The organizers see what was reported/)).not.toBeOnTheScreen();
 });
 
 test("a person has their own reasons, and no intimate-image reason (10.5)", async () => {
