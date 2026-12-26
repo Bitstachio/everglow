@@ -119,6 +119,7 @@ WhatsApp-style rows, Instagram-style feed cards: dense vertically, 16px from the
 | Row vertical padding         | 12                 | `py-3`                              |
 | Min row height (text only)   | 48                 | `min-h-12`                          |
 | Min row height (with avatar) | 56                 | `min-h-14`                          |
+| Face in a row                | 28, 10 overlap     | `EventFaces`                        |
 | Avatar to text               | 12                 | `gap-3`                             |
 | Title to subtitle            | 4                  | `gap-1`                             |
 | Row to row                   | 0 + divider, or 12 | `border-b border-border` or `gap-3` |
@@ -244,16 +245,17 @@ Registered in `app/global.css` as `--text-*`, with line height and letter spacin
 | `text-title-roll`     | 24   | 28   | -0.6     | display       | Event names on Home rolls                       |
 | `text-title-sheet`    | 18   | 22   | -0.36    | display       | Whose frame or who, atop a menu sheet           |
 | `text-wordmark`       | 22   | 24   | -0.4     | display       | "Everglow" in the header                        |
-| `text-name`           | 16   | 20   | 0        | sans-medium   | People in a roll call                           |
+| `text-name`           | 16   | 20   | 0        | sans-medium   | People in a roll call, a photo’s photographer   |
 | `text-body`           | 15   | 20   | 0        | sans          | Running text, list names                        |
 | `text-leader-label`   | 13.5 | 16   | 1.35     | mono-semibold | Leader button labels, uppercase                 |
 | `text-text-button`    | 12.5 | 16   | 1.5      | mono-semibold | Text buttons, uppercase                         |
-| `text-edge-print`     | 10.5 | 14   | 1.26     | mono          | Edge print, uppercase                           |
-| `text-frame-label`    | 9.5  | 12   | 0.95     | mono          | Labels under frames, uppercase                  |
+| `text-edge-print`     | 12   | 16   | 0.6      | mono          | Edge print, uppercase                           |
+| `text-frame-label`    | 11   | 14   | 0        | mono          | Labels under frames, uppercase                  |
 | `text-counter`        | 64   | 64   | 0        | mono-semibold | The frame counter                               |
 | `text-note`           | 28   | 26   | 0        | hand          | Pencil notes, at most one per screen            |
 | `text-seal`           | 54   | 54   | 0        | hand          | The words that seal an invite                   |
 | `text-filled-in`      | 30   | 26   | 0        | hand          | Details written on paper                        |
+| `text-filled-in-name` | 40   | 40   | 0        | hand          | The event's name on an invite a guest opens     |
 | `text-filled-in-card` | 25   | 24   | 0        | hand          | Details on the lab card                         |
 | `text-input-name`     | 40   | none | -1.4     | display       | The name field in onboarding                    |
 | `text-input-handle`   | 28   | none | -0.8     | display       | The username field in onboarding                |
@@ -262,7 +264,7 @@ Registered in `app/global.css` as `--text-*`, with line height and letter spacin
 
 Text inputs use the `text-input-*` sizes, which set no line height: on iOS a line height on a `TextInput` makes the first typed letter jump. Give the input a fixed height instead.
 
-A size name must never repeat a colour name: `text-edge` would mean both the 10.5pt size and the `edge` colour, and the colour wins. Hence `text-edge-print` and `text-leader-label`.
+A size name must never repeat a colour name: `text-edge` would mean both the 12pt size and the `edge` colour, and the colour wins. Hence `text-edge-print` and `text-leader-label`.
 
 The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet; new work uses the scale above.
 
@@ -285,7 +287,7 @@ The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet;
 | A photo in the gallery      | `PhotoTile`, three to a row; `selected` circles it, `isNew` ticks it       |
 | Adding photos               | `AddPhotosButton`                                                          |
 | The gallery opening         | `PhotoCounter`                                                             |
-| What an action just did     | `Notice`, with its message from `useNotice`; nothing to tap away           |
+| What an action just did     | `Notice`, with its message from `useNotice`; inside a modal, `NoticeStrip` |
 | Choosing the gallery length | `DurationOption`, four in a row                                            |
 | The invite                  | `InviteCard`, with a `Stamp` beside it                                     |
 | A full screen of paper      | `PaperScreen`, which also turns the phone's clock dark                     |

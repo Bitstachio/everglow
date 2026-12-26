@@ -42,9 +42,9 @@ const openRoom = (fits: number, wanted: number, asker: Partial<Props> = {}) =>
 
 describe("when the picked photos don't all fit", () => {
   const askers: [string, Partial<Props>, string][] = [
-    ["an organizer", { role: "organizer" }, "or add more space."],
-    ["a participant", { role: "participant", organizer: "Ada" }, "or ask Ada for more space."],
-    ["a participant with nobody to name", { role: "participant" }, "or ask an organizer for more space."],
+    ["an organizer", { role: "organizer" }, "or delete some photos first."],
+    ["a participant", { role: "participant", organizer: "Ada" }, "or ask Ada to delete some photos."],
+    ["a participant with nobody to name", { role: "participant" }, "or ask an organizer to delete some photos."],
   ];
 
   test.each(askers)("offers %s to send the one that does", async (_, asker, rest) => {
