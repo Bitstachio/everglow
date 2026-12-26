@@ -8,6 +8,7 @@ import { IndexRow } from "@/components/ui/index-row";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
+import { MaxTextScale } from "@/constants/text-scale";
 import { Trans, useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { COVER_ASPECT } from "../lib/cover-image";
@@ -51,7 +52,7 @@ const EventSettingsScreen = () => {
       />
 
       <ScrollView className="flex-1" contentContainerClassName="px-5 pb-8 pt-4">
-        <Display>{screen.title}</Display>
+        <Display maxFontSizeMultiplier={MaxTextScale.bigName}>{screen.title}</Display>
         <EdgePrint className="mt-2">{screen.subtitle}</EdgePrint>
 
         <View className="mt-10">

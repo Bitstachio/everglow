@@ -1,3 +1,4 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import { renderWithI18n } from "@/testing/render";
 import { screen, userEvent } from "@testing-library/react-native";
 import { LeaveEventDialog } from "./leave-event-dialog";
@@ -94,4 +95,13 @@ test("an event you created says it still counts as yours, with or without photos
 
   await view.rerender(<LeaveEventDialog {...props} countsAsYours frameCount={0} />);
   expect(screen.getByText(words)).toBeOnTheScreen();
+});
+
+test("with the largest text a usual word of the event's name stays whole", async () => {
+  await renderWithI18n(<LeaveEventDialog {...props} frameCount={0} />);
+
+  expect(screen.getByRole("header", { name: "Leave Sam & Jo’s wedding?" })).toHaveProp(
+    "maxFontSizeMultiplier",
+    MaxTextScale.bigName,
+  );
 });

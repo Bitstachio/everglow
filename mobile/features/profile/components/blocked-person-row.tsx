@@ -34,7 +34,9 @@ export const BlockedPersonRow = ({
         importantForAccessibility="no-hide-descendants"
         className="size-9 items-center justify-center rounded-frame bg-frame-empty"
       >
-        <Text className="font-mono-semibold text-edge-print text-edge">{initials}</Text>
+        <Text allowFontScaling={false} className="font-mono-semibold text-edge-print text-edge">
+          {initials}
+        </Text>
       </View>
       <View className="flex-1">
         <Text numberOfLines={1} className="font-sans-medium text-name text-text">

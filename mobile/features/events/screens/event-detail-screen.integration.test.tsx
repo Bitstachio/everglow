@@ -1,3 +1,4 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import { mockSafeAreaInsets, mockSharePhotos } from "../testing/native-mocks";
 // The integration harness supplies the real data provider and observes native services.
 // eslint-disable-next-line no-restricted-imports
@@ -760,7 +761,10 @@ describe("open (07.4–07.8)", () => {
     // The header has no room for "Filter", but always says that one is on.
     expect(within(screen.getByTestId("gallery-filter")).getByText("On")).toBeOnTheScreen();
     // Without a limit, the largest text sizes break "Gallery" inside the word.
-    expect(screen.getByText("Gallery")).toHaveProp("maxFontSizeMultiplier", 2);
+    // The count beside it stops at the same size, or it would take the row from the buttons.
+    for (const words of ["Gallery", "(1)"]) {
+      expect(screen.getByText(words)).toHaveProp("maxFontSizeMultiplier", MaxTextScale.titleRow);
+    }
     expect(screen.getByLabelText("Gallery, 1 photo")).toBeOnTheScreen();
 
     await user.press(screen.getByTestId("gallery-filter"));
@@ -1119,6 +1123,10 @@ describe("closed (07.9)", () => {
 
   test("a roll cut earlier says it was cut early, under the day it closed", async () => {
     await renderScreen({ event: cutEvent(), participants: [organizer, participant] });
+    expect(await screen.findByRole("header", { name: cutEvent().title })).toHaveProp(
+      "maxFontSizeMultiplier",
+      MaxTextScale.bigName,
+    );
 
     expect(await screen.findByText("Closed Tue, 3 Nov")).toBeOnTheScreen();
     expect(screen.getByText("Sun, 18 Oct – Tue, 3 Nov · ended early")).toBeOnTheScreen();
@@ -3474,6 +3482,10 @@ describe("chapter 09 gallery", () => {
     await renderScreen({ photos: mixed, participants: [organizer, participant] });
     const user = await selectMixed();
     expect(screen.getByText("2 selected")).toBeOnTheScreen();
+    // One line for the three: without a limit, large text pushes the count off it.
+    for (const words of ["Cancel", "2 selected", "All"]) {
+      expect(screen.getByText(words)).toHaveProp("maxFontSizeMultiplier", MaxTextScale.bar);
+    }
     expect(screen.getByLabelText("Photo 2, by You")).toBeSelected();
     await user.press(screen.getByRole("button", { name: "Delete 1" }));
     expect(screen.getByText("Delete this photo for everyone?")).toBeOnTheScreen();

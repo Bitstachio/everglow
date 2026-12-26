@@ -1,3 +1,4 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import { renderWithI18n } from "@/testing/render";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { buildEvent } from "../testing/fixtures";
@@ -255,4 +256,11 @@ describe("photos picked for the event that aren't in it", () => {
     await renderWithI18n(<EventCard event={{ ...event, galleryState: "CLOSED" }} now={NOW} />);
     expect(screen.queryByText(/not uploaded/)).not.toBeOnTheScreen();
   });
+});
+
+test("the name and the status share a line, so both stop growing with the phone's text size", async () => {
+  await renderWithI18n(<EventCard event={buildEvent({ title: "Weekend" })} now={NOW} />);
+
+  expect(screen.getByText("Weekend")).toHaveProp("maxFontSizeMultiplier", MaxTextScale.bar);
+  expect(screen.getByText("Open")).toHaveProp("maxFontSizeMultiplier", MaxTextScale.bar);
 });

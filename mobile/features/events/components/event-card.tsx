@@ -2,6 +2,7 @@ import { Display } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { Monochrome } from "@/components/ui/monochrome";
 import { RetryingPhoto } from "@/components/ui/retrying-photo";
+import { MaxTextScale } from "@/constants/text-scale";
 import { LinearGradient } from "expo-linear-gradient";
 import { styled } from "nativewind";
 import { useTranslation } from "react-i18next";
@@ -48,7 +49,10 @@ const StatusTag = ({ status }: { status: EventStatus }) => {
   const classes = STATUS_CLASSES[status];
   return (
     <View className={`self-start rounded-frame px-2 py-1 ${classes.box}`}>
-      <Text className={`font-mono-semibold text-edge-print uppercase ${classes.text}`}>
+      <Text
+        maxFontSizeMultiplier={MaxTextScale.bar}
+        className={`font-mono-semibold text-edge-print uppercase ${classes.text}`}
+      >
         {t(`event.status.${status}`)}
       </Text>
     </View>
@@ -132,7 +136,12 @@ export const EventCard = ({ event, onPress, now: clock, savedAt = null, showUnti
       {event.coverUrl ? <CardBackground coverUrl={event.coverUrl} event={event} /> : null}
       <View className="gap-2 p-4">
         <View className="flex-row items-start justify-between gap-3">
-          <Display variant="roll" numberOfLines={1} className={`min-w-0 flex-1 ${closed ? "text-text-2" : ""}`}>
+          <Display
+            variant="roll"
+            numberOfLines={1}
+            maxFontSizeMultiplier={MaxTextScale.bar}
+            className={`min-w-0 flex-1 ${closed ? "text-text-2" : ""}`}
+          >
             {event.title}
           </Display>
           <StatusTag status={status} />
