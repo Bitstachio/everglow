@@ -63,7 +63,7 @@ const AccountSettingsScreen = () => {
     }, [editing, cancel]),
   );
 
-  if (isLoading || !user) return <ScreenState state="loading" />;
+  if (isLoading || !user) return <ScreenState state="loading" onBack={onBack} />;
 
   const title = edit.editing === "username" ? t("username.title") : t("title");
 

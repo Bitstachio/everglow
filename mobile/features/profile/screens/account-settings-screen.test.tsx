@@ -93,6 +93,7 @@ const renderScreen = () =>
 beforeEach(() => {
   jest.clearAllMocks();
   mockScreen.user = { id: "user-1" };
+  mockScreen.isLoading = false;
   mockScreen.isChangingPassword = false;
   mockScreen.signOutVisible = false;
   mockScreen.edit.avatarCrop.photo = null;
@@ -110,6 +111,15 @@ test("a picked profile photo is framed in the round crop, with Use and Cancel", 
   expect(mockScreen.edit.avatarCrop.onUse).toHaveBeenCalledWith(expect.objectContaining({ width: expect.any(Number) }));
   await userEvent.setup().press(screen.getByRole("button", { name: "Cancel" }));
   expect(mockScreen.edit.avatarCrop.onCancel).toHaveBeenCalled();
+});
+
+test("there is a way back while the profile loads", async () => {
+  mockScreen.isLoading = true;
+  await renderScreen();
+
+  expect(screen.getByTestId("screen-state-loading")).toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
+  expect(mockScreen.onBack).toHaveBeenCalledTimes(1);
 });
 
 test("shows the lab card and the index", async () => {
