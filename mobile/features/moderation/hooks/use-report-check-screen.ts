@@ -30,6 +30,8 @@ export const useReportCheckScreen = () => {
   const eventId = first(params.id) ?? "";
   const key = first(params.key) ?? "";
   const [revealed, setRevealed] = useState(false);
+  /** Width over height of the photo itself, known once it loads. */
+  const [photoShape, setPhotoShape] = useState<number>();
   const [error, setError] = useState<string | null>(null);
   /** A removal waits for its confirm: the frame (09.10's slip) or the person (11.4's). */
   const [confirming, setConfirming] = useState<"frame" | "person" | null>(null);
@@ -135,9 +137,13 @@ export const useReportCheckScreen = () => {
     photo,
     subject,
     revealed,
-    reasonValue: group
-      ? t("decide.reasonValue", { reason: t(`reasonLong.${group.reason}`), count: group.reasonCount })
-      : "",
+    photoShape,
+    // With one report the count says nothing the title doesn't.
+    reasonValue: !group
+      ? ""
+      : count > 1
+        ? t("decide.reasonValue", { reason: t(`reasonLong.${group.reason}`), count: group.reasonCount })
+        : t(`reasonLong.${group.reason}`),
     addedByValue: addedAt ? t("decide.addedByValue", { name, time: addedAt }) : name,
     notes: (group?.reports ?? []).map((report) => report.note).filter((note): note is string => !!note),
     removePersonLabel: t("decide.removePerson", { name: firstName }),
@@ -153,6 +159,9 @@ export const useReportCheckScreen = () => {
       : null,
     confirming,
     onReveal: () => setRevealed(true),
+    onPhotoLoad: (width: number, height: number) => {
+      if (width && height) setPhotoShape(width / height);
+    },
     onRemoveFrame: () => setConfirming("frame"),
     onRemovePerson: () => setConfirming("person"),
     onCancelConfirm: () => setConfirming(null),

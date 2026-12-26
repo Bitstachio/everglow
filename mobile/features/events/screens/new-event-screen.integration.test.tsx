@@ -413,7 +413,7 @@ test("offline, the options say so instead of spinning", async () => {
     expect(await screen.findByText("No connection")).toBeOnTheScreen();
     expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
   } finally {
-    onlineManager.setOnline(true);
+    await act(async () => onlineManager.setOnline(true));
   }
 });
 

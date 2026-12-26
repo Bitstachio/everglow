@@ -33,19 +33,16 @@ export const ArrowMark = ({ shape, textClass, maxFontSizeMultiplier, color }: Ar
     <Text maxFontSizeMultiplier={maxFontSizeMultiplier} className={`font-mono-semibold ${textClass}`}>
       {"\u00a0"}
     </Text>
-    <Svg
-      width="100%"
-      height="100%"
-      viewBox="0 0 8.1 16"
-      preserveAspectRatio="xMinYMid meet"
-      style={{ position: "absolute", top: 0, left: 0 }}
-    >
-      <Path
-        d={PATHS[shape]}
-        fill={shape === "forward" ? color : "none"}
-        stroke={shape === "open" ? color : "none"}
-        strokeWidth={1.6}
-      />
-    </Svg>
+    {/* This box gives the drawing its size: on an iPhone, 100% on the drawing alone is measured against the row. */}
+    <View className="absolute inset-0">
+      <Svg width="100%" height="100%" viewBox="0 0 8.1 16" preserveAspectRatio="xMinYMid meet">
+        <Path
+          d={PATHS[shape]}
+          fill={shape === "forward" ? color : "none"}
+          stroke={shape === "open" ? color : "none"}
+          strokeWidth={1.6}
+        />
+      </Svg>
+    </View>
   </View>
 );
