@@ -209,7 +209,14 @@ const EventDetailScreen = () => {
         }
         bottomSpace={FOOT_SPACE + insets.bottom}
         refreshControl={
-          <RefreshControl testID="event-detail-refresh" refreshing={screen.refreshing} onRefresh={screen.onRefresh} />
+          <RefreshControl
+            testID="event-detail-refresh"
+            refreshing={screen.refreshing}
+            onRefresh={screen.onRefresh}
+            tintColor={colorTokens.text}
+            colors={[colorTokens.text]}
+            progressBackgroundColor={colorTokens.sheet}
+          />
         }
       />
 

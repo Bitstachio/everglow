@@ -5,6 +5,7 @@ import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
 import { Spinner } from "@/components/ui/spinner";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
+import { colorTokens } from "@/theme/tokens";
 import { useTranslation } from "react-i18next";
 import { RefreshControl, ScrollView, View } from "react-native";
 import { ReportRow } from "../components/report-row";
@@ -24,7 +25,15 @@ const ReportsScreen = () => {
       <ScrollView
         className="flex-1"
         contentContainerClassName="px-5 pb-8 pt-4"
-        refreshControl={<RefreshControl refreshing={screen.refreshing} onRefresh={screen.onRefresh} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={screen.refreshing}
+            onRefresh={screen.onRefresh}
+            tintColor={colorTokens.text}
+            colors={[colorTokens.text]}
+            progressBackgroundColor={colorTokens.sheet}
+          />
+        }
       >
         {screen.isLoading ? (
           <Spinner label={t("common:actions.loading")} />
