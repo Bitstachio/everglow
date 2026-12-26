@@ -8,7 +8,7 @@ type EventStatsBarProps = {
   stock: ReactNode;
   /** When it opens, the time left, or why it's held. */
   time: ReactNode;
-  /** People on the roll, on the right; opens them when `onPeople` is set. */
+  /** The faces of the people in the event, on the right; opens them when `onPeople` is set. */
   people: ReactNode;
   peopleLabel: string;
   onPeople?: () => void;
@@ -32,7 +32,7 @@ export const EventStatsBar = ({
   circleStock = false,
 }: EventStatsBarProps) => (
   <View testID="event-stats" className="mt-4 border-t border-b border-outline-soft bg-rebate">
-    <View className="min-h-12 flex-row items-center justify-between px-5 py-3">
+    <View className="min-h-12 flex-row items-center justify-between px-5 py-2">
       <Circled circled={circleStock} margin={RING_MARGIN} strokeWidth={2.5} seed={5}>
         <EdgePrint>{stock}</EdgePrint>
       </Circled>
@@ -47,10 +47,12 @@ export const EventStatsBar = ({
           hitSlop={12}
           className="active:opacity-60"
         >
-          <EdgePrint>{people}</EdgePrint>
+          {people}
         </Pressable>
       ) : (
-        <EdgePrint accessibilityLabel={peopleLabel}>{people}</EdgePrint>
+        <View accessible accessibilityLabel={peopleLabel}>
+          {people}
+        </View>
       )}
     </View>
   </View>

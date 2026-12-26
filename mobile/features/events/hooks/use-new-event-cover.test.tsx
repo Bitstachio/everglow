@@ -7,7 +7,6 @@ import { useNewEventCover } from "./use-new-event-cover";
 const mockPrepare = jest.fn();
 jest.mock("expo-image-picker", () => ({
   requestCameraPermissionsAsync: jest.fn(),
-  requestMediaLibraryPermissionsAsync: jest.fn(),
   launchCameraAsync: jest.fn(),
   launchImageLibraryAsync: jest.fn(),
 }));
@@ -38,7 +37,6 @@ const choose = async (onPickCover: () => void, text: string) => {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  picker.requestMediaLibraryPermissionsAsync.mockResolvedValue({ granted: true } as never);
   picker.requestCameraPermissionsAsync.mockResolvedValue({ granted: true } as never);
   picker.launchImageLibraryAsync.mockResolvedValue({ canceled: false, assets: [asset] } as never);
   picker.launchCameraAsync.mockResolvedValue({ canceled: false, assets: [asset] } as never);
@@ -83,16 +81,16 @@ test("keeps the frame as it was when the crop is cancelled", async () => {
 });
 
 test("says how to allow access, and leaves the frame empty when cancelled", async () => {
-  picker.requestMediaLibraryPermissionsAsync.mockResolvedValueOnce({ granted: false } as never);
+  picker.requestCameraPermissionsAsync.mockResolvedValueOnce({ granted: false } as never);
   const { result } = await renderHook(() => useNewEventCover(), { wrapper: I18nProvider });
 
-  await choose(result.current.onPickCover, "Choose from Photos");
+  await choose(result.current.onPickCover, "Take a photo");
   expect(alert).toHaveBeenLastCalledWith(
-    "No access to Photos",
-    "Allow access to Photos in Settings to choose a photo.",
+    "No access to the camera",
+    "Allow camera access in Settings to take a photo.",
     expect.any(Array),
   );
-  expect(picker.launchImageLibraryAsync).not.toHaveBeenCalled();
+  expect(picker.launchCameraAsync).not.toHaveBeenCalled();
 
   picker.launchImageLibraryAsync.mockResolvedValueOnce({ canceled: true, assets: null } as never);
   await choose(result.current.onPickCover, "Choose from Photos");

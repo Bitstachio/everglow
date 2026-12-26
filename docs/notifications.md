@@ -326,7 +326,7 @@ while the gallery is still in the job's window.
 
 The mobile side lives in `mobile/features/notifications/`.
 
-- **Asking.** When someone joins a roll (06.6, "Want a note when photos land?"), and only while the system has not
+- **Asking.** When someone joins a roll ("Want a reminder before photos are removed?"), and only while the system has not
   asked yet. Never at launch. The slip carries the arrival note ("You're on the roll · 25th") on its edge, and the
   roll hides its own strip meanwhile. Once the system has asked, the slip never shows again: the person decides in
   the system settings. Android 13+ reads the same before the prompt and after one refusal, so the app keeps its own
@@ -361,6 +361,5 @@ The mobile side lives in `mobile/features/notifications/`.
   (host reports to check), `event_opens` (an event just opened), and `event_closing` (the day before an event closes),
   at high importance. A type's catalogue `channel` must be one of these ids. Android fixes a
   channel's importance once the phone has created it, so changing one needs a new id. The old `default` channel is
-  deleted. The small icon is tinted with the stamp colour (`app.json`). It has no `icon` of its own yet: the only
-  monochrome asset, `assets/images/android-icon-monochrome.png`, is the Expo template's stand-in, so add one with
-  the Everglow mark (96×96, white on transparent) when it exists.
+  deleted. The small icon is the Everglow mark in white on transparent (`assets/images/notification-icon.png`),
+  tinted with the stamp colour (`app.json`).

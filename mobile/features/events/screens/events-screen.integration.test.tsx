@@ -150,7 +150,7 @@ test("filters the list by status and shows no-matches when nothing fits", async 
   const empty = await screen.findByTestId("home-filters-empty");
   expect(empty).toBeOnTheScreen();
   expect(screen.getByText(/^No matching events\./)).toBeOnTheScreen();
-  await user.press(within(empty).getByRole("button", { name: "Reset" }));
+  await user.press(within(empty).getByRole("button", { name: "Clear filters" }));
   expect(await screen.findByText("Sam & Jo’s wedding")).toBeOnTheScreen();
   expect(screen.getByText("Friday at Sully’s")).toBeOnTheScreen();
 });
