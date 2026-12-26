@@ -21,7 +21,6 @@ const EndEarlyScreen = () => {
           title={screen.loadFailedTitle}
           message={screen.loadFailure.message}
           offline={screen.loadFailure.offline}
-          signInCheck={screen.loadFailure.signInCheck}
           onRetry={screen.onRetryLoad}
           retrying={screen.retryingLoad}
           onBack={screen.onClose}

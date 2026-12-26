@@ -21,8 +21,6 @@ export type UsernameAvailabilityState = {
   canSubmit: boolean;
   /** Free alternatives from the API when the candidate is taken or reserved, best first. */
   suggestions: string[];
-  /** The check failed because the login couldn't be checked. */
-  signInCheck?: boolean;
 };
 
 /** Trim and lowercase. Does not validate format. */
@@ -98,6 +96,4 @@ export type UsernameView =
   /** Still being typed: what it needs, said calmly. */
   | { kind: "hint"; message: string }
   /** Something is wrong, said in pencil. */
-  | { kind: "notice"; message: string }
-  /** The login couldn't be checked, so neither could the name: offers Sign in again. */
-  | { kind: "signInCheck"; message: string };
+  | { kind: "notice"; message: string };

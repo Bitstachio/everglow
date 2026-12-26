@@ -2,8 +2,6 @@ import { SettingsTextEdit } from "@/components/ui/settings-text-edit";
 import { renderWithI18n } from "@/testing/render";
 import { act, screen, userEvent, waitFor } from "@testing-library/react-native";
 import { Controller } from "react-hook-form";
-import { createSignInCheckError } from "@/lib/api/errors";
-import { Alert } from "react-native";
 import { useEditDisplayNameForm } from "./use-edit-display-name-form";
 
 const mockSave = jest.fn();
@@ -122,19 +120,4 @@ test("whitespace-only changes close without a request", async () => {
   await waitFor(() => expect(success).toHaveBeenCalledTimes(1));
   expect(mockSave).not.toHaveBeenCalled();
   expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
-});
-
-test("a login that can't be checked offers to sign in again and keeps what was typed", async () => {
-  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
-  mockSave.mockRejectedValue(createSignInCheckError(new Error("Auth0 is busy")));
-  const success = jest.fn();
-  await renderWithI18n(<Probe onSuccess={success} />);
-  const user = await fillName("Ada Lovelace");
-  await user.press(screen.getByRole("button", { name: "Save" }));
-  await waitFor(() =>
-    expect(alert).toHaveBeenCalledWith("Can’t check your sign-in", expect.any(String), expect.any(Array)),
-  );
-  expect(screen.getByLabelText("Display Name")).toHaveDisplayValue("Ada Lovelace");
-  expect(success).not.toHaveBeenCalled();
-  alert.mockRestore();
 });

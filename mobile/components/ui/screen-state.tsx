@@ -6,7 +6,6 @@ import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { Spinner } from "@/components/ui/spinner";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import i18n from "@/i18n/instance";
-import { signInAgain } from "@/lib/sign-in-again";
 import { Text, View } from "react-native";
 
 type Loading = {
@@ -24,8 +23,6 @@ type LoadError = {
   edge?: string;
   /** No connection: says "You're offline" instead of the title and message. */
   offline?: boolean;
-  /** The login couldn't be checked: offers Sign in again under Try again. No other failure does. */
-  signInCheck?: boolean;
   onRetry: () => void;
   /** Defaults to `common:actions.retry`. */
   retryLabel?: string;
@@ -80,18 +77,13 @@ export const ScreenState = (props: ScreenStateProps) => {
     ? i18n.t("loadState.offlineEdge", { ns: "common" })
     : (props.edge ?? i18n.t("loadState.failedEdge", { ns: "common" }));
   const message = props.offline ? i18n.t("loadState.offlineBody", { ns: "common" }) : props.message;
-  const actions = (
-    <>
-      <Button
-        title={props.retryLabel ?? i18n.t("actions.retry", { ns: "common" })}
-        variant={props.inline ? "secondary" : "primary"}
-        isLoading={props.retrying}
-        onPress={props.onRetry}
-      />
-      {props.signInCheck ? (
-        <Button variant="ghost" title={i18n.t("signInCheck.signIn", { ns: "common" })} onPress={signInAgain} />
-      ) : null}
-    </>
+  const retry = (
+    <Button
+      title={props.retryLabel ?? i18n.t("actions.retry", { ns: "common" })}
+      variant={props.inline ? "secondary" : "primary"}
+      isLoading={props.retrying}
+      onPress={props.onRetry}
+    />
   );
 
   if (props.inline) {
@@ -103,7 +95,7 @@ export const ScreenState = (props: ScreenStateProps) => {
             {message}
           </Text>
         </View>
-        <View className="gap-2">{actions}</View>
+        {retry}
       </View>
     );
   }
@@ -131,7 +123,7 @@ export const ScreenState = (props: ScreenStateProps) => {
           </Text>
         </View>
       </View>
-      <View className="gap-2 px-5 pb-2">{actions}</View>
+      <View className="px-5 pb-2">{retry}</View>
       <FilmGrain />
     </SafeAreaView>
   );

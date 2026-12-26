@@ -1,7 +1,6 @@
 import { useAuth } from "@/context/auth-context";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { getErrorCode, isApiError } from "@/lib/api/errors";
-import { offerSignInAgain } from "@/lib/sign-in-again";
 import { messageForApiErrorCode } from "@/lib/api/error-messages";
 import { router } from "expo-router";
 import { useRef, useState } from "react";
@@ -78,7 +77,6 @@ export const useDeleteAccountScreen = () => {
         Alert.alert(t("delete.unavailableTitle"), messageForApiErrorCode(code));
         return;
       }
-      if (offerSignInAgain(error)) return;
       // A request that never reached the API changed nothing; anything else
       // may have started the deletion, which Delete my account resumes.
       const started = status !== undefined;

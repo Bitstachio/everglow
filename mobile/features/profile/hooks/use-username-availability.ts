@@ -1,4 +1,4 @@
-import { getErrorCode, isApiError, isSignInCheckError } from "@/lib/api/errors";
+import { getErrorCode, isApiError } from "@/lib/api/errors";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { checkUsernameAvailability } from "../api/queries";
 import {
@@ -26,7 +26,6 @@ type RemoteResult = {
   available: boolean;
   reason: UsernameAvailabilityReason | null;
   suggestions: string[];
-  signInCheck?: boolean;
 };
 
 const idleState = (username = ""): UsernameAvailabilityState => ({
@@ -124,7 +123,6 @@ export const useUsernameAvailability = (
             available: false,
             reason: null,
             suggestions: [],
-            signInCheck: isSignInCheckError(error),
           });
         }
       })();
@@ -177,7 +175,6 @@ export const useUsernameAvailability = (
       message: "Could not check availability. Please try again.",
       canSubmit: false,
       suggestions: [],
-      signInCheck: remote.signInCheck,
     };
   }
 

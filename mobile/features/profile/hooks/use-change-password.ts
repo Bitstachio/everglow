@@ -1,7 +1,6 @@
 import { useAuth } from "@/context/auth-context";
 import { useIsMounted } from "@/hooks/use-is-mounted";
 import { getErrorMessage } from "@/lib/api/errors";
-import { offerSignInAgain } from "@/lib/sign-in-again";
 import { isDatabaseIdentity } from "@/lib/auth0-identity";
 import { openPasswordChangeTicket, sessionStillValid } from "@/lib/auth0";
 import { useRef, useState } from "react";
@@ -40,8 +39,7 @@ export const useChangePassword = () => {
       const stillValid = await sessionStillValid();
       if (!stillValid) await endExpiredSession();
     } catch (error) {
-      if (isMounted() && !offerSignInAgain(error))
-        Alert.alert("Could not change password", getErrorMessage(error, "Please try again."));
+      if (isMounted()) Alert.alert("Could not change password", getErrorMessage(error, "Please try again."));
     }
     // Not in a `finally`: React Compiler skips a hook with one, and You would redraw every row with it.
     setIsOpeningBrowser(false);

@@ -1,5 +1,4 @@
-import { createApiError, createSignInCheckError } from "@/lib/api/errors";
-import { setSignInAgainHandler } from "@/lib/sign-in-again";
+import { createApiError } from "@/lib/api/errors";
 import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
 import { fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
@@ -339,41 +338,4 @@ test("Continue stays above the keyboard", async () => {
   await renderStep("maya.c");
   await openKeyboard(screen.getByRole("button", { name: "Continue" }));
   expect(keyboardLift(screen.getByRole("button", { name: "Continue" }))).toBe(KEYBOARD_HEIGHT);
-});
-
-describe("a login that can't be checked", () => {
-  const onSignInAgain = jest.fn();
-  beforeEach(() => setSignInAgainHandler(onSignInAgain));
-  afterEach(() => setSignInAgainHandler(null));
-
-  test("while checking the username offers to sign in again, since Continue stays off", async () => {
-    mockAvailability.mockReturnValue(state({ status: "unavailable", username: "maya", signInCheck: true }));
-    await renderStep("maya", { name: "Maya Chen", acceptedTerms: true });
-
-    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
-    expect(screen.getByText(/can’t check your sign-in right now/)).toBeOnTheScreen();
-    await userEvent.setup().press(screen.getByRole("button", { name: "Sign in again" }));
-    expect(onSignInAgain).toHaveBeenCalledTimes(1);
-  });
-
-  test("any other failed check doesn't", async () => {
-    mockAvailability.mockReturnValue(state({ status: "unavailable", username: "maya" }));
-    await renderStep("maya");
-    expect(screen.getByText("Couldn’t check that one. Keep typing to try again.")).toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "Sign in again" })).not.toBeOnTheScreen();
-  });
-
-  test("on Continue offers it too", async () => {
-    mockAvailability.mockReturnValue(state({ status: "available", username: "maya", canSubmit: true }));
-    mockCompleteOnboarding.mockRejectedValue(createSignInCheckError(new Error("Auth0 is busy")));
-    await renderStep("maya", { name: "Maya Chen", acceptedTerms: true });
-    await userEvent.setup().press(screen.getByRole("button", { name: "Continue" }));
-    await waitFor(() =>
-      expect(mockAlert).toHaveBeenCalledWith(
-        "Can’t check your sign-in",
-        expect.any(String),
-        expect.arrayContaining([expect.objectContaining({ text: "Sign in again" })]),
-      ),
-    );
-  });
 });

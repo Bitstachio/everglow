@@ -1,7 +1,5 @@
-import { Button } from "@/components/ui/button";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { GreasePencil } from "@/components/ui/grease-pencil";
-import { signInAgain } from "@/lib/sign-in-again";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import type { UsernameView } from "../lib/username";
@@ -18,13 +16,13 @@ type EditUsernameFormProps = {
  * the screen.
  */
 export const EditUsernameForm = ({ username, view, error }: EditUsernameFormProps) => {
-  const { t } = useTranslation(["you", "onboarding", "common"]);
+  const { t } = useTranslation(["you", "onboarding"]);
   const problem =
     view.kind === "taken"
       ? t("onboarding:username.takenTryAnother", { username })
       : view.kind === "rule"
         ? t("onboarding:username.ruleSentence")
-        : view.kind === "notAllowed" || view.kind === "notice" || view.kind === "signInCheck"
+        : view.kind === "notAllowed" || view.kind === "notice"
           ? view.message
           : null;
 
@@ -52,9 +50,6 @@ export const EditUsernameForm = ({ username, view, error }: EditUsernameFormProp
           </View>
         ) : null}
       </View>
-      {view.kind === "signInCheck" ? (
-        <Button variant="ghost" title={t("common:signInCheck.signIn")} onPress={signInAgain} />
-      ) : null}
       <Text className="mt-3 font-sans text-body text-text-2">{t("username.body")}</Text>
       {error ? (
         <Text accessibilityRole="alert" className="mt-3 font-sans text-body text-pencil">

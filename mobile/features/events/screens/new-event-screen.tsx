@@ -90,7 +90,6 @@ const NewEventScreen = () => {
             state="error"
             message={notReady.message}
             offline={notReady.offline}
-            signInCheck={notReady.signInCheck}
             onRetry={onRetry}
             retrying={retrying}
           />

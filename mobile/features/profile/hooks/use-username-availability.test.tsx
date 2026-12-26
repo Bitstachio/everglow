@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react-native";
-import { createApiError, createSignInCheckError } from "@/lib/api/errors";
+import { createApiError } from "@/lib/api/errors";
 import { useUsernameAvailability } from "./use-username-availability";
 
 const mockCheck = jest.fn();
@@ -131,16 +131,4 @@ test("a taken username is checked again for the name typed since, so its suggest
   });
   expect(mockCheck).toHaveBeenCalledTimes(2);
   expect(mockCheck).toHaveBeenLastCalledWith("maya", { name: "Maya Chen", signal: expect.any(AbortSignal) });
-});
-
-test.each([
-  ["a login that can't be checked", createSignInCheckError(new Error("Auth0 is busy")), true],
-  ["a server error", createApiError("x", { status: 500 }), false],
-])("a check that failed with %s says which", async (_what, error, signInCheck) => {
-  mockCheck.mockRejectedValue(error);
-  const { result } = await renderHook(() => useUsernameAvailability("ada.lovelace"));
-  await act(async () => {
-    jest.advanceTimersByTime(300);
-  });
-  expect(result.current).toMatchObject({ status: "unavailable", canSubmit: false, signInCheck });
 });

@@ -1,7 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { getErrorMessage } from "@/lib/api/errors";
-import { offerSignInAgain } from "@/lib/sign-in-again";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -70,7 +69,6 @@ export const useEditEventTextForm = ({ eventId, field, initialText, onSuccess }:
         reset({ text: next });
         onSuccess();
       } catch (error) {
-        if (offerSignInAgain(error)) return;
         form.setError("root.server", { message: getErrorMessage(error, t(config.failed)) });
       } finally {
         finish();

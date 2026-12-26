@@ -34,7 +34,6 @@ const ReportsScreen = () => {
             state="error"
             message={screen.loadFailure.message}
             offline={screen.loadFailure.offline}
-            signInCheck={screen.loadFailure.signInCheck}
             onRetry={screen.onRefresh}
             retrying={screen.refreshing}
           />

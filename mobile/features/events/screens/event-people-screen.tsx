@@ -42,7 +42,6 @@ const EventPeopleScreen = () => {
         title={t("event:people.loadFailed")}
         message={screen.loadFailure.message}
         offline={screen.loadFailure.offline}
-        signInCheck={screen.loadFailure.signInCheck}
         onRetry={screen.onRetryLoad}
         retrying={screen.retryingLoad}
         onBack={screen.onBack}

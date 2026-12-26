@@ -2,7 +2,6 @@ import { useAuth } from "@/context/auth-context";
 import { useIsMounted } from "@/hooks/use-is-mounted";
 import { usePickPhoto, type PhotoSource } from "@/hooks/use-pick-photo";
 import { getErrorCode, getErrorMessage, isApiError } from "@/lib/api/errors";
-import { offerSignInAgain } from "@/lib/sign-in-again";
 import type { CropRect, PickedImage } from "@/lib/prepare-image";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -60,7 +59,6 @@ export const useChangeAvatar = () => {
         showRateLimited();
         return;
       }
-      if (offerSignInAgain(error)) return;
       Alert.alert(title, getErrorMessage(error, t("common:actions.tryAgain")));
     } finally {
       setIsPreparing(false);

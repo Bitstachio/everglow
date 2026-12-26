@@ -38,7 +38,7 @@ export const CantConnectScreen = ({ onRetry, isRetrying, onSignIn }: CantConnect
       <View className="gap-2 px-5 pb-2">
         <Button title={t("common:actions.retry")} onPress={onRetry} isLoading={isRetrying} />
         {onSignIn ? (
-          <Button variant="ghost" title={t("common:signInCheck.signIn")} onPress={onSignIn} disabled={isRetrying} />
+          <Button variant="ghost" title={t("connection.signIn")} onPress={onSignIn} disabled={isRetrying} />
         ) : null}
       </View>
       <FilmGrain />

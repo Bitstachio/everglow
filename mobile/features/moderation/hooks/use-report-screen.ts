@@ -3,7 +3,6 @@ import { firstName as firstNameOf } from "@/features/events/lib/event-page";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useWhenInFront } from "@/hooks/use-when-in-front";
 import { getErrorMessage, isApiError } from "@/lib/api/errors";
-import { offerSignInAgain } from "@/lib/sign-in-again";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -140,7 +139,6 @@ export const useReportScreen = () => {
             setError(t(target === "frame" ? "gone.photo" : "gone.event"));
             return;
           }
-          if (offerSignInAgain(failure)) return;
           setError(getErrorMessage(failure, t("failed")));
         },
       },

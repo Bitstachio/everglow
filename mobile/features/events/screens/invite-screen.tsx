@@ -44,7 +44,6 @@ const InviteScreen = () => {
         title={t("loadFailed")}
         message={loadFailure.message}
         offline={loadFailure.offline}
-        signInCheck={loadFailure.signInCheck}
         onRetry={onRetry}
         retrying={retryingLoad}
         onBack={onClose}

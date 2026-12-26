@@ -2,7 +2,6 @@ import { useAuth } from "@/context/auth-context";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { getErrorMessage } from "@/lib/api/errors";
-import { offerSignInAgain } from "@/lib/sign-in-again";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -108,7 +107,6 @@ export const useInviteScreen = () => {
       setKind(resetKind);
     } catch (error) {
       setResetVisible(false);
-      if (offerSignInAgain(error)) return;
       Alert.alert(t("reset.failedTitle"), getErrorMessage(error));
     } finally {
       resetting.finish();

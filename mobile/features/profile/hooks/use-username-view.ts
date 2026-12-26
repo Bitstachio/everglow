@@ -56,7 +56,6 @@ export const useUsernameView = (
           return { kind: "taken", suggestions: availability.suggestions };
         }
         if (availability.reason === "INVALID_FORMAT") return { kind: "rule" };
-        if (availability.signInCheck) return { kind: "signInCheck", message: t("username.signInCheck") };
         return { kind: "notice", message: t("username.checkFailed") };
       default:
         return { kind: "idle" };

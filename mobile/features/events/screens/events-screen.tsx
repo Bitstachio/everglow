@@ -124,7 +124,6 @@ const EventsScreen = () => {
         state="error"
         message={loadFailure.message}
         offline={loadFailure.offline}
-        signInCheck={loadFailure.signInCheck}
         onRetry={onRefresh}
         retrying={retryingLoad}
       />

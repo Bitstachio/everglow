@@ -1,6 +1,5 @@
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { getErrorCode, getErrorMessage } from "@/lib/api/errors";
-import { offerSignInAgain } from "@/lib/sign-in-again";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect } from "react";
 import { useForm, useWatch } from "react-hook-form";
@@ -63,7 +62,6 @@ export const useEditUsernameForm = ({ initialUsername, onSuccess, onLimited }: U
           onLimited();
           return;
         }
-        if (offerSignInAgain(error)) return;
         form.setError("root.server", {
           message: getErrorMessage(error, t("username.failed")),
         });

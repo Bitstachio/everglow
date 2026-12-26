@@ -5,7 +5,6 @@ import { useDeletingPhotos } from "../api/photo-deletes";
 import { uploadingPhotos, summarizeQueue } from "../lib/upload-queue-view";
 import { useAuth } from "@/context/auth-context";
 import { getErrorMessage, isApiError, isOfflineError } from "@/lib/api/errors";
-import { offerSignInAgain } from "@/lib/sign-in-again";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { NOTICE_MS, useNotice } from "@/hooks/use-notice";
 import { usePullRefresh } from "@/hooks/use-pull-refresh";
@@ -326,7 +325,6 @@ export const useEventDetailScreen = () => {
         onError: (error) => {
           // The slip stays up, with the choice still selected, so a refusal can be read and retried.
           setLeftEvent(null);
-          if (offerSignInAgain(error)) return;
           setLeaveError(getErrorMessage(error, t("leave.failed")));
         },
       },
@@ -453,9 +451,7 @@ export const useEventDetailScreen = () => {
         gallery.onCloseFrame();
         showNotice(t("report:block.done", { name }));
       },
-      onError: (error) => {
-        if (!offerSignInAgain(error)) setBlockError(getErrorMessage(error, t("report:block.failed")));
-      },
+      onError: (error) => setBlockError(getErrorMessage(error, t("report:block.failed"))),
     });
   };
 

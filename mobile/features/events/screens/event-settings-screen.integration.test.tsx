@@ -8,7 +8,7 @@ import EventSettingsScreen from "./event-settings-screen";
 import { calendarDateString } from "../lib/new-event";
 import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
 import { pressTwice } from "@/testing/press-twice";
-import { createApiError, createConnectionError, createSignInCheckError } from "@/lib/api/errors";
+import { createApiError, createConnectionError } from "@/lib/api/errors";
 import { formatDate } from "@/lib/format-date";
 
 const mockFindOne = jest.fn();
@@ -681,21 +681,4 @@ test("two quick taps delete the event once", async () => {
   await pressTwice(screen.getAllByRole("button", { name: /^Delete/ }).at(-1)!);
   await waitFor(() => expect(mockRemove).toHaveBeenCalled());
   expect(mockRemove).toHaveBeenCalledTimes(1);
-});
-
-test("a duration change with a login that can't be checked offers to sign in again", async () => {
-  await renderScreen(buildEvent({ galleryState: "UPCOMING", galleryWindowDays: 7 }));
-  mockUpdate.mockReset().mockRejectedValue(createSignInCheckError(new Error("Auth0 is busy")));
-  const user = userEvent.setup();
-  await user.press(await screen.findByRole("button", { name: "Duration, 7 days" }));
-  await user.press(screen.getByRole("radio", { name: /30 days/ }));
-  await user.press(screen.getByRole("button", { name: "Save" }));
-
-  await waitFor(() =>
-    expect(Alert.alert).toHaveBeenCalledWith(
-      "Can’t check your sign-in",
-      expect.any(String),
-      expect.arrayContaining([expect.objectContaining({ text: "Sign in again" })]),
-    ),
-  );
 });

@@ -17,12 +17,12 @@ test("nothing failed while loading or loaded", async () => {
 
 test("an API error is a failure with its message", async () => {
   const { result } = await renderHook(() => useLoadFailure(failed(createApiError("x", { status: 500 }))));
-  expect(result.current).toEqual({ offline: false, signInCheck: false, message: "Something went wrong. Try again." });
+  expect(result.current).toEqual({ offline: false, message: "Something went wrong. Try again." });
 });
 
 test("an error that isn't from the API shows the generic message", async () => {
   const { result } = await renderHook(() => useLoadFailure(failed(new Error("x"))));
-  expect(result.current).toEqual({ offline: false, signInCheck: false, message: "Something went wrong. Try again." });
+  expect(result.current).toEqual({ offline: false, message: "Something went wrong. Try again." });
 });
 
 test("no connection, or a gateway saying the API is down, is offline", async () => {
@@ -34,11 +34,7 @@ test("no connection, or a gateway saying the API is down, is offline", async () 
 
 test("a login that can't be checked says so, not that the phone is offline", async () => {
   const { result } = await renderHook(() => useLoadFailure(failed(createSignInCheckError(new Error("x")))));
-  expect(result.current).toEqual({
-    offline: false,
-    signInCheck: true,
-    message: expect.stringMatching(/check your sign-in/),
-  });
+  expect(result.current).toEqual({ offline: false, message: expect.stringMatching(/check your sign-in/) });
 });
 
 test("a first load paused for the network is offline instead of loading forever", async () => {
@@ -62,7 +58,7 @@ test("with several queries, the first that failed decides", async () => {
   const { result } = await renderHook(() =>
     useLoadFailure([loaded, failed(createApiError("x", { status: 500 })), failed(createConnectionError(null))]),
   );
-  expect(result.current).toEqual({ offline: false, signInCheck: false, message: "Something went wrong. Try again." });
+  expect(result.current).toEqual({ offline: false, message: "Something went wrong. Try again." });
   const paused = await renderHook(() =>
     useLoadFailure([loaded, { ...loaded, isPending: true, fetchStatus: "paused" }]),
   );

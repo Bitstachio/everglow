@@ -5,7 +5,6 @@ import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useWhenInFront } from "@/hooks/use-when-in-front";
 import { getErrorCode, getErrorMessage } from "@/lib/api/errors";
-import { offerSignInAgain } from "@/lib/sign-in-again";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -114,7 +113,6 @@ export const useReportCheckScreen = () => {
       return;
     }
     // REPORT_ESCALATED: it moved to Everglow meanwhile; the refetch turns this into 10.10.
-    if (offerSignInAgain(failure)) return;
     if (code !== "REPORT_ESCALATED") setError(getErrorMessage(failure, t("decide.failed")));
   };
 
