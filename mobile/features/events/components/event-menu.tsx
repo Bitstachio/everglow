@@ -13,7 +13,9 @@ type EventMenuProps = {
   canCut: boolean;
   /** Delete once it has closed, in Cut's place. */
   canDelete?: boolean;
-  /** Last organizer alone: Leave is hidden (End or Delete instead). */
+  /** Why it can't be deleted yet: the row says so, and opens the reports when they are what it waits for. */
+  deleteWaits?: { reason: string; opensReports: boolean; needsYou: boolean } | null;
+  /** Hidden for a last organizer alone (End or Delete instead), and on a closed event, whose page has the button. */
   canLeave?: boolean;
   /** Reports to check, for an organizer who can review them; left out hides the row. */
   reports?: { toCheck: number; onOpen: () => void };
@@ -33,6 +35,7 @@ export const EventMenu = ({
   canOpenSettings,
   canCut,
   canDelete = false,
+  deleteWaits = null,
   canLeave = true,
   reports,
   peopleOnScreen = true,
@@ -50,7 +53,8 @@ export const EventMenu = ({
     const rows: (ComponentProps<typeof MenuAction> | false)[] = [
       !peopleOnScreen && { label: t("menuSheet.people"), icon: Users, onPress: onOpenPeopleList },
       reports != null && {
-        label: reports.toCheck ? t("report:menu.reportsToCheck", { count: reports.toCheck }) : t("report:menu.reports"),
+        label: t("report:menu.reports"),
+        toDo: reports.toCheck ? t("report:menu.toCheck", { count: reports.toCheck }) : undefined,
         icon: Flag,
         onPress: reports.onOpen,
       },
@@ -61,7 +65,10 @@ export const EventMenu = ({
           testID: "event-menu-delete",
           label: t("menuSheet.delete"),
           icon: Trash,
-          onPress: onDelete,
+          reason: deleteWaits?.reason,
+          reasonNeedsYou: deleteWaits?.needsYou,
+          disabled: deleteWaits !== null && !deleteWaits.opensReports,
+          onPress: deleteWaits?.opensReports && reports ? reports.onOpen : onDelete,
         },
       canLeave && { muted: true, label: t("menuSheet.leave"), icon: SignOut, onPress: onLeave },
     ];
@@ -80,7 +87,7 @@ export const EventMenu = ({
     <View testID="event-menu">
       <MenuAction first label={t("menuSheet.people")} icon={Users} onPress={onOpenPeopleList} />
       <MenuAction label={t("report:menu.reportEvent")} icon={Flag} onPress={onReportEvent} />
-      <MenuAction label={t("menuSheet.leave")} icon={SignOut} onPress={onLeave} />
+      {canLeave ? <MenuAction label={t("menuSheet.leave")} icon={SignOut} onPress={onLeave} /> : null}
     </View>
   );
 };

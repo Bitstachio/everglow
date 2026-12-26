@@ -131,7 +131,7 @@ export const EventDialog = ({
       {sheet === "freeUpSpace" ? (
         // Only deleting photos frees up space, so the slip says so and leads straight to picking them.
         <DialogCard edge={formatEventStorage(event)} title={t("freeUp.title")} body={t("freeUp.body")}>
-          <Button title={t("freeUp.select")} onPress={onSelectToFreeUp} />
+          <Button title={t("gallery.selectPhotos")} onPress={onSelectToFreeUp} />
           <Button title={t("common:actions.notNow")} variant="secondary" onPress={onClose} />
         </DialogCard>
       ) : null}

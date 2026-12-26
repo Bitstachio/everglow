@@ -1,6 +1,7 @@
 import { renderWithI18n } from "@/testing/render";
 import { screen, userEvent } from "@testing-library/react-native";
 import type { ReactNode } from "react";
+import { Linking } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import AccountDeletedScreen from "./account-deleted-screen";
 import AccountSuspendedScreen from "./account-suspended-screen";
@@ -13,16 +14,19 @@ jest.mock("expo-router", () => ({
   router: { replace: (href: unknown) => mockReplace(href), navigate: (href: unknown) => mockNavigate(href) },
   useLocalSearchParams: () => mockParams,
 }));
+let mockUnsentCount = 0;
+jest.mock("@/features/events/lib/upload-queue", () => ({ useUnsentPhotoCount: () => mockUnsentCount }));
 const mockLogout = jest.fn();
 let mockAuthLoading = false;
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ logout: mockLogout, isLoading: mockAuthLoading }) }));
 jest.mock("../hooks/use-profile-card", () => ({
   useProfileCard: () => ({
-    card: { title: "Profile · joined Oct 2026", fields: [], accessibilityLabel: "Your profile: Ada, @ada" },
+    card: { title: "Joined Oct 2026", fields: [], accessibilityLabel: "Your profile: Ada, @ada" },
   }),
 }));
 
 const mockDeleteScreen = {
+  unsentCount: 0,
   photos: null as "KEEP" | "DELETE" | null,
   rolls: [
     { id: "e1", title: "Nadia turns 30", fate: "HANDED_OVER" as const },
@@ -54,6 +58,8 @@ const renderScreen = (ui: React.ReactElement) =>
 beforeEach(() => {
   jest.clearAllMocks();
   mockAuthLoading = false;
+  mockUnsentCount = 0;
+  mockDeleteScreen.unsentCount = 0;
   mockDeleteScreen.photos = null;
   mockDeleteScreen.showEvents = true;
   mockDeleteScreen.eventsFailure = null;
@@ -119,12 +125,37 @@ describe("14.11 Delete account", () => {
     ).toBeOnTheScreen();
   });
 
+  test("says how many waiting photos won't be added", async () => {
+    mockDeleteScreen.unsentCount = 3;
+    await renderScreen(<DeleteAccountScreen />);
+    expect(screen.getByText("3 photos are still waiting to be added, and won’t be.")).toBeOnTheScreen();
+  });
+
   test("the leader waits while the account is being deleted", async () => {
     mockDeleteScreen.photos = "DELETE";
     mockDeleteScreen.isDeleting = true;
     await renderScreen(<DeleteAccountScreen />);
     expect(screen.getByRole("button", { name: "Delete my account" })).toBeDisabled();
     expect(screen.getByRole("radio", { name: /^Leave them/ })).toBeDisabled();
+    const back = screen.getByRole("button", { name: "Back" });
+    expect(back).toBeDisabled();
+    await userEvent.setup().press(back);
+    expect(mockDeleteScreen.onBack).not.toHaveBeenCalled();
+  });
+
+  test("centers wrapped footer notes under the delete button", async () => {
+    await renderScreen(<DeleteAccountScreen />);
+    expect(screen.getByText("Choose what happens to your photos first")).toHaveProp(
+      "className",
+      expect.stringContaining("text-center"),
+    );
+
+    mockDeleteScreen.photos = "KEEP";
+    await renderScreen(<DeleteAccountScreen />);
+    expect(screen.getByText("Can’t be undone · sign-in is removed too")).toHaveProp(
+      "className",
+      expect.stringContaining("text-center"),
+    );
   });
 });
 
@@ -147,12 +178,36 @@ test("14.12 Deleted tells an Apple account where to remove Everglow from its App
   ).toBeOnTheScreen();
 });
 
+test("deleted confirmation scrolls its body above the pinned start button", async () => {
+  mockParams = { apple: "1" };
+  await renderScreen(<AccountDeletedScreen />);
+  const scroll = screen.getByTestId("account-deleted-scroll");
+  expect(scroll).toHaveProp("className", expect.stringContaining("flex-1"));
+  expect(scroll).toHaveProp("contentContainerClassName", expect.stringContaining("flex-grow"));
+  expect(scroll).toHaveProp("contentContainerClassName", expect.stringContaining("justify-center"));
+  expect(screen.getByRole("button", { name: "Back to the start" })).toBeOnTheScreen();
+});
+
 describe("14.13 Suspended account", () => {
   test("says the account is on hold without saying why", async () => {
     await renderScreen(<AccountSuspendedScreen />);
     expect(screen.getByText("Account suspended")).toBeOnTheScreen();
     expect(screen.getByRole("header", { name: "Your account is\non hold." })).toBeOnTheScreen();
     expect(screen.getByLabelText("Your profile: Ada, @ada")).toBeOnTheScreen();
+  });
+
+  test("says how many waiting photos signing out drops", async () => {
+    mockUnsentCount = 1;
+    await renderScreen(<AccountSuspendedScreen />);
+    expect(screen.getByText("1 photo is still waiting to be added, and won’t be if you sign out.")).toBeOnTheScreen();
+  });
+
+  test("gives the address the terms promise, and starts an email to it", async () => {
+    const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
+    await renderScreen(<AccountSuspendedScreen />);
+    expect(screen.getByText("If you think we got it wrong, write to us.")).toBeOnTheScreen();
+    await userEvent.setup().press(screen.getByRole("button", { name: "Email, safety@everglow.social" }));
+    expect(openURL).toHaveBeenCalledWith("mailto:safety@everglow.social");
   });
 
   test("can still delete the account, or sign out", async () => {

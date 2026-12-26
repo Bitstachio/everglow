@@ -162,3 +162,12 @@ test("hands over the tapped day only when it is set", async () => {
   await fireEvent.press(screen.getByRole("button", { name: "Set Tue, 10 Nov" }));
   expect(onSet).toHaveBeenCalledWith(new Date(2026, 10, 10));
 });
+
+test("matches the sheet body's horizontal margin so days align under the weekday headers", async () => {
+  const { strip } = await renderDialog();
+
+  expect(strip).toHaveProp("className", expect.stringMatching(/(^|\s)-mx-4(\s|$)/));
+
+  const monthGrid = screen.getAllByTestId("date-picker-blank", { includeHiddenElements: true })[0].parent;
+  expect(monthGrid).toHaveProp("className", expect.stringMatching(/(^|\s)px-4(\s|$)/));
+});

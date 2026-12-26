@@ -10,8 +10,8 @@ type GalleryTileProps = {
   /** The local file of a photo just added from this phone. */
   placeholderUri?: string;
   selected: boolean;
-  /** While photos are being marked, a tap already marks, so nothing explains how. */
-  hidesMarkHint: boolean;
+  /** While photos are being selected, a tap already selects, so nothing explains how. */
+  hidesSelectHint: boolean;
   onOpen: (frame: GalleryPhoto) => void;
   onSelect: (frame: GalleryPhoto) => void;
   onPreviewReady: (photoId: string) => void;
@@ -31,7 +31,7 @@ const sameTile = ({ frame: a, ...before }: GalleryTileProps, { frame: b, ...afte
  * only when something it draws does: pass it the same photo and handlers.
  */
 export const GalleryTile = memo(
-  ({ frame, placeholderUri, selected, hidesMarkHint, onOpen, onSelect, onPreviewReady }: GalleryTileProps) => {
+  ({ frame, placeholderUri, selected, hidesSelectHint, onOpen, onSelect, onPreviewReady }: GalleryTileProps) => {
     const { t } = useTranslation("event");
     const { photo, number } = frame;
     const by = frame.by ?? (frame.deleted ? t("photo.deletedAccount") : null);
@@ -50,11 +50,11 @@ export const GalleryTile = memo(
           selected={selected}
           onLongPress={() => onSelect(frame)}
           accessibilityLabel={frame.isNew ? t("photo.new", { label }) : label}
-          // Marking without a long press: an action for screen readers and switch control.
-          accessibilityHint={hidesMarkHint ? undefined : t("gallery.markHint")}
-          accessibilityActions={[{ name: "mark", label: selected ? t("gallery.unmark") : t("gallery.mark") }]}
+          // Selecting without a long press: an action for screen readers and switch control.
+          accessibilityHint={hidesSelectHint ? undefined : t("gallery.selectHint")}
+          accessibilityActions={[{ name: "select", label: selected ? t("gallery.deselect") : t("gallery.select") }]}
           onAccessibilityAction={({ nativeEvent }) => {
-            if (nativeEvent.actionName === "mark") onSelect(frame);
+            if (nativeEvent.actionName === "select") onSelect(frame);
           }}
           onPress={() => onOpen(frame)}
         />

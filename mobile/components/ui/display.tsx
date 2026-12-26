@@ -50,9 +50,16 @@ export const Display = ({
   </Text>
 );
 
+/** Large text stops here for the name: the header has a fixed height, and what stands beside it must stay on the screen. */
+const WORDMARK_MAX_SCALE = 1.4;
+
 /** The name alone, in the header. No mark beside it. `paper` prints it in ink. */
 export const Wordmark = ({ tone = "ground" }: Pick<DisplayProps, "tone">) => (
-  <Text accessibilityRole="header" className={`font-display text-wordmark ${TONE_CLASSES[tone].title}`}>
+  <Text
+    accessibilityRole="header"
+    maxFontSizeMultiplier={WORDMARK_MAX_SCALE}
+    className={`font-display text-wordmark ${TONE_CLASSES[tone].title}`}
+  >
     Everglow
   </Text>
 );
