@@ -191,7 +191,7 @@
     "takeBody_one": "It’s removed for everyone. This can’t be undone.",
     "takeBody_other": "All {{count}} are removed for everyone. This can’t be undone.",
     "takeBodyBoth": "Both are removed for everyone. This can’t be undone.",
-    "return": "To come back you’ll need a new invite.",
+    "return": "You can join again with an invite link.",
     "bodyClosed": "It has closed, so you can’t join it again.",
     "confirm": "Leave the event",
     "cancel": "Stay",

@@ -24,7 +24,7 @@ test("asks what happens to the frames you added, with leaving them selected", as
   expect(screen.getByRole("radio", { name: /Leave them in the event/, checked: true })).toBeOnTheScreen();
   expect(screen.getByRole("radio", { name: /Delete them/, checked: false })).toBeOnTheScreen();
   expect(screen.getByText("All 12 are removed for everyone. This can’t be undone.")).toBeOnTheScreen();
-  expect(screen.getByText("To come back you’ll need a new invite.")).toBeOnTheScreen();
+  expect(screen.getByText("You can join again with an invite link.")).toBeOnTheScreen();
 
   const user = userEvent.setup();
   await user.press(screen.getByRole("radio", { name: /Delete them/ }));
@@ -52,7 +52,7 @@ test("a roll with no frames of yours, or a closed roll, does not ask", async () 
   const view = await renderWithI18n(<LeaveEventDialog {...props} frameCount={0} />);
   expect(screen.getByRole("header", { name: "Leave Sam & Jo’s wedding?" })).toBeOnTheScreen();
   expect(screen.queryByRole("radio")).not.toBeOnTheScreen();
-  expect(screen.getByText("To come back you’ll need a new invite.")).toBeOnTheScreen();
+  expect(screen.getByText("You can join again with an invite link.")).toBeOnTheScreen();
 
   await view.rerender(<LeaveEventDialog {...props} closed frameCount={12} />);
   expect(screen.getByText("It has closed, so you can’t join it again.")).toBeOnTheScreen();
