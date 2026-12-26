@@ -10,7 +10,7 @@ import type { EditEventTextValues, UpdateEventDto } from "../types";
 
 export type EventTextField = "title" | "description";
 
-/** What differs between the event's name and its note for guests. */
+/** What differs between the event's name and its description. */
 export const EVENT_TEXT_FIELDS = {
   title: {
     maxLength: 100,
@@ -36,7 +36,7 @@ type UseEditEventTextFormParams = {
   onSuccess: () => void;
 };
 
-/** Saves the event's name or its note for guests from settings. */
+/** Saves the event's name or its description from settings. */
 export const useEditEventTextForm = ({ eventId, field, initialText, onSuccess }: UseEditEventTextFormParams) => {
   const { t } = useTranslation("event");
   const mutation = useUpdateEventMutation(eventId);

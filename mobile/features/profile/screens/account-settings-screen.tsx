@@ -33,6 +33,7 @@ const AccountSettingsScreen = () => {
     isLoading,
     isChangingPassword,
     signOutVisible,
+    signOutBody,
     onBack,
     passwordProvider,
     onOpenPassword,
@@ -49,20 +50,25 @@ const AccountSettingsScreen = () => {
     onDeleteAccount,
   } = useProfileScreen();
   const { editing, cancel } = edit;
+  const isUsernameSubmitting = editing === "username" && edit.usernameForm.formState.isSubmitting;
+  const handleCancel = useCallback(() => {
+    if (isUsernameSubmitting) return;
+    cancel();
+  }, [isUsernameSubmitting, cancel]);
 
   // Only while this screen is in front: a screen opened over it gets its own back.
   useFocusEffect(
     useCallback(() => {
       if (!editing) return;
       const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-        cancel();
+        handleCancel();
         return true;
       });
       return () => subscription.remove();
-    }, [editing, cancel]),
+    }, [editing, handleCancel]),
   );
 
-  if (isLoading || !user) return <ScreenState state="loading" />;
+  if (isLoading || !user) return <ScreenState state="loading" onBack={onBack} />;
 
   const title = edit.editing === "username" ? t("username.title") : t("title");
 
@@ -72,7 +78,11 @@ const AccountSettingsScreen = () => {
         title={title}
         left={
           edit.editing === "username" ? (
-            <BackButton accessibilityLabel={t("common:actions.back")} onPress={edit.cancel} />
+            <BackButton
+              accessibilityLabel={t("common:actions.back")}
+              onPress={handleCancel}
+              disabled={isUsernameSubmitting}
+            />
           ) : (
             <BackButton testID="account-settings-back" accessibilityLabel={t("common:actions.back")} onPress={onBack} />
           )
@@ -83,7 +93,7 @@ const AccountSettingsScreen = () => {
         contentClassName="px-5 pb-8 pt-4"
         footer={
           edit.editing === "username" && !edit.opensOn ? (
-            <View className="px-5 pb-1 pt-3">
+            <View className="px-5 pb-footer pt-3">
               <ChangeUsernameButton
                 username={edit.username}
                 isDirty={edit.usernameForm.formState.isDirty}
@@ -167,7 +177,7 @@ const AccountSettingsScreen = () => {
         kind="confirm"
         accessibilityLabel={t("signOut.title")}
       >
-        <DialogCard edge={email} title={t("signOut.title")} body={t("signOut.body")}>
+        <DialogCard edge={email} title={t("signOut.title")} body={signOutBody}>
           <Button title={t("signOut.confirm")} onPress={onConfirmSignOut} />
           <Button title={t("common:actions.cancel")} variant="secondary" onPress={onCloseSignOut} />
         </DialogCard>

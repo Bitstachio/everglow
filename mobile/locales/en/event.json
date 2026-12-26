@@ -1,5 +1,7 @@
 {
   "menu": "Event menu",
+  "menuToCheck_one": "Event menu, {{count}} report to check",
+  "menuToCheck_other": "Event menu, {{count}} reports to check",
   "sub": {
     "until": "Photos kept until {{when}}",
     "upcoming": "Opens {{opens}} · photos until {{when}}",
@@ -37,7 +39,7 @@
     "invite": "Invite",
     "inviteLabel": "Invite",
     "addPhotos": "Add photos",
-    "preparing": "Uploading…",
+    "preparing": "Getting photos…",
     "lockedLabel": "Adding photos opens {{when}}",
     "onHold": "On hold",
     "onHoldLabel": "Event on hold",
@@ -68,8 +70,7 @@
   },
   "freeUp": {
     "title": "Delete photos to free up space?",
-    "body": "This event is full, and only deleting photos frees up space. Deleted photos are gone for everyone.",
-    "select": "Select photos"
+    "body": "This event is full, and only deleting photos frees up space. Deleted photos are gone for everyone."
   },
   "closed": {
     "top": "Closed {{date}}",
@@ -112,7 +113,7 @@
       "removeFailed": "Couldn’t remove the cover",
       "rateLimitedTitle": "Too many cover changes"
     },
-    "note": "Note for guests",
+    "note": "Description",
     "noteAdd": "Add",
     "when": "When",
     "duration": "Duration",
@@ -159,16 +160,15 @@
       "failed": "Couldn’t update the name. Try again."
     },
     "editNote": {
-      "title": "Note for guests",
+      "title": "Description",
       "label": "A line for guests · optional",
       "placeholder": "Bring a jacket, we’re on the roof",
-      "a11y": "Note for guests, optional",
+      "a11y": "Description, optional",
       "hint": "Leave it blank to remove it.",
       "tooLong": "255 characters at most",
-      "failed": "Couldn’t update the note. Try again."
+      "failed": "Couldn’t update the description. Try again."
     },
     "editWhen": {
-      "edge": "When it happens",
       "move": "Move to {{day}}",
       "opensNow": "It opens right away. The date and duration can’t change after that.",
       "people_one": "{{count}} person will see the new date.",
@@ -177,9 +177,7 @@
     },
     "editDuration": {
       "heading": "Duration",
-      "unit": "days",
-      "failed": "Couldn’t change the duration. Try again.",
-      "removed": "Photos kept until <value>{{closes}}</value>"
+      "failed": "Couldn’t change the duration. Try again."
     }
   },
   "leave": {
@@ -272,6 +270,7 @@
     "menuA11y": "Photo actions",
     "shareAction": "Share",
     "moreAction": "More ⋯",
+    "deleteAction": "Delete",
     "deleteOwn": "Delete for everyone",
     "deleteOther": "Delete {{name}}’s photo",
     "deleteDeleted": "Delete this photo",
@@ -289,11 +288,16 @@
     "savedSome": "{{saved}} of {{total}} saved. The rest didn’t save; try again.",
     "saveFailed": "Didn’t save. Try again.",
     "localStorage": "Couldn’t keep these photos on this phone. Free up some space, then retry.",
-    "didntTake": "Didn’t take. Try again.",
     "gone_one": "That photo was deleted.",
     "gone_other": "Those photos were deleted.",
     "cut": "Event ended early",
     "removed": "{{name}} is off the event."
+  },
+  "gone": {
+    "edge": "Not available",
+    "title": "You can’t open this event",
+    "body": "It was deleted, or you’re not in it.",
+    "back": "Back to your events"
   },
   "loadFailed": "Couldn’t load this event",
   "refresh": {
@@ -386,7 +390,7 @@
     "sectionLabel_other": "Gallery, {{count}} photos",
     "filter": {
       "label": "Filter",
-      "on": "Filter · On",
+      "on": "On",
       "sheetTitle": "Filter photos",
       "dismiss": "Dismiss filters",
       "addedBy": "Added by",
@@ -428,8 +432,7 @@
     "shareLeftOut_other": "{{count}} photos were deleted and left out.",
     "loadFailed": "Couldn’t load the photos. Try again.",
     "all": "All",
-    "marked": "{{count}} marked · {{mine}} yours",
-    "markedOrganizer": "{{count}} marked · organizer",
+    "selected": "{{count}} selected",
     "saveCount": "Save {{count}}",
     "deleteCount": "Delete {{count}}",
     "deleteTitle_one": "Delete this photo for everyone?",
@@ -450,9 +453,10 @@
     "stop": "Stop",
     "stopLabel": "Stop saving or sharing",
     "dismissUnsaved": "Dismiss unsaved photos",
-    "mark": "Mark",
-    "unmark": "Unmark",
-    "markHint": "Use actions to mark it.",
+    "select": "Select",
+    "selectPhotos": "Select photos",
+    "deselect": "Deselect",
+    "optionsHint": "Use actions to save, share or select it.",
     "saveTitle_one": "Save this photo?",
     "saveTitle_other": "Save {{count}} photos?"
   }

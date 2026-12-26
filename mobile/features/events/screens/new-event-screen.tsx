@@ -1,7 +1,6 @@
 import { PhotoCropModal } from "@/components/photo-crop-modal";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
-import { EdgeValue } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { FormColumn } from "@/components/ui/form-column";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
@@ -10,7 +9,7 @@ import { DialogCard } from "@/components/ui/dialog-card";
 import { Spinner } from "@/components/ui/spinner";
 import { CloseButton, TopBar } from "@/components/ui/top-bar";
 import { Controller } from "react-hook-form";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { COVER_ASPECT } from "../lib/cover-image";
 import { DurationChoice } from "../components/duration-choice";
@@ -28,7 +27,7 @@ import { useNewEventScreen } from "../hooks/use-new-event-screen";
  * is running. Opened from New event on Home.
  */
 const NewEventScreen = () => {
-  const { t } = useTranslation(["create", "common"]);
+  const { t } = useTranslation(["create", "common", "event"]);
   const {
     status,
     notReady,
@@ -56,7 +55,7 @@ const NewEventScreen = () => {
     <SafeAreaView className="flex-1 bg-ground">
       <TopBar
         title={t("title")}
-        left={<CloseButton accessibilityLabel={t("common:actions.close")} disabled={isLoading} onPress={onClose} />}
+        left={<CloseButton accessibilityLabel={t("common:actions.close")} onPress={onClose} />}
       />
 
       {status === "loading" ? (
@@ -76,7 +75,7 @@ const NewEventScreen = () => {
               <EventCard key={event.id} event={event} showUntil onPress={() => onOpenEvent(event)} />
             ))}
           </EventLimitReached>
-          <View className="px-5 pb-1 pt-3">
+          <View className="px-5 pb-footer pt-3">
             <Button testID="new-event-full-back" title={t("full.back")} onPress={onBackToEvents} />
           </View>
         </>
@@ -95,7 +94,7 @@ const NewEventScreen = () => {
         <FormColumn
           contentClassName="gap-4 px-5 pb-4 pt-4"
           footer={
-            <View className="gap-2.5 px-5 pb-1 pt-3">
+            <View className="gap-2.5 px-5 pb-footer pt-3">
               {error ? (
                 <Text accessibilityRole="alert" className="font-sans text-body text-pencil">
                   {error}
@@ -158,24 +157,19 @@ const NewEventScreen = () => {
 
           <WhenPicker disabled={isLoading} {...when} />
 
-          <DurationChoice
-            heading={t("duration.heading")}
-            unit={t("duration.unit")}
-            options={film.options}
-            selected={film.selected}
-            onSelect={film.onSelect}
-            disabled={isLoading}
-            removed={
-              film.closes ? (
-                <Trans
-                  t={t}
-                  i18nKey="duration.removed"
-                  values={{ closes: film.closes }}
-                  components={{ value: <EdgeValue>{null}</EdgeValue> }}
-                />
-              ) : undefined
-            }
-          />
+          <View>
+            <DurationChoice
+              heading={t("duration.heading")}
+              options={film.options}
+              selected={film.selected}
+              onSelect={film.onSelect}
+              disabled={isLoading}
+              closesAfter={film.closesAfter}
+            />
+            {film.opensNow ? (
+              <Text className="mt-2 font-sans text-body text-text-2">{t("event:settings.editWhen.opensNow")}</Text>
+            ) : null}
+          </View>
         </FormColumn>
       )}
 
@@ -190,8 +184,8 @@ const NewEventScreen = () => {
         accessibilityLabel={leave.copy.title}
       >
         <DialogCard edge={leave.copy.edge} title={leave.copy.title} body={leave.copy.body}>
-          <Button title={t("leave.keep")} onPress={leave.onKeepEditing} />
-          <Button title={leave.copy.confirm} variant="secondary" onPress={leave.onThrowAway} />
+          <Button title={leave.copy.confirm} variant="danger" onPress={leave.onThrowAway} />
+          <Button title={t("leave.keep")} variant="secondary" onPress={leave.onKeepEditing} />
         </DialogCard>
       </BottomSheet>
     </SafeAreaView>
