@@ -206,8 +206,8 @@ const DesignKitScreen = () => {
               fields={[
                 { label: "Event", value: "Sam & Jo’s wedding" },
                 { label: "From", value: "Maya Chen" },
-                { label: "Start", value: "Sun, 18 Oct" },
-                { label: "End", value: "Tue, 17 Nov" },
+                { label: "Date", value: "Sun, 18 Oct" },
+                { label: "Photos until", value: "Tue, 17 Nov" },
               ]}
               options={[
                 { label: "Participant", checked: true },
