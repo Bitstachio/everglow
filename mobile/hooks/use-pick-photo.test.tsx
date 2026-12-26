@@ -1,6 +1,7 @@
 import { I18nProvider } from "@/providers/i18n-provider";
+import { getErrorMessage } from "@/lib/api/errors";
 import { act, renderHook } from "@testing-library/react-native";
-import { Alert, type AlertButton } from "react-native";
+import { Alert, Platform, type AlertButton } from "react-native";
 import { usePickPhoto } from "./use-pick-photo";
 
 const mockRequestLibrary = jest.fn();
@@ -62,6 +63,18 @@ test("choosing from Photos asks for no access, even when it was refused before",
   expect(mockRequestLibrary).not.toHaveBeenCalled();
   expect(mockRequestCamera).not.toHaveBeenCalled();
   expect(alert).not.toHaveBeenCalled();
+});
+
+test.each([
+  ["ios", "Couldn’t open what you picked. If it’s only in iCloud, check your connection and try again."],
+  ["android", "Couldn’t open what you picked. Try again."],
+] as const)("a photo the phone can't hand over says so in plain words on %s", async (os, message) => {
+  const platform = jest.replaceProperty(Platform, "OS", os);
+  mockLaunchLibrary.mockRejectedValue(new Error("Failed to read picked image"));
+  const { result } = await render();
+  const error = await result.current.pick("library").catch((reason: unknown) => reason);
+  expect(getErrorMessage(error, "Try again.")).toBe(message);
+  platform.restore();
 });
 
 test("a cancelled picker returns nothing", async () => {

@@ -10,10 +10,10 @@ jest.mock("@/hooks/use-block-hardware-back", () => ({ useBlockHardwareBack: () =
 jest.mock("./use-profile-card", () => ({ useProfileCard: () => ({ card: null }) }));
 
 const mockLaunchCamera = jest.fn();
+const mockLaunchLibrary = jest.fn();
 jest.mock("expo-image-picker", () => ({
   requestCameraPermissionsAsync: () => Promise.resolve({ granted: true }),
-  launchImageLibraryAsync: () =>
-    Promise.resolve({ canceled: false, assets: [{ uri: "file://IMG_0042.jpg", width: 3000, height: 4000 }] }),
+  launchImageLibraryAsync: () => mockLaunchLibrary(),
   launchCameraAsync: () => mockLaunchCamera(),
 }));
 
@@ -46,6 +46,10 @@ const renderPicked = async () => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockLaunchLibrary.mockResolvedValue({
+    canceled: false,
+    assets: [{ uri: "file://IMG_0042.jpg", width: 3000, height: 4000 }],
+  });
   mockPrepare.mockResolvedValue(image);
   mockUpload.mockResolvedValue({});
 });
@@ -91,6 +95,15 @@ test("a failed upload says so and keeps the crop open", async () => {
   expect(mockAlert).toHaveBeenCalledWith("Couldn’t add your photo", expect.any(String));
   expect(mockReplace).not.toHaveBeenCalled();
   expect(result.current.crop.photo).not.toBeNull();
+});
+
+test("a photo the phone can't hand over says so", async () => {
+  mockLaunchLibrary.mockRejectedValue(new Error("Failed to read picked image"));
+  await renderPicked();
+  expect(mockAlert).toHaveBeenCalledWith(
+    "Couldn’t add your photo",
+    expect.stringMatching(/^Couldn’t open what you picked\. If it’s only in iCloud/),
+  );
 });
 
 test("a picker that fails says so the same way, from the camera too", async () => {
