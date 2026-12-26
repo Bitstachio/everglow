@@ -28,3 +28,14 @@ test("dims while a finger is on it", async () => {
   await render(<OptionRow title="Keep them" selected={false} onPress={jest.fn()} />);
   expect(screen.getByRole("radio", { name: "Keep them" })).toHaveProp("className", expect.stringContaining("active:"));
 });
+
+test("dims and announces disabled when disabled", async () => {
+  const onPress = jest.fn();
+  await render(<OptionRow title="Keep them" selected={false} disabled onPress={onPress} />);
+  const row = screen.getByRole("radio", { name: "Keep them" });
+  expect(row).toBeDisabled();
+  expect(row).toHaveProp("accessibilityState", { checked: false, disabled: true });
+  expect(row).toHaveProp("className", expect.stringContaining("opacity-50"));
+  fireEvent.press(row);
+  expect(onPress).not.toHaveBeenCalled();
+});
