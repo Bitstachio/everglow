@@ -1,4 +1,5 @@
 import { GreasePencil } from "@/components/ui/grease-pencil";
+import { cn } from "@/lib/cn";
 import { type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 
@@ -6,20 +7,22 @@ type TermsCheckProps = {
   checked: boolean;
   onToggle: () => void;
   accessibilityLabel: string;
+  disabled?: boolean;
   /** The sentence, with its links. */
   children: ReactNode;
 };
 
 /** A drawn box ticked in pencil, and the sentence it agrees to. */
-export const TermsCheck = ({ checked, onToggle, accessibilityLabel, children }: TermsCheckProps) => (
+export const TermsCheck = ({ checked, onToggle, accessibilityLabel, disabled = false, children }: TermsCheckProps) => (
   <View className="flex-row items-start gap-3">
     <Pressable
       accessibilityRole="checkbox"
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ checked }}
-      onPress={onToggle}
+      accessibilityState={{ checked, disabled: Boolean(disabled) }}
+      disabled={disabled}
+      onPress={disabled ? undefined : onToggle}
       hitSlop={15}
-      className="mt-0.5 size-4.5 border-[1.5px] border-text active:opacity-60"
+      className={cn("mt-0.5 size-4.5 border-[1.5px] border-text active:opacity-60", disabled && "opacity-50")}
     >
       {checked ? (
         <View className="absolute -left-1 -top-1.5">
