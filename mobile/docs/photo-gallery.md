@@ -133,7 +133,38 @@ original that fails or stalls exposes Retry, which renews its URL through the
 single photo endpoint and writes it into the contact sheet's cache before
 reloading it.
 
-Select beside Filter, a long press, or a photo's Select accessibility action starts selection in place: the cover, event details and contact
+### Holding a photo
+
+Holding a photo for 0.4 seconds lifts it out of the grid, whole, over the
+blurred page, with its options right under it (`components/hold-preview/`). It
+stays when the finger lets go. A tap on the photo opens it in the viewer; a tap
+beside it, a pull down or Android's Back puts it back. While photos are being
+selected, a hold selects, as a tap does.
+
+- **The hold is the tile's own long press**, so scrolling, swiping back and a
+  tap always win. That finger still belongs to the tile when it lets go, so it
+  can't press an option; the page can't scroll under it either.
+- **Options come from one list** (`lib/photo-options.ts`), the one behind More on
+  the open photo and the tile's screen reader actions, so nobody needs the hold. What an option does runs once the
+  photo is back in its place, since a sheet or screen may open.
+- **Nothing in the grid renders.** The tile gives way, and empties its place,
+  through animated values. The lift moves transforms only, so no picture is
+  laid out or decoded again. The grid's picture shows at once, in the shape
+  remembered from when it loaded, and the screen-sized copy fades in over it.
+  The original isn't loaded for this.
+- **It isn't a modal.** Android can only blur a view made for it, in the same
+  window (`BlurredPage`). The tint of the blur also dims, to 45%. On Android
+  before 12, where a blur is slow, and with an iPhone's Reduce Transparency, the
+  page is dimmed by 70% instead. With Reduce Motion the photo fades in at its place.
+- **Where it goes** is worked out in `lib/hold-preview.ts`: at most half the
+  screen high, near its place in the grid, and moved only as far as its options
+  need. Large text takes room from the photo; options that still don't fit scroll.
+
+`expo-blur` is a native module, so it needs a new build of the app.
+
+### Selecting
+
+Select beside Filter, Select on a held photo, or a photo's Select accessibility action starts selection in place: the cover, event details and contact
 sheet keep their layout and scroll position while the top and bottom controls
 switch to selection actions. The people link is inactive during selection.
 Select shows for everyone who sees photos, since each of them can be saved and

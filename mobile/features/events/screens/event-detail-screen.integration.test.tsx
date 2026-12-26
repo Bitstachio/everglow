@@ -4,7 +4,7 @@ import { mockSafeAreaInsets, mockSharePhotos } from "../testing/native-mocks";
 import { QueryClient, QueryClientProvider, focusManager, onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 // eslint-disable-next-line no-restricted-imports
-import { AccessibilityInfo, Alert, Dimensions } from "react-native";
+import { AccessibilityInfo, Alert, BackHandler, Dimensions } from "react-native";
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import EventDetailScreen from "./event-detail-screen";
@@ -161,7 +161,12 @@ jest.mock("@react-native-community/netinfo", () => ({
 const mockTileRenders: string[] = [];
 const mockTileMounts: string[] = [];
 const mockTick = jest.fn(() => Promise.resolve());
-jest.mock("expo-haptics", () => ({ selectionAsync: () => mockTick() }));
+const mockLift = jest.fn(() => Promise.resolve());
+jest.mock("expo-haptics", () => ({
+  selectionAsync: () => mockTick(),
+  impactAsync: () => mockLift(),
+  ImpactFeedbackStyle: { Light: "light" },
+}));
 jest.mock("@/components/ui/photo-tile", () => {
   const actual = jest.requireActual<typeof import("@/components/ui/photo-tile")>("@/components/ui/photo-tile");
   const { useEffect } = jest.requireActual<typeof import("react")>("react");
@@ -185,6 +190,13 @@ jest.mock("@/features/notifications/lib/push", () => ({
 const DAY = 24 * 60 * 60 * 1000;
 const MB = 1024 * 1024;
 const fromNow = (ms: number) => new Date(Date.now() + ms).toISOString();
+
+/** Holds a photo and chooses Select, then waits until its preview has gone. */
+const holdAndSelect = async (user: ReturnType<typeof userEvent.setup>, photo: ReturnType<typeof screen.getByRole>) => {
+  await user.longPress(photo);
+  await user.press(within(screen.getByTestId("hold-preview")).getByRole("button", { name: "Select" }));
+  await waitFor(() => expect(screen.queryByTestId("hold-preview")).not.toBeOnTheScreen());
+};
 
 const clients: QueryClient[] = [];
 
@@ -3263,7 +3275,7 @@ describe("a still grid", () => {
   test("marking a photo and opening the menu leave the other tiles alone", async () => {
     await renderScreen({ event: openEvent({ photoCount: photos.length }), photos });
     const user = userEvent.setup();
-    await user.longPress(await screen.findByLabelText("Photo 9, by You"));
+    await holdAndSelect(user, await screen.findByLabelText("Photo 9, by You"));
 
     mockTileRenders.length = 0;
     await user.press(screen.getByLabelText("Photo 5, by You"));
@@ -3276,12 +3288,12 @@ describe("a still grid", () => {
     expect(mockTileRenders).toEqual([]);
   });
 
-  test("starting to select renders only the photo held, and it ticks under the finger", async () => {
+  test("starting to select renders only the photo held, and it ticks", async () => {
     await renderScreen({ event: openEvent({ photoCount: photos.length }), photos });
     const held = await screen.findByLabelText("Photo 9, by You");
     mockTileRenders.length = 0;
     mockTick.mockClear();
-    await userEvent.setup().longPress(held);
+    await holdAndSelect(userEvent.setup(), held);
     expect(screen.getByLabelText("Photo 9, by You")).toBeSelected();
     expect(new Set(mockTileRenders)).toEqual(new Set(["Photo 9, by You"]));
     expect(mockTick).toHaveBeenCalledTimes(1);
@@ -3386,7 +3398,7 @@ describe("a still grid", () => {
     await renderScreen({ event: openEvent({ photoCount: photos.length }), photos });
     const held = await screen.findByLabelText("Photo 9, by You");
     expect(held).toHaveProp("accessibilityHint", "Use actions to save, share or select it.");
-    await userEvent.setup().longPress(held);
+    await holdAndSelect(userEvent.setup(), held);
     await waitFor(() => expect(screen.getByLabelText("Photo 5, by You").props.accessibilityHint).toBeUndefined());
   });
 
@@ -3488,13 +3500,209 @@ describe("a photo's actions for a screen reader", () => {
   });
 });
 
+describe("holding a photo", () => {
+  const SAVE = ["Save to Photos", "Share", "Select"];
+  const preview = () => screen.queryByTestId("hold-preview");
+  const options = () =>
+    within(screen.getByTestId("hold-preview"))
+      .getAllByRole("button")
+      .map((row) => row.props.accessibilityLabel)
+      .filter((label) => label !== "Dismiss");
+  const option = (name: string) => within(screen.getByTestId("hold-preview")).getByRole("button", { name });
+  const gone = () => waitFor(() => expect(preview()).not.toBeOnTheScreen());
+  const holdFirst = async (seed: DetailSeed = {}) => {
+    const client = await renderScreen({
+      participants: [organizer, participant, viewer],
+      photos: [buildPhoto({ id: "theirs", addedById: "user-2" })],
+      ...seed,
+    });
+    const user = userEvent.setup();
+    await user.longPress(await screen.findByLabelText(/^Photo 1/));
+    return { user, client };
+  };
+
+  test.each([
+    { who: "an organizer", me: "user-1", by: "user-1", rows: ["Delete for everyone"] },
+    {
+      who: "an organizer",
+      me: "user-1",
+      by: "user-2",
+      rows: ["Report this photo", "Block Grace", "Delete Grace Hopper’s photo"],
+    },
+    {
+      who: "an organizer who blocked them",
+      me: "user-1",
+      by: "user-2",
+      blocked: true,
+      rows: ["Report this photo", "Delete Grace Hopper’s photo"],
+    },
+    { who: "an organizer", me: "user-1", by: null, rows: ["Report this photo", "Delete this photo"] },
+    { who: "a participant", me: "user-2", by: "user-2", rows: ["Delete for everyone"] },
+    { who: "a participant", me: "user-2", by: "user-1", rows: ["Report this photo", "Block Ada"] },
+    { who: "a participant", me: "user-2", by: "someone-who-left", rows: ["Report this photo"] },
+    { who: "a viewer", me: "user-3", by: "user-1", rows: ["Report this photo", "Block Ada"] },
+    { who: "an organizer", me: "user-1", by: "user-1", onHold: true, rows: [] },
+    { who: "an organizer", me: "user-1", by: "user-2", onHold: true, rows: ["Report this photo", "Block Grace"] },
+  ])("$who ($me) on a photo by $by gets $rows", async ({ me, by, blocked = false, onHold = false, rows }) => {
+    mockUser = { id: me };
+    await holdFirst({
+      event: openEvent(onHold ? { status: "UNDER_REVIEW" } : {}),
+      participants: [organizer, { ...participant, isBlockedByCaller: blocked }, viewer],
+      photos: [buildPhoto({ addedById: by })],
+    });
+    expect(options()).toEqual([...SAVE, ...rows]);
+    // Without a hold, a screen reader has the same ones on the photo.
+    const tile = screen.getByTestId("gallery-photo", { includeHiddenElements: true });
+    expect(tile.props.accessibilityActions.map(({ label }: { label: string }) => label)).toEqual([...SAVE, ...rows]);
+  });
+
+  test("lifts with one knock and renders no tile, neither then nor when it closes", async () => {
+    const photos = Array.from({ length: 9 }, (_, index) => buildPhoto({ id: `photo-${index}` }));
+    await renderScreen({ event: openEvent({ photoCount: 9 }), photos });
+    const tile = await screen.findByLabelText("Photo 9, by You");
+    mockTileRenders.length = 0;
+    mockLift.mockClear();
+    const user = userEvent.setup();
+    await user.longPress(tile);
+    expect(preview()).toBeOnTheScreen();
+    expect(mockLift).toHaveBeenCalledTimes(1);
+    await user.press(option("Dismiss"));
+    await gone();
+    expect(mockTileRenders).toEqual([]);
+  });
+
+  test("shows the grid's picture at once and doesn't load the original", async () => {
+    await holdFirst();
+    await waitFor(() => expect(screen.getByTestId("hold-preview-thumbnail")).toBeOnTheScreen());
+    const drawn = JSON.stringify(
+      within(screen.getByTestId("hold-preview")).getByTestId("hold-preview-thumbnail").props,
+    );
+    expect(drawn).toContain("photo:theirs:thumbnail");
+    expect(drawn).not.toContain("photo:theirs:original");
+    expect(mockDownloadFile).not.toHaveBeenCalled();
+  });
+
+  /** A finger on a tile, as the system reports it. */
+  const finger = (pageY: number) => ({
+    nativeEvent: { pageX: 0, pageY, touches: [], changedTouches: [], timestamp: Date.now() },
+    persist: () => undefined,
+    currentTarget: { measure: (then: (...box: number[]) => void) => then(0, 0, 100, 100, 0, 0) },
+  });
+  test.each([
+    { moves: 0, opens: true },
+    { moves: 30, opens: false },
+  ])("a finger that moves $moves points while it waits: preview $opens", async ({ moves, opens }) => {
+    await renderScreen({ photos: [buildPhoto()] });
+    const tile = await screen.findByLabelText(/^Photo 1/);
+    await fireEvent(tile, "responderGrant", finger(0));
+    await fireEvent(tile, "responderMove", finger(moves));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
+    await fireEvent(tile, "responderRelease", finger(moves));
+    if (opens) expect(preview()).toBeOnTheScreen();
+    else expect(preview()).not.toBeOnTheScreen();
+  });
+
+  test("letting go keeps it open, and over an option chooses nothing", async () => {
+    await holdFirst();
+    // The end of a touch that began on the photo's tile.
+    await fireEvent(option("Select"), "responderRelease", finger(0));
+    await fireEvent(option("Delete Grace Hopper’s photo"), "responderRelease", finger(0));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+    expect(preview()).toBeOnTheScreen();
+    expect(screen.queryByText(SELECTING, { includeHiddenElements: true })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Delete it" })).not.toBeOnTheScreen();
+  });
+
+  test("Select starts selecting with that photo, and then a hold selects as a tap does", async () => {
+    await renderScreen({
+      event: openEvent({ photoCount: 2 }),
+      photos: [buildPhoto({ id: "b" }), buildPhoto({ id: "a" })],
+    });
+    const user = userEvent.setup();
+    await holdAndSelect(user, await screen.findByLabelText("Photo 2, by You"));
+    expect(screen.getByLabelText("Photo 2, by You")).toBeSelected();
+    expect(screen.getByText("1 selected")).toBeOnTheScreen();
+
+    await user.longPress(screen.getByLabelText("Photo 1, by You"));
+    expect(preview()).not.toBeOnTheScreen();
+    expect(screen.getByText("2 selected")).toBeOnTheScreen();
+  });
+
+  test("Delete asks first, over the page", async () => {
+    const { user } = await holdFirst();
+    await user.press(option("Delete Grace Hopper’s photo"));
+    expect(await screen.findByRole("button", { name: "Delete it" })).toBeOnTheScreen();
+    expect(preview()).not.toBeOnTheScreen();
+    expect(mockRemovePhoto).not.toHaveBeenCalled();
+    await user.press(screen.getByRole("button", { name: "Delete it" }));
+    expect(mockRemovePhoto).toHaveBeenCalledWith(expect.objectContaining({ path: { photoId: "theirs" } }));
+  });
+
+  test("Report opens the report for that photo", async () => {
+    const { user } = await holdFirst();
+    await user.press(option("Report this photo"));
+    await waitFor(() =>
+      expect(mockPush).toHaveBeenCalledWith({
+        pathname: "/events/[id]/report",
+        params: expect.objectContaining({ photoId: "theirs", number: "1" }),
+      }),
+    );
+  });
+
+  test("Block asks first, over the page, and says when it is done", async () => {
+    const { user } = await holdFirst();
+    await user.press(option("Block Grace"));
+    expect(await screen.findByRole("header", { name: "You won’t see each other’s photos." })).toBeOnTheScreen();
+    await user.press(screen.getByRole("button", { name: "Block Grace" }));
+    expect(await screen.findByText("Grace Hopper is blocked")).toBeOnTheScreen();
+  });
+
+  test("Save saves the photo", async () => {
+    const { user } = await holdFirst();
+    await user.press(option("Save to Photos"));
+    await waitFor(() => expect(mockCreateAsset).toHaveBeenCalledTimes(1));
+  });
+
+  test("a tap on the photo opens it", async () => {
+    const { user } = await holdFirst();
+    await user.press(screen.getByRole("imagebutton", { name: "Photo by Grace Hopper" }));
+    expect(screen.getByTestId("photo-viewer-dialog")).toBeOnTheScreen();
+    await gone();
+  });
+
+  test("Android's Back closes it and stays on the page", async () => {
+    const listeners: Parameters<typeof BackHandler.addEventListener>[1][] = [];
+    const add = jest.spyOn(BackHandler, "addEventListener").mockImplementation((_, listener) => {
+      listeners.push(listener);
+      return { remove: () => undefined };
+    });
+    await holdFirst();
+    let handled: boolean | null | undefined;
+    await act(async () => {
+      handled = listeners.at(-1)?.({} as never);
+    });
+    expect(handled).toBe(true);
+    await gone();
+    add.mockRestore();
+  });
+
+  test("goes with the photo when someone deletes it meanwhile", async () => {
+    const { client } = await holdFirst();
+    mockDetailResponses({ participants: [organizer, participant, viewer], photos: [] });
+    await act(async () => {
+      await client.invalidateQueries();
+    });
+    await gone();
+  });
+});
+
 describe("chapter 09 gallery", () => {
   const mixed = [buildPhoto({ id: "mine", addedById: "user-2" }), buildPhoto({ id: "theirs", addedById: "user-1" })];
   const mixedWithUrls = mixed.map((photo) => ({ ...photo, url: `https://cdn.example.com/${photo.id}.jpg` }));
   const threeWithUrls = ["c", "b", "a"].map((id) => buildPhoto({ id, url: `https://cdn.example.com/${id}.jpg` }));
   const selectMixed = async () => {
     const user = userEvent.setup();
-    await user.longPress(await screen.findByLabelText("Photo 2, by You"));
+    await holdAndSelect(user, await screen.findByLabelText("Photo 2, by You"));
     await user.press(screen.getByLabelText("Photo 1, by Ada"));
     return user;
   };
@@ -3561,7 +3769,7 @@ describe("chapter 09 gallery", () => {
     const photos = ["c", "b", "a"].map((id) => buildPhoto({ id, addedById: "user-1" }));
     await renderScreen({ event: openEvent({ photoCount: 3 }), photos, participants: [organizer] });
     const user = userEvent.setup();
-    await user.longPress(await screen.findByLabelText("Photo 3, by You"));
+    await holdAndSelect(user, await screen.findByLabelText("Photo 3, by You"));
     await user.press(screen.getByLabelText("Photo 2, by You"));
     const refusal = deferred<unknown>();
     mockRemovePhoto.mockImplementation(({ path }: { path: { photoId: string } }) =>
@@ -3593,7 +3801,7 @@ describe("chapter 09 gallery", () => {
       mockRemovePhoto.mockReturnValue(answer.promise);
       await renderScreen({ photos: mixed, participants: [organizer, participant], client });
       const user = userEvent.setup();
-      await user.longPress(await screen.findByLabelText("Photo 1, by You"));
+      await holdAndSelect(user, await screen.findByLabelText("Photo 1, by You"));
       await user.press(screen.getByRole("button", { name: "Delete 1" }));
       await user.press(screen.getByRole("button", { name: "Delete it" }));
       await waitFor(() => expect(mockRemovePhoto).toHaveBeenCalledTimes(1));
@@ -3664,7 +3872,7 @@ describe("chapter 09 gallery", () => {
   test("organizer partial deletion keeps failed frames selected for retry", async () => {
     await renderScreen({ photos: mixed, participants: [organizer, participant] });
     const user = userEvent.setup();
-    await user.longPress(await screen.findByLabelText("Photo 2, by Grace"));
+    await holdAndSelect(user, await screen.findByLabelText("Photo 2, by Grace"));
     await user.press(screen.getByLabelText("Photo 1, by You"));
     mockRemovePhoto.mockRejectedValueOnce(createApiError("Refused", { status: 403 }));
     await user.press(screen.getByRole("button", { name: "Delete 2" }));
@@ -3938,7 +4146,7 @@ describe("chapter 09 gallery", () => {
     const three = ["c", "b", "a"].map((id) => buildPhoto({ id, addedById: "user-1" }));
     const markAll = async () => {
       const user = userEvent.setup();
-      await user.longPress(await screen.findByLabelText("Photo 3, by You"));
+      await holdAndSelect(user, await screen.findByLabelText("Photo 3, by You"));
       await user.press(screen.getByLabelText("Photo 2, by You"));
       await user.press(screen.getByLabelText("Photo 1, by You"));
       expect(screen.getByText("3 selected")).toBeOnTheScreen();
@@ -3976,7 +4184,7 @@ describe("chapter 09 gallery", () => {
       expect(screen.getByLabelText("Gallery, 4 photos")).toBeOnTheScreen();
 
       const user = userEvent.setup();
-      await user.longPress(screen.getByLabelText("Photo 4, by You"));
+      await holdAndSelect(user, screen.getByLabelText("Photo 4, by You"));
       await user.press(screen.getByLabelText("Photo 3, by You"));
       await user.press(screen.getByLabelText("Photo 2, by You"));
       await user.press(screen.getByRole("button", { name: "Delete 3" }));
@@ -4080,7 +4288,7 @@ describe("chapter 09 gallery", () => {
       mockRemovePhoto.mockReturnValue(refusal.promise);
       await renderScreen({ photos: mixed, participants: [organizer, { ...participant, photoCount: 1 }] });
       const user = userEvent.setup();
-      await user.longPress(await screen.findByLabelText("Photo 1, by You"));
+      await holdAndSelect(user, await screen.findByLabelText("Photo 1, by You"));
       await user.press(screen.getByRole("button", { name: "Delete 1" }));
       await user.press(screen.getByRole("button", { name: "Delete it" }));
       await user.press(screen.getByTestId("gallery-filter"));
