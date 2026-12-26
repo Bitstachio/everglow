@@ -1,3 +1,4 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import { renderWithI18n } from "@/testing/render";
 import { formatDate } from "@/lib/format-date";
 import { fireEvent, screen } from "@testing-library/react-native";
@@ -114,6 +115,20 @@ test("can't step before the first month or past the last", async () => {
 
   expect(screen.getByRole("button", { name: "Previous month" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Next month" })).toBeEnabled();
+});
+
+test("large text leaves the arrows on the screen, and every month name takes the same room", async () => {
+  await renderDialog();
+
+  await fireEvent.press(screen.getByRole("button", { name: "Next month" }));
+
+  // December is on show. November, the longest name in reach, holds the room unseen.
+  expect(screen.getByText("December 2026")).toHaveProp("maxFontSizeMultiplier", MaxTextScale.bar);
+  expect(screen.queryByText("November 2026")).toBeNull();
+  expect(screen.getByText("November 2026", { includeHiddenElements: true })).toHaveProp(
+    "maxFontSizeMultiplier",
+    MaxTextScale.bar,
+  );
 });
 
 test("gives every month six weeks, so the slip keeps its height", async () => {

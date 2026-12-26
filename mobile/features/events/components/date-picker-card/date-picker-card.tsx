@@ -3,6 +3,7 @@ import { useSheetRoom } from "@/components/ui/bottom-sheet/use-sheet-room";
 import { Display } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { IconButton } from "@/components/ui/icon-button";
+import { MaxTextScale } from "@/constants/text-scale";
 import i18n from "@/i18n/instance";
 import { formatDate, formatMonth } from "@/lib/format-date";
 import { colorTokens } from "@/theme/tokens";
@@ -72,7 +73,10 @@ const DayCell = memo(({ time, state, onPick }: DayCellProps) => {
       className={`${CELL_HEIGHT} w-1/7 justify-center rounded-paper active:bg-sprocket`}
     >
       <View className={`min-h-11 items-center justify-center ${classes.cell}`.trim()}>
-        <Text className={`font-mono text-body ${classes.text}`}>{date.getDate()}</Text>
+        {/* Two figures no longer fit a day on a 360 wide phone much above this. */}
+        <Text maxFontSizeMultiplier={MaxTextScale.titleRow} className={`font-mono text-body ${classes.text}`}>
+          {date.getDate()}
+        </Text>
       </View>
     </Pressable>
   );
@@ -146,6 +150,7 @@ export const DatePickerCard = ({ edge, day, earliest, latest, window, note, onPi
           {/* Room for the longest name: with large text only some take two lines, and the days would move. */}
           <Display
             variant="slip"
+            maxFontSizeMultiplier={MaxTextScale.bar}
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
             className="opacity-0"
@@ -153,7 +158,9 @@ export const DatePickerCard = ({ edge, day, earliest, latest, window, note, onPi
             {longestMonth}
           </Display>
           <View className="absolute inset-0 justify-center">
-            <Display variant="slip">{formatMonth(month)}</Display>
+            <Display variant="slip" maxFontSizeMultiplier={MaxTextScale.bar}>
+              {formatMonth(month)}
+            </Display>
           </View>
         </View>
         <View className="flex-row gap-3">
@@ -165,7 +172,9 @@ export const DatePickerCard = ({ edge, day, earliest, latest, window, note, onPi
       <View className="flex-row">
         {WEEKDAY_INITIALS.map((weekday, i) => (
           <View key={`weekday-${i}`} className="min-h-5.5 w-1/7 items-center justify-center">
-            <EdgePrint size="frame-label">{weekday}</EdgePrint>
+            <EdgePrint size="frame-label" maxFontSizeMultiplier={MaxTextScale.bar}>
+              {weekday}
+            </EdgePrint>
           </View>
         ))}
       </View>
