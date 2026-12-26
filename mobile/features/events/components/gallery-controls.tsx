@@ -126,7 +126,9 @@ export const SaveEventDialog = ({
           <View className="h-6 w-6 items-center justify-center border border-text">
             <EdgePrint>{includeMine ? "✓" : ""}</EdgePrint>
           </View>
-          <EdgePrint tone="text">{t("gallery.includeMine", { count: ownCount })}</EdgePrint>
+          <EdgePrint tone="text" className="flex-1">
+            {t("gallery.includeMine", { count: ownCount })}
+          </EdgePrint>
         </Pressable>
       ) : null}
       <Button title={t("gallery.saveCount", { count })} disabled={!count} onPress={onSave} />
