@@ -25,6 +25,24 @@ test("honors disabled", async () => {
   expect(onPress).not.toHaveBeenCalled();
 });
 
+test("a dot marks what waits behind it without taking any room or the press", async () => {
+  const button = (dot: boolean) => (
+    <IconButton accessibilityLabel="More" dot={dot} onPress={jest.fn()}>
+      <Text>…</Text>
+    </IconButton>
+  );
+  await render(button(false));
+  const classes = screen.getByRole("button", { name: "More" }).props.className;
+  expect(screen.queryByTestId("icon-button-dot")).toBeNull();
+
+  await screen.rerender(button(true));
+  expect(screen.getByRole("button", { name: "More" })).toHaveProp("className", classes);
+  const dot = screen.getByTestId("icon-button-dot");
+  expect(dot).toHaveProp("className", expect.stringContaining("absolute"));
+  expect(dot).toHaveProp("className", expect.stringContaining("bg-attention"));
+  expect(dot).toHaveProp("pointerEvents", "none");
+});
+
 test("accepts the paper tone used on the envelope", async () => {
   const onPress = jest.fn();
   await render(

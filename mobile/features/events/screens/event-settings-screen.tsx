@@ -87,6 +87,7 @@ const EventSettingsScreen = () => {
             muted
             label={t("event:settings.delete")}
             value={screen.deleteRow.value}
+            valueNeedsYou={screen.deleteRow.needsYou}
             disabled={screen.deleteRow.disabled}
             onPress={screen.deleteRow.onPress}
           />
