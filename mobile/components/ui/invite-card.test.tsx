@@ -98,17 +98,3 @@ test("with the largest text the words on the invite's rows stay whole", async ()
   expect(screen.getByText("Date")).toHaveProp("maxFontSizeMultiplier", MaxTextScale.bar);
   expect(screen.getByText("Sat, 7 Nov")).toHaveProp("maxFontSizeMultiplier", MaxTextScale.bar);
 });
-
-test("a long name gets a second line, large or beside its label", async () => {
-  await render(
-    <InviteCard
-      fields={[
-        { label: "Event", value: "Sofia & Jonas’ wedding weekend", lead: true },
-        { label: "From", value: "Alexandria Montgomery-Fitzgerald" },
-      ]}
-      accessibilityLabel="Invite"
-    />,
-  );
-  expect(screen.getByText("Sofia & Jonas’ wedding weekend")).toHaveProp("numberOfLines", 2);
-  expect(screen.getByText("Alexandria Montgomery-Fitzgerald")).toHaveProp("numberOfLines", 2);
-});

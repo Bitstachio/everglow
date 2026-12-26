@@ -62,7 +62,7 @@ export const EventInvite = ({
   return (
     <InviteCard
       fields={[
-        { label: t("paper.name"), value: title, lead: leadName },
+        { label: t("paper.name"), value: title, lead: leadName, maxLines: 3 },
         ...(from ? [{ label: t("paper.from"), value: from }] : []),
         { label: t("paper.date"), value: startsAt },
         ...(pickUpBy !== undefined ? [{ label: t("paper.pickUp"), value: pickUpBy }] : []),
