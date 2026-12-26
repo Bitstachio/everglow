@@ -1,6 +1,9 @@
 import { I18nProvider } from "@/providers/i18n-provider";
+// The phone's own network state decides whether a request can have left it.
+import { onlineManager } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react-native";
 import { Alert } from "react-native";
+import { runAccountCleared } from "@/lib/account-cleared";
 import { toApiError } from "@/lib/api/errors";
 import { useDeleteAccountScreen } from "./use-delete-account-screen";
 
@@ -36,6 +39,8 @@ const render = () => renderHook(() => useDeleteAccountScreen(), { wrapper: I18nP
 
 beforeEach(() => {
   jest.clearAllMocks();
+  runAccountCleared("signedOut");
+  onlineManager.setOnline(true);
   mockSuspended = false;
   mockSub = "auth0|me";
   mockCanGoBack = true;
@@ -191,7 +196,10 @@ test.each([
   });
   expect(alert).not.toHaveBeenCalled();
   expect(mockLogout).toHaveBeenCalledTimes(1);
-  expect(mockLogout).toHaveBeenCalledWith("/account-deleted?photos=KEEP", "accountDeleted");
+  expect(mockLogout).toHaveBeenCalledWith(
+    firstAnswer ? "/account-deleted?photos=KEEP" : "/account-deleted",
+    "accountDeleted",
+  );
 });
 
 // The account may still be there: saying "deleted" could be false, and saying nothing could pass for it.
@@ -320,7 +328,11 @@ describe("the question before it", () => {
       { events: [preview("a", "A", "DELETED"), preview("b", "B", "HANDED_OVER"), preview("c", "C", "DELETED")] },
       "2 events are deleted with their photos.",
     ],
-    ["not known", undefined, "Events with no one else in them are deleted with their photos."],
+    [
+      "not known",
+      undefined,
+      "Events with no one else in them are deleted with their photos, unless Everglow is reviewing them.",
+    ],
   ])("names what goes with it: %s", async (_case, data, sentence) => {
     mockPreview = { isError: !data, data };
     expect((await ask()).current.ask.body).toContain(sentence);
@@ -361,12 +373,57 @@ describe("the question before it", () => {
   });
 });
 
-test("after two different choices the last page isn't told one: the first may be the one used", async () => {
-  mockDelete.mockRejectedValueOnce(failedPartWay());
-  const { result } = await render();
-  await act(() => result.current.onChoosePhotos("DELETE"));
-  await act(async () => result.current.ask.onConfirm());
-  await act(() => result.current.onChoosePhotos("KEEP"));
-  await act(async () => result.current.ask.onConfirm());
-  expect(mockLogout).toHaveBeenCalledWith("/account-deleted", "accountDeleted");
+describe("once a deletion may have started", () => {
+  const failWith = async (error: unknown) => {
+    mockDelete.mockRejectedValueOnce(error);
+    const view = await render();
+    await act(() => view.result.current.onChoosePhotos("DELETE"));
+    await act(async () => view.result.current.ask.onConfirm());
+    return view;
+  };
+
+  test.each([
+    ["failed part way", failedPartWay()],
+    ["the answer was lost", lostAnswer()],
+  ])("%s: the photos choice stays, also after coming back, and the last page says that one", async (_case, error) => {
+    const first = await failWith(error);
+    expect(first.result.current.choiceFixed).toBe(true);
+    await act(() => first.result.current.onChoosePhotos("KEEP"));
+    expect(first.result.current.photos).toBe("DELETE");
+    await first.unmount();
+
+    const { result } = await render();
+    expect(result.current).toMatchObject({ photos: "DELETE", choiceFixed: true });
+    await act(() => result.current.onChoosePhotos("KEEP"));
+    await act(async () => result.current.ask.onConfirm());
+    expect(mockDelete.mock.calls).toEqual([["DELETE"], ["DELETE"]]);
+    expect(mockLogout).toHaveBeenCalledWith("/account-deleted?photos=DELETE", "accountDeleted");
+  });
+
+  test("the next account on this phone chooses for itself", async () => {
+    const { unmount } = await failWith(failedPartWay());
+    await unmount();
+    runAccountCleared("signedOut");
+    expect((await render()).result.current).toMatchObject({ photos: null, choiceFixed: false });
+  });
+
+  test.each([
+    ["the API refused before touching anything", true],
+    ["the phone is offline", false],
+  ])("not when %s: the choice stays open", async (_case, online) => {
+    onlineManager.setOnline(online);
+    const { result } = await failWith(
+      online
+        ? toApiError({ response: { status: 503, data: { code: "ACCOUNT_DELETION_UNAVAILABLE" } } })
+        : toApiError({ request: {} }),
+    );
+    expect(result.current.choiceFixed).toBe(false);
+    await act(() => result.current.onChoosePhotos("KEEP"));
+    expect(result.current.photos).toBe("KEEP");
+  });
+
+  test("a deletion this phone doesn't know about: the last page names no choice", async () => {
+    await failWith(refusedWith("ACCOUNT_DELETED"));
+    expect(mockLogout).toHaveBeenCalledWith("/account-deleted", "accountDeleted");
+  });
 });

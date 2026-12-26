@@ -1,5 +1,6 @@
 import { useAuth } from "@/context/auth-context";
 import { useUnsentPhotoCount } from "@/features/events/lib/upload-queue";
+import { useIsOnline } from "@/hooks/use-is-online";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { getErrorCode, isApiError } from "@/lib/api/errors";
 import { messageForApiErrorCode } from "@/lib/api/error-messages";
@@ -9,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
 import { useDeleteProfileMutation } from "../api/mutations";
 import { useDeletionPreviewQuery } from "../api/queries";
+import { setStartedDeletionChoice, startedDeletionChoice } from "../lib/deletion-attempt";
 import type { AccountDeletionEventOutcome, DeleteAccountPhotoPolicy } from "../types";
 
 export type EventOutcome = AccountDeletionEventOutcome;
@@ -24,11 +26,16 @@ export type EventOutcome = AccountDeletionEventOutcome;
  * is kept for Everglow. The answer can depend on the photos choice, so it is
  * asked again when that changes; before a choice it shows what Leave them
  * would do. A suspended account may ask too, since it may delete itself.
+ *
+ * Once a deletion may have started, the choice is fixed: trying again finishes
+ * the first one.
  */
 export const useDeleteAccountScreen = () => {
   const { t } = useTranslation("you");
   const { identity, isSuspended, logout } = useAuth();
-  const [photos, setPhotos] = useState<DeleteAccountPhotoPolicy | null>(null);
+  const isOnline = useIsOnline();
+  const [photos, setPhotos] = useState(startedDeletionChoice);
+  const [started, setStarted] = useState(photos !== null);
   const preview = useDeletionPreviewQuery(photos ?? "KEEP");
   const deleteProfile = useDeleteProfileMutation();
   // Stays set through the sign-out that follows, so the leader can't be
@@ -36,9 +43,6 @@ export const useDeleteAccountScreen = () => {
   const [isDeleting, setIsDeleting] = useState(false);
   const deleting = useRef(false);
   const [asking, setAsking] = useState(false);
-  // Every choice sent so far. The API finishes a deletion with the choice it
-  // started with, so after two different ones it isn't known which it was.
-  const sent = useRef(new Set<DeleteAccountPhotoPolicy>());
 
   const eventsFailure = useLoadFailure(preview, !!preview.data);
   const rolls = (preview.data?.events ?? []).map((event) => ({
@@ -65,16 +69,14 @@ export const useDeleteAccountScreen = () => {
     .filter(Boolean)
     .join(" ");
 
-  // The last screen says what happened to the photos. Apple keeps Everglow
+  // The last screen says what happened to the photos, if that is known. Apple keeps Everglow
   // listed under the Apple ID when the token couldn't be revoked; it says there
   // where to remove it.
-  const leave = () => {
+  const leave = (choice: DeleteAccountPhotoPolicy | null) => {
     setAsking(false);
-    const [choice] = sent.current;
-    const params = [
-      sent.current.size === 1 ? `photos=${choice}` : null,
-      identity?.sub.startsWith("apple|") ? "apple=1" : null,
-    ].filter(Boolean);
+    const params = [choice ? `photos=${choice}` : null, identity?.sub.startsWith("apple|") ? "apple=1" : null].filter(
+      Boolean,
+    );
     return logout(params.length > 0 ? `/account-deleted?${params.join("&")}` : "/account-deleted", "accountDeleted");
   };
 
@@ -82,7 +84,9 @@ export const useDeleteAccountScreen = () => {
     if (!photos || deleting.current) return;
     deleting.current = true;
     setIsDeleting(true);
-    sent.current.add(photos);
+    const earlier = startedDeletionChoice();
+    // Without a network nothing leaves the phone.
+    if (isOnline) setStartedDeletionChoice(photos);
     try {
       await deleteProfile.mutateAsync(photos);
     } catch (error) {
@@ -96,7 +100,7 @@ export const useDeleteAccountScreen = () => {
       const status = isApiError(error) ? error.status : undefined;
       // An earlier tap went through, and its answer was lost.
       if (code === "ACCOUNT_DELETED") {
-        await leave();
+        await leave(earlier);
         return;
       }
       if (status === 401) {
@@ -110,16 +114,17 @@ export const useDeleteAccountScreen = () => {
       setIsDeleting(false);
       if (code === "ACCOUNT_DELETION_UNAVAILABLE") {
         // Checked before anything was touched: the account is as it was.
+        setStartedDeletionChoice(earlier);
         Alert.alert(t("delete.unavailableTitle"), messageForApiErrorCode(code));
         return;
       }
+      setStarted(startedDeletionChoice() !== null);
       // A request that never reached the API changed nothing; anything else
       // may have started the deletion, which Delete my account resumes.
-      const started = status !== undefined;
-      Alert.alert(t("delete.failedTitle"), started ? t("delete.failedBody") : undefined);
+      Alert.alert(t("delete.failedTitle"), status !== undefined ? t("delete.failedBody") : undefined);
       return;
     }
-    await leave();
+    await leave(photos);
   };
 
   return {
@@ -131,7 +136,11 @@ export const useDeleteAccountScreen = () => {
     eventsFailure,
     retryingEvents: preview.isFetching,
     isDeleting,
-    onChoosePhotos: setPhotos,
+    /** A deletion may have started: the photos choice can't change any more. */
+    choiceFixed: started,
+    onChoosePhotos: (choice: DeleteAccountPhotoPolicy) => {
+      if (!started) setPhotos(choice);
+    },
     onRetryEvents: () => void preview.refetch(),
     /** Asks once more: nothing is sent before `ask.onConfirm`. */
     onDelete: () => {

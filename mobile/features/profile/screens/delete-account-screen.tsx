@@ -29,6 +29,7 @@ const DeleteAccountScreen = () => {
     eventsFailure,
     retryingEvents,
     isDeleting,
+    choiceFixed,
     onChoosePhotos,
     onRetryEvents,
     onDelete,
@@ -53,16 +54,17 @@ const DeleteAccountScreen = () => {
               description={t("delete.keepBody")}
               selected={photos === "KEEP"}
               onPress={() => onChoosePhotos("KEEP")}
-              disabled={isDeleting}
+              disabled={isDeleting || choiceFixed}
             />
             <OptionRow
               title={t("delete.remove")}
               description={t("delete.removeBody")}
               selected={photos === "DELETE"}
               onPress={() => onChoosePhotos("DELETE")}
-              disabled={isDeleting}
+              disabled={isDeleting || choiceFixed}
             />
           </View>
+          {choiceFixed ? <Text className="mt-3 font-sans text-body text-text-2">{t("delete.choiceFixed")}</Text> : null}
           {unsentCount ? (
             <Text className="mt-3 font-sans text-body text-text-2">{t("unsent.delete", { count: unsentCount })}</Text>
           ) : null}
@@ -122,6 +124,7 @@ const DeleteAccountScreen = () => {
         kind="confirm"
         accessibilityLabel={t("delete.ask.title")}
         dismissible={!isDeleting}
+        waitsToSettle
       >
         <DialogCard title={t("delete.ask.title")} body={ask.body}>
           <Button

@@ -1,4 +1,5 @@
 import { renderWithI18n } from "@/testing/render";
+import { settleSheet } from "@/testing/settle-sheet";
 import { fireEvent, screen, userEvent, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { Linking } from "react-native";
@@ -37,6 +38,7 @@ const mockDeleteScreen = {
   eventsFailure: null as { offline: boolean; message: string } | null,
   retryingEvents: false,
   isDeleting: false,
+  choiceFixed: false,
   onChoosePhotos: jest.fn(),
   onRetryEvents: jest.fn(),
   onDelete: jest.fn(),
@@ -65,6 +67,7 @@ beforeEach(() => {
   mockDeleteScreen.showEvents = true;
   mockDeleteScreen.eventsFailure = null;
   mockDeleteScreen.isDeleting = false;
+  mockDeleteScreen.choiceFixed = false;
   mockDeleteScreen.ask.visible = false;
 });
 
@@ -89,7 +92,7 @@ describe("14.11 Delete account", () => {
 
   test("says what happens to each roll you started", async () => {
     await renderScreen(<DeleteAccountScreen />);
-    expect(screen.getByLabelText("Nadia turns 30. Stays. Its longest-standing member takes over.")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Nadia turns 30. Stays. Someone else in it takes over.")).toBeOnTheScreen();
     expect(screen.getByLabelText("Picnic, just me. Deleted with its photos. No one else is in it.")).toBeOnTheScreen();
     expect(screen.getByLabelText("On hold. Kept while Everglow reviews it.")).toBeOnTheScreen();
   });
@@ -107,6 +110,10 @@ describe("14.11 Delete account", () => {
     expect(sheet.getByRole("header", { name: "Delete your account?" })).toBeOnTheScreen();
     expect(sheet.getByText("What goes.")).toBeOnTheScreen();
     const user = userEvent.setup();
+    // The second tap of a double tap, while the sheet slides up under the finger.
+    await user.press(sheet.getByRole("button", { name: "Delete my account" }));
+    expect(mockDeleteScreen.ask.onConfirm).not.toHaveBeenCalled();
+    await settleSheet("delete-account-dialog");
     await user.press(sheet.getByRole("button", { name: "Keep my account" }));
     expect(mockDeleteScreen.ask.onClose).toHaveBeenCalledTimes(1);
     expect(mockDeleteScreen.ask.onConfirm).not.toHaveBeenCalled();
@@ -119,10 +126,21 @@ describe("14.11 Delete account", () => {
     mockDeleteScreen.isDeleting = true;
     mockDeleteScreen.ask.visible = true;
     await renderScreen(<DeleteAccountScreen />);
+    await settleSheet("delete-account-dialog");
     for (const button of within(screen.getByTestId("delete-account-dialog")).getAllByRole("button"))
       await fireEvent.press(button);
     expect(mockDeleteScreen.ask.onClose).not.toHaveBeenCalled();
     expect(mockDeleteScreen.ask.onConfirm).not.toHaveBeenCalled();
+  });
+
+  test("once a deletion may have started, the photos choice is fixed and says why", async () => {
+    mockDeleteScreen.photos = "DELETE";
+    mockDeleteScreen.choiceFixed = true;
+    await renderScreen(<DeleteAccountScreen />);
+    expect(screen.getByRole("radio", { name: /^Delete them/ })).toBeChecked();
+    for (const radio of screen.getAllByRole("radio")) expect(radio).toBeDisabled();
+    expect(screen.getByText("You can’t change this now. Deleting may already have started.")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Delete my account" })).toBeEnabled();
   });
 
   test("says when the rolls couldn't load, and tries again", async () => {
@@ -130,9 +148,7 @@ describe("14.11 Delete account", () => {
     await renderScreen(<DeleteAccountScreen />);
     expect(screen.getByText("Didn’t load")).toBeOnTheScreen();
     expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
-    expect(
-      screen.queryByLabelText("Nadia turns 30. Stays. Its longest-standing member takes over."),
-    ).not.toBeOnTheScreen();
+    expect(screen.queryByLabelText("Nadia turns 30. Stays. Someone else in it takes over.")).not.toBeOnTheScreen();
     await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
     expect(mockDeleteScreen.onRetryEvents).toHaveBeenCalledTimes(1);
   });
