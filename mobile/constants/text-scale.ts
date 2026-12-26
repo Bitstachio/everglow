@@ -3,8 +3,10 @@
  * can't push away. Everywhere else it grows without a limit and wraps.
  */
 export const MaxTextScale = {
-  /** One line in a bar with a fixed place for each thing, such as the app's name or "Save all". */
+  /** One line with a fixed place for each thing, such as a top bar, "Save all" or a row of the invite. */
   bar: 1.4,
   /** A section's title with buttons beside it: twice the size, so that it never breaks inside a word. */
   titleRow: 2,
+  /** An event's name where it's the biggest text of the screen: "Engagement" still fits a line of a 360 wide phone. */
+  bigName: 1.35,
 } as const;

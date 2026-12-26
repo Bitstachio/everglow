@@ -5,6 +5,7 @@ import { Display } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { IndexRow } from "@/components/ui/index-row";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
+import { MaxTextScale } from "@/constants/text-scale";
 import { formatEventDay, formatEventRange } from "../lib/event-clock";
 import { closedOn, neverOpened } from "../lib/invite-status";
 import type { EventParticipantResponseDto, EventResponseDto } from "../types";
@@ -62,7 +63,9 @@ export const ClosedEvent = ({
         refreshControl={<RefreshControl testID="event-detail-refresh" refreshing={refreshing} onRefresh={onRefresh} />}
       >
         <View className="gap-2.5 px-5 pt-4">
-          <Display className="text-text-2">{event.title}</Display>
+          <Display maxFontSizeMultiplier={MaxTextScale.bigName} className="text-text-2">
+            {event.title}
+          </Display>
           {description ? <Text className="font-sans text-body text-text">{description}</Text> : null}
           <EdgePrint>
             {!opened

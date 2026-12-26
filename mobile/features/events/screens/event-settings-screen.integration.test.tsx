@@ -1,3 +1,4 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import "../testing/native-mocks";
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -181,8 +182,10 @@ test("settings that can't reach Everglow say you're offline, and Back leaves", a
 });
 
 test("settings open on the event alone, without loading its people", async () => {
-  await renderScreen(buildEvent({ galleryState: "UPCOMING", date: "2026-11-07" }));
+  const event = buildEvent({ galleryState: "UPCOMING", date: "2026-11-07" });
+  await renderScreen(event);
   expect(await screen.findByRole("button", { name: `When, ${formatDate("2026-11-07")}` })).toBeOnTheScreen();
+  expect(screen.getByRole("header", { name: event.title })).toHaveProp("maxFontSizeMultiplier", MaxTextScale.bigName);
   expect(mockGetParticipants).not.toHaveBeenCalled();
 });
 
