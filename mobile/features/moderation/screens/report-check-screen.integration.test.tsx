@@ -185,8 +185,8 @@ describe("the picture leaves room for why it was reported", () => {
   };
   const details = { width: 325, height: 77 };
 
-  test("lower than square on a small phone, and lower still with a note", async () => {
-    mockListReports.mockImplementation(() => listed([report()]));
+  test("lower than square on a small phone, and lower still with a note or the line about Everglow", async () => {
+    mockListReports.mockImplementation(() => listed([report({ reason: "SPAM" })]));
     await renderWithClient(<ReportCheckScreen />);
     const height = async () => {
       const photo = await screen.findByRole("imagebutton", { name: "The reported photo, blurred. Tap to look." });
@@ -199,6 +199,11 @@ describe("the picture leaves room for why it was reported", () => {
     await screen.unmount();
 
     mockListReports.mockImplementation(() => listed([report({ reason: "OTHER", note: "Please take it down" })]));
+    await renderWithClient(<ReportCheckScreen />);
+    expect(await height()).toBeLessThan(alone);
+    await screen.unmount();
+
+    mockListReports.mockImplementation(() => listed([report({ reason: "VIOLENCE" })]));
     await renderWithClient(<ReportCheckScreen />);
     expect(await height()).toBeLessThan(alone);
   });

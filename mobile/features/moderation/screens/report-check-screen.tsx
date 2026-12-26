@@ -62,7 +62,7 @@ const Notes = ({ heading, label, notes }: NotesProps) => (
 const ReportCheckScreen = () => {
   const { t } = useTranslation(["report", "common", "event"]);
   const screen = useReportCheckScreen();
-  const picture = usePictureHeight(!screen.withEverglow && screen.notes.length > 0);
+  const picture = usePictureHeight(!screen.withEverglow && (screen.notes.length > 0 || !!screen.keepNote));
   const pictureSize = picture.height ? { height: picture.height } : { aspectRatio: 1 };
 
   const print =

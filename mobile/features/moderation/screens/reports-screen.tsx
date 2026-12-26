@@ -56,7 +56,7 @@ const ReportsScreen = () => {
             </Display>
             {screen.rows.length ? <View className="mt-14">{screen.rows.map(toRow)}</View> : null}
             {screen.withEverglow.length ? (
-              <View className="mt-9">
+              <View className={screen.rows.length ? "mt-9" : "mt-14"}>
                 <EdgePrint accessibilityRole="header" className="border-b border-line pb-2.5">
                   {t("check.withEverglow")}
                 </EdgePrint>
