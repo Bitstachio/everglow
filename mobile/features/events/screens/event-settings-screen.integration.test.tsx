@@ -523,6 +523,8 @@ describe("the invites value comes from the roll's invites", () => {
   test("on hold while Everglow reviews the roll", async () => {
     await renderScreen(buildEvent({ galleryState: "OPEN", status: "UNDER_REVIEW" }));
     expect(await screen.findByLabelText("Invites, Two · on hold")).toBeOnTheScreen();
+    expect(screen.getByText("On hold")).toBeOnTheScreen();
+    expect(screen.queryByText(/^Open/)).not.toBeOnTheScreen();
   });
 
   test("closed once the roll has closed, when the API lists none", async () => {
