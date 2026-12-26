@@ -10,3 +10,5 @@ executionOrder:
     - "Log in reaches Events home"
     - "Events avatar opens the lab card and Back returns home"
     - "Start an event, add a photo, then delete the event"
+    - "Account settings opens Usage, Blocked people and Delete account"
+    - "Join scanner validates paste input and deep link shows Not valid"
