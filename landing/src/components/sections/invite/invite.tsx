@@ -79,10 +79,8 @@ const Message = ({ heading, body }: { heading: string; body?: string }) => (
   </>
 );
 
-/** What an invite link opens for someone without the app; on any other address, "page not found". */
-export const Invite = ({ waitlist }: { waitlist: ReactNode }) => {
+const InviteAnswer = ({ waitlist, token, result }: { waitlist: ReactNode } & ReturnType<typeof useInvite>) => {
   const t = useTranslations("invite");
-  const { token, result } = useInvite();
 
   // Nothing is drawn until the address is known, so an invite never flashes "page not found".
   if (token === undefined || (token && !result)) {
@@ -119,6 +117,29 @@ export const Invite = ({ waitlist }: { waitlist: ReactNode }) => {
         {t("open")}
       </LeaderButton>
       <GetTheApp waitlist={waitlist} />
+    </>
+  );
+};
+
+type InviteProps = {
+  waitlist: ReactNode;
+  /** The built file is titled as an invite, for chat apps, which don't run the page. */
+  startsAsInvite?: boolean;
+};
+
+/** What an invite link opens for someone without the app; on any other address, "page not found". */
+export const Invite = ({ waitlist, startsAsInvite = false }: InviteProps) => {
+  const t = useTranslations("invite");
+  const { token, result } = useInvite();
+  const isInvite = token === undefined ? startsAsInvite : token !== null;
+
+  return (
+    <>
+      {/* 404.html answers a wrong address and an older invite link, so it has no title until the address is read. */}
+      {token === undefined && !startsAsInvite ? null : (
+        <title>{isInvite ? t("metadata.title") : t("notFound.title")}</title>
+      )}
+      <InviteAnswer waitlist={waitlist} token={token} result={result} />
     </>
   );
 };

@@ -173,6 +173,6 @@ test("joining drops the envelope's preview, which no longer holds", async () => 
   client.setQueryData(eventsKeys.invitePreview("k8Qm2"), buildInvitePreview());
   mockJoin.mockResolvedValue({ data: { data: buildEvent() } });
   const { result } = await renderHook(() => useJoinEventMutation(), { wrapper });
-  await result.current.mutateAsync({ invitationUrl: "https://everglow.social/join/k8Qm2" });
+  await result.current.mutateAsync({ invitationUrl: "k8Qm2" });
   expect(client.getQueryData(eventsKeys.invitePreview("k8Qm2"))).toBeUndefined();
 });

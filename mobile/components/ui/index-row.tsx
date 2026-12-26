@@ -22,8 +22,9 @@ type IndexRowProps = {
   /** Done on the spot, such as Sign out: no "›", since it opens nothing. */
   action?: boolean;
   /**
-   * Keep the value's written case. For identity or prose (email, event name,
-   * note); leave off for counts and dates, which stay edge-print uppercase.
+   * The value is someone's own words or an address (event name, description,
+   * email): body text, as written. Leave off for counts, dates and states, which
+   * stay edge print.
    */
   preserveCase?: boolean;
   /**
@@ -72,21 +73,24 @@ export const IndexRow = ({
       </EdgePrint>
       {/* Taller than a line of text, so its margins keep the row at its height. */}
       {picture ? <View className="-my-3 ml-auto">{picture}</View> : null}
-      {hasValueText || arrow ? (
+      {hasValueText && preserveCase ? (
+        // Its lines are taller than the label's, so here too margins keep the row at its height.
+        <Text numberOfLines={1} className="-my-3 min-w-0 flex-1 text-right font-sans text-body text-text">
+          {value}
+        </Text>
+      ) : hasValueText ? (
         <EdgePrint
           tone={tone}
-          uppercase={!preserveCase}
           numberOfLines={1}
-          className={!hasValueText ? "shrink-0" : truncate === "value" ? "min-w-0 flex-1 text-right" : "shrink"}
+          className={truncate === "value" ? "min-w-0 flex-1 text-right" : "shrink"}
         >
-          {value && !picture && valueNeedsYou ? (
-            <>
-              <Text className="text-attention">{value}</Text>
-              {arrow ? " ›" : null}
-            </>
-          ) : (
-            [picture ? null : value, arrow ? "›" : null].filter(Boolean).join(" ")
-          )}
+          {valueNeedsYou ? <Text className="text-attention">{value}</Text> : value}
+        </EdgePrint>
+      ) : null}
+      {/* On its own, so a long value is cut before it. After a value it sits one space away, not a whole gap. */}
+      {arrow ? (
+        <EdgePrint tone={tone} className={hasValueText ? "-ml-4 shrink-0" : "shrink-0"}>
+          {hasValueText ? " ›" : "›"}
         </EdgePrint>
       ) : null}
     </>

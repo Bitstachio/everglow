@@ -1,17 +1,20 @@
 import { IconSize, type IconSizeName } from "@/constants/icons";
-import type { Icon as PhosphorIcon } from "phosphor-react-native";
+import type { Icon as PhosphorIcon, IconWeight } from "phosphor-react-native";
 import type { ComponentType } from "react";
 import type { SvgProps } from "react-native-svg";
 
 type IconComponentProps = SvgProps & {
   size?: number;
   className?: string;
+  weight?: IconWeight;
 };
 
-type AppIconProps = Omit<IconComponentProps, "width" | "height" | "size"> & {
+type AppIconProps = Omit<IconComponentProps, "width" | "height" | "size" | "weight"> & {
   /** A Phosphor icon (the contact-sheet set), a Lucide icon, or a custom SVG. */
   icon: ComponentType<IconComponentProps> | PhosphorIcon;
   size?: IconSizeName | number;
+  /** Phosphor only: `fill` for something that is on. Default: regular. */
+  weight?: IconWeight;
 };
 
 /**

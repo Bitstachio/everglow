@@ -756,8 +756,9 @@ describe("open (07.4–07.8)", () => {
     );
     expect(await screen.findByLabelText("Photo 1, by Grace")).toBeOnTheScreen();
     expect(screen.queryByLabelText(/by You/)).not.toBeOnTheScreen();
-    expect(screen.getByTestId("gallery-filter")).toHaveProp("accessibilityState", { selected: true });
-    expect(screen.getByText("Filter · On")).toBeOnTheScreen();
+    expect(screen.getByTestId("gallery-filter")).toBeSelected();
+    // The header has no room for "Filter", but always says that one is on.
+    expect(within(screen.getByTestId("gallery-filter")).getByText("On")).toBeOnTheScreen();
     expect(screen.getByLabelText("Gallery, 1 photo")).toBeOnTheScreen();
 
     await user.press(screen.getByTestId("gallery-filter"));
@@ -767,6 +768,7 @@ describe("open (07.4–07.8)", () => {
       expect(screen.getByLabelText("Photo 2, by You")).toBeOnTheScreen();
       expect(screen.getByLabelText("Photo 1, by Grace")).toBeOnTheScreen();
     });
+    expect(screen.queryByText("On")).not.toBeOnTheScreen();
   });
 
   const filterByGrace = async () => {
@@ -3430,7 +3432,10 @@ describe("chapter 09 gallery", () => {
     mockUser = { id: me };
     await renderScreen({ event: openEvent(event), photos: mixed, participants: [organizer, participant, viewer] });
     const user = userEvent.setup();
-    await user.press(await screen.findByRole("button", { name: "Select" }));
+    const select = await screen.findByRole("button", { name: "Select" });
+    // An icon: only screen readers get the word.
+    expect(screen.queryByText("Select")).not.toBeOnTheScreen();
+    await user.press(select);
 
     expect(screen.getByText("Select photos")).toBeOnTheScreen();
     // Gone, but its place is kept: the photos must not move under the finger.
@@ -4007,7 +4012,7 @@ describe("chapter 09 gallery", () => {
       await user.press(await screen.findByRole("checkbox", { name: /Filter by Grace Hopper/ }));
       await user.press(screen.getByRole("button", { name: "Done" }));
       await user.press(screen.getByRole("button", { name: "Apply" }));
-      await screen.findByText("Filter · On");
+      await screen.findByText("On");
 
       await act(async () => refusal.reject(createApiError("Refused", { status: 403 })));
       expect(await screen.findByText("One photo couldn’t be deleted. Try again.")).toBeOnTheScreen();

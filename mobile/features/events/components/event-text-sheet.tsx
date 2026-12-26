@@ -24,7 +24,7 @@ export type EventTextSheetProps = {
   onSave: () => void;
 };
 
-/** The event's name or its note for guests, edited in a sheet over settings. */
+/** The event's name or its description, edited in a sheet over settings. */
 export const EventTextSheet = ({
   testID,
   visible,

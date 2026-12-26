@@ -3,7 +3,7 @@ import { renderWithI18n } from "@/testing/render";
 import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
 // Settings is a native boundary the screen hook reaches.
-import { Animated, Linking } from "react-native";
+import { AccessibilityInfo, Animated, Linking } from "react-native";
 import JoinScanScreen from "./join-scan-screen";
 
 jest.mock("expo-clipboard", () => ({
@@ -18,6 +18,10 @@ jest.mock("expo-router", () => ({
     canGoBack: () => mockRouter.canGoBack(),
   },
 }));
+
+const CODE = "0b9f6c1e-7f5a-4c1d-9d0e-3a4b5c6d7e8f";
+const LINK = `https://everglow.social/join?code=${CODE}`;
+const NOT_AN_INVITE = "There’s no Everglow invite in that.";
 
 const getClipboard = Clipboard.getStringAsync as jest.MockedFunction<typeof Clipboard.getStringAsync>;
 
@@ -69,17 +73,41 @@ describe("06.1 Scan", () => {
   test("opens the envelope behind a scanned link, once", async () => {
     await renderWithI18n(<JoinScanScreen />);
 
-    await fireEvent(screen.getByTestId("camera"), "barcodeScanned", { data: " https://everglow.social/join/k8Qm2 " });
-    await fireEvent(screen.getByTestId("camera"), "barcodeScanned", { data: "https://everglow.social/join/k8Qm2" });
+    await fireEvent(screen.getByTestId("camera"), "barcodeScanned", { data: ` ${LINK} ` });
+    await fireEvent(screen.getByTestId("camera"), "barcodeScanned", { data: LINK });
 
     expect(mockRouter.replace).toHaveBeenCalledTimes(1);
-    expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/join/[token]", params: { token: "k8Qm2" } });
+    expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/join/[token]", params: { token: CODE } });
   });
 
   test("ignores a code with nothing in it", async () => {
     await renderWithI18n(<JoinScanScreen />);
     await fireEvent(screen.getByTestId("camera"), "barcodeScanned", { data: "   " });
     expect(mockRouter.replace).not.toHaveBeenCalled();
+  });
+
+  test("says once that another code in view is no invite, and keeps scanning", async () => {
+    const said = jest.spyOn(AccessibilityInfo, "announceForAccessibilityWithOptions");
+    let now = 1_000_000;
+    jest.spyOn(Date, "now").mockImplementation(() => now);
+    const seen = (data: string) => fireEvent(screen.getByTestId("camera"), "barcodeScanned", { data });
+    await renderWithI18n(<JoinScanScreen />);
+
+    for (let frame = 0; frame < 20; frame += 1) {
+      await seen("https://menu.example.com/table/4");
+      now += 500;
+    }
+    expect(screen.getByText(NOT_AN_INVITE)).toBeOnTheScreen();
+    expect(said).toHaveBeenCalledTimes(1);
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+
+    // Pointed at again after looking away.
+    now += 3000;
+    await seen("https://menu.example.com/table/4");
+    expect(said).toHaveBeenCalledTimes(2);
+
+    await seen(LINK);
+    expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/join/[token]", params: { token: CODE } });
   });
 
   test("turns the light on and off", async () => {
@@ -141,23 +169,23 @@ describe("06.1 Scan", () => {
 });
 
 describe("06.2 Paste a link", () => {
-  test("offers a link found on the clipboard", async () => {
-    getClipboard.mockResolvedValue("  https://everglow.social/join/k8Qm2  ");
+  test("offers the link in a message on the clipboard", async () => {
+    getClipboard.mockResolvedValue(`Sam & Jo’s wedding · join the event\n${LINK}`);
     await renderWithI18n(<JoinScanScreen />);
 
     await press("Paste a link instead");
 
     expect(await screen.findByText("Found on your clipboard")).toBeOnTheScreen();
     expect(screen.getByRole("header", { name: "From a message?" })).toBeOnTheScreen();
-    expect(screen.getByLabelText("Invite link")).toHaveDisplayValue("https://everglow.social/join/k8Qm2");
+    expect(screen.getByLabelText("Invite link")).toHaveDisplayValue(LINK);
     expect(screen.getByTestId("camera", { includeHiddenElements: true }).props.onBarcodeScanned).toBeUndefined();
 
     await openPastedEnvelope();
-    expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/join/[token]", params: { token: "k8Qm2" } });
+    expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/join/[token]", params: { token: CODE } });
   });
 
   test("waits for the paste sheet to close before opening the envelope", async () => {
-    getClipboard.mockResolvedValue("https://everglow.social/join/k8Qm2");
+    getClipboard.mockResolvedValue(LINK);
     await renderWithI18n(<JoinScanScreen />);
     await press("Paste a link instead");
     await screen.findByText("Found on your clipboard");
@@ -172,7 +200,7 @@ describe("06.2 Paste a link", () => {
     await act(async () => {
       nativeDismiss?.();
     });
-    expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/join/[token]", params: { token: "k8Qm2" } });
+    expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/join/[token]", params: { token: CODE } });
   });
 
   test("leaves the field empty when the clipboard holds something else", async () => {
@@ -192,20 +220,45 @@ describe("06.2 Paste a link", () => {
     await renderWithI18n(<JoinScanScreen />);
     await press("Paste a link instead");
 
-    await userEvent.setup().paste(screen.getByLabelText("Invite link"), "everglow.social/join/abc123");
+    await userEvent.setup().paste(screen.getByLabelText("Invite link"), `everglow.social/join/${CODE}`);
 
     expect(screen.queryByText("Found on your clipboard")).not.toBeOnTheScreen();
     await openPastedEnvelope();
-    expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/join/[token]", params: { token: "abc123" } });
+    expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/join/[token]", params: { token: CODE } });
+  });
+
+  test("opens the invite in a message with more after the link", async () => {
+    await renderWithI18n(<JoinScanScreen />);
+    await press("Paste a link instead");
+    await userEvent.setup().paste(screen.getByLabelText("Invite link"), `${LINK} see you Saturday`);
+    await openPastedEnvelope();
+    expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/join/[token]", params: { token: CODE } });
+  });
+
+  test("stays on the sheet and says so when there is no invite in the text", async () => {
+    await renderWithI18n(<JoinScanScreen />);
+    await press("Paste a link instead");
+    const field = screen.getByLabelText("Invite link");
+    await userEvent.setup().paste(field, "https://menu.example.com/table/4");
+    await press("Open the invite");
+
+    expect(screen.getByRole("alert", { name: NOT_AN_INVITE })).toBeOnTheScreen();
+    expect(field).toHaveDisplayValue("https://menu.example.com/table/4");
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+
+    await fireEvent.changeText(field, LINK);
+    expect(screen.queryByText(NOT_AN_INVITE)).not.toBeOnTheScreen();
+    await openPastedEnvelope();
+    expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/join/[token]", params: { token: CODE } });
   });
 
   test("an edited clipboard link is theirs now", async () => {
-    getClipboard.mockResolvedValue("https://everglow.social/join/k8Qm2");
+    getClipboard.mockResolvedValue(LINK);
     await renderWithI18n(<JoinScanScreen />);
     await press("Paste a link instead");
     await screen.findByText("Found on your clipboard");
 
-    await fireEvent.changeText(screen.getByLabelText("Invite link"), "https://everglow.social/join/k8Qm");
+    await fireEvent.changeText(screen.getByLabelText("Invite link"), LINK.slice(0, -1));
 
     expect(screen.queryByText("Found on your clipboard")).not.toBeOnTheScreen();
   });
