@@ -35,8 +35,9 @@ export const PhotoCropModal = ({ photo, shape, isSaving = false, onCancel, onUse
   const insets = useSafeAreaInsets();
   const round = shape === "round";
   const frameWidth = screenWidth - 2 * FRAME_GUTTER;
+  const roundDiameter = Math.min(2 * ROUND_CROP_RADIUS, frameWidth);
   const frame: Size = round
-    ? { width: 2 * ROUND_CROP_RADIUS, height: 2 * ROUND_CROP_RADIUS }
+    ? { width: roundDiameter, height: roundDiameter }
     : { width: frameWidth, height: (frameWidth * shape.aspect[1]) / shape.aspect[0] };
   const placement = useRef<{ area: Size; transform: CropTransform } | null>(null);
 
@@ -72,8 +73,8 @@ export const PhotoCropModal = ({ photo, shape, isSaving = false, onCancel, onUse
           className="flex-1"
           style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}
         >
-          <View className="h-14 flex-row items-center justify-between px-3">
-            <View>
+          <View className="min-h-14 flex-row items-center justify-between gap-2 px-3 py-1.5">
+            <View className="flex-1 flex-row items-center justify-start">
               <Button
                 title={t("actions.cancel")}
                 variant="ghost"
@@ -82,8 +83,8 @@ export const PhotoCropModal = ({ photo, shape, isSaving = false, onCancel, onUse
                 disabled={isSaving}
               />
             </View>
-            <EdgePrint>{t("picker.cropTitle")}</EdgePrint>
-            <View>
+            <EdgePrint className="shrink text-center">{t("picker.cropTitle")}</EdgePrint>
+            <View className="flex-1 flex-row items-center justify-end">
               <Button
                 title={t("picker.cropUse")}
                 variant="ghost"

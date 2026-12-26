@@ -43,7 +43,14 @@ export const AddPhotosButton = ({
     >
       <View className="size-15 items-center justify-center rounded-full bg-leader px-1">
         {word ? (
-          <Text className="text-center font-mono-semibold text-edge-print uppercase text-on-leader">{word}</Text>
+          <Text
+            numberOfLines={2}
+            adjustsFontSizeToFit
+            minimumFontScale={0.7}
+            className="text-center font-mono-semibold text-edge-print uppercase text-on-leader"
+          >
+            {word}
+          </Text>
         ) : (
           <AppIcon icon={locked ? LockSimple : Plus} size="md" color={colorTokens.onLeader} />
         )}

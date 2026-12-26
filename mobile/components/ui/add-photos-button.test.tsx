@@ -31,3 +31,12 @@ test("carries a word in place of the plus when adding is stopped, and still pres
   await fireEvent.press(screen.getByRole("button", { name: "Event full. Free up space" }));
   expect(onPress).toHaveBeenCalledTimes(1);
 });
+
+test("scales and wraps a status word to fit inside the circular disc at larger text sizes", async () => {
+  await render(<AddPhotosButton accessibilityLabel="Event on hold" word="On hold" onPress={jest.fn()} />);
+  const statusWord = screen.getByText("On hold");
+  expect(statusWord).toHaveProp("numberOfLines", 2);
+  expect(statusWord).toHaveProp("adjustsFontSizeToFit", true);
+  expect(statusWord).toHaveProp("minimumFontScale", 0.7);
+  expect(statusWord).toHaveProp("className", expect.stringMatching(/(^| )text-center( |$)/));
+});
