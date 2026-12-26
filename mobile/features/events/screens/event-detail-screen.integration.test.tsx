@@ -1206,7 +1206,7 @@ describe("closed (07.9)", () => {
     mockReports = reports;
     await renderScreen({ event: closedEvent(), participants: [organizer, participant] });
     const user = userEvent.setup();
-    await user.press(await screen.findByRole("button", { name: "Event menu" }));
+    await user.press(await screen.findByRole("button", { name: /^Event menu/ }));
     await user.press(await screen.findByRole("button", { name: `Delete the event, ${reason}` }));
 
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/events/[id]/reports", params: { id: "event-1" } });
