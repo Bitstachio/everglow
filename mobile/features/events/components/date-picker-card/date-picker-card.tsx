@@ -83,7 +83,7 @@ type MonthGridProps = CalendarOptions & { month: Date; width: number; onPick: (t
 const MonthGrid = ({ month, width, onPick, ...options }: MonthGridProps) => {
   const days = calendarMonth(month, options);
   return (
-    <View style={{ width }} className="flex-row flex-wrap gap-y-1.5 px-5">
+    <View style={{ width }} className="flex-row flex-wrap gap-y-1.5 px-4">
       {days.map(({ key, date, state }) =>
         date ? <DayCell key={key} time={date.getTime()} state={state} onPick={onPick} /> : <BlankCell key={key} />,
       )}
@@ -146,7 +146,7 @@ export const DatePickerCard = ({
         pagingEnabled
         showsHorizontalScrollIndicator={false}
         scrollEventThrottle={16}
-        className="-mx-5 mt-1.5"
+        className="-mx-4 mt-1.5"
         {...strip}
       >
         {months.map(({ index, month: shown, isDrawn }) =>
