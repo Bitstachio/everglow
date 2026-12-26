@@ -25,7 +25,7 @@ const OnboardingPhotoScreen = () => {
         backLabel={t("common:actions.back")}
         action={
           <View>
-            <Button title={t("photo.skip")} variant="ghost" fullWidth={false} onPress={skip} />
+            <Button title={t("photo.skip")} variant="ghost" fullWidth={false} className="-mr-2" onPress={skip} />
           </View>
         }
       />
@@ -39,7 +39,7 @@ const OnboardingPhotoScreen = () => {
         <Text className="mt-3 font-sans text-body text-text-2">{t("photo.body")}</Text>
       </View>
 
-      <View className="mt-auto gap-3 px-5 pb-1">
+      <View className="mt-auto gap-3 px-5 pb-footer">
         <Button title={t("common:picker.take")} onPress={takePhoto} />
         <Button title={t("common:picker.choose")} forward variant="secondary" onPress={chooseFromLibrary} />
       </View>

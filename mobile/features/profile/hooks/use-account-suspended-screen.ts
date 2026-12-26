@@ -1,4 +1,5 @@
 import { useAuth } from "@/context/auth-context";
+import { useUnsentPhotoCount } from "@/features/events/lib/upload-queue";
 import { CONTACT_EMAILS } from "@/lib/website";
 import { router } from "expo-router";
 import { useContactUs } from "./use-contact-us";
@@ -12,6 +13,7 @@ export const useAccountSuspendedScreen = () => {
 
   return {
     card,
+    unsentCount: useUnsentPhotoCount(),
     isSigningOut: isLoading,
     contactEmail: CONTACT_EMAILS.safety,
     onContactUs: () => void contactUs(CONTACT_EMAILS.safety),

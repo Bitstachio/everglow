@@ -70,3 +70,8 @@ test("Back leaves the screen", async () => {
   await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
   expect(mockScreen.onBack).toHaveBeenCalledTimes(1);
 });
+
+test("renders the plan limits heading in edge print", async () => {
+  await renderScreen();
+  expect(screen.getByText("Free plan")).toHaveProp("className", expect.stringContaining("text-edge"));
+});

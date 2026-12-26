@@ -152,7 +152,10 @@ test("offers Retry for files that didn't take, not Cancel", async () => {
   expect(screen.getByLabelText("IMG_2231, Didn’t take · offline")).toBeOnTheScreen();
   expect(screen.queryByRole("progressbar")).not.toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Cancel the rest" })).not.toBeOnTheScreen();
-  await userEvent.setup().press(screen.getByRole("button", { name: "Retry" }));
+  const retry = screen.getByRole("button", { name: "Retry" });
+  // The page's main button, across its whole width.
+  expect(retry).toHaveProp("className", expect.stringMatching(/w-full.*bg-leader/));
+  await userEvent.setup().press(retry);
   expect(mockRetry).toHaveBeenCalled();
 });
 
@@ -171,6 +174,8 @@ test("each recoverable failure can be retried or removed independently", async (
   const user = userEvent.setup();
   const retry = screen.getByRole("button", { name: "Retry First" });
   const remove = screen.getByRole("button", { name: "Remove Second from uploads" });
+  // The two sit side by side: each is a full 44 for a finger.
+  for (const action of [retry, remove]) expect(action).toHaveProp("className", expect.stringContaining("size-[44px]"));
   expect(within(retry).queryByText(/Retry/)).not.toBeOnTheScreen();
   expect(within(remove).queryByText(/Remove/)).not.toBeOnTheScreen();
   expect(within(retry).getByTestId("phosphor-ArrowClockwise", { includeHiddenElements: true })).toBeOnTheScreen();

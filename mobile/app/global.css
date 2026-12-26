@@ -48,6 +48,12 @@
   --color-leader-pressed: #d4d4d4;
 
   /*
+   * The space under a page's bottom buttons, on top of the safe area: `pb-footer`.
+   * Every page uses it (docs/ui-scale.md, Pinned bottom actions).
+   */
+  --spacing-footer: 7px;
+
+  /*
    * One family per weight: custom fonts can't be bolded with fontWeight on
    * Android. Names are the PostScript names, which are also the file names
    * in assets/fonts (docs/ui-scale.md, Typeface).
