@@ -171,7 +171,7 @@ const EventPeopleScreen = () => {
               frameCount={screen.person.photoCount}
               busy={screen.isRemoving}
               onConfirm={screen.onConfirmRemove}
-              onCancel={screen.onBackToPerson}
+              onCancel={screen.onCancelRemove}
             />
           ) : null}
         </BottomSheet>
