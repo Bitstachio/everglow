@@ -22,7 +22,11 @@ export type EventInviteAccessLevel = (typeof INVITE_ACCESS_LEVELS)[keyof typeof 
 export const isInviteAccessLevel = (accessLevel: AccessLevel): accessLevel is EventInviteAccessLevel =>
   (EVENT_INVITE_ACCESS_LEVELS as AccessLevel[]).includes(accessLevel);
 
-export const buildInvitationUrl = (token: string): string => `${EVENT_INVITATION_BASE_URL}/${token}`;
+/**
+ * The token is in the query, not the path: the website is static, so it can
+ * only answer one address with a page that chat apps show a preview for.
+ */
+export const buildInvitationUrl = (token: string): string => `${EVENT_INVITATION_BASE_URL}?code=${token}`;
 
 /**
  * The one 404 for an invite that can't be used, whatever the reason. Its
@@ -34,8 +38,14 @@ export const inviteNotFound = (token: string): NotFoundException =>
     RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "invitation token hash", inviteTokenHash(token)),
   );
 
+/** The token in `/join?code=<token>`, on any host and with or without a scheme. */
+const LINK_CODE = /\/(?:join|invite)\/?\?(?:[^#]*&)?code=([^&#]+)/i;
+
+/** The token in whatever was pasted: a bare token, an invite link, or an older link with the token as its last segment. */
 export const extractInvitationToken = (input: string): string => {
   const trimmed = input.trim();
+  const code = LINK_CODE.exec(trimmed)?.[1];
+  if (code) return code;
 
   if (!trimmed.includes("/")) {
     return trimmed;

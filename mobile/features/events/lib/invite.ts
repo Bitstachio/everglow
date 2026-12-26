@@ -3,14 +3,19 @@
  * paste slip and the invite.
  */
 
+/** The token in `/join?code=<token>`, on any host, with or without a scheme. */
+const LINK_CODE = /\/(?:join|invite)\/?\?(?:[^#]*&)?code=([^&#]+)/i;
+
 /**
- * The invite token in whatever was scanned or pasted: a bare token, or the
- * last path segment of a link on any domain. The same rule as the API's
+ * The invite token in whatever was scanned or pasted: a bare token, the code
+ * of a link, or the last path segment of an older one. The same rule as the API's
  * `extractInvitationToken` (api/src/events/events.invitation.ts), so a link
  * the app accepts is one join accepts.
  */
 export const extractInvitationToken = (input: string): string => {
   const trimmed = input.trim();
+  const code = LINK_CODE.exec(trimmed)?.[1];
+  if (code) return code;
   if (!trimmed.includes("/")) return trimmed;
   // React Native's URL only parses http(s) paths, so the query and fragment
   // are cut by hand; this also covers the app's own scheme and bare hosts.
@@ -31,7 +36,7 @@ const MAX_LINK_LENGTH = 2048;
  * unchanged for anything else.
  */
 export const routeForIncomingLink = (path: string): string => {
-  const token = INVITE_PATH.exec(path.trim())?.[1];
+  const token = LINK_CODE.exec(path.trim())?.[1] ?? INVITE_PATH.exec(path.trim())?.[1];
   const route = token ? `/join/${token}` : path;
   return route.length > MAX_LINK_LENGTH ? "/" : route;
 };

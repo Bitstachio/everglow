@@ -3,7 +3,9 @@ import { extractInvitationToken, firstName, looksLikeInvite, routeForIncomingLin
 describe("extractInvitationToken", () => {
   test.each([
     ["a bare token", "  k8Qm2  ", "k8Qm2"],
-    ["a link on the API's domain", "https://everglow.social/join/k8Qm2", "k8Qm2"],
+    ["a link as the API makes them", "https://everglow.social/join?code=k8Qm2", "k8Qm2"],
+    ["one without a scheme and with more in its query", "everglow.social/join/?a=b&code=k8Qm2&c=d#top", "k8Qm2"],
+    ["an older link", "https://everglow.social/join/k8Qm2", "k8Qm2"],
     ["a link on the old domain", "https://events.everglow.app/invite/k8Qm2", "k8Qm2"],
     ["a link without a scheme", "everglow.social/join/k8Qm2", "k8Qm2"],
     ["the app's own scheme", "everglowmobile://join/k8Qm2", "k8Qm2"],
@@ -20,6 +22,7 @@ describe("extractInvitationToken", () => {
 
 describe("looksLikeInvite", () => {
   test.each([
+    "https://everglow.social/join?code=k8Qm2",
     "https://everglow.social/join/k8Qm2",
     "everglow.social/join/k8Qm2",
     "  aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee  ",
@@ -51,6 +54,8 @@ describe("routeForIncomingLink", () => {
     ["/join/k8Qm2?utm_source=x", "/join/k8Qm2"],
     ["https://events.everglow.app/invite/k8Qm2", "/join/k8Qm2"],
     ["https://everglow.social/join/k8Qm2", "/join/k8Qm2"],
+    ["https://everglow.social/join?code=k8Qm2", "/join/k8Qm2"],
+    ["/join?code=k8Qm2", "/join/k8Qm2"],
   ])("sends %s to the envelope", (path, route) => {
     expect(routeForIncomingLink(path)).toBe(route);
   });

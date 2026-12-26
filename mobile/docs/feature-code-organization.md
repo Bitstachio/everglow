@@ -301,7 +301,8 @@ Chapter 06. Home's scanner button and "Join with an envelope" open `/join`
 (06.2) offers a link found on the clipboard. Either one replaces the scanner
 with `/join/[token]` (`join-invite-screen.tsx`), so going back lands on
 Home. Tokens are read the way the API reads them (`extractInvitationToken` in
-`lib/invite.ts`: a bare token, or a link's last path segment on any domain).
+`lib/invite.ts`: a bare token, the `code` of a link on any domain, or the last
+path segment of an older link).
 
 The envelope reads `GET /events/invites/:token/preview`. It shows the roll and
 joins it (06.4, 06.5); a member goes straight to the roll (06.7), and a join
