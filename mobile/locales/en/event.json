@@ -1,7 +1,9 @@
 {
   "menu": "Event menu",
   "sub": {
-    "until": "until {{when}}"
+    "until": "Photos kept until {{when}}",
+    "upcoming": "Opens {{opens}} · photos until {{when}}",
+    "untilOnly": "until {{when}}"
   },
   "band": {
     "storage": "<value>{{used}}</value> / {{limit}}",
@@ -12,8 +14,6 @@
     "onHold": "On hold",
     "suspended": "Suspended",
     "hidden": "Hidden",
-    "people_one": "<value>{{count}}</value> person ›",
-    "people_other": "<value>{{count}}</value> people ›",
     "peopleLabel_one": "{{count}} person in the event",
     "peopleLabel_other": "{{count}} people in the event"
   },
@@ -76,7 +76,8 @@
     "justNow": "Closed just now",
     "edge": "{{range}}",
     "edgeCut": "{{range}} · ended early",
-    "whoWasThere": "Who was there · {{count}}"
+    "edgeNeverOpened": "Set for {{date}} · never opened",
+    "whoWasThere": "Who was there"
   },
   "notice": {
     "reviewEdge": "Under review",
@@ -134,6 +135,7 @@
     "deleteAfter": "After it closes",
     "deleteReports_one": "{{count}} report to check",
     "deleteReports_other": "{{count}} reports to check",
+    "deleteWithEverglow": "Reports with Everglow",
     "deleteUnderReview": "Under review",
     "deleteEvent": {
       "edge_one": "Closed {{date}} · {{count}} person",
@@ -141,6 +143,8 @@
       "title": "Delete the event?",
       "body_one": "The name, dates and people go too. The photos were already removed when it closed.",
       "body_other": "The name, dates and people go too, for all {{count}} people. The photos were already removed when it closed.",
+      "bodyNeverOpened_one": "The name, dates and people go too.",
+      "bodyNeverOpened_other": "The name, dates and people go too, for all {{count}} people.",
       "confirm": "Delete {{title}}",
       "cancel": "Keep it",
       "failed": "Couldn’t delete the event. Try again."
@@ -166,6 +170,7 @@
     "editWhen": {
       "edge": "When it happens",
       "move": "Move to {{day}}",
+      "opensNow": "It opens right away. The date and duration can’t change after that.",
       "people_one": "{{count}} person will see the new date.",
       "people_other": "{{count}} people will see the new date.",
       "failed": "Couldn’t move the date. Try again."
@@ -216,7 +221,7 @@
     "bodyStays_one": "The event and its {{count}} person stay.",
     "bodyStays_other": "The event and its {{count}} people stay.",
     "undone": "Can’t be undone.",
-    "undoneSave": "Can’t be undone. Save the event first.",
+    "undoneSave": "Can’t be undone. To keep photos, save them on the event’s page first.",
     "confirm_one": "End and remove 1 photo",
     "confirm_other": "End and remove {{count}} photos",
     "confirmNone": "End now",
@@ -228,6 +233,7 @@
     "count": "<value>{{count}}</value> / <value>{{limit}}</value>",
     "countUnlimited": "<value>{{count}}</value>",
     "invite": "Invite",
+    "full": "The event is full. No one new can join until someone leaves or is removed.",
     "loadFailed": "Couldn’t open People",
     "you": "{{name}} (you)",
     "youMark": "you",
@@ -253,8 +259,8 @@
     "reported": "The reported photo is removed either way.",
     "keep_one": "Keep their photo",
     "keep_other": "Keep their photos",
-    "keepBody_one": "It stays in the event, still signed by {{name}}",
-    "keepBody_other": "They stay in the event, still signed by {{name}}",
+    "keepBody_one": "Everyone keeps it until the event closes",
+    "keepBody_other": "Everyone keeps them until the event closes",
     "delete_one": "Delete it too",
     "delete_other": "Delete them too",
     "deleteBody_one": "It’s removed for everyone",
@@ -284,8 +290,6 @@
     "saveFailed": "Didn’t save. Try again.",
     "localStorage": "Couldn’t keep these photos on this phone. Free up some space, then retry.",
     "didntTake": "Didn’t take. Try again.",
-    "photosAccess": "Allow photo access in Settings to add photos.",
-    "libraryAccess": "Allow photo access in Settings to save photos.",
     "gone_one": "That photo was deleted.",
     "gone_other": "Those photos were deleted.",
     "cut": "Event ended early",
@@ -408,6 +412,10 @@
       "emptyTitle": "No matching photos.",
       "emptyBody": "Clear or change filters to see the full gallery.",
       "clear": "Clear filters"
+    },
+    "emptyViewer": {
+      "title": "No photos yet.",
+      "body": "You’re a viewer. An organizer can let you add photos."
     },
     "more": "More",
     "share": "Share",

@@ -3,6 +3,7 @@ import * as ImagePicker from "expo-image-picker";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getErrorMessage } from "@/lib/api/errors";
+import { keepScreenOn } from "@/lib/keep-screen-on";
 import { useRefreshEventAfterUpload } from "../api/mutations";
 import type { EventPhotoFile } from "../api/upload-event-photos";
 import {
@@ -91,7 +92,7 @@ type AddPhotosOptions = {
   onNeedsAttention: () => void;
 };
 
-/** Picks photos from the library and puts them in the event's upload queue. */
+/** Picks photos in the system's picker, which needs no access to the library, and puts them in the event's upload queue. */
 export const useAddPhotos = ({
   eventId,
   userId,
@@ -116,7 +117,7 @@ export const useAddPhotos = ({
       showNotice(t("queue.full"));
       return;
     }
-    const retained = await retainUploadFiles(userId, items);
+    const retained = await retainUploadFiles(userId, items).finally(keepScreenOn());
     if (!ownsUploadQueues(userId)) {
       retained.forEach((item) => releaseUploadFile(userId, item.uri));
       return;
@@ -127,14 +128,9 @@ export const useAddPhotos = ({
 
   const pickPhotos = async () => {
     if (!eventId) return;
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      showNotice(t("result.photosAccess"));
-      return;
-    }
-
     setPreparing(true);
-    const result = await ImagePicker.launchImageLibraryAsync(PICKER_OPTIONS);
+    // Also while iOS copies or downloads what was picked, which it does before answering.
+    const result = await ImagePicker.launchImageLibraryAsync(PICKER_OPTIONS).finally(keepScreenOn());
     if (result.canceled || !result.assets?.length) return;
 
     const picked: PickedFile[] = result.assets.map((asset) => ({

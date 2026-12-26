@@ -19,7 +19,7 @@
   "invite": {
     "label": "Invite for {{title}}",
     "labelLoading": "Opening the invite",
-    "pickUpNever": "It stays open"
+    "pickUpNever": "No end date"
   },
   "open": {
     "back": "Back",
@@ -40,7 +40,8 @@
       "other": "You’re in the event · {{place}}th"
     },
     "joinedNoPlace": "You’re in the event",
-    "already": "You’re already in this event"
+    "already": "You’re already in this event",
+    "alreadyViewer": "You’re in as a viewer. An organizer can let you add photos."
   },
   "notes": {
     "title": "Want a reminder before photos are removed?",
@@ -67,7 +68,8 @@
     "closed": {
       "stamp": "Closed",
       "body": "This event closed on {{date}} and its photos were removed.",
-      "bodyNoDate": "This event has closed and its photos were removed."
+      "bodyNeverOpened": "This event ended on {{date}}, before it opened.",
+      "bodyNoDate": "This event has closed."
     },
     "onHold": {
       "stamp": "On hold",
@@ -87,8 +89,9 @@
   "sealed": {
     "title": "You’ve been invited",
     "dim": "to an event.",
-    "body": "Sign in to open the invite and see whose it is.",
-    "signIn": "Sign in to open it",
+    "body": "Create an account or sign in to join.",
+    "createAccount": "Create an account",
+    "signIn": "Sign in",
     "seal": "for you",
     "label": "A sealed invite",
     "signInFailed": "Couldn’t sign in"

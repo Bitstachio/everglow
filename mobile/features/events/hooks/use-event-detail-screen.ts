@@ -134,8 +134,6 @@ export const useEventDetailScreen = () => {
   const whenInFront = useWhenInFront();
   const queue = useUploadQueue(eventId);
   const queueOnline = useQueueOnline();
-  // After joining, or opening an invite you're already on (06.6, 06.7).
-  const arrivalNote = useArrivalNote();
   // 06.6 asks about notes after a join, with the arrival note on its edge instead of under it.
   const [notesAskOpen, setNotesAskOpen] = useState(false);
 
@@ -204,10 +202,18 @@ export const useEventDetailScreen = () => {
     hasPhotos && (filterAddedByIds.length === 0 || (!!user?.id && filterAddedByIds.includes(user.id)))
       ? uploadingPhotos(queue.items, [...photos, ...deleting], frames[0]?.number ?? 0)
       : [];
+  // What has landed counts at once, before the event and its photos are read again.
+  const landing = queue.items.some((item) => item.status.kind === "uploaded");
+  const shownCount = landing
+    ? total + uploading.filter(({ item }) => item.status.kind === "uploaded").length
+    : galleryCount;
   // Stage follows the whole gallery, not the filtered page (an empty filter is not an empty event).
   const stageFrameCount = eventPhotoCount(photos.length, event?.photoCount) + uploading.length;
   const stage = event ? eventStage(event, stageFrameCount) : "open";
   const leftBytes = event ? eventStorageLeftBytes(event) : null;
+  // After joining, or opening an invite you're already on (06.6, 06.7).
+  const takesPhotos = stage === "empty" || stage === "open" || stage === "upcoming";
+  const arrivalNote = useArrivalNote(role === "viewer" && takesPhotos);
   const isFull = leftBytes !== null && leftBytes <= 0 && (stage === "open" || stage === "empty");
 
   useEffect(() => {
@@ -540,7 +546,7 @@ export const useEventDetailScreen = () => {
     appliedFilters,
     filterActive: filtersActive,
     filtersOpen,
-    galleryCount,
+    galleryCount: shownCount,
     filterEmpty,
     onOpenFilters: () => setFiltersOpen(true),
     onCloseFilters: () => setFiltersOpen(false),

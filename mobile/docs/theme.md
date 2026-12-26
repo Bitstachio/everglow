@@ -98,7 +98,7 @@ If you change a hex in `global.css`, change the matching key in `theme/tokens.ts
 | `border`                                                      | `#2e2e2e`             | Field and outline borders                        |
 | `text`                                                        | `#f4f4f4`             | Names, titles, body                              |
 | `text-2`                                                      | `#a3a3a3`             | Secondary lines                                  |
-| `edge`                                                        | `#8a8a8a`             | Edge print                                       |
+| `edge`                                                        | `#a3a3a3`             | Edge print                                       |
 | `leader` / `on-leader`                                        | `#f4f4f4` / `#0e0e0e` | Leader buttons and their labels                  |
 | `leader-pressed`                                              | `#d4d4d4`             | A leader while pressed                           |
 | `pencil`                                                      | `#ff4f6d`             | Grease pencil and error text. Never a fill       |
