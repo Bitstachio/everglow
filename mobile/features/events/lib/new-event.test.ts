@@ -43,7 +43,7 @@ test("names the day the way the label says it", () => {
   expect(eventDay(at(2026, 11, 9), now)).toBe("date");
 });
 
-test("lays a month out from Sunday, shading the days the roll is open", () => {
+test("lays a month out from Sunday, shading the days of a range", () => {
   // 1 November 2026 is a Sunday. Seven local days: 7 through 13.
   const days = calendarMonth(at(2026, 11, 1), {
     selected: at(2026, 11, 7),
@@ -64,7 +64,6 @@ test("lays a month out from Sunday, shading the days the roll is open", () => {
 
   const december = calendarMonth(at(2026, 12, 1), {
     selected: at(2026, 12, 25),
-    window: { opensAt: at(2026, 12, 25), closesAt: null },
     earliest: at(2026, 12, 1),
     latest: at(2027, 12, 1),
   });

@@ -2,17 +2,18 @@ import { PhotoCropModal } from "@/components/photo-crop-modal";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { Display } from "@/components/ui/display";
-import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
+import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { IndexRow } from "@/components/ui/index-row";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { COVER_ASPECT } from "../lib/cover-image";
 import { DeleteEventDialog } from "../components/delete-event-dialog";
 import { DurationChoice } from "../components/duration-choice";
+import { PhotosKeptUntil } from "../components/photos-kept-until";
 import { DatePickerSheet } from "../components/date-picker-sheet";
 import { EventTextSheet } from "../components/event-text-sheet";
 import { eventLoadFailed } from "../lib/event-load-failed";
@@ -112,23 +113,20 @@ const EventSettingsScreen = () => {
         day={when.day}
         earliest={when.earliest}
         latest={when.latest}
-        windowFor={when.windowFor}
         noteFor={(day) => (
-          <View>
+          <View className="gap-1.5">
+            {/* First: it is what must be read before the button, on the smallest screen too. */}
             {when.opensNow(day) ? (
-              <Text className="mb-1.5 font-sans text-body text-text">{t("event:settings.editWhen.opensNow")}</Text>
+              <Text className="font-sans text-body text-text">{t("event:settings.editWhen.opensNow")}</Text>
             ) : null}
+            <PhotosKeptUntil closesAt={when.closesAt(day)} />
             {when.people ? <Text className="font-sans text-body text-text-2">{when.people}</Text> : null}
-            {when.error ? (
-              <Text accessibilityRole="alert" className="mt-1.5 font-sans text-body text-pencil">
-                {when.error}
-              </Text>
-            ) : null}
           </View>
         )}
         setLabel={when.setLabel}
         onSet={when.onSet}
         isSetting={when.isSetting}
+        error={when.error}
       />
 
       <BottomSheet
@@ -137,36 +135,28 @@ const EventSettingsScreen = () => {
         kind="confirm"
         accessibilityLabel={film.heading}
         dismissible={!film.isSaving}
-      >
-        <DurationChoice
-          heading={film.heading}
-          unit={film.unit}
-          options={film.options}
-          selected={film.selected}
-          onSelect={film.onSelect}
-          removed={
-            film.closes ? (
-              <Trans
-                t={t}
-                i18nKey="event:settings.editDuration.removed"
-                values={{ closes: film.closes }}
-                components={{ value: <EdgeValue>{null}</EdgeValue> }}
-              />
-            ) : undefined
-          }
-        />
-        {film.error ? (
-          <Text accessibilityRole="alert" className="mt-3 font-sans text-body text-pencil">
-            {film.error}
-          </Text>
-        ) : null}
-        <View className="mt-4">
+        footer={
           <Button
             title={film.saveLabel}
             onPress={film.onSave}
             isLoading={film.isSaving}
             disabled={film.isSaving || !film.canSave}
           />
+        }
+      >
+        <View className="gap-6 pb-6">
+          <DurationChoice
+            heading={film.heading}
+            options={film.options}
+            selected={film.selected}
+            onSelect={film.onSelect}
+            closesAfter={film.closesAfter}
+          />
+          {film.error ? (
+            <Text accessibilityRole="alert" className="mt-3 font-sans text-body text-pencil">
+              {film.error}
+            </Text>
+          ) : null}
         </View>
       </BottomSheet>
 

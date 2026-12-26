@@ -1,6 +1,7 @@
 import { renderWithI18n } from "@/testing/render";
 import { formatDate } from "@/lib/format-date";
 import { fireEvent, screen } from "@testing-library/react-native";
+import { useState } from "react";
 import { galleryWindow } from "../../lib/new-event";
 import { DatePickerCard } from "./date-picker-card";
 
@@ -27,22 +28,23 @@ const renderDialog = async ({
   latest = new Date(2027, 0, 31),
   days = null as number | null,
 } = {}) => {
-  const onSet = jest.fn();
-  const onPick = jest.fn();
-  await renderWithI18n(
-    <DatePickerCard
-      edge="When it happens"
-      day={day}
-      latest={latest}
-      windowFor={(picked) => galleryWindow(picked, days)}
-      onPick={onPick}
-      setLabel={(name) => `Set ${name}`}
-      onSet={onSet}
-    />,
-  );
+  // Keeps the day, as the sheet around the calendar does.
+  const Calendar = () => {
+    const [picked, setPicked] = useState(day);
+    return (
+      <DatePickerCard
+        edge="When it starts"
+        day={picked}
+        latest={latest}
+        window={days === null ? undefined : galleryWindow(picked, days)}
+        onPick={setPicked}
+      />
+    );
+  };
+  await renderWithI18n(<Calendar />);
   const strip = screen.getByTestId("date-picker-months");
   await fireEvent(strip, "layout", { nativeEvent: { layout: { width: PAGE, height: 300 } } });
-  return { strip, onSet, onPick };
+  return { strip };
 };
 
 const scrollTo = (strip: ReturnType<typeof screen.getByTestId>, x: number) =>
@@ -141,7 +143,7 @@ test("draws the months a screen reader scrolls to, which is no drag", async () =
 });
 
 test("a tap redraws only the days whose look changes", async () => {
-  const { onPick } = await renderDialog({ latest: new Date(2027, 10, 1), days: 3 });
+  await renderDialog({ latest: new Date(2027, 10, 1), days: 3 });
   jest.mocked(formatDate).mockClear();
 
   await fireEvent.press(screen.getByRole("button", { name: "Tue, 10 Nov" }));
@@ -149,18 +151,6 @@ test("a tap redraws only the days whose look changes", async () => {
   const redrawn = new Set(jest.mocked(formatDate).mock.calls.map(([date]) => new Date(date).getDate()));
   // The 7th to the 9th were chosen and shaded; now the 10th to the 12th are.
   expect([...redrawn].sort((a, b) => a - b)).toEqual([7, 8, 9, 10, 11, 12]);
-  expect(onPick).toHaveBeenCalledWith(new Date(2026, 10, 10));
-});
-
-test("hands over the tapped day only when it is set", async () => {
-  const { onSet } = await renderDialog();
-
-  await fireEvent.press(screen.getByRole("button", { name: "Tue, 10 Nov" }));
-  expect(screen.getByRole("button", { name: "Tue, 10 Nov" })).toBeSelected();
-  expect(onSet).not.toHaveBeenCalled();
-
-  await fireEvent.press(screen.getByRole("button", { name: "Set Tue, 10 Nov" }));
-  expect(onSet).toHaveBeenCalledWith(new Date(2026, 10, 10));
 });
 
 test("matches the sheet body's horizontal margin so days align under the weekday headers", async () => {

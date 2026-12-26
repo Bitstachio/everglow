@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, userEvent } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, userEvent, within } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { Animated, Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -143,6 +143,40 @@ describe("content taller than the sheet may be", () => {
     await renderBody(400);
     expect(screen.getByTestId("sheet-body")).toHaveProp("scrollEnabled", false);
     expect(bodyDrags()).toBe(true);
+  });
+});
+
+describe("the footer", () => {
+  const renderWithFooter = async (content: number) => {
+    await renderSheet(
+      <BottomSheet visible onClose={jest.fn()} kind="task" title="Filter" footer={<Text>Apply</Text>}>
+        <Text>Sheet body</Text>
+      </BottomSheet>,
+    );
+    const body = screen.getByTestId("sheet-body");
+    await fireEvent(body, "layout", { nativeEvent: { layout: { height: 400 } } });
+    await fireEvent(body, "contentSizeChange", 358, content);
+    return body;
+  };
+  const moreBelow = () => screen.queryByTestId("sheet-more-below");
+
+  test("stays out of the part that scrolls", async () => {
+    const body = await renderWithFooter(700);
+    expect(within(body).getByText("Sheet body")).toBeOnTheScreen();
+    expect(within(body).queryByText("Apply")).toBeNull();
+    expect(screen.getByText("Apply")).toBeOnTheScreen();
+  });
+
+  test("shows that there is more until the body is at its end", async () => {
+    const body = await renderWithFooter(700);
+    expect(moreBelow()).toBeOnTheScreen();
+    await fireEvent.scroll(body, { nativeEvent: { contentOffset: { x: 0, y: 300 } } });
+    expect(moreBelow()).toBeNull();
+  });
+
+  test("shows nothing more when everything fits", async () => {
+    await renderWithFooter(400);
+    expect(moreBelow()).toBeNull();
   });
 });
 

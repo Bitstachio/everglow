@@ -1,6 +1,6 @@
 /**
  * Dates on a new roll: its default day, the days its gallery is open, and the
- * calendar in the "When it happens" slip. Plain functions so the screen hook
+ * calendar in the "When it starts" sheet. Plain functions so the screen hook
  * stays small and these stay testable. Event dates are calendar days only;
  * the device timezone is sent with create so the API can bound the gallery in
  * that zone. Moving the event keeps the zone.
@@ -84,8 +84,8 @@ export type CalendarDay = { key: string; date: Date | null; state: CalendarDaySt
 
 export type CalendarOptions = {
   selected: Date;
-  /** The days after the opening day through the closing day are marked as the window. */
-  window: { opensAt: Date; closesAt: Date | null };
+  /** For a range: the days after the opening day through the closing day are marked as the window. */
+  window?: { opensAt: Date; closesAt: Date | null };
   /** Days before it can't be picked. */
   earliest: Date;
   /** Days after it can't be picked. */
@@ -104,8 +104,8 @@ export const calendarMonth = (month: Date, { selected, window, earliest, latest 
       state: "unavailable",
     }),
   );
-  const opensOn = startOfDay(window.opensAt).getTime();
-  const closesOn = window.closesAt ? startOfDay(window.closesAt).getTime() : -Infinity;
+  const opensOn = window ? startOfDay(window.opensAt).getTime() : -Infinity;
+  const closesOn = window?.closesAt ? startOfDay(window.closesAt).getTime() : -Infinity;
   const firstDay = startOfDay(earliest).getTime();
   const lastDay = startOfDay(latest).getTime();
 

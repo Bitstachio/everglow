@@ -10,23 +10,23 @@ import {
 import { addMonths, monthsBetween, startOfMonth } from "../../lib/new-event";
 
 type UseDatePickerCardParams = {
-  /** The day chosen when the calendar opens. */
+  /** The chosen day. The calendar opens on its month. */
   day: Date;
   /** Today when left out. */
   earliest?: Date;
   latest: Date;
-  onPick?: (day: Date) => void;
+  onPick: (day: Date) => void;
+  /** The first tap chooses the day; later taps do nothing. */
+  once?: boolean;
 };
 
 /**
- * The calendar's own state: the day tapped so far, the month on show, and which
- * months are drawn. It lives here so a tap redraws the calendar and not the
- * screen that opened it.
+ * The calendar's own state: the month on show, and which months are drawn. It
+ * lives here so turning a month redraws the calendar and not the sheet around it.
  */
-export const useDatePickerCard = ({ day, earliest, latest, onPick }: UseDatePickerCardParams) => {
+export const useDatePickerCard = ({ day, earliest, latest, onPick, once = false }: UseDatePickerCardParams) => {
   const reduceMotion = useReduceMotion();
   const [today] = useState(() => new Date());
-  const [pickedTime, setPickedTime] = useState(() => day.getTime());
 
   const firstDay = earliest ?? today;
   const firstMonth = startOfMonth(firstDay);
@@ -62,17 +62,18 @@ export const useDatePickerCard = ({ day, earliest, latest, onPick }: UseDatePick
   };
 
   // Stable, so the days that look the same can skip the render a tap causes.
+  const isPicked = useRef(false);
   const pick = useCallback(
     (time: number) => {
-      setPickedTime(time);
-      onPick?.(new Date(time));
+      if (once && isPicked.current) return;
+      isPicked.current = true;
+      onPick(new Date(time));
     },
-    [onPick],
+    [onPick, once],
   );
 
   return {
     firstDay,
-    picked: new Date(pickedTime),
     pick,
     month: addMonths(firstMonth, monthIndex),
     months: Array.from({ length: lastIndex + 1 }, (_, index) => ({

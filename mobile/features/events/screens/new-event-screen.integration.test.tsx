@@ -154,15 +154,15 @@ test("labels a new roll for today with the plan's default film", async () => {
 
   expect(screen.getByText("Name")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Add a cover" })).toBeOnTheScreen();
-  expect(screen.getByRole("button", { name: "When it happens: Today. Change" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "When it starts: Today. Change" })).toBeOnTheScreen();
   expect(screen.getAllByRole("radio").map((box) => box.props.accessibilityLabel)).toEqual([
-    "Weekend, 3 days",
-    "A week, 7 days",
-    "Two weeks, 14 days",
-    "A month, 30 days",
+    "3 days, until Tue, 3 Nov",
+    "7 days, until Sat, 7 Nov",
+    "14 days, until Sat, 14 Nov",
+    "30 days, until Mon, 30 Nov",
   ]);
-  expect(screen.getByRole("radio", { name: "Two weeks, 14 days" })).toBeChecked();
-  expect(screen.getByText(/Photos kept until Sat, 14 Nov/)).toBeOnTheScreen();
+  expect(screen.getByRole("radio", { name: /^14 days/ })).toBeChecked();
+  expect(screen.getByText("Photos kept until Sat, 14 Nov, then deleted for everyone")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Create the event" })).toBeDisabled();
 });
 
@@ -171,15 +171,14 @@ test("names the roll, sets when it happens and the film, then opens it", async (
   const user = userEvent.setup();
 
   await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
-  await user.press(screen.getByRole("radio", { name: "A week, 7 days" }));
-  expect(screen.getByRole("radio", { name: "A week, 7 days" })).toBeChecked();
+  await user.press(screen.getByRole("radio", { name: /^7 days/ }));
+  expect(screen.getByRole("radio", { name: /^7 days/ })).toBeChecked();
 
-  await user.press(screen.getByRole("button", { name: /^When it happens: Today/ }));
+  await user.press(screen.getByRole("button", { name: /^When it starts: Today/ }));
   expect(screen.getByText("November 2026")).toBeOnTheScreen();
   await user.press(screen.getByRole("button", { name: "Sat, 7 Nov" }));
-  await user.press(screen.getByRole("button", { name: "Set Sat, 7 Nov" }));
 
-  expect(await screen.findByRole("button", { name: "When it happens: Sat, 7 Nov. Change" })).toBeOnTheScreen();
+  expect(await screen.findByRole("button", { name: "When it starts: Sat, 7 Nov. Change" })).toBeOnTheScreen();
   expect(screen.getByText(/Photos kept until Fri, 13 Nov/)).toBeOnTheScreen();
 
   await user.press(screen.getByRole("button", { name: "Create the event" }));
@@ -198,19 +197,56 @@ test("names the roll, sets when it happens and the film, then opens it", async (
   await waitFor(() => expect(mockLimits).toHaveBeenCalledTimes(2));
 });
 
-test("the field follows a tapped day, and closing the calendar without setting it changes nothing", async () => {
+const whenField = (day: string) => screen.findByRole("button", { name: `When it starts: ${day}. Change` });
+const calendar = () => screen.queryByTestId("date-picker-months", { includeHiddenElements: true });
+
+test("one tap on a day chooses it and closes the calendar, with the day lit until it has gone", async () => {
   await renderScreen();
   const user = userEvent.setup();
 
-  await user.press(screen.getByRole("button", { name: "When it happens: Today. Change" }));
+  await user.press(await whenField("Today"));
+  expect(screen.queryByRole("button", { name: /^Set / })).toBeNull();
   await user.press(screen.getByRole("button", { name: "Sat, 7 Nov" }));
-  expect(
-    screen.getByRole("button", { name: "When it happens: Sat, 7 Nov. Change", includeHiddenElements: true }),
-  ).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Sat, 7 Nov", includeHiddenElements: true })).toBeSelected();
 
+  // Only that day: the 14 days it stays open aren't shaded.
+  const dayAfter = screen.getByRole("button", { name: "Sun, 8 Nov", includeHiddenElements: true });
+  expect(dayAfter.children[0]).toHaveProp("className", expect.not.stringContaining("bg-sprocket"));
+
+  expect(await whenField("Sat, 7 Nov")).toBeOnTheScreen();
+  await waitFor(() => expect(calendar()).toBeNull());
+});
+
+test("closing the calendar without a tap on a day changes nothing", async () => {
+  await renderScreen();
+  const user = userEvent.setup();
+
+  await user.press(await whenField("Today"));
   await user.press(screen.getAllByLabelText("Dismiss")[0]);
-  await user.press(await screen.findByRole("button", { name: "When it happens: Today. Change" }));
-  expect(screen.getByRole("button", { name: "Set Sun, 1 Nov" })).toBeOnTheScreen();
+  expect(await whenField("Today")).toBeOnTheScreen();
+});
+
+test("a tap on the day already chosen closes the calendar and leaves nothing to throw away", async () => {
+  await renderScreen();
+  const user = userEvent.setup();
+
+  await user.press(await whenField("Today"));
+  await user.press(screen.getByRole("button", { name: "Sun, 1 Nov" }));
+  await waitFor(() => expect(calendar()).toBeNull());
+  expect(await whenField("Today")).toBeOnTheScreen();
+  expect(mockPrevent.prevent).toBe(false);
+});
+
+test("an event for today says it opens right away and then locks, one for a later day doesn't", async () => {
+  await renderScreen();
+  const user = userEvent.setup();
+  const warning = "It opens right away. The date and duration can’t change after that.";
+  expect(screen.getByText(warning)).toBeOnTheScreen();
+
+  await user.press(await whenField("Today"));
+  await user.press(screen.getByRole("button", { name: "Mon, 2 Nov" }));
+  expect(await whenField("Tomorrow")).toBeOnTheScreen();
+  expect(screen.queryByText(warning)).toBeNull();
 });
 
 /** Opens the first photo's menu and picks a photo from the library, which opens the cover crop. */
@@ -328,7 +364,7 @@ test("offers only the days the API allows", async () => {
   await renderScreen();
   const user = userEvent.setup();
 
-  await user.press(screen.getByRole("button", { name: /^When it happens/ }));
+  await user.press(screen.getByRole("button", { name: /^When it starts/ }));
   expect(screen.getByRole("button", { name: "Sat, 21 Nov, can’t be picked" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Fri, 20 Nov" })).toBeEnabled();
   expect(screen.getByRole("button", { name: "Previous month" })).toBeDisabled();
@@ -347,7 +383,7 @@ test("chooses the plan's default film when the limits are already loaded", async
     </QueryClientProvider>,
   );
 
-  expect(screen.getByRole("radio", { name: "A week, 7 days" })).toBeChecked();
+  expect(screen.getByRole("radio", { name: /^7 days/ })).toBeChecked();
   const user = userEvent.setup();
   await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
   await user.press(screen.getByRole("button", { name: "Create the event" }));
@@ -359,11 +395,11 @@ test("chooses the plan's default film when the limits are already loaded", async
   );
 });
 
-test("prints any other length the API offers in days", async () => {
+test("shows any other length the API offers", async () => {
   mockLimits.mockResolvedValue(limits({ galleryWindowOptions: [3, 90], defaultGalleryWindowDays: 90 }));
   await renderScreen();
 
-  expect(screen.getByRole("radio", { name: "90 days, 90 days" })).toBeChecked();
+  expect(screen.getByRole("radio", { name: /^90 days, until/ })).toBeChecked();
 });
 
 test("keeps the roll and says so when it didn't load", async () => {
@@ -396,7 +432,7 @@ test("waits for the film, and offers to try again if it can't be had", async () 
   expect(await screen.findByText("Didn’t load")).toBeOnTheScreen();
   expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
   await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
-  expect(await screen.findByRole("button", { name: "When it happens: Today. Change" })).toBeOnTheScreen();
+  expect(await screen.findByRole("button", { name: "When it starts: Today. Change" })).toBeOnTheScreen();
 });
 
 test("offline, the options say so instead of spinning", async () => {
