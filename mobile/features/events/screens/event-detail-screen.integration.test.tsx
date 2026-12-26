@@ -1255,17 +1255,33 @@ describe("adding photos (08)", () => {
     expect(options).toMatchObject({ allowsMultipleSelection: true, mediaTypes: ["images"] });
   });
 
-  test("shows developing until the picker hands the photos over, and clears it on cancel", async () => {
+  test("says it is getting the photos until the picker hands the photos over, and clears it on cancel", async () => {
     const picked = deferred<unknown>();
     mockLaunchLibrary.mockReturnValue(picked.promise);
     await renderScreen();
     await screen.findByText("Weekend meetup");
     await userEvent.setup().press(screen.getByRole("button", { name: "Add photos" }));
 
-    expect(await screen.findByText("Uploading…")).toBeOnTheScreen();
+    expect(await screen.findByText("Getting photos…")).toBeOnTheScreen();
+    expect(screen.queryByText(/Uploading/)).not.toBeOnTheScreen();
     picked.resolve({ canceled: true, assets: null });
 
     expect(await screen.findByRole("button", { name: "Add photos" })).toBeEnabled();
+    expect(mockCreateUploadUrls).not.toHaveBeenCalled();
+  });
+
+  test("says why photos the phone couldn't hand over weren't added", async () => {
+    mockLaunchLibrary.mockRejectedValue(new Error("Failed to read picked image"));
+    await renderScreen();
+    await screen.findByText("Weekend meetup");
+    await userEvent.setup().press(screen.getByRole("button", { name: "Add photos" }));
+
+    expect(
+      await screen.findByText(
+        "Couldn’t open what you picked. If it’s only in iCloud, check your connection and try again.",
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Add photos" })).toBeEnabled();
     expect(mockCreateUploadUrls).not.toHaveBeenCalled();
   });
 
