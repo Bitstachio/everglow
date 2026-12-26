@@ -179,4 +179,10 @@ describe("14.13 Suspended account", () => {
     expect(screen.getByRole("button", { name: "Sign out" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Delete my account" })).toBeDisabled();
   });
+
+  test("leaves space above the footer actions so scrolling copy does not touch Sign out", async () => {
+    await renderScreen(<AccountSuspendedScreen />);
+    const footer = screen.getByRole("button", { name: "Sign out" }).parent;
+    expect(footer).toHaveProp("className", expect.stringMatching(/\bpt-3\b/));
+  });
 });
