@@ -13,7 +13,6 @@ import { buildEvent, buildParticipant, buildPhoto, deferred } from "../testing/f
 // Seed and inspect caches at the integration boundary.
 // eslint-disable-next-line no-restricted-imports
 import { eventsKeys } from "../api/keys";
-// eslint-disable-next-line no-restricted-imports
 import { moderationKeys } from "@/features/moderation/api/keys";
 import { takeLeftEvent } from "../lib/left-event";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
