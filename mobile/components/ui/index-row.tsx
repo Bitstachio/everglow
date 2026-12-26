@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { EdgePrint } from "./edge-print";
 
@@ -5,15 +6,17 @@ type IndexRowProps = {
   label: string;
   /** Edge print on the right: the current value, a count or a state. */
   value?: string;
+  /** Drawn in the value's place, such as people's faces. Screen readers still get the `value`. */
+  picture?: ReactNode;
   /** Opens the row; without it the row only shows its value. */
   onPress?: () => void;
   disabled?: boolean;
   /** The first row of an index: a heavier rule above it. */
   first?: boolean;
-  /** A way out, such as Delete account: the label dims. */
+  /** A way out, such as Delete the event: the row dims. */
   muted?: boolean;
-  /** The value in full white, for a setting that is on. */
-  lit?: boolean;
+  /** Can't be undone, such as Delete account: the row is red. */
+  danger?: boolean;
   /** Done on the spot, such as Sign out: no "›", since it opens nothing. */
   action?: boolean;
   /**
@@ -36,15 +39,17 @@ type IndexRowProps = {
 export const IndexRow = ({
   label,
   value,
+  picture,
   onPress,
   disabled = false,
   first = false,
   muted = false,
-  lit = false,
+  danger = false,
   action = false,
   preserveCase = false,
   truncate = "value",
 }: IndexRowProps) => {
+  const tone = danger ? "pencil" : muted ? "edge" : "text";
   const arrow = Boolean(onPress) && !action;
   const className = [
     "flex-row items-center justify-between gap-4 border-b border-line py-4.25",
@@ -56,21 +61,19 @@ export const IndexRow = ({
     .join(" ");
   const content = (
     <>
-      <EdgePrint
-        tone={muted ? "edge" : "text"}
-        numberOfLines={1}
-        className={truncate === "value" ? "max-w-[50%] shrink-0" : "flex-1"}
-      >
+      <EdgePrint tone={tone} numberOfLines={1} className={truncate === "value" ? "max-w-[50%] shrink-0" : "flex-1"}>
         {label}
       </EdgePrint>
-      {value || arrow ? (
+      {/* Taller than a line of text, so its margins keep the row at its height. */}
+      {picture ? <View className="-my-3 ml-auto">{picture}</View> : null}
+      {(value && !picture) || arrow ? (
         <EdgePrint
-          tone={lit ? "text" : "edge"}
+          tone={tone}
           uppercase={!preserveCase}
           numberOfLines={1}
-          className={truncate === "value" ? "min-w-0 flex-1 text-right" : "shrink"}
+          className={picture ? "" : truncate === "value" ? "min-w-0 flex-1 text-right" : "shrink"}
         >
-          {[value, arrow ? "›" : null].filter(Boolean).join(" ")}
+          {[picture ? null : value, arrow ? "›" : null].filter(Boolean).join(" ")}
         </EdgePrint>
       ) : null}
     </>
