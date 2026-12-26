@@ -1,6 +1,7 @@
 import { renderWithI18n } from "@/testing/render";
 import { screen, userEvent } from "@testing-library/react-native";
 import type { ReactNode } from "react";
+import { Linking } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import AccountDeletedScreen from "./account-deleted-screen";
 import AccountSuspendedScreen from "./account-suspended-screen";
@@ -20,7 +21,7 @@ let mockAuthLoading = false;
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ logout: mockLogout, isLoading: mockAuthLoading }) }));
 jest.mock("../hooks/use-profile-card", () => ({
   useProfileCard: () => ({
-    card: { title: "Profile · joined Oct 2026", fields: [], accessibilityLabel: "Your profile: Ada, @ada" },
+    card: { title: "Joined Oct 2026", fields: [], accessibilityLabel: "Your profile: Ada, @ada" },
   }),
 }));
 
@@ -170,6 +171,14 @@ describe("14.13 Suspended account", () => {
     mockUnsentCount = 1;
     await renderScreen(<AccountSuspendedScreen />);
     expect(screen.getByText("1 photo is still waiting to be added, and won’t be if you sign out.")).toBeOnTheScreen();
+  });
+
+  test("gives the address the terms promise, and starts an email to it", async () => {
+    const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
+    await renderScreen(<AccountSuspendedScreen />);
+    expect(screen.getByText("If you think we got it wrong, write to us.")).toBeOnTheScreen();
+    await userEvent.setup().press(screen.getByRole("button", { name: "Email, safety@everglow.social" }));
+    expect(openURL).toHaveBeenCalledWith("mailto:safety@everglow.social");
   });
 
   test("can still delete the account, or sign out", async () => {

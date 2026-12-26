@@ -176,6 +176,11 @@ const EventDetailScreen = () => {
                 ) : null}
               </View>
             </View>
+          ) : stage === "empty" && role === "viewer" ? (
+            <View className="px-5 py-8">
+              <Text className="font-sans text-body text-text">{t("gallery.emptyViewer.title")}</Text>
+              <Text className="mt-1 font-sans text-body text-text-2">{t("gallery.emptyViewer.body")}</Text>
+            </View>
           ) : null
         }
         onEndReached={screen.loadMore}
@@ -346,7 +351,8 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
         }}
         leave={{
           frameCount: screen.leaveFrameCount,
-          closed: screen.leaveClosed,
+          invite: screen.leaveInvite,
+          countsAsYours: screen.leaveCountsAsYours,
           photos: screen.leavePhotos,
           error: screen.leaveError,
           isLeaving: screen.isLeaving,

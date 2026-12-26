@@ -18,6 +18,7 @@
     "blocked": "Blocked people",
     "terms": "Terms of use",
     "privacy": "Privacy",
+    "contact": "Contact us",
     "childSafety": "Child safety",
     "signOut": "Sign out",
     "delete": "Delete account"
@@ -94,7 +95,7 @@
     "edge": "Blocked",
     "edgeCount": "Blocked · {{count}}",
     "title": "Blocked",
-    "body": "You don’t see each other’s photos, except in events one of you organizes.",
+    "body": "You don’t see each other’s photos. In an event one of you organizes, the organizer still sees the other’s.",
     "empty": "You haven’t blocked anyone.",
     "noProfile": "No profile",
     "unblock": "Unblock",
@@ -134,11 +135,17 @@
     "start": "Back to the start",
     "apple": "Signed in with Apple? In Settings, open your Apple ID, then Sign in with Apple, and remove Everglow if it’s still there."
   },
+  "contact": {
+    "noMailTitle": "Couldn’t open a mail app",
+    "noMailBody": "We copied the address, so you can write from somewhere else: {{address}}"
+  },
   "suspended": {
     "edge": "Account suspended",
     "title": "Your account is",
     "titleDim": "on hold.",
     "body": "You can’t join, add or change anything while Everglow reviews it. You can still delete your account.",
+    "contactBody": "If you think we got it wrong, write to us.",
+    "contact": "Email",
     "signOut": "Sign out",
     "delete": "Delete my account"
   }

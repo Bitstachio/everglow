@@ -3,7 +3,7 @@ import { OptionRow } from "@/components/ui/option-row";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
+import { Text, View } from "react-native";
 import type { MemberPhotos } from "../types";
 
 type RemovePersonDialogProps = {
@@ -55,21 +55,24 @@ export const RemovePersonDialog = ({
       }
     >
       {others > 0 ? (
-        <View accessibilityRole="radiogroup" className="mb-2.5">
-          <OptionRow
-            title={t("remove.keep", { count: others })}
-            description={t("remove.keepBody", { count: others, name: firstName })}
-            selected={photos === "KEEP"}
-            onPress={() => setPhotos("KEEP")}
-            disabled={busy}
-          />
-          <OptionRow
-            title={t("remove.delete", { count: others })}
-            description={t("remove.deleteBody", { count: others })}
-            selected={photos === "DELETE"}
-            onPress={() => setPhotos("DELETE")}
-            disabled={busy}
-          />
+        <View className="mb-2.5">
+          <View accessibilityRole="radiogroup">
+            <OptionRow
+              title={t("remove.keep", { count: others })}
+              description={t("remove.keepBody", { count: others })}
+              selected={photos === "KEEP"}
+              onPress={() => setPhotos("KEEP")}
+              disabled={busy}
+            />
+            <OptionRow
+              title={t("remove.delete", { count: others })}
+              description={t("remove.deleteBody", { count: others })}
+              selected={photos === "DELETE"}
+              onPress={() => setPhotos("DELETE")}
+              disabled={busy}
+            />
+          </View>
+          <Text className="mt-3 font-sans text-body text-text-2">{t("remove.body")}</Text>
         </View>
       ) : null}
       <Button

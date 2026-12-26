@@ -62,7 +62,7 @@ export const useNewEventScreen = () => {
   const hasName = useWatch({ control: form.control, name: "title", compute: (title) => title.trim().length > 0 });
   const galleryWindowDays = chosenFilm(pickedFilm);
   const { errors, isDirty, isSubmitting } = form.formState;
-  const full = useEventLimit(limitsQuery.data, hitLimit);
+  const full = useEventLimit(limitsQuery.data, { hitLimit, isReading: limitsQuery.isFetching });
   const loadFailure = useLoadFailure(limitsQuery, !!newEvent || !!full);
   const leave = useLeaveUnsaved((isDirty || cover !== null) && !full);
 
