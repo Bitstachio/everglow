@@ -118,7 +118,13 @@ export const useEventPeopleScreen = () => {
     isChangingRole: updateAccessMutation.isPending,
     blocking:
       openSheet === "block" && person
-        ? { name: person.name || t("event:people.unknown"), busy: blockMutation.isPending, error: blockError }
+        ? {
+            name: person.name || t("event:people.unknown"),
+            youOrganize: isOrganizer,
+            theyOrganize: person.accessLevel === "ORGANIZER",
+            busy: blockMutation.isPending,
+            error: blockError,
+          }
         : null,
     notice,
     onBack: () => router.back(),

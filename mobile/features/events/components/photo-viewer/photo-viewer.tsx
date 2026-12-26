@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { Modal, Text, View, FlatList, useWindowDimensions } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -54,7 +55,7 @@ type Props = {
   /** Ask to block the frame's owner (10.11). */
   onBlock?: () => void;
   /** Whose block is being confirmed over the viewer, if anyone's. */
-  blocking: { name: string; busy: boolean; error: string | null } | null;
+  blocking: Omit<ComponentProps<typeof BlockDialog>, "onConfirm" | "onCancel"> | null;
   onCancelBlock: () => void;
   onConfirmBlock: () => void;
 };
@@ -295,17 +296,11 @@ export const PhotoViewer = (props: Props) => {
         visible={props.blocking !== null}
         onClose={props.onCancelBlock}
         kind="confirm"
-        accessibilityLabel={t("report:block.title")}
+        accessibilityLabel={t("report:block.edge", { name: props.blocking?.name ?? "" })}
         dismissible={!props.blocking?.busy}
       >
         {props.blocking ? (
-          <BlockDialog
-            name={props.blocking.name}
-            busy={props.blocking.busy}
-            error={props.blocking.error}
-            onConfirm={props.onConfirmBlock}
-            onCancel={props.onCancelBlock}
-          />
+          <BlockDialog {...props.blocking} onConfirm={props.onConfirmBlock} onCancel={props.onCancelBlock} />
         ) : null}
       </BottomSheet>
     </Modal>

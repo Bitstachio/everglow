@@ -61,7 +61,7 @@ type EventOnScreen = {
 };
 
 /** Whose frame owner is about to be blocked from the viewer (10.11). */
-type BlockTarget = { userId: string; name: string };
+type BlockTarget = { userId: string; name: string; theyOrganize: boolean };
 
 /** How a report hands back to the roll: `reported` once sent (10.4), `resume` to reopen the frame it left. */
 const REPORTED = ["frame", "person", "roll"] as const;
@@ -536,7 +536,15 @@ export const useEventDetailScreen = () => {
     leaveCountsAsYours,
     leaveError,
     blockTarget,
-    viewerBlocking: blockTarget ? { name: blockTarget.name, busy: blockMutation.isPending, error: blockError } : null,
+    viewerBlocking: blockTarget
+      ? {
+          name: blockTarget.name,
+          youOrganize: role === "organizer",
+          theyOrganize: blockTarget.theyOrganize,
+          busy: blockMutation.isPending,
+          error: blockError,
+        }
+      : null,
     appliedFilters,
     filterActive: filtersActive,
     filtersOpen,
@@ -627,6 +635,7 @@ export const useEventDetailScreen = () => {
           setBlockTarget({
             userId: blockableFrameOwner.userId,
             name: blockableFrameOwner.name || t("people.unknown"),
+            theyOrganize: blockableFrameOwner.accessLevel === "ORGANIZER",
           });
         }
       : undefined,
