@@ -55,14 +55,18 @@ describe("with several lines", () => {
     <RuledInput size="line" maxLines={5} accessibilityLabel="Description" {...props} />
   );
 
-  test("it grows with the text up to its last line, also with large text", async () => {
+  test.each([
+    { fontScale: 1, lines: 5 },
+    { fontScale: 2, lines: 3 },
+    { fontScale: 3.5, lines: 2 },
+  ])("at $fontScale times the text size it grows up to $lines whole lines", async ({ fontScale, lines }) => {
     const usual = Dimensions.get("window");
-    Dimensions.set({ window: { ...usual, fontScale: 2 } });
+    Dimensions.set({ window: { ...usual, fontScale } });
     try {
       await render(field({}));
       const input = screen.getByLabelText("Description");
       expect(input).toHaveProp("multiline", true);
-      expect(input).toHaveStyle({ minHeight: 48, maxHeight: 225 });
+      expect(input).toHaveStyle({ minHeight: 24 * fontScale, maxHeight: 23 * lines * fontScale });
       expect(input.props.style.height).toBeUndefined();
     } finally {
       Dimensions.set({ window: usual });
