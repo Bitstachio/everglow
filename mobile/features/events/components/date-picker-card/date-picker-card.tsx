@@ -26,8 +26,8 @@ export type DatePickerCardProps = {
   windowFor: (day: Date) => CalendarOptions["window"];
   /** Every tap on a day, before it is set. */
   onPick?: (day: Date) => void;
-  /** Optional line above the button, such as who will see the new date. */
-  note?: ReactNode;
+  /** Optional lines above the button for the day picked so far, such as who will see the new date. */
+  noteFor?: (day: Date) => ReactNode;
   /** "Set Sat, 7 Nov" / "Move to Sat, 14 Nov". */
   setLabel: (day: string) => string;
   onSet: (day: Date) => void;
@@ -107,7 +107,7 @@ export const DatePickerCard = ({
   latest,
   windowFor,
   onPick,
-  note,
+  noteFor,
   setLabel,
   onSet,
   isSetting = false,
@@ -120,6 +120,7 @@ export const DatePickerCard = ({
     onPick,
   });
   const window = windowFor(picked);
+  const note = noteFor?.(picked);
 
   return (
     <View>
