@@ -1,10 +1,14 @@
 import { Waitlist } from "@/components/sections/cta/waitlist";
 import { BrandMark } from "@/components/ui/brand-mark";
 import { defaultLocale } from "@/i18n/config";
+import { shareMetadata } from "@/lib/share-metadata";
 import type { Metadata } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
 import { Invite } from "./invite";
+
+// The address can hold the invite's token, so no search engine keeps it and no other site is told it.
+const PRIVATE = { robots: { index: false }, referrer: "no-referrer" } as const;
 
 /**
  * The same for every invite, and it names no event: link previews and search
@@ -12,20 +16,18 @@ import { Invite } from "./invite";
  */
 export const inviteMetadata = async (): Promise<Metadata> => {
   const t = await getTranslations({ locale: defaultLocale, namespace: "invite.metadata" });
-  const title = t("title");
-  const description = t("description");
-  const images = [{ url: "/invite-preview.png", width: 1200, height: 630, alt: t("imageAlt") }];
   return {
-    metadataBase: new URL("https://everglow.social"),
-    title,
-    description,
-    openGraph: { title, description, siteName: "Everglow", type: "website", images },
-    twitter: { card: "summary_large_image", title, description, images },
-    robots: { index: false },
-    // The address holds the invite's token, so no other site is told it.
-    referrer: "no-referrer",
+    ...shareMetadata({
+      title: t("title"),
+      description: t("description"),
+      image: { url: "/invite-preview.png", alt: t("imageAlt") },
+    }),
+    ...PRIVATE,
   };
 };
+
+/** For an address without a file of its own. `Invite` adds the title once it has read the address. */
+export const notFoundMetadata: Metadata = PRIVATE;
 
 /** The page an invite link opens for someone without the app. */
 export const InvitePage = async () => {
