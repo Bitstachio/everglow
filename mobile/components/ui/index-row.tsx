@@ -6,7 +6,7 @@ type IndexRowProps = {
   label: string;
   /** Edge print on the right: the current value, a count or a state. */
   value?: string;
-  /** The value is something for the person to do, such as reports to check: it's in the accent. */
+  /** The value is something for the person to do, such as reports to check: it's yellow. */
   valueNeedsYou?: boolean;
   /** Drawn in the value's place, such as people's faces. Screen readers still get the `value`. */
   picture?: ReactNode;
@@ -78,7 +78,7 @@ export const IndexRow = ({
         >
           {value && !picture && valueNeedsYou ? (
             <>
-              <Text className="text-pencil">{value}</Text>
+              <Text className="text-attention">{value}</Text>
               {arrow ? " ›" : null}
             </>
           ) : (

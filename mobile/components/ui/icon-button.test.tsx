@@ -39,6 +39,7 @@ test("a dot marks what waits behind it without taking any room or the press", as
   expect(screen.getByRole("button", { name: "More" })).toHaveProp("className", classes);
   const dot = screen.getByTestId("icon-button-dot");
   expect(dot).toHaveProp("className", expect.stringContaining("absolute"));
+  expect(dot).toHaveProp("className", expect.stringContaining("bg-attention"));
   expect(dot).toHaveProp("pointerEvents", "none");
 });
 

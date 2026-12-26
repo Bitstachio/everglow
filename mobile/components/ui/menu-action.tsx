@@ -7,7 +7,7 @@ import { AppIcon } from "./app-icon";
 type MenuActionProps = {
   label: string;
   icon: ComponentProps<typeof AppIcon>["icon"];
-  /** What waits for the person there, after the label and in the accent: "1 to check". */
+  /** What waits for the person there, after the label and in yellow: "1 to check". */
   toDo?: string;
   onPress: () => void;
   /** The label dims. Not for a row that works: gray reads as off. */
@@ -16,7 +16,7 @@ type MenuActionProps = {
   danger?: boolean;
   /** Why it doesn't do what it says yet, under the label, which dims. */
   reason?: string;
-  /** The reason is something for the person to do: it's in the accent. */
+  /** The reason is something for the person to do: it's yellow. */
   reasonNeedsYou?: boolean;
   disabled?: boolean;
   /** The first row of a menu with no header above it: no rule on top. */
@@ -61,12 +61,12 @@ export const MenuAction = ({
           {toDo ? (
             <>
               {" · "}
-              <Text className="text-pencil">{toDo}</Text>
+              <Text className="text-attention">{toDo}</Text>
             </>
           ) : null}
         </Text>
         {reason ? (
-          <Text className={cn("font-sans text-body", reasonNeedsYou ? "text-pencil" : "text-text-2")}>{reason}</Text>
+          <Text className={cn("font-sans text-body", reasonNeedsYou ? "text-attention" : "text-text-2")}>{reason}</Text>
         ) : null}
       </View>
       <AppIcon icon={icon} size="sm" color={colorTokens[tone]} />

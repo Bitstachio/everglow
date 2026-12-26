@@ -348,7 +348,8 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
         }}
         leave={{
           frameCount: screen.leaveFrameCount,
-          closed: screen.leaveClosed,
+          invite: screen.leaveInvite,
+          countsAsYours: screen.leaveCountsAsYours,
           photos: screen.leavePhotos,
           error: screen.leaveError,
           isLeaving: screen.isLeaving,

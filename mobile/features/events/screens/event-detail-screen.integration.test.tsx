@@ -283,6 +283,13 @@ const pickPhotos = (count: number) =>
 
 const oneFrame = [buildPhoto({ createdAt: fromNow(-DAY) })];
 
+/**
+ * The native dismiss iOS sends once a sheet has gone. Read it before the press that closes the
+ * sheet: on a slow computer the sheet can be off the page right after that press.
+ */
+const nativeDismissOf = (testID: string): (() => void) =>
+  screen.getByTestId(testID, { includeHiddenElements: true }).props.onDismiss;
+
 describe("a report that waits for the organizer", () => {
   const waiting = (overrides: object = {}) => ({
     id: "report-1",
@@ -300,7 +307,7 @@ describe("a report that waits for the organizer", () => {
   });
   const dot = () => screen.queryByTestId("icon-button-dot", { includeHiddenElements: true });
 
-  test("puts a dot on the menu button, says it aloud, and says it in the accent inside", async () => {
+  test("puts a dot on the menu button, says it aloud, and says it in yellow inside", async () => {
     mockReports = [waiting(), waiting({ id: "report-2", photoId: "photo-2" })];
     await renderScreen({ participants: [organizer, participant], photos: oneFrame });
 
@@ -309,7 +316,7 @@ describe("a report that waits for the organizer", () => {
     await userEvent.setup().press(button);
 
     expect(screen.getByRole("button", { name: "Reports · 2 to check" })).toBeOnTheScreen();
-    expect(screen.getByText("2 to check")).toHaveProp("className", expect.stringContaining("text-pencil"));
+    expect(screen.getByText("2 to check")).toHaveProp("className", expect.stringContaining("text-attention"));
   });
 
   test("goes with a pull to refresh once someone else has handled it", async () => {
@@ -336,8 +343,9 @@ describe("a report that waits for the organizer", () => {
     const user = userEvent.setup();
     await user.press(await screen.findByLabelText("Photo 1, by You"));
     await user.press(screen.getAllByRole("button", { name: "More" })[0]);
+    const nativeDismiss = nativeDismissOf("photo-menu-dialog");
     await user.press(screen.getByRole("button", { name: "Delete for everyone" }));
-    await act(async () => screen.getByTestId("photo-menu-dialog", { includeHiddenElements: true }).props.onDismiss());
+    await act(async () => nativeDismiss());
     await user.press(await screen.findByRole("button", { name: "Delete it" }));
 
     await waitFor(() => expect(mockRemovePhoto).toHaveBeenCalled());
@@ -356,21 +364,34 @@ describe("a report that waits for the organizer", () => {
     expect(dot()).toBeNull();
   });
 
+  /** Every request has answered, so a list that was asked for is on the page. */
+  const everythingArrived = (client: QueryClient) => waitFor(() => expect(client.isFetching()).toBe(0));
+
   test("never shows to a guest, whatever is kept from when they were an organizer", async () => {
     mockUser = { id: "user-2" };
+    mockReports = [waiting()];
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
     client.setQueryData(moderationKeys.reports("event-1", "OPEN"), [waiting()]);
     await renderScreen({ client, participants: [organizer, participant], photos: oneFrame });
 
-    expect(await screen.findByRole("button", { name: "Event menu" })).toBeOnTheScreen();
+    await screen.findByRole("button", { name: /^Event menu/ });
+    await everythingArrived(client);
+    expect(screen.getByRole("button", { name: "Event menu" })).toBeOnTheScreen();
     expect(dot()).toBeNull();
   });
 
   test("never shows on a suspended event, which its organizer can't act on", async () => {
     mockReports = [waiting()];
-    await renderScreen({ event: { ...openEvent(), status: "SUSPENDED" }, participants: [organizer, participant] });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    await renderScreen({
+      client,
+      event: { ...openEvent(), status: "SUSPENDED" },
+      participants: [organizer, participant],
+    });
 
-    expect(await screen.findByRole("button", { name: "Event menu" })).toBeOnTheScreen();
+    await screen.findByRole("button", { name: /^Event menu/ });
+    await everythingArrived(client);
+    expect(screen.getByRole("button", { name: "Event menu" })).toBeOnTheScreen();
     expect(dot()).toBeNull();
   });
 });
@@ -380,8 +401,9 @@ const saveAll = async (user: ReturnType<typeof userEvent.setup>, { includeMine =
   await user.press(await screen.findByRole("button", { name: "Save all photos to Photos" }));
   const include = await screen.findByRole("checkbox", { name: /^Include \d+ you added$/ });
   if (includeMine) await user.press(include);
+  const nativeDismiss = nativeDismissOf("save-event-dialog");
   await user.press(screen.getByRole("button", { name: /^Save \d+$/ }));
-  await act(async () => screen.getByTestId("save-event-dialog", { includeHiddenElements: true }).props.onDismiss());
+  await act(async () => nativeDismiss());
 };
 
 beforeEach(() => {
@@ -1192,8 +1214,8 @@ describe("closed (07.9)", () => {
     await userEvent.setup().press(await screen.findByRole("button", { name: "Event menu, 1 report to check" }));
 
     const menu = within(screen.getByTestId("event-menu"));
-    expect(menu.getByText("1 to check")).toHaveProp("className", expect.stringContaining("text-pencil"));
-    expect(menu.getByText("1 report to check")).toHaveProp("className", expect.stringContaining("text-pencil"));
+    expect(menu.getByText("1 to check")).toHaveProp("className", expect.stringContaining("text-attention"));
+    expect(menu.getByText("1 report to check")).toHaveProp("className", expect.stringContaining("text-attention"));
     expect(menu.getByText("Delete the event")).toHaveProp("className", expect.not.stringContaining("text-pencil"));
   });
 
@@ -1203,7 +1225,7 @@ describe("closed (07.9)", () => {
     await userEvent.setup().press(await screen.findByRole("button", { name: "Event menu" }));
 
     const reason = await screen.findByText("Reports with Everglow");
-    expect(reason).toHaveProp("className", expect.not.stringContaining("text-pencil"));
+    expect(reason).toHaveProp("className", expect.not.stringContaining("text-attention"));
     expect(screen.queryByTestId("icon-button-dot", { includeHiddenElements: true })).toBeNull();
   });
 
@@ -1783,9 +1805,9 @@ describe("adding photos (08)", () => {
 
     expect(await screen.findByText("No space for these.")).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: /^Send/ })).not.toBeOnTheScreen();
-    await user.press(screen.getByRole("button", { name: "Pick again" }));
     // A finished JS animation is not proof that iOS dismissed its native modal.
-    const nativeDismiss = screen.getByTestId("event-dialog", { includeHiddenElements: true }).props.onDismiss;
+    const nativeDismiss = nativeDismissOf("event-dialog");
+    await user.press(screen.getByRole("button", { name: "Pick again" }));
     await waitFor(() => expect(screen.queryByTestId("event-dialog", { includeHiddenElements: true })).toBeNull());
     expect(mockLaunchLibrary).toHaveBeenCalledTimes(1);
     await act(async () => nativeDismiss());
@@ -1971,10 +1993,7 @@ describe("saving and deleting photos", () => {
   test("Save all continues after a library write fails and cleans both temporary files", async () => {
     await renderScreen({ photos: [buildPhoto({ id: "photo-2" }), buildPhoto()] });
     mockCreateAsset.mockRejectedValueOnce(new Error("library write failed"));
-    await userEvent.setup().press(await screen.findByRole("button", { name: "Save all photos to Photos" }));
-    await userEvent.setup().press(await screen.findByRole("checkbox", { name: "Include 2 you added" }));
-    await userEvent.setup().press(screen.getByRole("button", { name: "Save 2" }));
-    await act(async () => screen.getByTestId("save-event-dialog", { includeHiddenElements: true }).props.onDismiss());
+    await saveAll(userEvent.setup());
     expect(await screen.findByText("1 of 2 saved. The rest didn’t save; try again.")).toBeOnTheScreen();
     expect(mockCreateAsset).toHaveBeenCalledTimes(2);
     expect(mockDeleteDownload).toHaveBeenCalledTimes(2);
@@ -2087,11 +2106,7 @@ describe("saving and deleting photos", () => {
       photos: [buildPhoto({ id: "photo-2", url: "https://cdn.example.com/2.jpg" }), buildPhoto()],
     });
     await screen.findByLabelText("Photo 2, by You");
-    await userEvent.setup().press(screen.getByRole("button", { name: "Save all photos to Photos" }));
-
-    await userEvent.setup().press(await screen.findByRole("checkbox", { name: "Include 2 you added" }));
-    await userEvent.setup().press(screen.getByRole("button", { name: "Save 2" }));
-    await act(async () => screen.getByTestId("save-event-dialog", { includeHiddenElements: true }).props.onDismiss());
+    await saveAll(userEvent.setup());
     expect(await screen.findByText("2 photos saved to Photos.")).toBeOnTheScreen();
     expect(mockDownloadFile).toHaveBeenCalledWith(
       "https://cdn.example.com/2.jpg",
@@ -2346,8 +2361,9 @@ describe("saving and deleting photos", () => {
 
     mockDetailResponses({ photos: [] });
     await user.press(screen.getAllByRole("button", { name: "More" })[0]);
+    const nativeDismiss = nativeDismissOf("photo-menu-dialog");
     await user.press(screen.getByRole("button", { name: "Delete for everyone" }));
-    await act(async () => screen.getByTestId("photo-menu-dialog", { includeHiddenElements: true }).props.onDismiss());
+    await act(async () => nativeDismiss());
     await user.press(await screen.findByRole("button", { name: "Delete it" }));
 
     await waitFor(() =>
@@ -2400,6 +2416,26 @@ const leaveSlipCloser = () => {
 };
 
 describe("people and the menu", () => {
+  test.each([
+    [
+      "created it",
+      "user-2",
+      "You can’t join again while Everglow is reviewing it. It still counts as one of your events until it closes.",
+    ],
+    ["didn't create it", "user-1", "You can’t join again while Everglow is reviewing it."],
+  ])("leaving an event on hold, someone who %s", async (_, creatorId, words) => {
+    mockUser = { id: "user-2" };
+    await renderScreen({
+      event: openEvent({ creatorId, status: "UNDER_REVIEW" }),
+      participants: [organizer, participant],
+      photos: oneFrame,
+    });
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Event menu" }));
+    await user.press(screen.getByRole("button", { name: "Leave the event" }));
+    expect(await screen.findByText(words)).toBeOnTheScreen();
+  });
+
   test("a participant leaves the roll from the menu", async () => {
     mockUser = { id: "user-2" };
     const client = await renderScreen({ participants: [organizer, participant], photos: oneFrame });
@@ -3410,8 +3446,9 @@ describe("chapter 09 gallery", () => {
     expect(screen.getByText("Save this photo?")).toBeOnTheScreen();
     await user.press(screen.getByRole("checkbox", { name: "Include 1 you added" }));
     mockCreateAsset.mockRejectedValueOnce(new Error("full"));
+    const nativeDismiss = nativeDismissOf("save-event-dialog");
     await user.press(screen.getByRole("button", { name: "Save 2" }));
-    await act(async () => screen.getByTestId("save-event-dialog", { includeHiddenElements: true }).props.onDismiss());
+    await act(async () => nativeDismiss());
     await user.press(await screen.findByRole("button", { name: "Retry 1 unsaved" }));
     expect(await screen.findByText("Saved to Photos.")).toBeOnTheScreen();
     expect(mockCreateAsset).toHaveBeenCalledTimes(3);
