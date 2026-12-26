@@ -4,24 +4,24 @@ How Everglow talks. The app is drawn as a contact sheet, but the copy uses plain
 
 ## Words
 
-| In the code and API          | In the app                        | Example                                             |
-| ---------------------------- | --------------------------------- | --------------------------------------------------- |
-| event                        | event, or its name                | "Sam & Jo's wedding", "Start an event"              |
-| photo on the event           | photo                             | "148 photos", "Delete 2 photos?"                    |
-| photo in the phone's library | photo                             | "Add photos", "Saved to Photos"                     |
-| gallery open / closed        | the event is open / closed        | "This event has closed."                            |
-| gallery length               | duration: 3, 7, 14 or 30 days     | "Duration"                                          |
-| organizer                    | organizer                         | "Only organizers can do that."                      |
-| participant                  | participant                       | "Join and add photos"                               |
-| viewer                       | viewer                            | "Join to look"                                      |
-| member, members              | in the event                      | "You're already in this event."                     |
-| invite link, QR code         | invite                            | "Reset which invite?"                               |
-| deactivate                   | end the event                     | "End the event now, or wait for it to close."       |
-| uploading                    | uploading                         | "2 of 5 uploaded"                                   |
-| upload failed                | didn't take                       | "Didn't take. Retry."                               |
-| storage                      | space, with the real numbers      | "Only space for 3 of 5. 0.1 GB left."               |
-| profile                      | profile                           | "Finish setting up your profile"                    |
-| under review                 | on hold                           | "This event is on hold while Everglow reviews it."  |
+| In the code and API          | In the app                    | Example                                            |
+| ---------------------------- | ----------------------------- | -------------------------------------------------- |
+| event                        | event, or its name            | "Sam & Jo's wedding", "Start an event"             |
+| photo on the event           | photo                         | "148 photos", "Delete 2 photos?"                   |
+| photo in the phone's library | photo                         | "Add photos", "Saved to Photos"                    |
+| gallery open / closed        | the event is open / closed    | "This event has closed."                           |
+| gallery length               | duration: 3, 7, 14 or 30 days | "Duration"                                         |
+| organizer                    | organizer                     | "Only organizers can do that."                     |
+| participant                  | participant                   | "Join and add photos"                              |
+| viewer                       | viewer                        | "Join to look"                                     |
+| member, members              | in the event                  | "You're already in this event."                    |
+| invite link, QR code         | invite                        | "Reset which invite?"                              |
+| deactivate                   | end the event                 | "End the event now, or wait for it to close."      |
+| uploading                    | uploading                     | "2 of 5 uploaded"                                  |
+| upload failed                | didn't take                   | "Didn't take. Retry."                              |
+| storage                      | space, with the real numbers  | "Only space for 3 of 5. 0.1 GB left."              |
+| profile                      | profile                       | "Finish setting up your profile"                   |
+| under review                 | on hold                       | "This event is on hold while Everglow reviews it." |
 
 ### The product in one line
 
@@ -57,10 +57,10 @@ If a word could leave someone unsure what will happen, pick a plainer one.
 Screens stay light. Before adding a line, check what the screen already says.
 
 - One short label per section ("Duration"), not a label plus an explanation.
-- Don't say the same thing twice: if the boxes say "A week · 7 days", the heading doesn't need "how long people can add photos".
+- Don't say the same thing twice: if the line below says "Photos kept until Fri, 15 Jan", the heading doesn't need "how long people can add photos".
 - Prefer showing over labelling: the cover is a print pinned to the event's label, not a section with a heading.
 - No hints for what people will see for themselves ("Shows on Home, the invite and the top of the event").
-- Keep the one fact people need to decide: "Photos removed Sat 14.11".
+- Keep the one fact people need to decide: "Photos kept until Sat, 14 Nov, then deleted for everyone".
 - The drawings can be wordier than this; cut to this rule and note the difference in the PR.
 
 ## Push notifications
@@ -69,17 +69,16 @@ Copy lives in `api/src/notifications/notification-catalogue.ts`. Same tone as th
 exclamation marks, no reporter name, event title, or other text a person typed (the push carries ids only; the tap
 opens the event).
 
-| Type              | Title (en)                 | Body (en)                                                              |
-| ----------------- | -------------------------- | ---------------------------------------------------------------------- |
-| `TEST`            | Everglow                   | Test notification. If you can read this, notifications reach this phone. |
-| `REPORT_TO_CHECK` | A report to check          | Open the event's reports to decide.                                    |
-|                   | 20 reports to check        | 3 photos are hidden until you review them. (One: A photo is hidden until you review it.) |
-| `PHOTO_HIDDEN`    | A photo is hidden          | It stays hidden until you review it.                                   |
-| `PHOTO_REMOVED`   | A photo was removed        | One of your photos was removed from an event.                          |
-| `MEMBER_REMOVED`  | You were removed from an event | Only an organizer can let you back in.                             |
-| `GALLERY_OPENED`  | An event is open           | Add your photos.                                                       |
-|                   |                            | For a viewer: See the photos as people add them.                       |
-| `GALLERY_CLOSING` | An event closes tomorrow   | The photos are removed when it closes. Save the ones you want.         |
-|                   | An event closes today      | The photos are removed when it closes. Save the ones you want.         |
-|                   | An event closes in 7 days  | The photos are removed when it closes. Save the ones you want.         |
-
+| Type              | Title (en)                     | Body (en)                                                                                |
+| ----------------- | ------------------------------ | ---------------------------------------------------------------------------------------- |
+| `TEST`            | Everglow                       | Test notification. If you can read this, notifications reach this phone.                 |
+| `REPORT_TO_CHECK` | A report to check              | Open the event's reports to decide.                                                      |
+|                   | 20 reports to check            | 3 photos are hidden until you review them. (One: A photo is hidden until you review it.) |
+| `PHOTO_HIDDEN`    | A photo is hidden              | It stays hidden until you review it.                                                     |
+| `PHOTO_REMOVED`   | A photo was removed            | One of your photos was removed from an event.                                            |
+| `MEMBER_REMOVED`  | You were removed from an event | Only an organizer can let you back in.                                                   |
+| `GALLERY_OPENED`  | An event is open               | Add your photos.                                                                         |
+|                   |                                | For a viewer: See the photos as people add them.                                         |
+| `GALLERY_CLOSING` | An event closes tomorrow       | The photos are removed when it closes. Save the ones you want.                           |
+|                   | An event closes today          | The photos are removed when it closes. Save the ones you want.                           |
+|                   | An event closes in 7 days      | The photos are removed when it closes. Save the ones you want.                           |
