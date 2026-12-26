@@ -54,7 +54,7 @@ export const queuePendingBytes = (items: UploadItem[], photos: Pick<PhotoRespons
     const pending =
       status.kind === "waiting" ||
       status.kind === "sending" ||
-      (status.kind === "uploaded" && !onRoll.has(status.photoId));
+      (status.kind === "uploaded" && !status.listed && !onRoll.has(status.photoId));
     return pending ? sum + sizeBytes : sum;
   }, 0);
 };

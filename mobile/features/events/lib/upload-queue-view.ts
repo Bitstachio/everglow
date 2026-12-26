@@ -105,7 +105,7 @@ export const uploadingPhotos = (
       ({ status }) =>
         status.kind !== "rejected" &&
         status.kind !== "inEvent" &&
-        !(status.kind === "uploaded" && onRoll.has(status.photoId)),
+        !(status.kind === "uploaded" && (status.listed || onRoll.has(status.photoId))),
     )
     .sort(sheetOrder);
   return pending.map((item, index) => ({
