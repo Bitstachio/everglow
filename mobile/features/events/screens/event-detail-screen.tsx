@@ -48,10 +48,10 @@ const EventDetailScreen = () => {
   const insets = useSafeAreaInsets();
   const screen = useEventDetailScreen();
   const { event, frames, role, stage } = screen;
-  // Every tile drops its spoken "how to mark" hint while marking, which only a
+  // Every tile drops its spoken "how to select" hint while selecting, which only a
   // screen reader says. It can follow a moment later: the bars answer first.
   const screenReader = useScreenReader();
-  const hidesMarkHints = useDeferredValue(screen.selecting && screenReader);
+  const hidesSelectHints = useDeferredValue(screen.selecting && screenReader);
 
   if (screen.loadFailure) {
     return (
@@ -142,7 +142,7 @@ const EventDetailScreen = () => {
         eventId={event.id}
         items={sheetItems}
         selectedIds={screen.selectedIds}
-        hidesMarkHints={hidesMarkHints}
+        hidesSelectHints={hidesSelectHints}
         localFileFor={screen.localFileFor}
         onOpen={screen.onOpenFrame}
         onSelect={screen.onSelectFrame}
@@ -166,6 +166,10 @@ const EventDetailScreen = () => {
                 filterActive={screen.filterActive}
                 showFilter={count > 0}
                 onFilterPress={screen.onOpenFilters}
+                // Whoever sees a photo can save and share it, so there is always something to select it for.
+                onSelectPress={frames.length > 0 ? screen.onStartSelection : undefined}
+                selecting={screen.selecting}
+                selectDisabled={!screen.canSelect}
               />
             ) : null}
           </EventPageHeader>
@@ -232,10 +236,11 @@ const EventDetailScreen = () => {
           style={{ paddingTop: insets.top }}
         >
           <TopBar
-            title={t(role === "organizer" ? "gallery.markedOrganizer" : "gallery.marked", {
-              count: screen.selectedCount,
-              mine: screen.selectedMineCount,
-            })}
+            title={
+              screen.selectedCount === 0
+                ? t("gallery.selectPhotos")
+                : t("gallery.selected", { count: screen.selectedCount })
+            }
             left={
               <Button
                 title={t("common:actions.cancel")}
