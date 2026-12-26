@@ -106,6 +106,20 @@ test.each([
   expect(screen.queryByText(/0 photos/)).not.toBeOnTheScreen();
 });
 
+test.each([
+  { who: "a participant", accessLevel: "PARTICIPANT", photoCount: 0, meta: "Participant" },
+  { who: "an organizer", accessLevel: "ORGANIZER", photoCount: 8, meta: "Participant · 8 photos" },
+] as const)("to $who, the sheet of someone they blocked says $meta", async ({ accessLevel, photoCount, meta }) => {
+  mockFindOne.mockResolvedValue({ data: { data: buildEvent({ galleryState: "OPEN", accessLevel }) } });
+  mockGetParticipants.mockResolvedValue({
+    data: { data: [organizer, { ...grace, isBlockedByCaller: true, photoCount }] },
+  });
+  await renderScreen();
+  await userEvent.setup().press(await screen.findByRole("button", { name: /Grace Hopper/ }));
+
+  expect(within(screen.getByTestId("person-menu")).getByText(meta)).toBeOnTheScreen();
+});
+
 test("a role change refused because you're no longer an organizer takes the organizer's actions away", async () => {
   await renderScreen();
   const user = userEvent.setup();

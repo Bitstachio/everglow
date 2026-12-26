@@ -11,7 +11,7 @@ type PersonMenuProps = {
   person: EventParticipantResponseDto;
   /** Their role in edge print: "Participant". */
   roleLabel: string;
-  /** Off once the event's photos are gone or hidden: the API then counts 0 for everyone. */
+  /** Off when their photos are gone, or hidden from the viewer: the API then counts 0. */
   showsPhotoCount: boolean;
   onReport: () => void;
   onBlock: () => void;

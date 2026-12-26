@@ -103,7 +103,11 @@ export const useEventPeopleScreen = () => {
     showInvite: isOrganizer && event?.galleryState !== "CLOSED",
     sheet: openSheet,
     person,
-    showsPhotoCount: event?.galleryState !== "CLOSED" && event?.status !== "SUSPENDED",
+    // An organizer still sees the photos of someone they blocked.
+    showsPhotoCount:
+      event?.galleryState !== "CLOSED" &&
+      event?.status !== "SUSPENDED" &&
+      (role === "organizer" || !person?.isBlockedByCaller),
     draftAccess: draftAccess ?? person?.accessLevel ?? "PARTICIPANT",
     canChangeRole: canManagePerson,
     canRemovePerson: canManagePerson && person?.accessLevel !== "ORGANIZER",
