@@ -98,16 +98,24 @@ const PALETTES = [
   ["#2a1020", "#8c3560", "#f29b8b"],
 ];
 
-/** A made-up photo: soft light in one of a few palettes, always the same for the same number. */
+/** A phone's portrait and landscape, and a screenshot. */
+const SHAPES = [
+  [900, 1200],
+  [1200, 800],
+  [900, 1950],
+] as const;
+
+/** A made-up photo: soft light in one of a few palettes and shapes, always the same for the same number. */
 export const drawPhoto = (n: number) => {
+  const [width, height] = SHAPES[n % 7 === 6 ? 2 : n % 2];
   const [dark, middle, light] = PALETTES[n % PALETTES.length];
   const pick = (k: number) => (Math.sin((n + 1) * 91.7 + k * 37.3) + 1) / 2;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900" viewBox="0 0 900 900">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
 <defs><linearGradient id="g" gradientTransform="rotate(${Math.round(pick(1) * 90)})">
 <stop offset="0" stop-color="${dark}"/><stop offset=".6" stop-color="${middle}"/><stop offset="1" stop-color="${light}"/>
 </linearGradient><radialGradient id="l">
 <stop offset="0" stop-color="${light}" stop-opacity=".9"/><stop offset="1" stop-color="${light}" stop-opacity="0"/>
 </radialGradient></defs>
-<rect width="900" height="900" fill="url(#g)"/>
-<circle cx="${pick(2) * 900}" cy="${pick(3) * 900}" r="400" fill="url(#l)"/></svg>`;
+<rect width="${width}" height="${height}" fill="url(#g)"/>
+<circle cx="${pick(2) * width}" cy="${pick(3) * height}" r="400" fill="url(#l)"/></svg>`;
 };

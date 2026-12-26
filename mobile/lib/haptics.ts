@@ -4,3 +4,8 @@ import * as Haptics from "expo-haptics";
 export const tick = () => {
   void Haptics.selectionAsync().catch(() => undefined);
 };
+
+/** The light knock of something lifting off the page under the finger. */
+export const lift = () => {
+  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+};

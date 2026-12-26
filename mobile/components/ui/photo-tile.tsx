@@ -1,7 +1,7 @@
 import { colorTokens } from "@/theme/tokens";
 import { WarningCircle } from "phosphor-react-native";
-import { useState } from "react";
-import { Pressable, View, type LayoutChangeEvent, type PressableProps } from "react-native";
+import { useState, type ComponentProps } from "react";
+import { Animated, Pressable, View, type LayoutChangeEvent, type PressableProps } from "react-native";
 import { AppIcon } from "./app-icon";
 import { GreasePencil } from "./grease-pencil";
 import { Photo } from "./photo";
@@ -25,6 +25,10 @@ type PhotoTileProps = Omit<PressableProps, "children"> & {
    */
   placeholderUri?: string;
   onPreviewReady?: () => void;
+  /** Once a picture has loaded, with its own size. */
+  onPhotoLoad?: ComponentProps<typeof RetryingPhoto>["onLoad"];
+  /** Moves the photo within its place, such as while it is held. */
+  photoStyle?: ComponentProps<typeof Animated.View>["style"];
   /** Internal position on the roll, used to seed the pencil marks. */
   number: number;
   /** Seeds the selection ring, so each photo keeps its own ring however often it's marked. Defaults to `number`. */
@@ -67,6 +71,8 @@ export const PhotoTile = ({
   mayBeLate,
   placeholderUri,
   onPreviewReady,
+  onPhotoLoad,
+  photoStyle,
   number,
   ringSeed,
   selected = false,
@@ -89,47 +95,50 @@ export const PhotoTile = ({
       {...props}
     >
       <View onLayout={onLayout} className={`aspect-square w-full ${selected ? "p-2" : ""}`.trim()}>
-        <View className="h-full w-full overflow-hidden bg-frame-empty">
-          {placeholderUri ? (
-            <Photo
-              testID="photo-tile-placeholder"
-              source={{ uri: placeholderUri }}
+        <Animated.View style={[{ width: "100%", height: "100%" }, photoStyle]}>
+          <View className="h-full w-full overflow-hidden bg-frame-empty">
+            {placeholderUri ? (
+              <Photo
+                testID="photo-tile-placeholder"
+                source={{ uri: placeholderUri }}
+                contentFit="cover"
+                className="absolute inset-0 h-full w-full"
+              />
+            ) : null}
+            <RetryingPhoto
+              testID="photo-tile-photo"
+              uri={uri}
+              onDisplay={onPreviewReady}
+              onLoad={onPhotoLoad}
+              cacheKey={cacheKey}
+              fallback={fallback}
+              mayBeLate={mayBeLate}
               contentFit="cover"
-              className="absolute inset-0 h-full w-full"
+              cachePolicy="memory-disk"
+              transition={FADE_MS}
+              blurRadius={uploading ? uploadingLook(amount).blurRadius : undefined}
+              className="h-full w-full"
             />
-          ) : null}
-          <RetryingPhoto
-            testID="photo-tile-photo"
-            uri={uri}
-            onDisplay={onPreviewReady}
-            cacheKey={cacheKey}
-            fallback={fallback}
-            mayBeLate={mayBeLate}
-            contentFit="cover"
-            cachePolicy="memory-disk"
-            transition={FADE_MS}
-            blurRadius={uploading ? uploadingLook(amount).blurRadius : undefined}
-            className="h-full w-full"
-          />
-          {uploading ? (
-            <View
-              testID="photo-uploading"
-              className="absolute inset-0 bg-developer"
-              style={{ opacity: uploadingLook(amount).castOpacity }}
-            />
-          ) : null}
-          {crossed ? <View testID="photo-crossed" className="absolute inset-0 bg-scrim" /> : null}
-          {crossed ? (
-            <View
-              testID="photo-upload-error"
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-              className="absolute right-1 top-1 rounded-full bg-ground p-1"
-            >
-              <AppIcon icon={WarningCircle} size="xs" color={colorTokens.text} />
-            </View>
-          ) : null}
-        </View>
+            {uploading ? (
+              <View
+                testID="photo-uploading"
+                className="absolute inset-0 bg-developer"
+                style={{ opacity: uploadingLook(amount).castOpacity }}
+              />
+            ) : null}
+            {crossed ? <View testID="photo-crossed" className="absolute inset-0 bg-scrim" /> : null}
+            {crossed ? (
+              <View
+                testID="photo-upload-error"
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                className="absolute right-1 top-1 rounded-full bg-ground p-1"
+              >
+                <AppIcon icon={WarningCircle} size="xs" color={colorTokens.text} />
+              </View>
+            ) : null}
+          </View>
+        </Animated.View>
         {crossed && size > 0 ? (
           <View className="absolute inset-0">
             <GreasePencil mark="cross" width={size} height={size} seed={number} drawOn />

@@ -482,7 +482,7 @@ export const useEventDetailScreen = () => {
     setBlockTarget({ userId: uploader.userId, name: uploader.name || t("people.unknown") });
   };
 
-  // What each option on a photo in the grid does, from a screen reader's actions.
+  // What each option on a photo in the grid does, from its preview or a screen reader's actions.
   // Read when one is chosen, so every tile keeps the handler it has.
   const photoOptions = useRef<Record<PhotoOption, (frame: GalleryPhoto) => void> | null>(null);
   useLayoutEffect(() => {

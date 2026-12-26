@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { FlatList, View, type RefreshControlProps } from "react-native";
 import type { GalleryPhoto } from "../lib/event-page";
+import type { HeldTile } from "../lib/hold-preview";
 import type { PhotoOption, PhotoRights } from "../lib/photo-options";
 import type { UploadingPhoto } from "../lib/upload-queue-view";
 import { GalleryTile } from "./gallery-tile";
@@ -30,8 +31,9 @@ type TileProps = {
   /** The local file of a photo just added from this phone. */
   localFileFor: (photoId: string) => string | undefined;
   rights: PhotoRights;
+  givesWay: () => boolean;
   onOpen: (frame: GalleryPhoto) => void;
-  onSelect: (frame: GalleryPhoto) => void;
+  onHold: (frame: GalleryPhoto, tile: HeldTile) => void;
   onOption: (option: PhotoOption, frame: GalleryPhoto) => void;
   onPreviewReady: (photoId: string) => void;
   onOpenUploads: () => void;
@@ -47,6 +49,8 @@ type GalleryGridProps = TileProps & {
   onEndReached: () => void;
   /** Room under the last line, so it clears the controls over the foot of the page. */
   bottomSpace: number;
+  /** Off while a photo is held above it: the same finger must not scroll what is under it. */
+  scrollEnabled: boolean;
 };
 
 const Block = ({ items, ...tile }: TileProps & { items: GridItem[] }) => (
@@ -61,7 +65,8 @@ const Block = ({ items, ...tile }: TileProps & { items: GridItem[] }) => (
           hidesSelectHint={tile.hidesSelectHints}
           onOpen={tile.onOpen}
           rights={tile.rights}
-          onSelect={tile.onSelect}
+          givesWay={tile.givesWay}
+          onHold={tile.onHold}
           onOption={tile.onOption}
           onPreviewReady={tile.onPreviewReady}
         />
@@ -88,6 +93,7 @@ export const GalleryGrid = ({
   refreshControl,
   onEndReached,
   bottomSpace,
+  scrollEnabled,
   ...tile
 }: GalleryGridProps) => (
   <FlatList
@@ -100,6 +106,7 @@ export const GalleryGrid = ({
     ListFooterComponent={footer}
     contentContainerStyle={{ paddingBottom: bottomSpace }}
     refreshControl={refreshControl}
+    scrollEnabled={scrollEnabled}
     onEndReached={onEndReached}
     // The next page is asked for a screen early, so a steady scroll doesn't reach the end.
     onEndReachedThreshold={1}
