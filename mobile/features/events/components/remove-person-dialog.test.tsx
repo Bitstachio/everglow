@@ -20,7 +20,7 @@ test.each([
   await open(frameCount, reportedFrame);
   expect(screen.getByRole("header", { name: title })).toBeOnTheScreen();
   expect(screen.getByText("Keep their photo")).toBeOnTheScreen();
-  expect(screen.getByText("It stays in the event, still signed by Grace")).toBeOnTheScreen();
+  expect(screen.getByText("Everyone keeps it until the event closes")).toBeOnTheScreen();
   expect(screen.getByText("Delete it too")).toBeOnTheScreen();
   expect(screen.getByText("It’s removed for everyone")).toBeOnTheScreen();
 });
@@ -29,7 +29,26 @@ test("the choices speak of several photos as them", async () => {
   await open(12);
   expect(screen.getByRole("header", { name: "What about their 12 photos?" })).toBeOnTheScreen();
   expect(screen.getByText("Keep their photos")).toBeOnTheScreen();
-  expect(screen.getByText("They stay in the event, still signed by Grace")).toBeOnTheScreen();
+  expect(screen.getByText("Everyone keeps them until the event closes")).toBeOnTheScreen();
   expect(screen.getByText("Delete them too")).toBeOnTheScreen();
   expect(screen.getByText("All 12 are removed for everyone")).toBeOnTheScreen();
+});
+
+test.each([
+  ["no photos", 0, false],
+  ["photos", 12, false],
+  ["a reported photo and others", 3, true],
+])("says they leave now and who can let them back in: %s", async (_, frameCount, reportedFrame) => {
+  await open(frameCount, reportedFrame);
+  expect(screen.getByText("They leave the event now. Only an organizer can let them back in.")).toBeOnTheScreen();
+});
+
+test("a report on their only photo says it all in one line", async () => {
+  await open(1, true);
+  expect(
+    screen.getByText(
+      "They leave the event now, and the reported photo is removed. Only an organizer can let them back in.",
+    ),
+  ).toBeOnTheScreen();
+  expect(screen.queryByText("They leave the event now. Only an organizer can let them back in.")).toBeNull();
 });
