@@ -459,7 +459,7 @@
     "select": "Select",
     "selectPhotos": "Select photos",
     "deselect": "Deselect",
-    "selectHint": "Use actions to select it.",
+    "optionsHint": "Use actions to save, share or select it.",
     "saveTitle_one": "Save this photo?",
     "saveTitle_other": "Save {{count}} photos?"
   }
