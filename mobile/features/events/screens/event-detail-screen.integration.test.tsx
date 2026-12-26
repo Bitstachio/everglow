@@ -458,13 +458,13 @@ describe("under the event's name", () => {
 
   test("shows until the gallery closes, for organizers and participants", async () => {
     await renderScreen({ event: openEvent(windowed) });
-    expect(await screen.findByText("until Fri, 27 Nov")).toBeOnTheScreen();
+    expect(await screen.findByText("Photos kept until Fri, 27 Nov")).toBeOnTheScreen();
     expect(screen.queryByText(/14 Nov|14 days/)).not.toBeOnTheScreen();
 
     await screen.unmount();
     mockUser = { id: "user-2" };
     await renderScreen({ event: openEvent(windowed), participants: [organizer, participant] });
-    expect(await screen.findByText("until Fri, 27 Nov")).toBeOnTheScreen();
+    expect(await screen.findByText("Photos kept until Fri, 27 Nov")).toBeOnTheScreen();
   });
 
   test("names the event's last day, not the phone's, when the event is in another time zone", async () => {
@@ -472,14 +472,14 @@ describe("under the event's name", () => {
     await renderScreen({
       event: openEvent({ ...windowed, timezone: "Asia/Kathmandu", galleryClosesAt: "2026-11-27T18:14:59.999Z" }),
     });
-    expect(await screen.findByText("until Fri, 27 Nov")).toBeOnTheScreen();
+    expect(await screen.findByText("Photos kept until Fri, 27 Nov")).toBeOnTheScreen();
   });
 
-  test("shows the same close time on an upcoming event", async () => {
+  test("says when an upcoming event opens and how long its photos stay", async () => {
     await renderScreen({
       event: buildEvent({ galleryState: "UPCOMING", ...windowed }),
     });
-    expect(await screen.findByText("until Fri, 27 Nov")).toBeOnTheScreen();
+    expect(await screen.findByText("Opens Sat, 14 Nov · photos until Fri, 27 Nov")).toBeOnTheScreen();
     expect(await screen.findByText(/Opens in/)).toBeOnTheScreen();
   });
 
