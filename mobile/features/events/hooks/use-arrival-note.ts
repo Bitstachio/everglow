@@ -29,8 +29,10 @@ export const ARRIVAL_NOTE_MS = 4000;
  * The note a roll shows when an invite opened it (06.6, 06.7), read from
  * the route: `arrival=joined&place=25` or `arrival=already`. It goes after a
  * few seconds and takes the params with it, so coming back doesn't repeat it.
+ * An invite never changes a role, so someone who can only look (`viewsOnly`) is
+ * told who can change that, in case they came to add photos.
  */
-export const useArrivalNote = (): string | null => {
+export const useArrivalNote = (viewsOnly = false): string | null => {
   const { t, i18n } = useTranslation("join");
   const { arrival, place } = useLocalSearchParams<{ arrival?: string; place?: string }>();
   const [dismissed, setDismissed] = useState(false);
@@ -45,7 +47,7 @@ export const useArrivalNote = (): string | null => {
   }, [arrival]);
 
   if (dismissed) return null;
-  if (arrival === "already") return t("arrived.already");
+  if (arrival === "already") return t(viewsOnly ? "arrived.alreadyViewer" : "arrived.already");
   if (arrival !== "joined") return null;
   const count = Number(place);
   return Number.isInteger(count) && count > 0

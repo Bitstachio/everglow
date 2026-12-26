@@ -2,7 +2,7 @@ import { Display } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { Photo } from "@/components/ui/photo";
 import { useHeldLink } from "@/hooks/use-held-link";
-import { View } from "react-native";
+import { Text, View } from "react-native";
 import { getEventCoverCacheKey } from "./event-cover";
 
 type EventHeaderProps = {
@@ -10,6 +10,8 @@ type EventHeaderProps = {
   /** Null before an organizer sets one, and while the roll is suspended. */
   uri: string | null;
   title: string;
+  /** What the organizer wrote about the event, in full under the name. */
+  description?: string | null;
   /** Edge print under the name: when the gallery closes. Absent when it never closes. */
   sub?: string | null;
   /** Upcoming: the cover is dimmed, the frames still unexposed (07.1). The name stays bright. */
@@ -46,8 +48,8 @@ const Fade = () => (
   />
 );
 
-/** The top of the roll: its cover, its name over the cover's foot, and when the gallery closes. */
-export const EventHeader = ({ eventId, uri, title, sub, dim = false }: EventHeaderProps) => (
+/** The top of the roll: its cover, its name over the cover's foot, its description, and when the gallery closes. */
+export const EventHeader = ({ eventId, uri, title, description, sub, dim = false }: EventHeaderProps) => (
   <View>
     <View
       accessibilityElementsHidden
@@ -60,6 +62,7 @@ export const EventHeader = ({ eventId, uri, title, sub, dim = false }: EventHead
     </View>
     <View className="px-5" style={{ paddingTop: COVER_HEIGHT - 52 }}>
       <Display variant="event">{title}</Display>
+      {description ? <Text className="mt-2 font-sans text-body text-text">{description}</Text> : null}
       {sub ? (
         // Wraps on a narrow phone or with large text rather than cutting the last day.
         <EdgePrint className="mt-2.5">{sub}</EdgePrint>

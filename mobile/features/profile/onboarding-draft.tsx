@@ -1,8 +1,10 @@
 import { useAuth } from "@/context/auth-context";
 import { createContext, useContext, useState, type ReactNode } from "react";
+import { usernameFromName } from "./lib/username";
 
 type OnboardingDraft = {
   name: string;
+  /** Made from the name until the person edits it or picks a free one. */
   username: string;
   acceptedTerms: boolean;
   setName: (name: string) => void;
@@ -30,7 +32,9 @@ export const OnboardingDraftProvider = ({
 }) => {
   const { identity } = useAuth();
   const [name, setName] = useState(() => initial?.name ?? nameFromIdentity(identity?.name));
-  const [username, setUsername] = useState(initial?.username ?? "");
+  // Null until the person chooses one: then it no longer changes with the name.
+  const [chosenUsername, setUsername] = useState<string | null>(initial?.username ?? null);
+  const username = chosenUsername ?? usernameFromName(name);
   const [acceptedTerms, setAcceptedTerms] = useState(initial?.acceptedTerms ?? false);
 
   return (

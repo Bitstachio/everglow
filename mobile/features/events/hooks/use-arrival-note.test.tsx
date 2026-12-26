@@ -14,7 +14,7 @@ beforeEach(() => {
   mockSetParams.mockReset();
 });
 
-const render = () => renderHook(() => useArrivalNote(), { wrapper: I18nProvider });
+const render = (viewsOnly = false) => renderHook(() => useArrivalNote(viewsOnly), { wrapper: I18nProvider });
 
 test.each([
   ["1", "You’re in the event · 1st"],
@@ -38,6 +38,12 @@ test("says when they were already on the roll", async () => {
   mockParams = { arrival: "already" };
   const { result } = await render();
   expect(result.current).toBe("You’re already in this event");
+});
+
+test("tells someone who can only look who can let them add photos", async () => {
+  mockParams = { arrival: "already" };
+  const { result } = await render(true);
+  expect(result.current).toBe("You’re in as a viewer. An organizer can let you add photos.");
 });
 
 test("shows nothing on a roll opened any other way", async () => {
