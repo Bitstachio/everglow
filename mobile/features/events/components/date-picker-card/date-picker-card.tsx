@@ -1,5 +1,4 @@
 import { AppIcon } from "@/components/ui/app-icon";
-import { Button } from "@/components/ui/button";
 import { Display } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { IconButton } from "@/components/ui/icon-button";
@@ -16,21 +15,19 @@ import { useDatePickerCard } from "./use-date-picker-card";
 export type DatePickerCardProps = {
   /** Edge print above the month, unless the sheet has a title. */
   edge?: string;
-  /** The day chosen when the calendar opens, and the month it opens on. */
+  /** The chosen day. The calendar opens on its month. */
   day: Date;
   /** The first day that can be picked; today when left out. */
   earliest?: Date;
   /** The last day that can be picked. */
   latest: Date;
-  /** The days to shade once `day` is picked, for a day that is one end of a range. */
-  windowFor?: (day: Date) => CalendarOptions["window"];
-  /** Optional lines above the button for the day picked so far, such as who will see the new date. */
-  noteFor?: (day: Date) => ReactNode;
-  /** The button: "Set Sat, 7 Nov" / "Move to Sat, 14 Nov". Without it, the first tap on a day sets it. */
-  setLabel?: (day: string) => string;
-  onSet: (day: Date) => void;
-  /** Disable the button while a move is saving. */
-  isSetting?: boolean;
+  /** The days to shade, when `day` is one end of a range. */
+  window?: CalendarOptions["window"];
+  /** Optional lines under the days, such as who will see the new date. */
+  note?: ReactNode;
+  onPick: (day: Date) => void;
+  /** The first tap chooses the day; later taps do nothing. */
+  once?: boolean;
 };
 
 const DAY_CLASSES: Record<CalendarDayState, { cell: string; text: string }> = {
@@ -98,31 +95,20 @@ const MonthGrid = ({ month, width, onPick, ...options }: MonthGridProps) => {
 };
 
 /**
- * The app's calendar: a month of days, with the chosen day lit. It keeps the
- * tapped day and the month to itself and hands the day over when it is set: by
- * its button, or by the tap itself. `DatePickerSheet` puts it in its own sheet;
- * inside another sheet, show it as a nested step.
+ * The app's calendar: a month of days, with the chosen day lit. The sheet
+ * around it keeps the day, and has the button that sets it if there is one.
+ * `DatePickerSheet` puts it in its own sheet; inside another sheet, show it as
+ * a nested step.
  */
-export const DatePickerCard = ({
-  edge,
-  day,
-  earliest,
-  latest,
-  windowFor,
-  noteFor,
-  setLabel,
-  onSet,
-  isSetting = false,
-}: DatePickerCardProps) => {
+export const DatePickerCard = ({ edge, day, earliest, latest, window, note, onPick, once }: DatePickerCardProps) => {
   const { t } = useTranslation("create");
-  const { firstDay, picked, pick, month, months, onPrevious, onNext, pageWidth, strip } = useDatePickerCard({
+  const { firstDay, pick, month, months, onPrevious, onNext, pageWidth, strip } = useDatePickerCard({
     day,
     earliest,
     latest,
-    onTap: setLabel ? undefined : onSet,
+    onPick,
+    once,
   });
-  const window = windowFor?.(picked);
-  const note = noteFor?.(picked);
 
   return (
     <View>
@@ -157,7 +143,7 @@ export const DatePickerCard = ({
               key={index}
               month={shown}
               width={pageWidth}
-              selected={picked}
+              selected={day}
               window={window}
               earliest={firstDay}
               latest={latest}
@@ -170,18 +156,6 @@ export const DatePickerCard = ({
       </ScrollView>
 
       {note ? <View className="mt-3.5">{note}</View> : null}
-
-      {setLabel ? (
-        <View className="mt-4">
-          <Button
-            testID="date-picker-set"
-            title={setLabel(formatDate(picked))}
-            onPress={() => onSet(picked)}
-            isLoading={isSetting}
-            disabled={isSetting}
-          />
-        </View>
-      ) : null}
     </View>
   );
 };

@@ -2,13 +2,13 @@ import { PhotoCropModal } from "@/components/photo-crop-modal";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { Display } from "@/components/ui/display";
-import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
+import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { IndexRow } from "@/components/ui/index-row";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { COVER_ASPECT } from "../lib/cover-image";
 import { DeleteEventDialog } from "../components/delete-event-dialog";
@@ -138,26 +138,28 @@ const EventSettingsScreen = () => {
         kind="confirm"
         accessibilityLabel={film.heading}
         dismissible={!film.isSaving}
-      >
-        <DurationChoice
-          heading={film.heading}
-          options={film.options}
-          selected={film.selected}
-          onSelect={film.onSelect}
-          closesAfter={film.closesAfter}
-        />
-        {film.error ? (
-          <Text accessibilityRole="alert" className="mt-3 font-sans text-body text-pencil">
-            {film.error}
-          </Text>
-        ) : null}
-        <View className="mt-4">
+        footer={
           <Button
             title={film.saveLabel}
             onPress={film.onSave}
             isLoading={film.isSaving}
             disabled={film.isSaving || !film.canSave}
           />
+        }
+      >
+        <View className="gap-6 pb-6">
+          <DurationChoice
+            heading={film.heading}
+            options={film.options}
+            selected={film.selected}
+            onSelect={film.onSelect}
+            closesAfter={film.closesAfter}
+          />
+          {film.error ? (
+            <Text accessibilityRole="alert" className="mt-3 font-sans text-body text-pencil">
+              {film.error}
+            </Text>
+          ) : null}
         </View>
       </BottomSheet>
 
