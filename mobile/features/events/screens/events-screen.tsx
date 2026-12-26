@@ -136,7 +136,7 @@ const EventsScreen = () => {
     <View testID="home-filters-empty" className="mt-9.5 px-5">
       <Display dim={t("filters.noMatches.body")}>{t("filters.noMatches.title")}</Display>
       <View className="mt-6">
-        <Button title={t("filters.reset")} variant="secondary" onPress={filters.clearFilters} />
+        <Button title={t("filters.clear")} variant="secondary" onPress={filters.clearFilters} />
       </View>
     </View>
   ) : null;

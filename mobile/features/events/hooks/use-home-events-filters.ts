@@ -42,7 +42,7 @@ export const useHomeEventsFilters = () => {
       setApplied(draft);
       setVisible(false);
     },
-    /** Clears draft and applied together (empty-state Reset). */
+    /** Clears draft and applied together (empty-state Clear filters). */
     clearFilters: () => {
       setDraft(DEFAULT_HOME_EVENTS_FILTERS);
       setApplied(DEFAULT_HOME_EVENTS_FILTERS);

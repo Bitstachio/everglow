@@ -19,7 +19,8 @@
     "noMatches": {
       "title": "No matching events.",
       "body": "Clear or change filters to see your events again."
-    }
+    },
+    "clear": "Clear filters"
   },
   "failedTitle": "Couldn’t load your events",
   "firstRun": {
