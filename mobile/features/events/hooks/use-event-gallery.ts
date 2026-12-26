@@ -19,6 +19,7 @@ import {
 import { galleryFilterKey, type GalleryFilters } from "../lib/gallery-filters";
 import type { GalleryPhoto } from "../lib/event-page";
 import { without } from "../lib/photo-deletes";
+import { canDeletePhoto, type PhotoRights } from "../lib/photo-options";
 import type { PhotoResponseDto } from "../types";
 
 type Props = {
@@ -124,8 +125,12 @@ export const useEventGallery = ({
   const openFrame = (enabled && visibleFrames.find((frame) => frame.photo.id === openId)) || null;
   const selectedPhotos = enabled && marked ? marked.filter((photo) => !deleted.has(photo.id)) : [];
   const selectedIds = new Set(selectedPhotos.map((photo) => photo.id));
-  const deletable = (photo: PhotoResponseDto) =>
-    canDelete && (canDeleteOthers || (!!userId && photo.addedById === userId));
+  // The same object until one of them changes: every tile is given it.
+  const rights = useMemo<PhotoRights>(
+    () => ({ userId, canDelete, canDeleteOthers }),
+    [userId, canDelete, canDeleteOthers],
+  );
+  const deletable = (photo: PhotoResponseDto) => canDeletePhoto(photo, rights);
   const selectedDeletable = selectedPhotos.filter(deletable);
   // One that is still marked can be saved again from there.
   const shownUnsaved = enabled ? unsaved.filter((id) => !deleted.has(id) && !selectedIds.has(id)) : [];
@@ -422,7 +427,6 @@ export const useEventGallery = ({
     saveCount: saveCandidates.length,
     ownPhotoCount: saveAllPhotos?.filter((photo) => photo.addedById === userId).length ?? 0,
     deleteTargets: enabled ? deleteTargets : null,
-    openFrameIsDeletable: !!openFrame && deletable(openFrame.photo),
     onOpenFrame,
     onCloseFrame: () => {
       setOpenId(null);
@@ -431,6 +435,7 @@ export const useEventGallery = ({
     onMoveFrame: setOpenId as (id: string) => void,
     onRetryFrame,
     onSelectFrame: toggle,
+    rights,
     /** Selection with nothing selected yet: from Select, or to free up space. */
     onStartSelection: () => {
       if (enabled && !busy) setMarked((previous) => previous ?? []);
@@ -451,9 +456,7 @@ export const useEventGallery = ({
       pendingSave.current = null;
       if (ids) save(ids, "batch");
     },
-    onSaveFrame: () => {
-      if (openFrame) save([openFrame.photo.id], "frame");
-    },
+    onSaveFrame: (frame: GalleryPhoto) => save([frame.photo.id], "frame"),
     onSaveSelection: () =>
       save(
         selectedPhotos.map((photo) => photo.id),
@@ -469,12 +472,10 @@ export const useEventGallery = ({
     onStopExport: () => {
       if (busy === "save" || busy === "share") job.current?.abort();
     },
-    onShareFrame: () => {
-      if (openFrame) share([openFrame.photo.id]);
-    },
+    onShareFrame: (frame: GalleryPhoto) => share([frame.photo.id]),
     onShareSelection: () => share(selectedPhotos.map((photo) => photo.id)),
-    onDeleteFrame: () => {
-      if (openFrame && deletable(openFrame.photo)) setDeleteTargets([openFrame.photo]);
+    onDeleteFrame: (frame: GalleryPhoto) => {
+      if (deletable(frame.photo)) setDeleteTargets([frame.photo]);
     },
     onDeleteSelection: () => setDeleteTargets(selectedDeletable),
     onCancelDelete: () => setDeleteTargets(null),

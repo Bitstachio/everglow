@@ -4,7 +4,7 @@
     "name": "Name",
     "namePlaceholder": "Sam & Jo’s wedding",
     "nameA11y": "Event name",
-    "editA11y": "When it happens: {{when}}. Change",
+    "editA11y": "When it starts: {{when}}. Change",
     "days": {
       "today": "Today",
       "tomorrow": "Tomorrow"
@@ -18,22 +18,14 @@
   "duration": {
     "heading": "Duration",
     "unit": "days",
-    "names": {
-      "3": "Weekend",
-      "7": "A week",
-      "14": "Two weeks",
-      "30": "A month"
-    },
-    "days": "{{count}} days",
-    "a11y": "{{name}}, {{count}} days",
-    "removed": "Photos kept until <value>{{closes}}</value>"
+    "a11y": "{{count}} days, until {{closes}}",
+    "kept": "Photos kept until <value>{{closes}}</value>, then deleted for everyone"
   },
   "when": {
     "heading": "When",
-    "edge": "When it happens",
+    "edge": "When it starts",
     "previousMonth": "Previous month",
     "nextMonth": "Next month",
-    "set": "Set {{day}}",
     "unavailable": "{{day}}, can’t be picked"
   },
   "cover": {

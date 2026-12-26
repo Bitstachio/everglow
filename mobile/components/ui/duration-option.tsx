@@ -4,43 +4,25 @@ import { EdgePrint } from "./edge-print";
 type DurationOptionProps = Omit<PressableProps, "children"> & {
   /** The gallery length in days: 3, 7, 14 or 30. */
   days: number;
-  /** Edge print under the number, for example "day roll". */
+  /** Edge print under the number: "days". */
   label: string;
-  /** Edge print at the top of the box, for example "Weekend". */
-  name?: string;
   selected?: boolean;
   accessibilityLabel: string;
 };
 
 /**
- * Choosing how long a gallery stays open is picking a box of film. Four sit
- * in a row (`flex-1` each, `gap-2`); the chosen one is white.
+ * One gallery length to choose. Four sit in a row (`flex-1` each, `gap-2`);
+ * the chosen one is white. The box grows with the text.
  */
-export const DurationOption = ({
-  days,
-  label,
-  name,
-  selected = false,
-  className = "",
-  ...props
-}: DurationOptionProps) => {
+export const DurationOption = ({ days, label, selected = false, className = "", ...props }: DurationOptionProps) => {
   const tone = selected ? "paper" : "edge";
-  const count = (
-    <Text className={`font-display text-title-screen ${selected ? "text-on-leader" : "text-text"}`}>{days}</Text>
-  );
-  const caption = (
-    <EdgePrint size="frame-label" tone={tone}>
-      {label}
-    </EdgePrint>
-  );
 
   return (
     <Pressable
       accessibilityRole="radio"
       accessibilityState={{ checked: selected }}
       className={[
-        "h-28 flex-1 justify-between overflow-hidden rounded-paper px-2 pb-2.5 active:opacity-80",
-        name ? "pt-2.5" : "pt-4",
+        "flex-1 overflow-hidden rounded-paper px-2 pb-2.5 pt-4 active:opacity-80",
         // Keep the border in both states: on Android, dropping it when a box is
         // chosen left the rounded clip stale and the box painted blank white.
         "border",
@@ -56,22 +38,16 @@ export const DurationOption = ({
           <View key={i} className={`h-1.5 w-1.5 ${selected ? "bg-text-2" : "bg-sprocket"}`} />
         ))}
       </View>
-      {name ? (
-        <>
-          <EdgePrint size="frame-label" tone={tone} numberOfLines={1}>
-            {name}
-          </EdgePrint>
-          <View>
-            {count}
-            {caption}
-          </View>
-        </>
-      ) : (
-        <>
-          {count}
-          {caption}
-        </>
-      )}
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        className={`font-display text-title-screen ${selected ? "text-on-leader" : "text-text"}`}
+      >
+        {days}
+      </Text>
+      <EdgePrint size="frame-label" tone={tone} numberOfLines={1} adjustsFontSizeToFit>
+        {label}
+      </EdgePrint>
     </Pressable>
   );
 };
