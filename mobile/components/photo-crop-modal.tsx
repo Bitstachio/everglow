@@ -35,9 +35,8 @@ export const PhotoCropModal = ({ photo, shape, isSaving = false, onCancel, onUse
   const insets = useSafeAreaInsets();
   const round = shape === "round";
   const frameWidth = screenWidth - 2 * FRAME_GUTTER;
-  const roundDiameter = Math.min(2 * ROUND_CROP_RADIUS, frameWidth);
   const frame: Size = round
-    ? { width: roundDiameter, height: roundDiameter }
+    ? { width: 2 * ROUND_CROP_RADIUS, height: 2 * ROUND_CROP_RADIUS }
     : { width: frameWidth, height: (frameWidth * shape.aspect[1]) / shape.aspect[0] };
   const placement = useRef<{ area: Size; transform: CropTransform } | null>(null);
 

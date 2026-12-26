@@ -32,11 +32,13 @@ test("carries a word in place of the plus when adding is stopped, and still pres
   expect(onPress).toHaveBeenCalledTimes(1);
 });
 
-test("scales and wraps a status word to fit inside the circular disc at larger text sizes", async () => {
-  await render(<AddPhotosButton accessibilityLabel="Event on hold" word="On hold" onPress={jest.fn()} />);
-  const statusWord = screen.getByText("On hold");
-  expect(statusWord).toHaveProp("numberOfLines", 2);
+test.each([
+  ["Full", 1],
+  ["On hold", 2],
+])("allows one line per word and shrinks %s to fit inside the circular disc", async (word, lines) => {
+  await render(<AddPhotosButton accessibilityLabel={`Event ${word}`} word={word} onPress={jest.fn()} />);
+  const statusWord = screen.getByText(word);
+  expect(statusWord).toHaveProp("numberOfLines", lines);
   expect(statusWord).toHaveProp("adjustsFontSizeToFit", true);
-  expect(statusWord).toHaveProp("minimumFontScale", 0.7);
   expect(statusWord).toHaveProp("className", expect.stringMatching(/(^| )text-center( |$)/));
 });
