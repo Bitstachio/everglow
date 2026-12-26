@@ -296,6 +296,8 @@ The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet;
 | Reporting                   | `ChecklistCard`                                                            |
 | The account                 | `ProfileCard`                                                              |
 | One choice among several    | `OptionRow`, grouped in a `radiogroup` view                                |
+| A mark beside a first line  | `FirstLineMark` around the circle or box, never a top margin               |
+| "▸" or "›" beside a label   | `ArrowMark`, drawn; `IndexRow` types its own "›"                           |
 | A person on the roll call   | `PersonRow`                                                                |
 | Any photo                   | `Photo` (expo-image with `className` support)                              |
 | A photo in black and white  | `Photo` inside `Monochrome` (`filter: grayscale` is Android only)          |
