@@ -1,10 +1,11 @@
+import { useReduceMotion } from "@/hooks/use-reduce-motion";
 import { useAccessAlert } from "@/hooks/use-access-alert";
 import { onAccountCleared } from "@/lib/account-cleared";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Share from "react-native-share";
 import { getErrorMessage } from "@/lib/api/errors";
-import { tick } from "@/lib/haptics";
+import { lift, tick } from "@/lib/haptics";
 import { keepScreenOn } from "@/lib/keep-screen-on";
 import { readAllGalleryPhotos, type SignedPhoto } from "../api/gallery";
 import { useRefreshEventAfterUpload } from "../api/mutations";
@@ -18,6 +19,7 @@ import {
 } from "../api/save-event-photos";
 import { galleryFilterKey, type GalleryFilters } from "../lib/gallery-filters";
 import type { GalleryPhoto } from "../lib/event-page";
+import type { HeldTile } from "../lib/hold-preview";
 import { without } from "../lib/photo-deletes";
 import { canDeletePhoto, type PhotoRights } from "../lib/photo-options";
 import type { PhotoResponseDto } from "../types";
@@ -66,6 +68,8 @@ export const useEventGallery = ({
   const refusedWhileAway = useRefusedWhileAway(eventId);
   const refreshEvent = useRefreshEventAfterUpload();
   const [openId, setOpenId] = useState<string | null>(null);
+  // The photo held in the grid, and the tile it was lifted from.
+  const [held, setHeld] = useState<{ id: string; tile: HeldTile } | null>(null);
   // The photos marked, or null while none are being marked.
   const [marked, setMarked] = useState<PhotoResponseDto[] | null>(null);
   const [deleted, setDeleted] = useState<Set<string>>(new Set());
@@ -89,6 +93,7 @@ export const useEventGallery = ({
   if (stateScope !== scope) {
     setStateScope(scope);
     setOpenId(null);
+    setHeld(null);
     setMarked(null);
     setDeleted(new Set());
     setDeleteTargets(null);
@@ -123,6 +128,7 @@ export const useEventGallery = ({
   // The grid's tiles render again only when what they're given changes.
   const visibleFrames = useMemo(() => frames.filter((frame) => !deleted.has(frame.photo.id)), [frames, deleted]);
   const openFrame = (enabled && visibleFrames.find((frame) => frame.photo.id === openId)) || null;
+  const heldFrame = (enabled && visibleFrames.find((frame) => frame.photo.id === held?.id)) || null;
   const selectedPhotos = enabled && marked ? marked.filter((photo) => !deleted.has(photo.id)) : [];
   const selectedIds = new Set(selectedPhotos.map((photo) => photo.id));
   // The same object until one of them changes: every tile is given it.
@@ -389,10 +395,11 @@ export const useEventGallery = ({
 
   // Read when a tile is tapped, so a change of state never hands every tile a new handler.
   const selecting = marked !== null;
-  const live = useRef({ selecting, locked: true });
+  const reduceMotion = useReduceMotion();
+  const live = useRef({ selecting, locked: true, reduceMotion });
   useLayoutEffect(() => {
-    live.current = { selecting, locked: !enabled || busy !== null };
-  }, [selecting, enabled, busy]);
+    live.current = { selecting, locked: !enabled || busy !== null, reduceMotion };
+  }, [selecting, enabled, busy, reduceMotion]);
   const toggle = useCallback((frame: GalleryPhoto) => {
     if (live.current.locked) return;
     tick();
@@ -406,6 +413,20 @@ export const useEventGallery = ({
     (frame: GalleryPhoto) => {
       if (live.current.selecting) toggle(frame);
       else setOpenId(frame.photo.id);
+    },
+    [toggle],
+  );
+  const givesWay = useCallback(() => {
+    const { selecting, locked, reduceMotion } = live.current;
+    return !selecting && !locked && !reduceMotion;
+  }, []);
+  const onHoldFrame = useCallback(
+    (frame: GalleryPhoto, tile: HeldTile) => {
+      if (live.current.selecting) toggle(frame);
+      else if (!live.current.locked) {
+        lift();
+        setHeld({ id: frame.photo.id, tile });
+      }
     },
     [toggle],
   );
@@ -436,6 +457,11 @@ export const useEventGallery = ({
     onRetryFrame,
     onSelectFrame: toggle,
     rights,
+    /** The photo previewed over the grid, until it is closed or gone. */
+    held: held && heldFrame ? { frame: heldFrame, tile: held.tile } : null,
+    givesWay,
+    onHoldFrame,
+    onCloseHeld: () => setHeld(null),
     /** Selection with nothing selected yet: from Select, or to free up space. */
     onStartSelection: () => {
       if (enabled && !busy) setMarked((previous) => previous ?? []);
