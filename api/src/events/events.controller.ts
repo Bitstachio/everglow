@@ -94,7 +94,7 @@ export class EventsController {
       "POST /events/join would refuse with. No cover or photos. An unknown token, a reset one, and an " +
       "organizer's block on the caller are the same 404. Rate limited like join, so tokens can't be probed.",
   })
-  @ApiParam({ name: "token", description: "The invite token: the last path segment of an invitation link" })
+  @ApiParam({ name: "token", description: "The invite token: the code in an invitation link" })
   @ApiWrappedResponse(InvitePreviewResponseDto, "The event the invite leads to, and whether the caller can join")
   async previewInvite(
     @CurrentUser() user: AuthenticatedUser,

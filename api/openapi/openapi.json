@@ -1634,7 +1634,7 @@
             "name": "token",
             "required": true,
             "in": "path",
-            "description": "The invite token: the last path segment of an invitation link",
+            "description": "The invite token: the code in an invitation link",
             "schema": {
               "type": "string"
             }
@@ -2497,7 +2497,7 @@
             "name": "token",
             "required": true,
             "in": "path",
-            "description": "The invite token: the last path segment of an invitation link",
+            "description": "The invite token: the code in an invitation link",
             "schema": {
               "type": "string"
             }
