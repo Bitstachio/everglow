@@ -392,7 +392,7 @@
     "sectionLabel_other": "Gallery, {{count}} photos",
     "filter": {
       "label": "Filter",
-      "on": "Filter · On",
+      "on": "On",
       "sheetTitle": "Filter photos",
       "dismiss": "Dismiss filters",
       "addedBy": "Added by",
