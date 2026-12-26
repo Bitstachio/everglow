@@ -2,6 +2,7 @@ import { Button } from "@/components/ui/button";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { RuledInput } from "@/components/ui/ruled-input";
+import { Text } from "react-native";
 
 type PasteInviteDialogProps = {
   edge: string;
@@ -10,6 +11,8 @@ type PasteInviteDialogProps = {
   placeholder: string;
   /** "Found on your clipboard", when the link came from there. */
   note?: string;
+  /** Why it can't be opened: there is no invite in what was pasted. */
+  error?: string;
   openLabel: string;
   value: string;
   canOpen: boolean;
@@ -27,6 +30,7 @@ export const PasteInviteDialog = ({
   label,
   placeholder,
   note,
+  error,
   openLabel,
   value,
   canOpen,
@@ -47,6 +51,11 @@ export const PasteInviteDialog = ({
       returnKeyType="go"
     />
     {note ? <EdgePrint className="mb-2">{note}</EdgePrint> : null}
+    {error ? (
+      <Text accessibilityRole="alert" className="mb-2 font-sans text-body text-pencil">
+        {error}
+      </Text>
+    ) : null}
     <Button title={openLabel} forward onPress={onOpen} disabled={!canOpen} />
   </DialogCard>
 );

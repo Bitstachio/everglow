@@ -3,25 +3,30 @@
  * paste slip and the invite.
  */
 
-/** The token in `/join?code=<token>`, on any host, with or without a scheme. */
-const LINK_CODE = /\/(?:join|invite)\/?\?(?:[^#]*&)?code=([^&#]+)/i;
+/** Every code the API makes, and has ever made, is a UUID. */
+const CODE = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+
+/** An invite link anywhere in a text: `/join?code=<code>`, or the older `/join/<code>` and `/invite/<code>`, on any host. */
+const LINK_IN_TEXT = new RegExp(`/(?:join|invite)(?:/|/?\\?(?:[^#\\s]*&)?code=)(${CODE})`, "i");
+const BARE_CODE = new RegExp(`^${CODE}$`, "i");
 
 /**
- * The invite token in whatever was scanned or pasted: a bare token, the code
- * of a link, or the last path segment of an older one. The same rule as the API's
- * `extractInvitationToken` (api/src/events/events.invitation.ts), so a link
- * the app accepts is one join accepts.
+ * The invite code in whatever was scanned or pasted: a link, a message with a
+ * link in it, or the code alone. Null when there is no invite in it. The same
+ * rule as the API's `extractInvitationToken` (api/src/events/events.invitation.ts);
+ * both are tested with the same list.
  */
-export const extractInvitationToken = (input: string): string => {
+export const extractInvitationToken = (input: string): string | null => {
   const trimmed = input.trim();
-  const code = LINK_CODE.exec(trimmed)?.[1];
-  if (code) return code;
-  if (!trimmed.includes("/")) return trimmed;
-  // React Native's URL only parses http(s) paths, so the query and fragment
-  // are cut by hand; this also covers the app's own scheme and bare hosts.
-  const path = trimmed.replace(/[?#].*$/, "");
-  return path.split("/").filter(Boolean).at(-1) ?? trimmed;
+  return LINK_IN_TEXT.exec(trimmed)?.[1] ?? (BARE_CODE.test(trimmed) ? trimmed : null);
 };
+
+/** The invite in the clipboard's text, without the message around it; null when there is none. */
+export const findInvite = (text: string): string | null =>
+  text.split(/\s+/).find((word) => extractInvitationToken(word) !== null) ?? null;
+
+/** The code of a link that opened the app, whole or not: a damaged invite link still opens as an invite that isn't valid. */
+const LINK_CODE = /\/(?:join|invite)\/?\?(?:[^#]*&)?code=([\w-]+)/i;
 
 /** An invite link's path, on any host or the app's own scheme: `/join/<token>` or `/invite/<token>`. */
 const INVITE_PATH = /^(?:[a-z][a-z\d+.-]*:\/\/[^/]*)?\/*(?:join|invite)\/([^/?#]+)\/?(?:[?#].*)?$/i;
@@ -39,18 +44,6 @@ export const routeForIncomingLink = (path: string): string => {
   const token = LINK_CODE.exec(path.trim())?.[1] ?? INVITE_PATH.exec(path.trim())?.[1];
   const route = token ? `/join/${token}` : path;
   return route.length > MAX_LINK_LENGTH ? "/" : route;
-};
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/**
- * Whether clipboard text is worth offering as an invite (06.2): one link, or a
- * bare token as the API mints them. Anything else stays off the field.
- */
-export const looksLikeInvite = (text: string): boolean => {
-  const trimmed = text.trim();
-  if (!trimmed || trimmed.length > 255 || /\s/.test(trimmed)) return false;
-  return UUID.test(trimmed) || (trimmed.includes("/") && extractInvitationToken(trimmed).length > 0);
 };
 
 /** "Sam" from "Sam Rivera": the invite names the organizer the way friends would. */
