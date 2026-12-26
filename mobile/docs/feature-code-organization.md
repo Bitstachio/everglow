@@ -307,9 +307,11 @@ empty. When a join is refused because the roll changed since it
 opened, the preview is fetched again and shows the new state. "Unblock and
 join" lifts the caller's own block on the organizer, then joins.
 
-`/join/[token]` is open signed out: it shows a sealed envelope (06.3), since
-the preview needs an account. "Sign in to open it" keeps the token in
-`lib/pending-invite.ts` (memory only, for the session); the auth context
+`/join/[token]` is open signed out. The preview needs an account, so it reads
+`GET /events/invites/:token/public` instead, the invite web page's address, and
+shows the event's name, host and day, or that it has closed. It stays a sealed
+envelope (06.3) while that loads and when it fails. "Create an account" and
+"Sign in" both keep the token in `lib/pending-invite.ts` (memory only, for the session); the auth context
 lands on the envelope after sign-in, or after onboarding's last step for a
 new account. Links in the app's own scheme (`everglowmobile://join/<token>`
 or `…/invite/<token>`) reach the envelope through `app/+native-intent.tsx`.

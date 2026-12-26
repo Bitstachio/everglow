@@ -4,11 +4,11 @@
   "paper": {
     "name": "Event",
     "from": "From",
-    "date": "Start",
-    "pickUp": "End"
+    "date": "Date",
+    "pickUp": "Photos until"
   },
   "pickUp": {
-    "never": "It stays open"
+    "never": "No end date"
   },
   "label": {
     "participant": "Participant invite for {{title}}",

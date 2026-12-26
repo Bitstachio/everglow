@@ -104,7 +104,7 @@ Concurrent requests can't slip past a limit. Creates by the same person, joins t
 An event has one time zone, the one it was created in, and everything about it follows that zone's clock and calendar.
 
 - **Days are the event's days, for everyone.** An event in Vancouver that is open until 7 July says 7 July in Halifax too, where its last minute is already 8 July. The app formats them with `mobile/features/events/lib/event-clock.ts`, never in the phone's zone.
-- **The time zone is never named.** It is set once from the creator's phone and kept when the date moves. Under the event's name the app shows the last day only, "until Tue, 7 Jul"; the time a photo was added is on the event's clock too.
+- **The time zone is never named.** It is set once from the creator's phone and kept when the date moves. Under the event's name the app shows the last day only, "Photos kept until Tue, 7 Jul"; the time a photo was added is on the event's clock too.
 - **A photo** was added on the day and at the time it was at the event. "Photos from 1 July" in the filter is the same set for everyone. The moment is the upload; the app does not read when or where a photo was taken.
 - **How long something takes** ("5h 42m left", "Opens in 4 days") needs no zone and is the same everywhere.
 

@@ -102,6 +102,9 @@ test("lists the rolls, groups the closed ones, and opens a roll", async () => {
   expect(screen.getByText("Friday at Sully’s")).toBeOnTheScreen();
   expect(screen.getByText("Lake weekend")).toBeOnTheScreen();
   expect(screen.getByText("Photos removed")).toBeOnTheScreen();
+  // The grain is drawn before the cards, so it stays behind them.
+  const layers = screen.getAllByTestId(/^(film-grain|event-card)$/, { includeHiddenElements: true });
+  expect(layers.map((layer) => layer.props.testID).lastIndexOf("film-grain")).toBe(0);
 
   await userEvent.setup().press(screen.getByRole("button", { name: "Filter" }));
   expect(await screen.findByTestId("home-events-filters-sheet")).toBeOnTheScreen();
