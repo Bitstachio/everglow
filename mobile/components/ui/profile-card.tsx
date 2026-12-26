@@ -20,7 +20,7 @@ export type ProfileCardField = {
 };
 
 type ProfileCardProps = {
-  /** The printed head, for example "Profile · joined Oct 2026". */
+  /** The printed head, for example "Joined Oct 2026". */
   title: string;
   /** The person's photo. Without one, a camera marks the empty spot. */
   photoUri?: string;

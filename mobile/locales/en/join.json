@@ -40,12 +40,13 @@
       "other": "You’re in the event · {{place}}th"
     },
     "joinedNoPlace": "You’re in the event",
-    "already": "You’re already in this event"
+    "already": "You’re already in this event",
+    "alreadyViewer": "You’re in as a viewer. An organizer can let you add photos."
   },
   "notes": {
-    "title": "Want a note when photos land?",
-    "body": "A note when the event opens, and the day before photos are removed.",
-    "turnOn": "Turn on notes"
+    "title": "Want a reminder before photos are removed?",
+    "body": "We also tell you when an event opens.",
+    "turnOn": "Turn on notifications"
   },
   "refused": {
     "edgeUnnamed": "Invite",
