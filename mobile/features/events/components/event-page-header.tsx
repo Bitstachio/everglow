@@ -82,6 +82,7 @@ export const EventPageHeader = ({
         eventId={event.id}
         uri={stage === "suspended" ? null : event.coverUrl}
         title={event.title}
+        description={event.description?.trim()}
         sub={sub}
         dim={stage === "upcoming"}
       />

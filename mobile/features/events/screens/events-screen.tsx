@@ -143,6 +143,8 @@ const EventsScreen = () => {
 
   return (
     <SafeAreaView className="flex-1 bg-ground">
+      {/* Behind everything, so the event cards and their covers stay clear. */}
+      <FilmGrain />
       <View className="h-11 flex-row items-center justify-between px-5">
         <Wordmark />
         <Pressable
@@ -250,8 +252,6 @@ const EventsScreen = () => {
         onReset={filters.resetFilters}
         onApply={filters.applyFilters}
       />
-
-      <FilmGrain />
     </SafeAreaView>
   );
 };

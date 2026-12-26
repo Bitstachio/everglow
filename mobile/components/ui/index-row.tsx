@@ -13,10 +13,10 @@ type IndexRowProps = {
   disabled?: boolean;
   /** The first row of an index: a heavier rule above it. */
   first?: boolean;
-  /** A way out, such as Delete account: the label dims. */
+  /** A way out, such as Delete the event: the row dims. */
   muted?: boolean;
-  /** The value in full white, for a setting that is on. */
-  lit?: boolean;
+  /** Can't be undone, such as Delete account: the row is red. */
+  danger?: boolean;
   /** Done on the spot, such as Sign out: no "›", since it opens nothing. */
   action?: boolean;
   /**
@@ -44,11 +44,12 @@ export const IndexRow = ({
   disabled = false,
   first = false,
   muted = false,
-  lit = false,
+  danger = false,
   action = false,
   preserveCase = false,
   truncate = "value",
 }: IndexRowProps) => {
+  const tone = danger ? "pencil" : muted ? "edge" : "text";
   const arrow = Boolean(onPress) && !action;
   const className = [
     "flex-row items-center justify-between gap-4 border-b border-line py-4.25",
@@ -60,18 +61,14 @@ export const IndexRow = ({
     .join(" ");
   const content = (
     <>
-      <EdgePrint
-        tone={muted ? "edge" : "text"}
-        numberOfLines={1}
-        className={truncate === "value" ? "max-w-[50%] shrink-0" : "flex-1"}
-      >
+      <EdgePrint tone={tone} numberOfLines={1} className={truncate === "value" ? "max-w-[50%] shrink-0" : "flex-1"}>
         {label}
       </EdgePrint>
       {/* Taller than a line of text, so its margins keep the row at its height. */}
       {picture ? <View className="-my-3 ml-auto">{picture}</View> : null}
       {(value && !picture) || arrow ? (
         <EdgePrint
-          tone={lit ? "text" : "edge"}
+          tone={tone}
           uppercase={!preserveCase}
           numberOfLines={1}
           className={picture ? "" : truncate === "value" ? "min-w-0 flex-1 text-right" : "shrink"}
