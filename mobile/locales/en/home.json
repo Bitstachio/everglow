@@ -19,7 +19,8 @@
     "noMatches": {
       "title": "No matching events.",
       "body": "Clear or change filters to see your events again."
-    }
+    },
+    "clear": "Clear filters"
   },
   "failedTitle": "Couldn’t load your events",
   "firstRun": {
@@ -35,8 +36,12 @@
     "status": {
       "upcoming": "Upcoming",
       "open": "Open",
-      "closed": "Closed"
+      "closed": "Closed",
+      "underReview": "On hold",
+      "suspended": "Suspended"
     },
+    "notUploaded_one": "{{count}} photo not uploaded",
+    "notUploaded_other": "{{count}} photos not uploaded",
     "photos_one": "{{count}} photo",
     "photos_other": "{{count}} photos",
     "members_one": "{{count}} person",
@@ -44,7 +49,6 @@
   },
   "time": {
     "left": "{{hours}}h {{minutes}}m left",
-    "open": "Open",
     "until": "Until {{date}}",
     "opensAt": "Opens {{when}}",
     "closedOn": "Closed {{date}}"

@@ -1,7 +1,25 @@
 import { renderWithI18n } from "@/testing/render";
-import { fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen } from "@testing-library/react-native";
 import { buildEvent } from "../testing/fixtures";
+import { addToQueue, clearUploadQueues, removeFromQueue, retryQueue, type UploadItem } from "../lib/upload-queue";
 import { EventCard } from "./event-card";
+
+const mockUpload = jest.fn();
+jest.mock("../api/upload-event-photos", () => ({ uploadEventPhotos: (...args: unknown[]) => mockUpload(...args) }));
+jest.mock("../lib/upload-queue-storage", () => ({
+  persistUploadQueues: jest.fn(),
+  restoreUploadQueues: () => new Map(),
+  releaseUploadFile: jest.fn(),
+  removeUploadStorage: jest.fn(),
+}));
+let mockConnectionListener: ((state: { isConnected: boolean }) => void) | null = null;
+jest.mock("@react-native-community/netinfo", () => ({
+  addEventListener: (listener: (state: { isConnected: boolean }) => void) => {
+    mockConnectionListener = listener;
+    return () => undefined;
+  },
+  fetch: async () => ({ isConnected: true, isInternetReachable: true }),
+}));
 
 const NOW = new Date("2026-10-16T12:00:00.000Z");
 
@@ -73,6 +91,45 @@ test("marks a closed event and leaves out photos", async () => {
   expect(screen.queryByText(/photos?/)).not.toBeOnTheScreen();
 });
 
+test("says On hold, not Open, while Everglow reviews an event", async () => {
+  const event = buildEvent({
+    title: "Rooftop dinner",
+    status: "UNDER_REVIEW",
+    galleryState: "OPEN",
+    // Its last day: nothing can be added, so no hours are counted.
+    galleryClosesAt: "2026-10-16T17:42:00.000Z",
+    timezone: "America/Halifax",
+    photoCount: 41,
+    usage: { members: 12, storageBytes: "0" },
+  });
+
+  await renderWithI18n(<EventCard event={event} now={NOW} />);
+
+  expect(screen.getByText("On hold")).toBeOnTheScreen();
+  expect(screen.queryByText("Open")).not.toBeOnTheScreen();
+  expect(screen.getByText("41 photos · 12 people")).toBeOnTheScreen();
+  expect(screen.getByLabelText("Rooftop dinner, On hold, Until Fri, 16 Oct")).toBeOnTheScreen();
+});
+
+test("says Suspended and leaves out photos, which are hidden", async () => {
+  const event = buildEvent({
+    title: "Cabin weekend",
+    status: "SUSPENDED",
+    galleryState: "OPEN",
+    galleryClosesAt: "2026-11-06T02:59:59.999Z",
+    timezone: "America/Halifax",
+    photoCount: 0,
+    usage: { members: 12, storageBytes: "0" },
+  });
+
+  await renderWithI18n(<EventCard event={event} now={NOW} />);
+
+  expect(screen.getByText("Suspended")).toBeOnTheScreen();
+  expect(screen.queryByText("Open")).not.toBeOnTheScreen();
+  expect(screen.getByText("12 people")).toBeOnTheScreen();
+  expect(screen.getByLabelText("Cabin weekend, Suspended, Until Thu, 5 Nov")).toBeOnTheScreen();
+});
+
 test("on the limit screen, shows the calendar day the gallery closes, in pencil", async () => {
   const event = buildEvent({
     title: "Friday at Sully’s",
@@ -105,21 +162,12 @@ test("says when the list was loaded in place of the timing, offline", async () =
   expect(screen.queryByText("5h 42m left")).not.toBeOnTheScreen();
 });
 
-test("shows the description on one line when there is one", async () => {
+test("leaves the description to the event's page", async () => {
   const event = buildEvent({ description: "An afternoon with friends" });
 
   await renderWithI18n(<EventCard event={event} now={NOW} />);
 
-  expect(screen.getByText("An afternoon with friends", { exact: true })).toBeOnTheScreen();
-});
-
-test("omits the description line when there is none", async () => {
-  const event = buildEvent({ description: null });
-
-  await renderWithI18n(<EventCard event={event} now={NOW} />);
-
   expect(screen.queryByText("An afternoon with friends")).not.toBeOnTheScreen();
-  expect(screen.getByLabelText(/^Weekend meetup, /)).toBeOnTheScreen();
 });
 
 test("shows no letter on an event without a cover", async () => {
@@ -142,4 +190,69 @@ test("names the event's own days to people anywhere", async () => {
   await renderWithI18n(<EventCard event={event} now={NOW} />);
 
   expect(screen.getByText("Until Sun, 18 Oct")).toBeOnTheScreen();
+});
+
+const waitingItem = (key: string, status: UploadItem["status"] = { kind: "waiting" }): UploadItem => ({
+  key,
+  name: key,
+  uri: `file://${key}.jpg`,
+  contentType: "image/jpeg",
+  sizeBytes: 100,
+  status,
+});
+
+describe("photos picked for the event that aren't in it", () => {
+  const event = buildEvent({ title: "Lake weekend", galleryState: "OPEN", photoCount: 12 });
+  const pick = (...items: UploadItem[]) => act(async () => addToQueue(event.id, items, async () => undefined));
+
+  beforeEach(() => {
+    mockUpload.mockReset().mockReturnValue(new Promise(() => {}));
+  });
+  afterEach(() =>
+    act(async () => {
+      mockConnectionListener?.({ isConnected: true });
+      clearUploadQueues();
+    }),
+  );
+
+  test("says nothing with none waiting, or while they are uploading", async () => {
+    await renderWithI18n(<EventCard event={event} now={NOW} />);
+    expect(screen.queryByText(/not uploaded/)).not.toBeOnTheScreen();
+    await pick(waitingItem("a"));
+    expect(mockUpload).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/not uploaded/)).not.toBeOnTheScreen();
+  });
+
+  test("counts those that didn't take, for a screen reader too, until they are in the event", async () => {
+    mockUpload.mockImplementationOnce(async (_eventId, _files, { onFile }) => {
+      onFile(0, { kind: "failed", reason: "refused" });
+      onFile(1, { kind: "failed", reason: "refused" });
+    });
+    await renderWithI18n(<EventCard event={event} now={NOW} savedAt="21:40" />);
+    await pick(waitingItem("a"), waitingItem("b"));
+    expect(screen.getByText("2 photos not uploaded")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Lake weekend, as of 21:40" })).toHaveAccessibilityValue({
+      text: "2 photos not uploaded",
+    });
+    await act(async () => removeFromQueue(event.id, "a"));
+    expect(screen.getByText("1 photo not uploaded")).toBeOnTheScreen();
+    await act(async () => retryQueue(event.id));
+    expect(screen.queryByText(/not uploaded/)).not.toBeOnTheScreen();
+  });
+
+  test("counts those waiting for a connection, also on the limit screen", async () => {
+    await renderWithI18n(<EventCard event={event} now={NOW} showUntil />);
+    await act(async () => mockConnectionListener?.({ isConnected: false }));
+    await pick(waitingItem("a"));
+    expect(screen.getByText("1 photo not uploaded")).toBeOnTheScreen();
+    await act(async () => mockConnectionListener?.({ isConnected: true }));
+    expect(screen.queryByText(/not uploaded/)).not.toBeOnTheScreen();
+  });
+
+  test("says nothing on a closed event, which has no uploads to open", async () => {
+    await act(async () => mockConnectionListener?.({ isConnected: false }));
+    await pick(waitingItem("a"));
+    await renderWithI18n(<EventCard event={{ ...event, galleryState: "CLOSED" }} now={NOW} />);
+    expect(screen.queryByText(/not uploaded/)).not.toBeOnTheScreen();
+  });
 });

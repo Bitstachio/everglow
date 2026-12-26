@@ -566,6 +566,9 @@ test("shows the open events as cards instead of the form when the plan's slots a
   expect(screen.getByLabelText(/Sam & Jo,/)).toBeOnTheScreen();
   expect(screen.getAllByTestId("event-card")).toHaveLength(2);
   expect(screen.queryByLabelText("Event name")).not.toBeOnTheScreen();
+  // The grain is drawn before the cards, so it stays behind them.
+  const layers = screen.getAllByTestId(/^(film-grain|event-card)$/, { includeHiddenElements: true });
+  expect(layers.map((layer) => layer.props.testID).lastIndexOf("film-grain")).toBe(0);
   expect(mockPrevent.prevent).toBe(false);
 
   const user = userEvent.setup();

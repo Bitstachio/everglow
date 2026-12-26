@@ -64,14 +64,12 @@ const NewEventScreen = () => {
         </View>
       ) : status === "full" && full ? (
         <>
+          {/* Behind the event cards, so they and their covers stay clear. */}
+          <FilmGrain />
           <EventLimitReached
             edge={full.edge}
             title={full.title}
-            body={
-              <>
-                {full.runs} {full.frees}
-              </>
-            }
+            body={[full.runs, full.frees, full.left].filter(Boolean).join(" ")}
           >
             {full.events.map((event) => (
               <EventCard key={event.id} event={event} showUntil onPress={() => onOpenEvent(event)} />
@@ -182,7 +180,7 @@ const NewEventScreen = () => {
         </KeyboardAvoidingView>
       )}
 
-      <FilmGrain />
+      {status === "full" ? null : <FilmGrain />}
 
       <PhotoCropModal {...coverCrop} shape={{ aspect: COVER_ASPECT }} />
 
