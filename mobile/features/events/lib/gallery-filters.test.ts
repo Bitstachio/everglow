@@ -70,7 +70,7 @@ test("the calendar shades the days between From and To, whichever is being picke
   // Past the other end, setting the day moves that end along, so nothing lies between them.
   expect(shaded(filters, "uploadedFrom", new Date(2026, 10, 9))).toEqual([]);
   expect(shaded(filters, "uploadedTo", new Date(2026, 10, 1))).toEqual([]);
-  expect(galleryUploadedWindow(DEFAULT_GALLERY_FILTERS, "uploadedTo", new Date(2026, 10, 6)).closesAt).toBeNull();
+  expect(galleryUploadedWindow(DEFAULT_GALLERY_FILTERS, "uploadedTo", new Date(2026, 10, 6))?.closesAt).toBeNull();
 });
 
 test("clamping keeps From on or before To", () => {

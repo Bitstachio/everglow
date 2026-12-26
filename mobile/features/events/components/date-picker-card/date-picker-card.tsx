@@ -22,14 +22,12 @@ export type DatePickerCardProps = {
   earliest?: Date;
   /** The last day that can be picked. */
   latest: Date;
-  /** The days to shade once `day` is picked, such as how long the gallery stays open. */
-  windowFor: (day: Date) => CalendarOptions["window"];
-  /** Every tap on a day, before it is set. */
-  onPick?: (day: Date) => void;
+  /** The days to shade once `day` is picked, for a day that is one end of a range. */
+  windowFor?: (day: Date) => CalendarOptions["window"];
   /** Optional lines above the button for the day picked so far, such as who will see the new date. */
   noteFor?: (day: Date) => ReactNode;
-  /** "Set Sat, 7 Nov" / "Move to Sat, 14 Nov". */
-  setLabel: (day: string) => string;
+  /** The button: "Set Sat, 7 Nov" / "Move to Sat, 14 Nov". Without it, the first tap on a day sets it. */
+  setLabel?: (day: string) => string;
   onSet: (day: Date) => void;
   /** Disable the button while a move is saving. */
   isSetting?: boolean;
@@ -51,7 +49,10 @@ const StepButton = ({ icon, label, onPress }: { icon: Icon; label: string; onPre
   </IconButton>
 );
 
-const BlankCell = () => <View testID="date-picker-blank" className="h-9.5 w-1/7" />;
+/** A finger's height. The lit box in it is a little lower, so the weeks stay apart. */
+const CELL_HEIGHT = "min-h-[44px]";
+
+const BlankCell = () => <View testID="date-picker-blank" className={`${CELL_HEIGHT} w-1/7`} />;
 
 type DayCellProps = { time: number; state: CalendarDayState; onPick: (time: number) => void };
 
@@ -68,9 +69,11 @@ const DayCell = memo(({ time, state, onPick }: DayCellProps) => {
       accessibilityState={{ selected: state === "selected", disabled }}
       disabled={disabled}
       onPress={() => onPick(time)}
-      className={`h-9.5 w-1/7 items-center justify-center ${classes.cell}`.trim()}
+      className={`${CELL_HEIGHT} w-1/7 justify-center rounded-paper active:bg-sprocket`}
     >
-      <Text className={`font-mono text-body ${classes.text}`}>{date.getDate()}</Text>
+      <View className={`min-h-11 items-center justify-center ${classes.cell}`.trim()}>
+        <Text className={`font-mono text-body ${classes.text}`}>{date.getDate()}</Text>
+      </View>
     </Pressable>
   );
 });
@@ -83,7 +86,7 @@ type MonthGridProps = CalendarOptions & { month: Date; width: number; onPick: (t
 const MonthGrid = ({ month, width, onPick, ...options }: MonthGridProps) => {
   const days = calendarMonth(month, options);
   return (
-    <View style={{ width }} className="flex-row flex-wrap gap-y-1.5 px-4">
+    <View style={{ width }} className="flex-row flex-wrap px-4">
       {days.map(({ key, date, state }) =>
         date ? <DayCell key={key} time={date.getTime()} state={state} onPick={onPick} /> : <BlankCell key={key} />,
       )}
@@ -95,10 +98,10 @@ const MonthGrid = ({ month, width, onPick, ...options }: MonthGridProps) => {
 };
 
 /**
- * The app's calendar: a month of days, with the chosen day lit and the days
- * that go with it shaded. It keeps the tapped day and the month to itself and
- * hands the day over when it is set. `DatePickerSheet` puts it in its own
- * sheet; inside another sheet, show it as a nested step.
+ * The app's calendar: a month of days, with the chosen day lit. It keeps the
+ * tapped day and the month to itself and hands the day over when it is set: by
+ * its button, or by the tap itself. `DatePickerSheet` puts it in its own sheet;
+ * inside another sheet, show it as a nested step.
  */
 export const DatePickerCard = ({
   edge,
@@ -106,7 +109,6 @@ export const DatePickerCard = ({
   earliest,
   latest,
   windowFor,
-  onPick,
   noteFor,
   setLabel,
   onSet,
@@ -117,9 +119,9 @@ export const DatePickerCard = ({
     day,
     earliest,
     latest,
-    onPick,
+    onTap: setLabel ? undefined : onSet,
   });
-  const window = windowFor(picked);
+  const window = windowFor?.(picked);
   const note = noteFor?.(picked);
 
   return (
@@ -169,15 +171,17 @@ export const DatePickerCard = ({
 
       {note ? <View className="mt-3.5">{note}</View> : null}
 
-      <View className="mt-4">
-        <Button
-          testID="date-picker-set"
-          title={setLabel(formatDate(picked))}
-          onPress={() => onSet(picked)}
-          isLoading={isSetting}
-          disabled={isSetting}
-        />
-      </View>
+      {setLabel ? (
+        <View className="mt-4">
+          <Button
+            testID="date-picker-set"
+            title={setLabel(formatDate(picked))}
+            onPress={() => onSet(picked)}
+            isLoading={isSetting}
+            disabled={isSetting}
+          />
+        </View>
+      ) : null}
     </View>
   );
 };

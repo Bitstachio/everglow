@@ -15,7 +15,8 @@ type UseDatePickerCardParams = {
   /** Today when left out. */
   earliest?: Date;
   latest: Date;
-  onPick?: (day: Date) => void;
+  /** The day is chosen by the first tap; later taps do nothing. */
+  onTap?: (day: Date) => void;
 };
 
 /**
@@ -23,7 +24,7 @@ type UseDatePickerCardParams = {
  * months are drawn. It lives here so a tap redraws the calendar and not the
  * screen that opened it.
  */
-export const useDatePickerCard = ({ day, earliest, latest, onPick }: UseDatePickerCardParams) => {
+export const useDatePickerCard = ({ day, earliest, latest, onTap }: UseDatePickerCardParams) => {
   const reduceMotion = useReduceMotion();
   const [today] = useState(() => new Date());
   const [pickedTime, setPickedTime] = useState(() => day.getTime());
@@ -62,12 +63,16 @@ export const useDatePickerCard = ({ day, earliest, latest, onPick }: UseDatePick
   };
 
   // Stable, so the days that look the same can skip the render a tap causes.
+  const isSet = useRef(false);
   const pick = useCallback(
     (time: number) => {
+      if (isSet.current) return;
       setPickedTime(time);
-      onPick?.(new Date(time));
+      if (!onTap) return;
+      isSet.current = true;
+      onTap(new Date(time));
     },
-    [onPick],
+    [onTap],
   );
 
   return {
