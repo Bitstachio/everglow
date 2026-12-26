@@ -1,3 +1,4 @@
+import { pressTwice } from "@/testing/press-twice";
 import { mockSafeAreaInsets, mockSharePhotos } from "../testing/native-mocks";
 // The integration harness supplies the real data provider and observes native services.
 // eslint-disable-next-line no-restricted-imports
@@ -3657,6 +3658,112 @@ describe("holding a photo", () => {
     expect(await screen.findByRole("header", { name: "You won’t see each other’s photos." })).toBeOnTheScreen();
     await user.press(screen.getByRole("button", { name: "Block Grace" }));
     expect(await screen.findByText("Grace Hopper is blocked")).toBeOnTheScreen();
+  });
+
+  /** Whether a touch goes through the preview, to the page under it. */
+  const pageGetsTouches = () => {
+    for (let view = preview(); view; view = view.parent) if (view.props.pointerEvents === "none") return true;
+    return !preview();
+  };
+  /** Two taps before anything is drawn anew, and a third while the preview closes. */
+  const tapFast = async (name: string) => {
+    await pressTwice(option(name));
+    expect(pageGetsTouches()).toBe(false);
+    await fireEvent.press(option(name));
+    await gone();
+  };
+
+  test("a double tap on Delete asks once, over the page, about that photo", async () => {
+    await holdFirst();
+    await tapFast("Delete Grace Hopper’s photo");
+    expect(screen.getAllByRole("button", { name: "Delete it" })).toHaveLength(1);
+    expect(screen.queryByTestId("photo-viewer-dialog")).not.toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole("button", { name: "Delete it" }));
+    expect(mockRemovePhoto).toHaveBeenCalledTimes(1);
+    expect(mockRemovePhoto).toHaveBeenCalledWith(expect.objectContaining({ path: { photoId: "theirs" } }));
+  });
+
+  test("a double tap on Share shares once", async () => {
+    await holdFirst();
+    await tapFast("Share");
+    await waitFor(() => expect(mockDownloadFile).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId("photo-viewer-dialog")).not.toBeOnTheScreen();
+  });
+
+  test("a double tap on Report opens one report", async () => {
+    await holdFirst();
+    mockPush.mockClear();
+    await tapFast("Report this photo");
+    expect(mockPush).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("photo-viewer-dialog")).not.toBeOnTheScreen();
+  });
+
+  test("a double tap on Block asks once, over the page", async () => {
+    await holdFirst();
+    await tapFast("Block Grace");
+    expect(screen.getAllByRole("header", { name: "You won’t see each other’s photos." })).toHaveLength(1);
+    expect(screen.queryByTestId("photo-viewer-dialog")).not.toBeOnTheScreen();
+  });
+
+  test("after a tap outside, nothing under the closing preview gets a tap and no option runs", async () => {
+    await holdFirst();
+    await fireEvent.press(option("Dismiss"));
+    expect(pageGetsTouches()).toBe(false);
+    await fireEvent.press(option("Delete Grace Hopper’s photo"));
+    await gone();
+    expect(screen.queryByRole("button", { name: "Delete it" })).not.toBeOnTheScreen();
+  });
+
+  describe("the photo behind a delete question is the one it deletes", () => {
+    const askAbout = (tile: ReturnType<typeof screen.getByLabelText>) =>
+      fireEvent(tile, "accessibilityAction", { nativeEvent: { actionName: "delete" } });
+    const showTwo = async () => {
+      await renderScreen({
+        event: openEvent({ photoCount: 2 }),
+        photos: [buildPhoto({ id: "b" }), buildPhoto({ id: "a" })],
+      });
+      return { a: await screen.findByLabelText("Photo 1, by You"), b: screen.getByLabelText("Photo 2, by You") };
+    };
+
+    test("opening another photo ends the question", async () => {
+      const { a, b } = await showTwo();
+      await askAbout(b);
+      expect(await screen.findByRole("button", { name: "Delete it" })).toBeOnTheScreen();
+      await fireEvent.press(a);
+      expect(screen.getByTestId("photo-page-a")).toBeOnTheScreen();
+      expect(screen.queryByRole("button", { name: "Delete it" })).not.toBeOnTheScreen();
+    });
+
+    test("asking about another photo closes the open one", async () => {
+      const { a, b } = await showTwo();
+      await fireEvent.press(a);
+      expect(screen.getByTestId("photo-viewer-dialog")).toBeOnTheScreen();
+      await askAbout(b);
+      expect(screen.queryByTestId("photo-viewer-dialog")).not.toBeOnTheScreen();
+      await fireEvent.press(await screen.findByRole("button", { name: "Delete it" }));
+      expect(mockRemovePhoto).toHaveBeenCalledWith(expect.objectContaining({ path: { photoId: "b" } }));
+    });
+  });
+
+  test("options that don't fit fade at the bottom until the last one shows", async () => {
+    await holdFirst();
+    const more = () => screen.queryByTestId("hold-preview-more");
+    expect(more()).not.toBeOnTheScreen();
+    const list = screen.getByTestId("hold-preview-options");
+    await fireEvent(list, "contentSizeChange", 300, 5000);
+    expect(more()).toBeOnTheScreen();
+    const scrollTo = (y: number) =>
+      fireEvent.scroll(list, {
+        nativeEvent: {
+          contentOffset: { x: 0, y },
+          contentSize: { width: 300, height: 5000 },
+          layoutMeasurement: { width: 300, height: 500 },
+        },
+      });
+    await scrollTo(4500);
+    expect(more()).not.toBeOnTheScreen();
+    await scrollTo(100);
+    expect(more()).toBeOnTheScreen();
   });
 
   test("Save saves the photo", async () => {

@@ -68,10 +68,7 @@ export const HoldPreview = ({ frame, tile, placeholderUri, rights, page, onOpen,
   const [atEnd, setAtEnd] = useState(false);
 
   return (
-    <GestureHandlerRootView
-      style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }}
-      pointerEvents={closing ? "none" : "auto"}
-    >
+    <GestureHandlerRootView style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }}>
       <View
         ref={overlay}
         testID="hold-preview"
@@ -143,17 +140,17 @@ export const HoldPreview = ({ frame, tile, placeholderUri, rights, page, onOpen,
               },
               optionsStyle,
             ]}
-                testID="hold-preview-options"
           >
             <View className="shrink overflow-hidden rounded-leader border border-border bg-sheet">
               <ScrollView
+                testID="hold-preview-options"
+                className="shrink grow-0"
+                contentContainerClassName="px-4"
+                scrollEnabled={scrolls}
                 scrollEventThrottle={16}
                 onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) =>
                   setAtEnd(contentOffset.y + layoutMeasurement.height > contentSize.height - 1)
                 }
-                className="shrink grow-0"
-                contentContainerClassName="px-4"
-                scrollEnabled={scrolls}
                 onContentSizeChange={(_, height) => {
                   // And the border above and below.
                   setOptionsRoom(height + 2);
@@ -168,13 +165,13 @@ export const HoldPreview = ({ frame, tile, placeholderUri, rights, page, onOpen,
                     icon={icon}
                     danger={danger}
                     onPress={() => close(() => onOption(option, frame))}
+                  />
+                ))}
+              </ScrollView>
               {/* Large text on a small phone: there is more under the last row you see. */}
               {scrolls && !atEnd ? (
                 <BottomFade testID="hold-preview-more" color={colorTokens.sheet} className="bottom-0 h-12" />
               ) : null}
-                  />
-                ))}
-              </ScrollView>
             </View>
           </Animated.View>
         </GestureDetector>

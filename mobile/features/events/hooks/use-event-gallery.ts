@@ -201,6 +201,15 @@ export const useEventGallery = ({
     };
   };
 
+  /**
+   * Shows a photo in the viewer. A question about deleting another one ends
+   * with it: the photo behind that question is always the one it deletes.
+   */
+  const showPhoto = useCallback((id: string) => {
+    setOpenId(id);
+    setDeleteTargets((asked) => (asked?.every((photo) => photo.id === id) ? asked : null));
+  }, []);
+
   /** Starts a job unless another is under way, and ends it however it goes. */
   const run = (kind: Busy, work: (task: Task) => Promise<void>, onFailure: (error: unknown, task: Task) => void) => {
     const task = start(kind);
@@ -412,9 +421,9 @@ export const useEventGallery = ({
   const onOpenFrame = useCallback(
     (frame: GalleryPhoto) => {
       if (live.current.selecting) toggle(frame);
-      else setOpenId(frame.photo.id);
+      else showPhoto(frame.photo.id);
     },
-    [toggle],
+    [toggle, showPhoto],
   );
   const givesWay = useCallback(() => {
     const { selecting, locked, reduceMotion } = live.current;
@@ -453,7 +462,7 @@ export const useEventGallery = ({
       setOpenId(null);
       setDeleteTargets(null);
     },
-    onMoveFrame: setOpenId as (id: string) => void,
+    onMoveFrame: showPhoto,
     onRetryFrame,
     onSelectFrame: toggle,
     rights,
@@ -501,7 +510,9 @@ export const useEventGallery = ({
     onShareFrame: (frame: GalleryPhoto) => share([frame.photo.id]),
     onShareSelection: () => share(selectedPhotos.map((photo) => photo.id)),
     onDeleteFrame: (frame: GalleryPhoto) => {
-      if (deletable(frame.photo)) setDeleteTargets([frame.photo]);
+      if (!deletable(frame.photo)) return;
+      setOpenId((open) => (open === frame.photo.id ? open : null));
+      setDeleteTargets([frame.photo]);
     },
     onDeleteSelection: () => setDeleteTargets(selectedDeletable),
     onCancelDelete: () => setDeleteTargets(null),

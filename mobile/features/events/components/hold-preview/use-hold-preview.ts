@@ -115,9 +115,17 @@ export const useHoldPreview = ({
     timer.current = setTimeout(then, ms);
   };
 
-  /** Puts the photo back, then runs `then`: what an option does. */
+  // The first thing chosen is the only one, also when a second tap comes before the next render.
+  const over = useRef(false);
+
+  /**
+   * Puts the photo back, then runs `then`: what an option does. Until that has
+   * run the preview still catches every touch, or a second tap would open the
+   * photo behind it.
+   */
   const close = (then?: () => void) => {
-    if (closing) return;
+    if (over.current) return;
+    over.current = true;
     setClosing(true);
     // Where its tile is now: photos may have arrived meanwhile.
     measure((now) => {
@@ -139,7 +147,8 @@ export const useHoldPreview = ({
 
   /** Leaves the preview where it is for the viewer to cover. */
   const openInViewer = (open: () => void) => {
-    if (closing) return;
+    if (over.current) return;
+    over.current = true;
     setClosing(true);
     open();
     after(VIEWER_FADE_MS, onClosed);

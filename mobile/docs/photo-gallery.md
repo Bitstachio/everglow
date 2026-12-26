@@ -145,8 +145,11 @@ selected, a hold selects, as a tap does.
   tap always win. That finger still belongs to the tile when it lets go, so it
   can't press an option; the page can't scroll under it either.
 - **Options come from one list** (`lib/photo-options.ts`), the one behind More on
-  the open photo and the tile's screen reader actions, so nobody needs the hold. What an option does runs once the
-  photo is back in its place, since a sheet or screen may open.
+  the open photo and the tile's screen reader actions, so nobody needs the hold.
+  A cancelled report goes back to the grid, where it was chosen.
+- **One thing is chosen, once.** An option runs when the photo is back in its
+  place, since a sheet or screen may open. Until then the preview catches every
+  touch, so a second tap can't open the photo behind it.
 - **Nothing in the grid renders.** The tile gives way, and empties its place,
   through animated values. The lift moves transforms only, so no picture is
   laid out or decoded again. The grid's picture shows at once, in the shape
@@ -158,7 +161,10 @@ selected, a hold selects, as a tap does.
   page is dimmed by 70% instead. With Reduce Motion the photo fades in at its place.
 - **Where it goes** is worked out in `lib/hold-preview.ts`: at most half the
   screen high, near its place in the grid, and moved only as far as its options
-  need. Large text takes room from the photo; options that still don't fit scroll.
+  need. Large text takes room from the photo; options that still don't fit
+  scroll, and fade at the bottom while there are more.
+- **The blur is never set to 0**, only to 1 out of 100: `expo-blur` 57 passes a 0
+  on to Android 12 and later when it sets the view up, which crashes there.
 
 `expo-blur` is a native module, so it needs a new build of the app.
 
@@ -186,7 +192,8 @@ photo draws the same ring each time it's selected or scrolled back into view.
 The shared ring generator fits the entire stroke inside its bounds, including
 wide text rings. Geometry tests exercise 10,000 variants across eight sizes.
 Guests can delete only their own selected photos; hosts can delete any.
-Under-review rolls cannot delete. Confirmation
+Under-review rolls cannot delete. The photo behind a delete question is always the
+one it deletes: opening another photo ends the question. Confirmation
 names the number that will actually be removed for everyone. The photos leave
 the page, its counts and the selection at the tap. The server is then asked
 for each of them through the existing endpoint, four at a time, and the event
