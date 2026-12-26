@@ -62,7 +62,7 @@ const refusalStampSize = (width: number, height: number) => Math.round(Math.min(
 
 /**
  * 06.4–06.13 The invite someone opens before joining: whose event it is,
- * when it starts and ends and what it admits, or, returned and dimmed, why
+ * its date and how long its photos stay, or, returned and dimmed, why
  * it doesn't admit them. Signed out, it's sealed (06.3).
  */
 const JoinInviteScreen = () => {
@@ -155,9 +155,9 @@ const JoinInviteScreen = () => {
         <EventInvite
           dimmed={status !== "ready"}
           title={invite?.title ?? ""}
+          leadName={!refused}
           startsAt={invite?.startsAt}
           pickUpBy={invite?.pickUpBy}
-          admits={invite?.admits ?? (refusal === "NOT_VALID" ? "participant" : undefined)}
           stampAt={refused ? "middle" : "corner"}
           stamp={
             refused ? (

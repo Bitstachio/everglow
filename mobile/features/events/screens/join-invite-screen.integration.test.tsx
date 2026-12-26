@@ -80,14 +80,16 @@ beforeEach(() => {
 });
 
 describe("06.4 The envelope", () => {
-  test("shows whose event it is, when it starts and ends, and what it admits", async () => {
+  test("shows whose event it is, its date and how long its photos stay", async () => {
     await renderScreen();
 
     expect(await screen.findByText("Sam & Jo’s wedding")).toBeOnTheScreen();
     expect(screen.getByText("Sun, 18 Oct")).toBeOnTheScreen();
     expect(screen.getByText("Tue, 17 Nov")).toBeOnTheScreen();
+    // The boxes are the organizer's switch; a guest has nothing to pick.
+    expect(screen.queryByText("Participant")).not.toBeOnTheScreen();
+    expect(screen.queryByText("Viewer")).not.toBeOnTheScreen();
     // Nothing to scan on the invitee's invite.
-
     expect(screen.queryByLabelText(/^QR code/)).not.toBeOnTheScreen();
     // Stamped on the card: who invited you.
     expect(stampText("Invited")).toBeOnTheScreen();
@@ -113,7 +115,7 @@ describe("06.4 The envelope", () => {
     await renderScreen();
 
     expect(await screen.findByText("by the organizer", { includeHiddenElements: true })).toBeOnTheScreen();
-    expect(screen.getByText("It stays open")).toBeOnTheScreen();
+    expect(screen.getByText("No end date")).toBeOnTheScreen();
   });
 
   test("waits on the envelope before offering to join", async () => {
