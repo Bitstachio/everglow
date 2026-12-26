@@ -12,9 +12,9 @@
     "event": "The whole event"
   },
   "ticket": {
-    "photo": "What’s wrong with this photo",
+    "photo": "What’s wrong with it",
     "person": "What’s wrong with {{name}}",
-    "event": "What’s wrong with this event",
+    "event": "What’s wrong with it",
     "anonymous": "Anonymous",
     "everglow": "Goes straight to Everglow",
     "footer": {
@@ -67,8 +67,8 @@
   },
   "block": {
     "edge": "Block {{name}}",
-    "title": "You won’t see each other.",
-    "body": "{{name}}’s photos disappear for you on every event, and yours for them. They aren’t told. Inside events {{name}} organizes, you’ll still see each other.",
+    "title": "You won’t see each other’s photos.",
+    "body": "They aren’t told. In an event one of you organizes, the organizer still sees the other’s photos.",
     "confirm": "Block {{name}}",
     "done": "{{name}} is blocked",
     "failed": "Didn’t block. Try again."

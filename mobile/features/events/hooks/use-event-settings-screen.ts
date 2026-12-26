@@ -15,7 +15,7 @@ import { calendarDateString, galleryWindow, parseEventDate, startOfDay } from ".
 import { deleteWaitsFor } from "../lib/delete-event";
 import { formatEventDay } from "../lib/event-clock";
 import { closedOn, inviteCount, inviteState } from "../lib/invite-status";
-import { memberRole, storagePair } from "../lib/event-page";
+import { eventStatus, memberRole, storagePair } from "../lib/event-page";
 import { useChangeEventCover } from "./use-change-event-cover";
 import { useDeleteEvent } from "./use-delete-event";
 import { EVENT_TEXT_FIELDS, useEditEventTextForm, type EventTextField } from "./use-edit-event-text-form";
@@ -60,15 +60,20 @@ export const useEventSettingsScreen = () => {
   const scheduleLocked = event ? event.galleryState !== "UPCOMING" : false;
 
   const isClosed = event?.galleryState === "CLOSED";
+  const status = event ? eventStatus(event) : null;
   const subtitle = !event
     ? ""
     : isClosed
       ? t("event:closed.top", { date: formatEventDay(event, closedOn(event)) })
-      : event.galleryState === "OPEN"
-        ? event.galleryClosesAt
-          ? t("event:settings.openUntil", { until: formatEventDay(event, event.galleryClosesAt) })
-          : t("event:settings.open")
-        : t("event:settings.opens", { when: formatEventDay(event, event.date) });
+      : status === "suspended"
+        ? t("event:band.suspended")
+        : status === "underReview"
+          ? t("event:band.onHold")
+          : event.galleryState === "OPEN"
+            ? event.galleryClosesAt
+              ? t("event:settings.openUntil", { until: formatEventDay(event, event.galleryClosesAt) })
+              : t("event:settings.open")
+            : t("event:settings.opens", { when: formatEventDay(event, event.date) });
 
   const whenValue = event ? formatDate(event.date) : "";
   const filmValue =

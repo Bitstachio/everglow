@@ -11,7 +11,6 @@ jest.mock("./use-profile-card", () => ({ useProfileCard: () => ({ card: null }) 
 
 const mockLaunchCamera = jest.fn();
 jest.mock("expo-image-picker", () => ({
-  requestMediaLibraryPermissionsAsync: () => Promise.resolve({ granted: true }),
   requestCameraPermissionsAsync: () => Promise.resolve({ granted: true }),
   launchImageLibraryAsync: () =>
     Promise.resolve({ canceled: false, assets: [{ uri: "file://IMG_0042.jpg", width: 3000, height: 4000 }] }),
