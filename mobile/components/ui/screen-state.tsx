@@ -80,11 +80,12 @@ export const ScreenState = (props: ScreenStateProps) => {
     }
     return (
       <SafeAreaView testID="screen-state-loading" className="flex-1 bg-ground">
+        {/* First, as in a failed load: it stays the same button when loading fails, so a tap then still counts. */}
+        {props.onBack ? <TopBar left={<LeaveButton {...props} />} /> : null}
         {/* Over the whole page, so the spinner is in its middle with or without the bar. */}
         <View pointerEvents="none" className="absolute inset-0 items-center justify-center gap-4">
           {spinner}
         </View>
-        {props.onBack ? <TopBar left={<LeaveButton {...props} />} /> : null}
         <FilmGrain />
       </SafeAreaView>
     );
