@@ -62,8 +62,9 @@ const refusalStampSize = (width: number, height: number) => Math.round(Math.min(
 
 /**
  * 06.4–06.13 The invite someone opens before joining: whose event it is,
- * when it starts and ends and what it admits, or, returned and dimmed, why
- * it doesn't admit them. Signed out, it's sealed (06.3).
+ * its date and how long its photos stay, or, returned and dimmed, why
+ * it doesn't admit them. Signed out, it shows the name, host and day with the
+ * two ways in, and is sealed (06.3) while those load or when they can't.
  */
 const JoinInviteScreen = () => {
   const { t } = useTranslation(["join", "common"]);
@@ -71,6 +72,7 @@ const JoinInviteScreen = () => {
   const {
     status,
     refusal,
+    publicInvite,
     invite,
     organizer,
     memberLimit,
@@ -80,7 +82,10 @@ const JoinInviteScreen = () => {
     isJoining,
     onJoin,
     onUnblockAndJoin,
+    isAuthLoading,
+    isCreating,
     isSigningIn,
+    onCreateAccount,
     onSignIn,
     onRetry,
     onBack,
@@ -91,38 +96,64 @@ const JoinInviteScreen = () => {
   const isViewerInvite = invite?.admits === "viewer";
   const refused = refusal ? refusalCopy(t, refusal, { organizer, memberLimit, closedOn }) : null;
   const organizerName = organizer ?? t("open.theOrganizer");
+  const named = invite ?? publicInvite;
   // An invite that doesn't open, or leads to a suspended event, has no name to print.
-  const refusedEdge = refusal === "NOT_VALID" || !invite ? t("refused.edgeUnnamed") : invite.title;
+  const refusedEdge = refusal === "NOT_VALID" || !named ? t("refused.edgeUnnamed") : named.title;
 
-  if (status === "sealed") {
+  if (status === "signedOut") {
     return (
       <PaperScreen>
         <View className="h-11 flex-row items-center px-5">
           <Wordmark tone="paper" />
         </View>
         <View className="flex-1">
-          <EventInvite
-            title=""
-            sealed
-            // Written across the flap and circled, as you'd sign an envelope shut.
-            stamp={
-              <Circled tone="stamp" margin={{ x: 17, y: 21 }} strokeWidth={4} seed={SEAL_SEED}>
-                <PencilNote tone="seal" allowFontScaling={false} className="-rotate-5">
-                  {t("sealed.seal")}
-                </PencilNote>
-              </Circled>
-            }
-            accessibilityLabel={t("sealed.label")}
-          />
+          {publicInvite ? (
+            <EventInvite
+              {...publicInvite}
+              leadName
+              accessibilityLabel={t("invite.label", { title: publicInvite.title })}
+            />
+          ) : (
+            <EventInvite
+              title=""
+              sealed
+              // Written across the flap and circled, as you'd sign an envelope shut.
+              stamp={
+                <Circled tone="stamp" margin={{ x: 17, y: 21 }} strokeWidth={4} seed={SEAL_SEED}>
+                  <PencilNote tone="seal" allowFontScaling={false} className="-rotate-5">
+                    {t("sealed.seal")}
+                  </PencilNote>
+                </Circled>
+              }
+              accessibilityLabel={t("sealed.label")}
+            />
+          )}
           <View className="px-5 pb-4">
-            <Display variant="slip" tone="paper" dim={t("sealed.dim")}>
-              {t("sealed.title")}
-            </Display>
+            {publicInvite ? null : (
+              <Display variant="slip" tone="paper" dim={t("sealed.dim")}>
+                {t("sealed.title")}
+              </Display>
+            )}
             <Text className="mt-2 font-sans text-body text-paper-ink-2">{t("sealed.body")}</Text>
           </View>
         </View>
-        <View className="px-5 pb-1">
-          <Button tone="paper" title={t("sealed.signIn")} forward onPress={onSignIn} isLoading={isSigningIn} />
+        <View className="gap-2.5 px-5 pb-1">
+          <Button
+            tone="paper"
+            title={t("sealed.createAccount")}
+            forward
+            onPress={onCreateAccount}
+            isLoading={isCreating}
+            disabled={isAuthLoading}
+          />
+          <Button
+            tone="paper"
+            title={t("sealed.signIn")}
+            variant="secondary"
+            onPress={onSignIn}
+            isLoading={isSigningIn}
+            disabled={isAuthLoading}
+          />
         </View>
       </PaperScreen>
     );
@@ -154,10 +185,11 @@ const JoinInviteScreen = () => {
       <View className="flex-1">
         <EventInvite
           dimmed={status !== "ready"}
-          title={invite?.title ?? ""}
-          startsAt={invite?.startsAt}
-          pickUpBy={invite?.pickUpBy}
-          admits={invite?.admits ?? (refusal === "NOT_VALID" ? "participant" : undefined)}
+          title={named?.title ?? ""}
+          leadName={!refused}
+          from={publicInvite?.from}
+          startsAt={named?.startsAt}
+          pickUpBy={publicInvite ? undefined : (invite?.pickUpBy ?? "")}
           stampAt={refused ? "middle" : "corner"}
           stamp={
             refused ? (
@@ -167,7 +199,7 @@ const JoinInviteScreen = () => {
             ) : undefined
           }
           accessibilityLabel={
-            invite ? t("invite.label", { title: invite.title }) : refused ? refusedEdge : t("invite.labelLoading")
+            named ? t("invite.label", { title: named.title }) : refused ? refusedEdge : t("invite.labelLoading")
           }
         />
 
@@ -198,6 +230,9 @@ const JoinInviteScreen = () => {
           </>
         ) : refusal === "NOT_VALID" ? (
           <Button tone="paper" title={t("refused.scanAnother")} variant="secondary" forward onPress={onScanAnother} />
+        ) : refusal && publicInvite ? (
+          // Signed out, there are no events to go back to.
+          <Button tone="paper" title={t("open.back")} variant="secondary" onPress={onBack} />
         ) : refusal ? (
           <Button tone="paper" title={t("open.backToEvents")} variant="secondary" onPress={onBackToEvents} />
         ) : (
