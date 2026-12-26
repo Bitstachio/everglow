@@ -26,7 +26,7 @@ Slick, dense, content-first. Think Instagram and WhatsApp, not a marketing landi
 4. Spell class names in full. Do not interpolate (`text-${size}` will not generate a utility).
 5. Put a repeating control in `@/components/ui` (`Button`, `FilterButton`, `RuledInput`, `BottomSheet`) and use it. Feature JSX chooses gutter, section gap, and composition. Do not restyle the same action per screen. See [Shared UI](./code-conventions.md#components-shared-ui).
 6. Respect safe areas with `SafeAreaView` or `useSafeAreaInsets`. Do not fake a status bar or home indicator with guessed `pt-*` / `pb-*`.
-7. Leave `allowFontScaling` on (React Native default). Layouts must wrap, not clip, when the user enlarges text.
+7. Leave `allowFontScaling` on (React Native default). Layouts must wrap, not clip, when the user enlarges text. One exception: `Wordmark` stops at 1.4x, because the top bar has a fixed height and a button beside the name.
 8. Minimum tap target is 44pt. Primary controls are 48pt tall (`h-12`).
 9. On full screens, put the primary action in a pinned bottom footer. Do not leave Save/Create/Done sitting mid-canvas under the last field.
 
@@ -320,13 +320,14 @@ Nothing else is rounded: no pills, no rounded cards. The older `rounded-xl` … 
 
 Apple asks for 44pt minimum. Material asks for 48dp.
 
-| Control           | Size | Class        | Notes                                                          |
-| ----------------- | ---- | ------------ | -------------------------------------------------------------- |
-| Leader (`Button`) | 58   | `min-h-14.5` | Full width; `px-5`; centered label, optional ▸ with the group  |
-| Text button       | 44   | `min-h-11`   | `Button variant="ghost"`; `hitSlop` makes up what EV-165 takes |
-| Icon button       | 40   | `size-10`    | Round outline; `hitSlop={8}` makes the hit box 56              |
-| The shutter       | 78   | `size-19.5`  | The only other round control                                   |
-| List row          | 48+  | `min-h-12`   | Tappable row, not only the trailing icon                       |
+| Control           | Size | Class         | Notes                                                          |
+| ----------------- | ---- | ------------- | -------------------------------------------------------------- |
+| Leader (`Button`) | 58   | `min-h-14.5`  | Full width; `px-5`; centered label, optional ▸ with the group  |
+| Text button       | 44   | `min-h-11`    | `Button variant="ghost"`; `hitSlop` makes up what EV-165 takes |
+| Icon button       | 40   | `size-10`     | Round outline; `hitSlop={8}` makes the hit box 56              |
+| Icon in a row     | 44   | `size-[44px]` | No outline, no `hitSlop`: two sit side by side, `gap-2` apart  |
+| The shutter       | 78   | `size-19.5`   | The only other round control                                   |
+| List row          | 48+  | `min-h-12`    | Tappable row, not only the trailing icon                       |
 
 Disabled controls keep layout size and use `opacity-50`. A loading `Button` keeps its size too: the spinner replaces the label, and the button holds the size it had while idle. Every control changes while a finger is on it (an `active:` class). Inline `Pressable` text still needs a 44pt hit box: wrap to `min-h-11` or set `hitSlop`.
 

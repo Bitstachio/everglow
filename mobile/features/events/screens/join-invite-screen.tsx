@@ -71,7 +71,8 @@ const refusalStampSize = (width: number, height: number) => Math.round(Math.min(
  * 06.4–06.13 The invite someone opens before joining: whose event it is,
  * its date and how long its photos stay, or, returned and dimmed, why
  * it doesn't admit them. Signed out, it shows the name, host and day with the
- * two ways in, and is sealed (06.3) while those load or when they can't.
+ * two ways in, and is sealed (06.3) while those load or when they can't. An
+ * invite that doesn't work says so before anyone makes an account for it.
  */
 const JoinInviteScreen = () => {
   const { t } = useTranslation(["join", "common"]);
@@ -79,6 +80,7 @@ const JoinInviteScreen = () => {
   const {
     status,
     refusal,
+    isSignedOut,
     publicInvite,
     invite,
     organizer,
@@ -111,9 +113,7 @@ const JoinInviteScreen = () => {
   if (status === "signedOut") {
     return (
       <PaperScreen>
-        <View className="h-11 flex-row items-center px-5">
-          <Wordmark tone="paper" />
-        </View>
+        <TopBar tone="paper" left={<Wordmark tone="paper" />} />
         <View className="flex-1">
           {publicInvite ? (
             <EventInvite
@@ -236,11 +236,11 @@ const JoinInviteScreen = () => {
               disabled={isJoining}
             />
           </>
+        ) : refusal && isSignedOut ? (
+          // Signed out, there are no events to go back to, and scanning needs an account.
+          <Button tone="paper" title={t("open.back")} variant="secondary" onPress={onBack} />
         ) : refusal === "NOT_VALID" ? (
           <Button tone="paper" title={t("refused.scanAnother")} variant="secondary" forward onPress={onScanAnother} />
-        ) : refusal && publicInvite ? (
-          // Signed out, there are no events to go back to.
-          <Button tone="paper" title={t("open.back")} variant="secondary" onPress={onBack} />
         ) : refusal ? (
           <Button tone="paper" title={t("open.backToEvents")} variant="secondary" onPress={onBackToEvents} />
         ) : (
