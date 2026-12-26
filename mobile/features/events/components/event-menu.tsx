@@ -63,7 +63,7 @@ export const EventMenu = ({
           icon: Trash,
           onPress: onDelete,
         },
-      canLeave && { muted: true, label: t("menuSheet.leave"), icon: SignOut, onPress: onLeave },
+      canLeave && { label: t("menuSheet.leave"), icon: SignOut, onPress: onLeave },
     ];
     return (
       <View testID="event-menu">

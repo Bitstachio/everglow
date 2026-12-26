@@ -8,15 +8,13 @@ type MenuActionProps = {
   label: string;
   icon: ComponentProps<typeof AppIcon>["icon"];
   onPress: () => void;
-  /** A way out, such as Block or Leave the roll: the label dims. */
-  muted?: boolean;
   /** The first row of a menu with no header above it: no rule on top. */
   first?: boolean;
   testID?: string;
 };
 
-/** One action in a menu sheet: its label in tracked mono caps, its icon on the right, ruled above. */
-export const MenuAction = ({ label, icon, onPress, muted = false, first = false, testID }: MenuActionProps) => (
+/** One action in a menu sheet: its label in tracked mono caps, its icon on the right, ruled above. Never gray: gray means it can't be used. */
+export const MenuAction = ({ label, icon, onPress, first = false, testID }: MenuActionProps) => (
   <Pressable
     testID={testID}
     accessibilityRole="button"
@@ -27,12 +25,9 @@ export const MenuAction = ({ label, icon, onPress, muted = false, first = false,
       first && "border-t-0",
     )}
   >
-    <Text
-      numberOfLines={1}
-      className={cn("flex-1 font-mono-semibold uppercase text-text-button", muted ? "text-edge" : "text-text")}
-    >
+    <Text numberOfLines={1} className="flex-1 font-mono-semibold uppercase text-text-button text-text">
       {label}
     </Text>
-    <AppIcon icon={icon} size="sm" color={muted ? colorTokens.edge : colorTokens.text} />
+    <AppIcon icon={icon} size="sm" color={colorTokens.text} />
   </Pressable>
 );
