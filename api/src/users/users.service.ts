@@ -124,8 +124,11 @@ export class UsersService {
       data.username = this.requireWritableUsername(dto.username);
     }
     // Saving the username you already have is not a change and costs nothing.
+    // Drop it from the write payload too so a concurrent save cannot overwrite
+    // a newer username written by another request without checking the limit.
     const newUsername =
       data.username !== undefined && data.username !== current.details.username ? data.username : null;
+    if (!newUsername) delete data.username;
 
     try {
       const updated = await this.prisma.$transaction(async (tx) => {
