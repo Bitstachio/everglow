@@ -12,6 +12,7 @@ import { Alert } from "react-native";
 import { useRemoveEventParticipantMutation, useUpdateParticipantAccessMutation } from "../api/mutations";
 import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
 import { memberRole } from "../lib/event-page";
+import { inviteState, isFullOfPeople } from "../lib/invite-status";
 import type { AccessLevel, EventParticipantResponseDto, MemberPhotos } from "../types";
 
 /** Organizers first, then everyone else in list order. */
@@ -101,6 +102,8 @@ export const useEventPeopleScreen = () => {
     memberCount,
     memberLimit,
     showInvite: isOrganizer && event?.galleryState !== "CLOSED",
+    /** Inviting lets no one in for now. The count beside it says how many are in. */
+    showFull: isOrganizer && event !== null && inviteState(event) === "open" && isFullOfPeople(event),
     sheet: openSheet,
     person,
     // An organizer still sees the photos of someone they blocked.

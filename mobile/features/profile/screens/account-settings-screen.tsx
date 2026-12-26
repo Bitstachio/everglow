@@ -33,6 +33,7 @@ const AccountSettingsScreen = () => {
     isLoading,
     isChangingPassword,
     signOutVisible,
+    signOutBody,
     onBack,
     passwordProvider,
     onOpenPassword,
@@ -62,7 +63,7 @@ const AccountSettingsScreen = () => {
     }, [editing, cancel]),
   );
 
-  if (isLoading || !user) return <ScreenState state="loading" />;
+  if (isLoading || !user) return <ScreenState state="loading" onBack={onBack} />;
 
   const title = edit.editing === "username" ? t("username.title") : t("title");
 
@@ -167,7 +168,7 @@ const AccountSettingsScreen = () => {
         kind="confirm"
         accessibilityLabel={t("signOut.title")}
       >
-        <DialogCard edge={email} title={t("signOut.title")} body={t("signOut.body")}>
+        <DialogCard edge={email} title={t("signOut.title")} body={signOutBody}>
           <Button title={t("signOut.confirm")} onPress={onConfirmSignOut} />
           <Button title={t("common:actions.cancel")} variant="secondary" onPress={onCloseSignOut} />
         </DialogCard>

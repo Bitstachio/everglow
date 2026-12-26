@@ -193,6 +193,23 @@ test("an organizer can Invite while the gallery is open", async () => {
   expect(await screen.findByRole("button", { name: "Invite" })).toBeOnTheScreen();
 });
 
+test.each([
+  ["a full event tells an organizer no one new can join", { accessLevel: "ORGANIZER" as const }, 30, true],
+  ["a guest isn't told", { accessLevel: "PARTICIPANT" as const }, 30, false],
+  ["with a place left it says nothing", { accessLevel: "ORGANIZER" as const }, 29, false],
+  ["on hold, making room would not help", { status: "UNDER_REVIEW" as const }, 30, false],
+])("%s", async (_, overrides, members, told) => {
+  const limits = { members: 30, storageBytes: "3221225472" };
+  const event = buildEvent({ galleryState: "OPEN", limits, usage: { members, storageBytes: "0" }, ...overrides });
+  mockFindOne.mockResolvedValue({ data: { data: event } });
+  await renderScreen();
+
+  expect(await screen.findByText("Grace Hopper")).toBeOnTheScreen();
+  const line = screen.queryByText("The event is full. No one new can join until someone leaves or is removed.");
+  if (told) expect(line).toBeOnTheScreen();
+  else expect(line).toBeNull();
+});
+
 test("a closed gallery hides Invite on People", async () => {
   mockFindOne.mockResolvedValue({ data: { data: buildEvent({ galleryState: "CLOSED" }) } });
   await renderScreen();
@@ -220,6 +237,22 @@ test("People offline say you're offline, and Back leaves", async () => {
   await renderScreen();
 
   expect(await screen.findByRole("header", { name: "You’re offline" })).toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
+  expect(mockBack).toHaveBeenCalledTimes(1);
+});
+
+test("there is a way back while people load", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  clients.push(client);
+  mockFindOne.mockReturnValue(new Promise(() => {}));
+  mockGetParticipants.mockReturnValue(new Promise(() => {}));
+  await render(
+    <QueryClientProvider client={client}>
+      <EventPeopleScreen />
+    </QueryClientProvider>,
+  );
+
+  expect(screen.getByTestId("screen-state-loading")).toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
   expect(mockBack).toHaveBeenCalledTimes(1);
 });

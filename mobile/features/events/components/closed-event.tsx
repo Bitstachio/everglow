@@ -10,7 +10,7 @@ import { IndexRow } from "@/components/ui/index-row";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { colorTokens } from "@/theme/tokens";
 import { formatEventDay, formatEventRange } from "../lib/event-clock";
-import { closedOn } from "../lib/invite-status";
+import { closedOn, neverOpened } from "../lib/invite-status";
 import type { EventParticipantResponseDto, EventResponseDto } from "../types";
 import { EventFaces } from "./event-faces";
 
@@ -47,7 +47,8 @@ export const ClosedEvent = ({
   const { t } = useTranslation(["event", "common"]);
   const removedOn = closedOn(event);
   const description = event.description?.trim();
-  const range = formatEventRange(event, event.galleryOpensAt, removedOn);
+  const opened = !neverOpened(event);
+  const range = opened ? formatEventRange(event, event.galleryOpensAt, removedOn) : null;
   return (
     <>
       <TopBar
@@ -64,15 +65,21 @@ export const ClosedEvent = ({
         contentContainerClassName="pb-8"
         refreshControl={<RefreshControl testID="event-detail-refresh" refreshing={refreshing} onRefresh={onRefresh} />}
       >
-        <View className="gap-2.5 px-5 pt-6">
+        <View className="gap-2.5 px-5 pt-4">
           <Display className="text-text-2">{event.title}</Display>
           {description ? <Text className="font-sans text-body text-text">{description}</Text> : null}
-          <EdgePrint>{event.deactivatedAt ? t("closed.edgeCut", { range }) : t("closed.edge", { range })}</EdgePrint>
+          <EdgePrint>
+            {!opened
+              ? t("closed.edgeNeverOpened", { date: formatEventDay(event, event.galleryOpensAt) })
+              : event.deactivatedAt
+                ? t("closed.edgeCut", { range })
+                : t("closed.edge", { range })}
+          </EdgePrint>
         </View>
         <View className="mt-8 px-5">
           <IndexRow
             first
-            label={t("closed.whoWasThere")}
+            label={opened ? t("closed.whoWasThere") : t("menuSheet.people")}
             value={String(event.usage.members)}
             picture={<EventFaces people={people} count={event.usage.members} on="ground" />}
             onPress={onOpenPeople}

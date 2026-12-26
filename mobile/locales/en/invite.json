@@ -39,7 +39,8 @@
   "closed": {
     "stamp": "Closed",
     "stampLine": "No new guests",
-    "body": "The event closed on <value>{{date}}</value> and its photos were removed, so no one new can join."
+    "body": "The event closed on <value>{{date}}</value> and its photos were removed, so no one new can join.",
+    "bodyNeverOpened": "The event ended on <value>{{date}}</value>, before it opened, so no one new can join."
   },
   "onHold": {
     "stamp": "On hold",
@@ -51,5 +52,7 @@
     "stampLine": "No new guests",
     "body": "This event was suspended for breaking our terms, so no one new can join."
   },
+  "full_one": "The event is full, with {{count}} person. No one new can join until someone leaves or is removed.",
+  "full_other": "The event is full, with {{count}} people. No one new can join until someone leaves or is removed.",
   "loadFailed": "Couldn’t load the invite"
 }
