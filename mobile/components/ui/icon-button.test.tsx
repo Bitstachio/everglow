@@ -53,3 +53,14 @@ test("accepts the paper tone used on the envelope", async () => {
   await userEvent.setup().press(screen.getByRole("button", { name: "Close" }));
   expect(onPress).toHaveBeenCalledTimes(1);
 });
+
+test("a box is 44 wide and reaches only up and down, so two side by side never overlap", async () => {
+  await render(
+    <IconButton accessibilityLabel="Select" shape="box">
+      <Text>✓</Text>
+    </IconButton>,
+  );
+  const box = screen.getByRole("button", { name: "Select" });
+  expect(box).toHaveProp("className", expect.stringContaining("min-w-[44px]"));
+  expect(box).toHaveProp("hitSlop", { top: 8, bottom: 8 });
+});
