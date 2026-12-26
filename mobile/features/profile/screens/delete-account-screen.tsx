@@ -83,7 +83,6 @@ const DeleteAccountScreen = () => {
                   truncate="label"
                   label={roll.title}
                   value={t(EVENT_OUTCOME_LABELS[roll.fate])}
-                  lit
                 />
               ))
             )}
