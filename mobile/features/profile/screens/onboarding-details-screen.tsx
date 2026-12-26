@@ -68,6 +68,7 @@ const OnboardingDetailsScreen = () => {
         <View className="mb-8 gap-2.5">
           <EdgePrint>{t("name.label")}</EdgePrint>
           <RuledInput
+            testID="onboarding-name"
             size="name"
             placeholder={t("name.placeholder")}
             accessibilityLabel={t("name.placeholder")}
@@ -89,6 +90,7 @@ const OnboardingDetailsScreen = () => {
           <EdgePrint>{t("username.label")}</EdgePrint>
           <RuledInput
             ref={usernameField}
+            testID="onboarding-username"
             size="handle"
             prefix="@"
             accessibilityLabel={t("username.fieldA11y")}

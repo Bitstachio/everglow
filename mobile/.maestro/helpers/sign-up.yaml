@@ -1,0 +1,26 @@
+# Fills in sign-up for a test account that has no profile yet, and skips the photo.
+# Run by helpers/login.yaml, not on its own.
+appId: ${APP_ID}
+---
+# The name can come filled in from Auth0.
+- tapOn:
+    id: "onboarding-name"
+- eraseText
+- inputText: "Smoke Test"
+- tapOn:
+    id: "onboarding-username"
+# A new one each time: an older account may still hold the last.
+- evalScript: ${output.username = 'smoke.' + Date.now().toString(36)}
+- inputText: ${output.username}
+# Closes the keyboard, which covers the terms.
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Available"
+    timeout: 30000
+# Without its full stop this is the box; the sentence next to it opens the terms.
+- tapOn: "I agree to the terms and the privacy policy"
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "Skip"
+    timeout: 60000
+- tapOn: "Skip"
