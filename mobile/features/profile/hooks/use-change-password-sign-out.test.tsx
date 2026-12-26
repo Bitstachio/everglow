@@ -88,7 +88,7 @@ test("a password change that revokes the session clears the account like a 401",
     expect(result.current.auth.user).toBeNull();
     expect(result.current.auth.identity).toBeNull();
     expect(reasons).toEqual(["sessionExpired"]);
-    expect(mockReplace).toHaveBeenLastCalledWith({ pathname: "/login", params: { signedOut: "1" } });
+    expect(mockReplace).toHaveBeenLastCalledWith({ pathname: "/login", params: { signedOut: "password" } });
     expect(mockLogoutFromAuth0).not.toHaveBeenCalled();
   } finally {
     stop();

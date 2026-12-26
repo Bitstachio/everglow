@@ -82,6 +82,15 @@ test("after a 401 the welcome opens with the signed-out slip", async () => {
   await waitFor(() => expect(mockLogin).toHaveBeenCalledTimes(1));
 });
 
+test.each([
+  ["1", /^For your safety, Everglow signs you out after a while\./],
+  ["password", /^Changing your password signs you out\. Use the new one to sign in\./],
+])("the signed-out slip gives the right reason (signedOut=%s)", async (signedOut, body) => {
+  mockParams = { signedOut };
+  await renderWelcome();
+  expect(screen.getByText(body)).toBeOnTheScreen();
+});
+
 test("an account being deleted opens the welcome with a slip that says so, and no sign-in offer", async () => {
   mockParams = { deleting: "1" };
   await renderWelcome();

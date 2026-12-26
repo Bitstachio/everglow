@@ -42,7 +42,8 @@ interface AuthContextType {
   /**
    * Ends a session Auth0 already revoked, as a password change does: forgets the
    * credentials and the account on this phone like a 401, keeps unfinished uploads
-   * for the same person, and opens the welcome with the signed-out slip (01.8).
+   * for the same person, and opens the welcome with the signed-out slip (01.8),
+   * which names the password change that ended the session.
    */
   endExpiredSession: () => Promise<void>;
   completeOnboarding: (data: OnboardingData) => Promise<void>;
@@ -175,7 +176,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   );
 
   const handleSessionExpired = useCallback(
-    async (code?: string) => {
+    async (code?: string, passwordChanged = false) => {
       if (signedOutRef.current) return;
       sessionEndedRef.current = true;
       await clearLocalCredentials();
@@ -194,10 +195,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       }
       // The welcome shows the signed-out slip (01.8), or says the account is
       // being deleted, instead of a blank start.
-      router.replace({ pathname: LOGIN_ROUTE, params: deleting ? { deleting: "1" } : { signedOut: "1" } });
+      router.replace({
+        pathname: LOGIN_ROUTE,
+        params: deleting ? { deleting: "1" } : { signedOut: passwordChanged ? "password" : "1" },
+      });
     },
     [clearAccount],
   );
+
+  const endExpiredSession = useCallback(() => handleSessionExpired(undefined, true), [handleSessionExpired]);
 
   useEffect(() => {
     handleSessionExpiredRef.current = (code) => {
@@ -487,7 +493,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     login,
     signup,
     logout,
-    endExpiredSession: handleSessionExpired,
+    endExpiredSession,
     completeOnboarding,
     refreshProfile,
     updateUser,

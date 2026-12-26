@@ -19,6 +19,7 @@ const WelcomeScreen = () => {
     onCreateAccount,
     onSignIn,
     showSignedOut,
+    signedOutBody,
     showDeleting,
     onDismissSignedOut,
     onSignInAgain,
@@ -60,7 +61,7 @@ const WelcomeScreen = () => {
         kind="confirm"
         accessibilityLabel={t("signedOut.title")}
       >
-        <DialogCard edge={t("signedOut.edge")} title={t("signedOut.title")} body={t("signedOut.body")}>
+        <DialogCard edge={t("signedOut.edge")} title={t("signedOut.title")} body={signedOutBody}>
           <Button title={t("signedOut.signIn")} forward onPress={onSignInAgain} />
         </DialogCard>
       </BottomSheet>
