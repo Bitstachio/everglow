@@ -18,6 +18,7 @@ import { unwrapEnvelope } from "@/lib/api/envelope";
 import { isApiError } from "@/lib/api/errors";
 import { isConflict, retryOnceOnConflict, uploadImage } from "@/lib/api/upload-image";
 import type { CoverImage } from "../lib/cover-image";
+import { moderationKeys } from "@/features/moderation/api/keys";
 import { profileKeys } from "@/features/profile/api/keys";
 import { extractInvitationToken } from "../lib/invite";
 import { forgetQueue } from "../lib/upload-queue";
@@ -37,6 +38,8 @@ const invalidateEventCaches = (queryClient: QueryClient, eventId: string) =>
     queryClient.invalidateQueries({ queryKey: eventsKeys.detail(eventId) }),
     queryClient.invalidateQueries({ queryKey: eventsKeys.photos(eventId) }),
     queryClient.invalidateQueries({ queryKey: eventsKeys.participants(eventId) }),
+    // Ending the event or removing someone settles reports too, or hands them to Everglow.
+    queryClient.invalidateQueries({ queryKey: moderationKeys.reports(eventId) }),
   ]);
 
 /** Refused because it's no longer theirs to do, or the person has left: what's on screen is old, so load it again. */

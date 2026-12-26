@@ -1,9 +1,12 @@
+import { createApiError } from "@/lib/api/errors";
 import { I18nProvider } from "@/providers/i18n-provider";
-import { act, renderHook } from "@testing-library/react-native";
+import { act, renderHook, waitFor } from "@testing-library/react-native";
 import { useProfileCardEdit } from "./use-profile-card-edit";
 
 const mockRefreshProfile = jest.fn();
+const mockMutateAsync = jest.fn();
 let mockAvailableAt: string | null = null;
+let mockCanSubmit = false;
 
 jest.mock("@/context/auth-context", () => ({
   useAuth: () => ({
@@ -13,7 +16,9 @@ jest.mock("@/context/auth-context", () => ({
     refreshProfile: () => mockRefreshProfile(),
   }),
 }));
-jest.mock("../api/mutations", () => ({ useUpdateProfileMutation: () => ({ mutateAsync: jest.fn() }) }));
+jest.mock("../api/mutations", () => ({
+  useUpdateProfileMutation: () => ({ mutateAsync: (...args: unknown[]) => mockMutateAsync(...args) }),
+}));
 jest.mock("./use-change-avatar", () => ({
   useChangeAvatar: () => ({
     hasAvatar: false,
@@ -24,11 +29,11 @@ jest.mock("./use-change-avatar", () => ({
 }));
 jest.mock("./use-username-availability", () => ({
   useUsernameAvailability: () => ({
-    status: "idle",
+    status: mockCanSubmit ? "available" : "idle",
     username: "ada.lovelace",
     reason: null,
     message: null,
-    canSubmit: false,
+    canSubmit: mockCanSubmit,
     suggestions: [],
   }),
 }));
@@ -40,6 +45,8 @@ beforeEach(() => {
   jest.useFakeTimers({ now: new Date(2026, 10, 1, 12) });
   jest.clearAllMocks();
   mockAvailableAt = null;
+  mockCanSubmit = false;
+  mockMutateAsync.mockResolvedValue({});
   mockRefreshProfile.mockResolvedValue(null);
 });
 
@@ -86,4 +93,35 @@ test("a date in the past means the username can change now", async () => {
   mockAvailableAt = new Date(Date.now() - 86_400_000).toISOString();
   const { result } = await render();
   expect(result.current.opensOn).toBeNull();
+});
+
+test("cancel does not close or reset the username editor while a save is in flight", async () => {
+  mockCanSubmit = true;
+  let failSave: (error: unknown) => void = () => undefined;
+  mockMutateAsync.mockReturnValue(new Promise<void>((_resolve, reject) => (failSave = reject)));
+
+  const { result } = await render();
+  await act(() => result.current.startUsername());
+  await act(() => result.current.usernameForm.setValue("username", "ada.l", { shouldDirty: true }));
+
+  let submitPromise: Promise<void> = Promise.resolve();
+  await act(async () => {
+    submitPromise = result.current.onSaveUsername();
+  });
+  await waitFor(() => expect(result.current.usernameForm.formState.isSubmitting).toBe(true));
+
+  await act(() => result.current.cancel());
+  expect(result.current.editing).toBe("username");
+  expect(result.current.usernameForm.getValues("username")).toBe("ada.l");
+
+  await act(async () => {
+    failSave(createApiError("Server error", { status: 500 }));
+    await submitPromise;
+  });
+  await waitFor(() => expect(result.current.usernameForm.formState.isSubmitting).toBe(false));
+  expect(result.current.usernameSaveError).toBe("Something went wrong. Try again.");
+
+  await act(() => result.current.cancel());
+  expect(result.current.editing).toBeNull();
+  expect(result.current.usernameForm.getValues("username")).toBe("ada.lovelace");
 });

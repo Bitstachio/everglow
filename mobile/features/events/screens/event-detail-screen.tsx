@@ -1,18 +1,14 @@
 import { GalleryProgress, GallerySelectionBar, GalleryUnsaved, SaveEventDialog } from "../components/gallery-controls";
 import { GalleryDeleteDialog } from "../components/gallery-delete-dialog";
-import { AppIcon } from "@/components/ui/app-icon";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { FilmGrain } from "@/components/ui/film-grain";
-import { IconButton } from "@/components/ui/icon-button";
 import { Notice } from "@/components/ui/notice";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
 import { Spinner } from "@/components/ui/spinner";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { useScreenReader } from "@/hooks/use-screen-reader";
-import { colorTokens } from "@/theme/tokens";
-import { DotsThree } from "phosphor-react-native";
 import { useDeferredValue, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { RefreshControl, Text, View } from "react-native";
@@ -25,10 +21,12 @@ import { GalleryGrid, type GridItem } from "../components/gallery-grid";
 import { GalleryWaiting } from "../components/gallery-waiting";
 import { ClosedEvent } from "../components/closed-event";
 import { EventDialog } from "../components/event-dialog";
+import { EventMenuButton } from "../components/event-menu-button";
 import { EventPageFooter } from "../components/event-page-footer";
 import { EventPageHeader } from "../components/event-page-header";
 import { EventUploadStatus } from "../components/event-upload-status";
 import { GalleryFilter } from "../components/gallery-filter";
+import { eventLoadFailed } from "../lib/event-load-failed";
 import { useEventDetailScreen } from "../hooks/use-event-detail-screen";
 import { organizerName } from "../lib/event-page";
 import { eventPhotoCount } from "../lib/events";
@@ -36,6 +34,9 @@ import { uploadsNeedAttention } from "../lib/upload-queue-view";
 
 // Room under the sheet so the last row clears the shutter.
 const FOOT_SPACE = 190;
+// Clearance above the Leave button on a closed event, and extra lift when stacked over an arrival note.
+const CLOSED_NOTE_BOTTOM = 88;
+const CLOSED_NOTE_STACK_OFFSET = 64;
 
 /** A round button over the cover, darkened so it reads on any photo. */
 const CoverButton = ({ children }: { children: ReactNode }) => (
@@ -55,13 +56,13 @@ const EventDetailScreen = () => {
   if (screen.loadFailure) {
     return (
       <ScreenState
-        state="error"
-        title={t("loadFailed")}
-        message={screen.loadFailure.message}
-        offline={screen.loadFailure.offline}
-        onRetry={screen.onRetryLoad}
-        retrying={screen.retryingLoad}
-        onBack={screen.onBack}
+        {...eventLoadFailed({
+          failure: screen.loadFailure,
+          title: t("loadFailed"),
+          onRetry: screen.onRetryLoad,
+          retrying: screen.retryingLoad,
+          onBack: screen.onBack,
+        })}
       />
     );
   }
@@ -78,6 +79,7 @@ const EventDetailScreen = () => {
           event={event}
           people={screen.participants}
           closedJustNow={screen.closedJustNow}
+          reportsToCheck={screen.reportsToCheck}
           refreshing={screen.refreshing}
           onRefresh={screen.onRefresh}
           onBack={screen.onBack}
@@ -85,14 +87,25 @@ const EventDetailScreen = () => {
           onOpenPeople={screen.onOpenPeople}
           onLeave={screen.canLeave ? screen.onLeave : undefined}
         />
-        {/* Both notes sit over the Leave button. */}
+        {/* Both notes sit over the Leave button, above the bottom safe area. */}
         {screen.arrivalNote ? (
-          <View pointerEvents="none" className="absolute bottom-28 left-5 right-5">
+          <View
+            pointerEvents="none"
+            className="absolute left-5 right-5"
+            style={{ bottom: insets.bottom + CLOSED_NOTE_BOTTOM }}
+          >
             <ArrivalNote label={screen.arrivalNote} />
           </View>
         ) : null}
         {/* A failed Leave, or someone who was taken off the roll. */}
-        {screen.notice ? <Notice message={screen.notice} className="bottom-28" /> : null}
+        {screen.notice ? (
+          <Notice
+            message={screen.notice}
+            style={{
+              bottom: insets.bottom + CLOSED_NOTE_BOTTOM + (screen.arrivalNote ? CLOSED_NOTE_STACK_OFFSET : 0),
+            }}
+          />
+        ) : null}
         <Sheets screen={screen} />
         <NotesAsk {...screen.notesAsk} />
         <FilmGrain />
@@ -228,6 +241,7 @@ const EventDetailScreen = () => {
                 title={t("common:actions.cancel")}
                 fullWidth={false}
                 variant="ghost"
+                className="-ml-2"
                 onPress={screen.onCancelSelection}
                 disabled={!!screen.busy}
               />
@@ -237,6 +251,9 @@ const EventDetailScreen = () => {
                 title={t("gallery.all")}
                 fullWidth={false}
                 variant="ghost"
+                className="-mr-2"
+                // The word is short: this keeps 44 points for a finger, up and down as in every text button.
+                hitSlop={{ top: 3, bottom: 3, left: 8 }}
                 onPress={screen.onSelectAll}
                 disabled={!!screen.busy}
               />
@@ -244,14 +261,12 @@ const EventDetailScreen = () => {
           />
         </View>
       ) : (
-        <View className="absolute left-0 right-0 flex-row justify-between px-5" style={{ top: insets.top + 8 }}>
+        <View className="absolute left-0 right-0 flex-row justify-between px-5" style={{ top: insets.top + 7 }}>
           <CoverButton>
             <BackButton accessibilityLabel={t("common:actions.back")} onPress={screen.onBack} />
           </CoverButton>
           <CoverButton>
-            <IconButton testID="event-menu-button" accessibilityLabel={t("menu")} onPress={screen.onOpenMenu}>
-              <AppIcon icon={DotsThree} size="sm" color={colorTokens.text} />
-            </IconButton>
+            <EventMenuButton toCheck={screen.reportsToCheck} onPress={screen.onOpenMenu} />
           </CoverButton>
         </View>
       )}
@@ -338,6 +353,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
         organizer={organizerName(event, screen.participants)}
         menu={{
           canDelete: screen.canDeleteEvent,
+          deleteWaits: screen.deleteWaits,
           canLeave: screen.canLeave && screen.stage !== "closed",
           reports: screen.canReviewReports
             ? { toCheck: screen.reportsToCheck, onOpen: screen.onOpenReports }

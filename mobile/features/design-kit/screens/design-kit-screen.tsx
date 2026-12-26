@@ -141,6 +141,9 @@ const DesignKitScreen = () => {
             <IconButton accessibilityLabel="More">
               <AppIcon icon={DotsThree} size="sm" color={text} />
             </IconButton>
+            <IconButton dot accessibilityLabel="More, 1 to check">
+              <AppIcon icon={DotsThree} size="sm" color={text} />
+            </IconButton>
           </View>
         </Section>
 
