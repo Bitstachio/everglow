@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { Spinner } from "@/components/ui/spinner";
+import { MaxTextScale } from "@/constants/text-scale";
 
 /** In-flow feedback inside the footer, never a strip floating over the photos. */
 export const GalleryProgress = ({ label, onStop }: { label: string; onStop?: () => void }) => {
@@ -41,7 +42,13 @@ export const GalleryUnsaved = ({
   const { t } = useTranslation(["event", "common"]);
   return (
     <View className="min-h-12 flex-row items-center justify-center gap-3 px-5">
-      <Button title={t("gallery.retrySave", { count })} variant="ghost" fullWidth={false} onPress={onRetry} />
+      <Button
+        title={t("gallery.retrySave", { count })}
+        variant="ghost"
+        fullWidth={false}
+        maxFontSizeMultiplier={MaxTextScale.bar}
+        onPress={onRetry}
+      />
       <CloseButton accessibilityLabel={t("gallery.dismissUnsaved")} onPress={onDismiss} />
     </View>
   );
@@ -69,6 +76,7 @@ export const GallerySelectionBar = ({
         title={t("gallery.saveCount", { count })}
         variant="ghost"
         fullWidth={false}
+        maxFontSizeMultiplier={MaxTextScale.bar}
         disabled={busy || !count}
         onPress={onSave}
       />
@@ -76,6 +84,7 @@ export const GallerySelectionBar = ({
         title={t("gallery.share")}
         variant="ghost"
         fullWidth={false}
+        maxFontSizeMultiplier={MaxTextScale.bar}
         disabled={busy || !count}
         onPress={onShare}
       />
@@ -83,6 +92,7 @@ export const GallerySelectionBar = ({
         title={t("gallery.deleteCount", { count: deleteCount })}
         variant="ghost"
         fullWidth={false}
+        maxFontSizeMultiplier={MaxTextScale.bar}
         disabled={busy || !deleteCount}
         onPress={onDelete}
       />
