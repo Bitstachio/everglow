@@ -69,6 +69,12 @@ const EventDetailScreen = () => {
   if (!event) return <ScreenState state="loading" onBack={screen.onBack} />;
 
   const count = eventPhotoCount(frames.length, event.photoCount);
+  const anotherModalOpen =
+    screen.sheet !== null ||
+    screen.filtersOpen ||
+    screen.saveAllPhotos !== null ||
+    !!screen.deleteTargets?.length ||
+    screen.openFrame !== null;
 
   // Closed: the photos are gone; the event and its people stay.
   if (stage === "closed") {
@@ -94,7 +100,7 @@ const EventDetailScreen = () => {
         {/* A failed Leave, or someone who was taken off the roll. */}
         {screen.notice ? <Notice message={screen.notice} className="bottom-28" /> : null}
         <Sheets screen={screen} />
-        <NotesAsk {...screen.notesAsk} />
+        <NotesAsk {...screen.notesAsk} suppressed={anotherModalOpen} />
         <FilmGrain />
       </SafeAreaView>
     );
@@ -316,7 +322,7 @@ const EventDetailScreen = () => {
 
       <FilmGrain />
       <Sheets screen={screen} />
-      <NotesAsk {...screen.notesAsk} />
+      <NotesAsk {...screen.notesAsk} suppressed={anotherModalOpen} />
     </View>
   );
 };
