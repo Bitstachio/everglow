@@ -5,8 +5,8 @@ import { useWindowDimensions, type LayoutChangeEvent } from "react-native";
 export const PAGE_TOP = 14;
 export const PICTURE_GAP = 21;
 
-/** A note's label and its first two lines, with the space above and between them. */
-const NOTE_START = { text: 16 + 2 * 20, space: 14 };
+/** A note's label and its first two lines, with the space around them. */
+const NOTE_START = { text: 16 + 2 * 20, space: 20 };
 
 /** Low enough to leave room for the reason at large text, and tall enough for "Tap to look". */
 const LOWEST = 120;
