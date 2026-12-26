@@ -135,6 +135,21 @@ test("blocking says that an organizer still sees the other's photos, not that bo
   ).toBeOnTheScreen();
 });
 
+test.each([
+  { label: "blocking", action: /^Block/ },
+  { label: "removing", action: /^Remove/ },
+])("cancelling $label closes the sheet instead of returning to the person menu", async ({ action }) => {
+  await renderScreen();
+  const user = userEvent.setup();
+  await user.press(await screen.findByRole("button", { name: /Grace Hopper/ }));
+  await user.press(await screen.findByRole("button", { name: action }));
+  await user.press(await screen.findByRole("button", { name: "Cancel" }));
+
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeOnTheScreen());
+  expect(screen.queryByRole("button", { name: "Change role" })).not.toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: /^Report/ })).not.toBeOnTheScreen();
+});
+
 test("a role change refused because you're no longer an organizer takes the organizer's actions away", async () => {
   await renderScreen();
   const user = userEvent.setup();

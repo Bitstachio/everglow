@@ -137,6 +137,10 @@ describe("14.11 Delete account", () => {
     await renderScreen(<DeleteAccountScreen />);
     expect(screen.getByRole("button", { name: "Delete my account" })).toBeDisabled();
     expect(screen.getByRole("radio", { name: /^Leave them/ })).toBeDisabled();
+    const back = screen.getByRole("button", { name: "Back" });
+    expect(back).toBeDisabled();
+    await userEvent.setup().press(back);
+    expect(mockDeleteScreen.onBack).not.toHaveBeenCalled();
   });
 });
 

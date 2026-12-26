@@ -200,7 +200,7 @@ export const useEventPeopleScreen = () => {
     onCancelBlock: () => {
       if (blockMutation.isPending) return;
       setBlockError(null);
-      setSheet("person");
+      closeSheet();
     },
     onConfirmRemove: (photos: MemberPhotos) => {
       if (!person || !removing.start()) return;
@@ -220,6 +220,9 @@ export const useEventPeopleScreen = () => {
         },
       );
     },
-    onBackToPerson: () => setSheet("person"),
+    onCancelRemove: () => {
+      if (removeParticipantMutation.isPending) return;
+      closeSheet();
+    },
   };
 };

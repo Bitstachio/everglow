@@ -1,3 +1,4 @@
+import { cn } from "@/lib/cn";
 import { Pressable, Text, View, type PressableProps } from "react-native";
 
 type OptionRowProps = Omit<PressableProps, "children"> & {
@@ -24,14 +25,20 @@ export const OptionRow = ({
   description,
   selected,
   multiple = false,
+  disabled = false,
   className = "",
   ...props
 }: OptionRowProps) => (
   <Pressable
     accessibilityRole={multiple ? "checkbox" : "radio"}
-    accessibilityState={{ checked: selected }}
+    accessibilityState={{ checked: selected, disabled: Boolean(disabled) }}
     accessibilityLabel={description ? `${title}. ${description}` : meta ? `${title} ${meta}` : title}
-    className={`min-h-12 flex-row items-start gap-3 border-t border-sprocket py-3.5 active:opacity-60 ${className}`.trim()}
+    disabled={disabled}
+    className={cn(
+      "min-h-12 flex-row items-start gap-3 border-t border-sprocket py-3.5 active:opacity-60",
+      disabled && "opacity-50",
+      className,
+    )}
     {...props}
   >
     <View
