@@ -13,9 +13,9 @@ import { TEST_FREE_PLAN_ID } from "./plans.fixtures";
 
 export const TEST_EVENT_ID = "66666666-6666-6666-6666-666666666666";
 export const TEST_OTHER_EVENT_ID = "77777777-7777-7777-7777-777777777777";
-export const TEST_INVITE_TOKEN = "invite-created";
-export const TEST_OTHER_INVITE_TOKEN = "invite-access";
-export const TEST_VIEWER_INVITE_TOKEN = "invite-viewer";
+export const TEST_INVITE_TOKEN = "0b9f6c1e-7f5a-4c1d-9d0e-3a4b5c6d7e8f";
+export const TEST_OTHER_INVITE_TOKEN = "5d2e8a47-31c6-4b9f-8e70-6f1a2b3c4d5e";
+export const TEST_VIEWER_INVITE_TOKEN = "9a7c3f12-64be-4d08-a5f3-7e8d9c0b1a2f";
 export const TEST_EVENT_INVITE_ID = "d1d1d1d1-d1d1-d1d1-d1d1-d1d1d1d1d1d1";
 export const TEST_VIEWER_INVITE_ID = "d2d2d2d2-d2d2-d2d2-d2d2-d2d2d2d2d2d2";
 
