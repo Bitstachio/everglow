@@ -253,7 +253,7 @@ describe("two taps that land together ask the API once", () => {
     await sentOnce(mockUnblock, await screen.findByRole("button", { name: /^Unblock/ }));
   });
 
-  test("sheet stays locked while unblocking someone", async () => {
+  test("unblocking closes the action sheet right away", async () => {
     let finish: () => void = () => undefined;
     mockGetParticipants.mockResolvedValue({ data: { data: [organizer, { ...grace, isBlockedByCaller: true }] } });
     mockUnblock.mockImplementation(
@@ -265,11 +265,8 @@ describe("two taps that land together ask the API once", () => {
     const user = await openPerson();
     await user.press(await screen.findByRole("button", { name: /^Unblock/ }));
 
-    const dismissButtons = screen.getAllByRole("button", { name: "Dismiss" });
-    for (const button of dismissButtons) {
-      expect(button).toBeDisabled();
-    }
-    finish();
     await waitFor(() => expect(screen.queryByTestId("person-menu")).not.toBeOnTheScreen());
+    finish();
+    expect(await screen.findByText("Grace Hopper is unblocked")).toBeOnTheScreen();
   });
 });

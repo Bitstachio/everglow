@@ -111,7 +111,6 @@ export const useEventPeopleScreen = () => {
     canRemovePerson: canManagePerson && person?.accessLevel !== "ORGANIZER",
     isRemoving: removeParticipantMutation.isPending,
     isChangingRole: updateAccessMutation.isPending,
-    isUnblocking: unblockMutation.isPending,
     blocking:
       openSheet === "block" && person
         ? { name: person.name || t("event:people.unknown"), busy: blockMutation.isPending, error: blockError }
@@ -138,7 +137,7 @@ export const useEventPeopleScreen = () => {
       }
     },
     onChangeRole: () => {
-      if (!person || unblockMutation.isPending) return;
+      if (!person) return;
       setDraftAccess(person.accessLevel);
       setSheet("role");
     },
@@ -149,7 +148,7 @@ export const useEventPeopleScreen = () => {
       applyAccess(draftAccess);
     },
     onReportPerson: () => {
-      if (!person || !eventId || unblockMutation.isPending) return;
+      if (!person || !eventId) return;
       const userId = person.userId;
       afterSheetCloses.current = () => {
         router.navigate({ pathname: "/events/[id]/report", params: { id: eventId, userId } });
@@ -157,27 +156,22 @@ export const useEventPeopleScreen = () => {
       closeSheet();
     },
     onBlockPerson: () => {
-      if (!person || unblockMutation.isPending) return;
+      if (!person) return;
       setBlockError(null);
       setSheet("block");
     },
     onUnblockPerson: () => {
       if (!person || !unblocking.start()) return;
       const name = person.name || t("event:people.unknown");
+      closeSheet();
       unblockMutation.mutate(person.userId, {
-        onSuccess: () => {
-          closeSheet();
-          showNotice(t("report:menu.unblocked", { name }));
-        },
-        onError: (error) => {
-          closeSheet();
-          Alert.alert(getErrorMessage(error));
-        },
+        onSuccess: () => showNotice(t("report:menu.unblocked", { name })),
+        onError: (error) => Alert.alert(getErrorMessage(error)),
         onSettled: unblocking.finish,
       });
     },
     onRemovePerson: () => {
-      if (!person || unblockMutation.isPending) return;
+      if (!person) return;
       setSheet("remove");
     },
     onConfirmBlock: () => {
