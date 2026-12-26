@@ -9,6 +9,7 @@ const STAND_INS = {
   "expo-file-system": "file-system.js",
   "expo-secure-store": "secure-store.js",
   "expo-notifications": "notifications.js",
+  "expo-image-picker": "image-picker.js",
   "expo-media-library": "empty.js",
   "react-native-share": "empty.js",
   "@react-native-community/datetimepicker": "date-picker.js",
@@ -16,7 +17,8 @@ const STAND_INS = {
 
 const { resolveRequest } = config.resolver;
 config.resolver.resolveRequest = (context, name, platform) => {
-  const fromApp = !context.originModulePath.includes("node_modules");
+  // A stand-in may still use the real module.
+  const fromApp = !/node_modules|stand-ins/.test(context.originModulePath);
   if (fromApp && STAND_INS[name]) {
     return { type: "sourceFile", filePath: path.join(__dirname, "stand-ins", STAND_INS[name]) };
   }

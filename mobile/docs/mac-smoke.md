@@ -1,6 +1,6 @@
 # Mac smoke (iOS CI)
 
-Mac smoke is the GitHub Actions job that builds the iOS app on a hosted Mac and runs the Maestro smoke suite against the staging API: login, profile, then event upload. This page covers how the job runs: triggers, secrets, failure handling, retries, artifacts and caches. The flows themselves, and how to run them on your own simulator, are in [E2E tests (Maestro)](./e2e.md).
+Mac smoke is the GitHub Actions job that builds the iOS app on a hosted Mac and runs the Maestro smoke suite against the staging API: login, profile, event upload, then sign-out. This page covers how the job runs: triggers, secrets, failure handling, retries, artifacts and caches. The flows themselves, and how to run them on your own simulator, are in [E2E tests (Maestro)](./e2e.md).
 
 Workflow: [`.github/workflows/macos-smoke.yml`](../../.github/workflows/macos-smoke.yml).
 
@@ -31,6 +31,19 @@ Without the label, a pull request's run shows the job as skipped and costs no Ma
 Every run signs in as the same seeded staging user, so the job uses one concurrency group for the whole repository (`macos-smoke-e2e-user`). A running smoke is never cancelled; later runs wait. GitHub keeps one pending run per group, so when a third run queues, the older pending one is cancelled. A nightly can be displaced that way only when two runs queue behind a running one; the next night runs again.
 
 Because runs never overlap, two CI runs never delete each other's `Smoke-…` event. A local run at the same time as CI still can.
+
+## Try it in Chrome first
+
+A run on the Mac takes about half an hour. After a change to a flow, or to a screen that a flow uses, run the same flows in about a minute, from `mobile/`:
+
+```sh
+pnpm preview smoke               # builds the app for Chrome and runs every flow, side by side
+pnpm preview smoke event-upload  # one flow
+```
+
+It needs Google Chrome and [Maestro](./e2e.md), but no simulator, account or staging. The flows are the same files. The login page, the photo picker and the API are made up ([`smoke.ts`](../scripts/preview/smoke.ts)). When a flow fails, its pictures are in `.preview/out/smoke/`. A line such as `no answer: POST /events` means that the made-up API needs that request too.
+
+It finds a wrong name, a missing step or a wrong order. It can't check the real Auth0 page, iOS's own popups, keyboard and photo picker, or staging, so a change to the flows still needs one run on the Mac.
 
 ## When a nightly fails
 

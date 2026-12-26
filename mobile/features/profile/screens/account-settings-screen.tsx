@@ -165,7 +165,7 @@ const AccountSettingsScreen = () => {
         accessibilityLabel={t("signOut.title")}
       >
         <DialogCard edge={email} title={t("signOut.title")} body={t("signOut.body")}>
-          <Button title={t("signOut.confirm")} onPress={onConfirmSignOut} />
+          <Button testID="sign-out-confirm" title={t("signOut.confirm")} onPress={onConfirmSignOut} />
           <Button title={t("common:actions.cancel")} variant="secondary" onPress={onCloseSignOut} />
         </DialogCard>
       </BottomSheet>

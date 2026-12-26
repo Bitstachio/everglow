@@ -3,6 +3,7 @@ import { type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 
 type TermsCheckProps = {
+  testID?: string;
   checked: boolean;
   onToggle: () => void;
   accessibilityLabel: string;
@@ -11,9 +12,10 @@ type TermsCheckProps = {
 };
 
 /** A drawn box ticked in pencil, and the sentence it agrees to. */
-export const TermsCheck = ({ checked, onToggle, accessibilityLabel, children }: TermsCheckProps) => (
+export const TermsCheck = ({ testID, checked, onToggle, accessibilityLabel, children }: TermsCheckProps) => (
   <View className="flex-row items-start gap-3">
     <Pressable
+      testID={testID}
       accessibilityRole="checkbox"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ checked }}

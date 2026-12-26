@@ -11,12 +11,16 @@ export const auth0 = {};
 export const isAuth0Configured = () => true;
 export const isUserCancellation = () => false;
 export const isTokenRenewalOffline = () => false;
-export const loginWithUniversalLogin = async () => who;
+export const loginWithUniversalLogin = async () => {
+  // `pnpm preview smoke` shows a plain login page here.
+  await globalThis.__preview?.logIn?.();
+  return who;
+};
 export const getSignedInIdentity = async () => (signedIn() ? who : null);
 export const getAccessToken = async () => (signedIn() ? "preview-token" : null);
 export const hasValidSession = async () => signedIn();
 export const sessionStillValid = async () => true;
-export const logoutFromAuth0 = async () => {};
+export const logoutFromAuth0 = async () => globalThis.__preview?.logOut?.();
 export const clearLocalCredentials = async () => {};
 export const openPasswordChangeTicket = async () => ({ type: "cancel" });
 

@@ -10,3 +10,4 @@ executionOrder:
     - "Log in reaches Events home"
     - "Events avatar opens the lab card and Back returns home"
     - "Start an event, add a photo, then delete the event"
+    - "Sign out returns to Welcome"
