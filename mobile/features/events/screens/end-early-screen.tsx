@@ -29,7 +29,13 @@ const EndEarlyScreen = () => {
     );
   }
 
-  if (screen.isLoading) return <ScreenState state="loading" />;
+  if (screen.isLoading) {
+    return (
+      <View className="flex-1 bg-ground" style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
+        <ScreenState state="loading" onBack={screen.onClose} />
+      </View>
+    );
+  }
 
   return (
     <View className="flex-1 bg-ground" style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
