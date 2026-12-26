@@ -174,7 +174,6 @@ const EventSettingsScreen = () => {
         <DeleteEventDialog
           edge={deleteEvent.edge}
           body={deleteEvent.body}
-          confirmLabel={deleteEvent.confirmLabel}
           error={deleteEvent.error}
           isDeleting={deleteEvent.isDeleting}
           onConfirm={deleteEvent.onConfirm}

@@ -739,7 +739,7 @@ describe("a closed roll", () => {
     // the sheet leaves the tree when its close animation ends, so take the
     // callback while the slip is open rather than racing that animation.
     const { onDismiss } = screen.getByTestId("delete-event-dialog").props as { onDismiss: () => void };
-    await user.press(screen.getByRole("button", { name: "Delete Lake weekend" }));
+    await user.press(screen.getByTestId("delete-event-confirm"));
 
     await waitFor(() => expect(mockRemove).toHaveBeenCalled());
     // Home only once the slip has gone: a dismissal while it is still open does nothing.
@@ -759,7 +759,7 @@ describe("a closed roll", () => {
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Delete the event" }));
     const { onDismiss } = (await screen.findByTestId("delete-event-dialog")).props as { onDismiss: () => void };
-    await user.press(screen.getByRole("button", { name: "Delete Lake weekend" }));
+    await user.press(screen.getByTestId("delete-event-confirm"));
     await waitFor(() => expect(mockRemove).toHaveBeenCalledTimes(1));
 
     mockInFront = false;
@@ -776,7 +776,7 @@ describe("a closed roll", () => {
     await renderScreen(closed());
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Delete the event" }));
-    await user.press(await screen.findByRole("button", { name: "Delete Lake weekend" }));
+    await user.press(await screen.findByTestId("delete-event-confirm"));
 
     expect(await screen.findByText(/reports waiting for a decision/)).toBeOnTheScreen();
     expect(mockReplace).not.toHaveBeenCalled();
