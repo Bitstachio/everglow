@@ -3,14 +3,15 @@ import { useUnblockMutation } from "@/features/profile/api/mutations";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useWhenInFront } from "@/hooks/use-when-in-front";
+import { formatDate } from "@/lib/format-date";
 import { getErrorCode, getErrorMessage, isApiError } from "@/lib/api/errors";
 import { savePendingInvite } from "@/lib/pending-invite";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
 import { useJoinEventMutation } from "../api/mutations";
-import { useInvitePreviewQuery } from "../api/queries";
+import { useInvitePreviewQuery, usePublicInviteQuery } from "../api/queries";
 import { formatEventDay } from "../lib/event-clock";
 import { firstName } from "../lib/invite";
 import type { InvitePreviewState } from "../types";
@@ -40,7 +41,8 @@ const backToEvents = () => router.dismissTo("/events");
  * join lands on the roll with a note saying which member they are (06.6).
  * When the invite doesn't admit them, it says why (06.8–06.13).
  *
- * Signed out, it stays sealed (06.3): the preview needs an account. The
+ * Signed out, it shows what the invite says to anyone: the event's name, host
+ * and day. It's sealed (06.3) until that loads, and stays sealed when it can't. The
  * invite waits through sign-in and onboarding (`lib/pending-invite.ts`), and
  * the auth context opens it again once they're in.
  */
@@ -48,12 +50,15 @@ export const useJoinInviteScreen = () => {
   const { t } = useTranslation("join");
   const params = useLocalSearchParams<{ token: string }>();
   const token = Array.isArray(params.token) ? params.token[0] : params.token;
-  const { isAuthenticated, isOnboarded, isSuspended, isLoading: isSigningIn, login } = useAuth();
+  const { isAuthenticated, isOnboarded, isSuspended, isLoading: isAuthLoading, login, signup } = useAuth();
   const canOpen = isAuthenticated && isOnboarded && !isSuspended;
   const preview = useInvitePreviewQuery(canOpen ? token : undefined);
+  const publicInvite = usePublicInviteQuery(isAuthenticated ? undefined : token).data;
   const join = useJoinEventMutation();
   const unblock = useUnblockMutation();
   const { start, finish } = useOneAtATime();
+  // Both ways in share the account's loading state; the spinner belongs on the one that was tapped.
+  const [tapped, setTapped] = useState<"create" | "signIn" | null>(null);
   const whenInFront = useWhenInFront();
   const data = preview.data;
 
@@ -77,6 +82,7 @@ export const useJoinInviteScreen = () => {
   }, [alreadyIn, whenInFront]);
 
   const refusal = ((): JoinRefusal | null => {
+    if (!isAuthenticated) return publicInvite?.galleryState === "CLOSED" ? "EVENT_GALLERY_CLOSED" : null;
     if (isNotFound(preview.error)) return "NOT_VALID";
     if (!data || data.state === "JOINABLE" || data.state === "ALREADY_A_MEMBER") return null;
     return data.state;
@@ -85,9 +91,9 @@ export const useJoinInviteScreen = () => {
   // A refusal or a preview is something to show; anything else that failed is a failed load.
   const loadFailure = useLoadFailure(preview, !isAuthenticated || refusal !== null || !!data);
 
-  const status = ((): "sealed" | "loading" | "ready" | "refused" | "failed" => {
-    if (!isAuthenticated) return "sealed";
+  const status = ((): "signedOut" | "loading" | "ready" | "refused" | "failed" => {
     if (refusal) return "refused";
+    if (!isAuthenticated) return "signedOut";
     if (data && !alreadyIn) return "ready";
     if (loadFailure) return "failed";
     return "loading";
@@ -119,11 +125,34 @@ export const useJoinInviteScreen = () => {
     );
   };
 
+  // The invite waits while they sign in or sign up; Universal Login reports its own failures.
+  const enter = (way: "create" | "signIn", open: () => Promise<void>) => async () => {
+    if (!start()) return;
+    if (token) savePendingInvite(token);
+    setTapped(way);
+    try {
+      await open();
+    } catch (error) {
+      Alert.alert(t("sealed.signInFailed"), error instanceof Error ? error.message : getErrorMessage(error));
+    } finally {
+      finish();
+      setTapped(null);
+    }
+  };
+
   const busy = join.isPending || unblock.isPending;
 
   return {
     status,
     refusal,
+    /** What to write on a signed-out guest's invite, or null while it's sealed. */
+    publicInvite: publicInvite
+      ? {
+          title: publicInvite.title,
+          from: publicInvite.hostName ?? undefined,
+          startsAt: formatDate(publicInvite.date),
+        }
+      : null,
     /** What to write on the invite, or null when the event isn't named: it's suspended. */
     invite:
       data && data.title !== null
@@ -157,16 +186,17 @@ export const useJoinInviteScreen = () => {
         },
       });
     },
-    isSigningIn,
-    // 06.3: the invite waits while they sign in; Universal Login reports its own failures.
-    onSignIn: () => {
-      if (token) savePendingInvite(token);
-      login().catch((error: unknown) =>
-        Alert.alert(t("sealed.signInFailed"), error instanceof Error ? error.message : getErrorMessage(error)),
-      );
-    },
+    isAuthLoading,
+    isCreating: isAuthLoading && tapped !== "signIn",
+    isSigningIn: isAuthLoading && tapped === "signIn",
+    onCreateAccount: enter("create", signup),
+    onSignIn: enter("signIn", login),
     onRetry: () => void preview.refetch(),
-    onBack: () => (router.canGoBack() ? router.back() : backToEvents()),
+    onBack: () => {
+      if (router.canGoBack()) router.back();
+      else if (isAuthenticated) backToEvents();
+      else router.replace("/login");
+    },
     onBackToEvents: backToEvents,
     onScanAnother: () => router.replace("/join"),
   };

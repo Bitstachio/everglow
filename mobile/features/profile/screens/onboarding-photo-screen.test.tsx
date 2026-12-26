@@ -30,11 +30,9 @@ jest.mock("../api/mutations", () => ({
   useSetAvatarMutation: () => ({ mutateAsync: jest.fn(), isPending: false }),
 }));
 
-const mockLibraryPermission = jest.fn();
 const mockCameraPermission = jest.fn();
 const mockLaunchLibrary = jest.fn();
 jest.mock("expo-image-picker", () => ({
-  requestMediaLibraryPermissionsAsync: () => mockLibraryPermission(),
   requestCameraPermissionsAsync: () => mockCameraPermission(),
   launchImageLibraryAsync: (options: unknown) => mockLaunchLibrary(options),
   launchCameraAsync: jest.fn(),
@@ -59,7 +57,6 @@ const renderStep = () =>
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockLibraryPermission.mockResolvedValue({ granted: true });
   mockCameraPermission.mockResolvedValue({ granted: true });
 });
 
