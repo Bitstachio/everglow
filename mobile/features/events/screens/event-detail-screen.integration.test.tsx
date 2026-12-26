@@ -479,7 +479,7 @@ describe("under the event's name", () => {
     await renderScreen({
       event: buildEvent({ galleryState: "UPCOMING", ...windowed }),
     });
-    expect(await screen.findByText(/^Opens .+ · photos until Fri, 27 Nov$/)).toBeOnTheScreen();
+    expect(await screen.findByText("Opens Sat, 14 Nov · photos until Fri, 27 Nov")).toBeOnTheScreen();
     expect(await screen.findByText(/Opens in/)).toBeOnTheScreen();
   });
 
