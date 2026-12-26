@@ -3535,6 +3535,8 @@ describe("chapter 09 gallery", () => {
     mockListPhotos
       .mockResolvedValueOnce({ data: { data: { items: mixed, nextCursor: "later" } } })
       .mockRejectedValueOnce(new Error("offline"));
+    // A short word, under 44 points wide without the space around it.
+    expect(screen.getByRole("button", { name: "All" }).props.hitSlop).toEqual({ top: 3, bottom: 3, left: 8 });
     await user.press(screen.getByRole("button", { name: "All" }));
     expect(await screen.findByText("Couldn’t load the photos. Try again.")).toBeOnTheScreen();
     expect(screen.getByText("2 marked · 1 yours")).toBeOnTheScreen();

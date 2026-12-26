@@ -13,23 +13,26 @@ const EndEarlyScreen = () => {
   // A native full-screen modal gives the native SafeAreaView no insets, so pad from the provider's.
   const insets = useSafeAreaInsets();
 
-  if (screen.loadFailure) {
+  if (screen.loadFailure || screen.isLoading) {
     return (
       <View className="flex-1 bg-ground" style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
-        <ScreenState
-          state="error"
-          title={screen.loadFailedTitle}
-          message={screen.loadFailure.message}
-          offline={screen.loadFailure.offline}
-          onRetry={screen.onRetryLoad}
-          retrying={screen.retryingLoad}
-          onBack={screen.onClose}
-        />
+        {screen.loadFailure ? (
+          <ScreenState
+            state="error"
+            title={screen.loadFailedTitle}
+            message={screen.loadFailure.message}
+            offline={screen.loadFailure.offline}
+            onRetry={screen.onRetryLoad}
+            retrying={screen.retryingLoad}
+            closes
+            onBack={screen.onClose}
+          />
+        ) : (
+          <ScreenState state="loading" closes onBack={screen.onClose} />
+        )}
       </View>
     );
   }
-
-  if (screen.isLoading) return <ScreenState state="loading" />;
 
   return (
     <View className="flex-1 bg-ground" style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
@@ -39,7 +42,7 @@ const EndEarlyScreen = () => {
           <CloseButton accessibilityLabel={screen.closeLabel} onPress={screen.onClose} disabled={screen.isCutting} />
         }
       />
-      <ScrollView className="flex-1" contentContainerClassName="pb-6 pt-3.5">
+      <ScrollView className="flex-1" contentContainerClassName="pb-6 pt-4">
         <View className="gap-6 px-5">
           <Display>{screen.title}</Display>
           <View className="gap-4">

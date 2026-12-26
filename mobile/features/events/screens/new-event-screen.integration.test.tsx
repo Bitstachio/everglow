@@ -455,6 +455,21 @@ test("asks before throwing away a roll with anything filled in", async () => {
   expect(mockDispatch).toHaveBeenCalledWith(back);
 });
 
+test("asks with the action first and the way out second, and dismissing keeps the draft", async () => {
+  await renderScreen();
+  const user = userEvent.setup();
+  await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
+  await leaveScreen();
+  await screen.findByText("Throw this event away?");
+
+  const buttons = screen.getAllByRole("button").map((button) => button.props.accessibilityLabel as string);
+  expect(buttons.slice(-2)).toEqual(["Throw it away", "Keep editing"]);
+
+  await user.press(screen.getAllByRole("button", { name: "Dismiss" })[0]!);
+  expect(mockDispatch).not.toHaveBeenCalled();
+  expect(await screen.findByLabelText("Event name")).toHaveDisplayValue("Nadia turns 30");
+});
+
 const NOTHING_CREATED = "Nothing has been created. You can start again any time.";
 const MAY_EXIST = "The event may have been created, or may still be. Check your events before you create it again.";
 

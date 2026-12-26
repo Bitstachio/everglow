@@ -49,7 +49,7 @@ const EventPeopleScreen = () => {
     );
   }
 
-  if (screen.isLoading) return <ScreenState state="loading" />;
+  if (screen.isLoading) return <ScreenState state="loading" onBack={screen.onBack} />;
 
   const shared = {
     testID: "people-person-sheet",
@@ -138,6 +138,7 @@ const EventPeopleScreen = () => {
             <PersonMenu
               person={screen.person}
               roleLabel={t(ROLE_KEY[screen.person.accessLevel])}
+              showsPhotoCount={screen.showsPhotoCount}
               onChangeRole={screen.canChangeRole ? screen.onChangeRole : undefined}
               onReport={screen.onReportPerson}
               onBlock={screen.onBlockPerson}

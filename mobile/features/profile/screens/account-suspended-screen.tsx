@@ -17,7 +17,8 @@ import { useAccountSuspendedScreen } from "../hooks/use-account-suspended-screen
  */
 const AccountSuspendedScreen = () => {
   const { t } = useTranslation("you");
-  const { card, contactEmail, isSigningOut, onContactUs, onSignOut, onDeleteAccount } = useAccountSuspendedScreen();
+  const { card, unsentCount, contactEmail, isSigningOut, onContactUs, onSignOut, onDeleteAccount } =
+    useAccountSuspendedScreen();
 
   return (
     <SafeAreaView className="flex-1 bg-ground">
@@ -32,6 +33,9 @@ const AccountSuspendedScreen = () => {
             {t("suspended.title")}
           </Display>
           <Text className="mt-3 font-sans text-body text-text-2">{t("suspended.body")}</Text>
+          {unsentCount ? (
+            <Text className="mt-3 font-sans text-body text-text-2">{t("unsent.signOut", { count: unsentCount })}</Text>
+          ) : null}
         </View>
         <View className="mt-9.5">
           <Text className="mb-1 font-sans text-body text-text-2">{t("suspended.contactBody")}</Text>
