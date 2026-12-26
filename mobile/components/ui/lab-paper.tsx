@@ -49,7 +49,7 @@ export const PaperBox = ({ checked }: { checked: boolean }) => (
 
 /**
  * An action printed on the paper, in the same mono type as the labels, in
- * ink. For the one thing a paper lets you do, such as the invite's Share link.
+ * ink. For an action that belongs to the paper itself, such as the invite's Reset.
  * Like `Button`, it marks only an action that goes somewhere.
  */
 export const PaperButton = ({
@@ -65,7 +65,7 @@ export const PaperButton = ({
   forward?: boolean;
   onPress: () => void;
   disabled?: boolean;
-  /** A secondary action under the main one, such as Reset under Share: in the paper's second ink. */
+  /** A rarely used action, such as Reset under the invite's QR code: in the paper's second ink. */
   quiet?: boolean;
   accessibilityLabel?: string;
 }) => (

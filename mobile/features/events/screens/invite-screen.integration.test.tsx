@@ -89,22 +89,15 @@ test("05.2 switches to the viewer envelope", async () => {
   expect(screen.getByLabelText("QR code: https://everglow.social/join/weekend-viewer")).toBeOnTheScreen();
 });
 
-test("Close is on the top bar's left, and Reset sits quietly right under Share", async () => {
-  await renderScreen();
-  await screen.findByRole("button", { name: "Reset an invite" });
-
-  const labels = screen.getAllByRole("button").map((button) => button.props.accessibilityLabel);
-  expect(labels[0]).toBe("Close the invite");
-  const share = labels.indexOf("Share link");
-  expect(share).toBeGreaterThan(0);
-  expect(labels[share + 1]).toBe("Reset an invite");
-});
-
-test("scrolls down to Reset, which a small phone has no room for", async () => {
+test("Share stays under the page, and Reset scrolls with it, under the code", async () => {
   await renderScreen();
 
   const invite = within(await screen.findByTestId("invite-scroll"));
   expect(invite.getByRole("button", { name: "Reset an invite" })).toBeOnTheScreen();
+  expect(invite.queryByRole("button", { name: "Share link" })).not.toBeOnTheScreen();
+
+  const labels = screen.getAllByRole("button").map((button) => button.props.accessibilityLabel);
+  expect(labels).toEqual(["Close the invite", "Reset an invite", "Share link"]);
 });
 
 test("shows a blank envelope while the roll loads", async () => {
