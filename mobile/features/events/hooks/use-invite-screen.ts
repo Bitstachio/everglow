@@ -15,6 +15,7 @@ import {
   inviteAccessLevel,
   inviteState,
   inviteUrl,
+  neverOpened,
   type InviteKind,
 } from "../lib/invite-status";
 
@@ -58,7 +59,8 @@ export const useInviteScreen = () => {
   const shown: InviteKind = isOpen ? kind : "participant";
 
   const pickUpBy = () => {
-    if (!event) return undefined;
+    // Its end came before its start, so only the start is written.
+    if (!event || neverOpened(event)) return undefined;
     if (state === "closed") return formatEventDay(event, closedOn(event));
     return event.galleryClosesAt ? formatEventDay(event, event.galleryClosesAt) : t("pickUp.never");
   };
@@ -83,6 +85,7 @@ export const useInviteScreen = () => {
           state,
           stamp: t(`${state}.stamp`),
           stampLine: t(`${state}.stampLine`),
+          body: neverOpened(event) ? ("closed.bodyNeverOpened" as const) : (`${state}.body` as const),
           date: state === "closed" ? formatEventDay(event, closedOn(event)) : undefined,
         }
       : null;

@@ -343,6 +343,21 @@ describe("Refusals", () => {
     expect(screen.getByText("Back to your events")).toHaveProp("className", expect.stringContaining("text-paper-ink"));
   });
 
+  test("an event ended before it opened says so, and has no end date or photos to speak of", async () => {
+    mockPreview.mockImplementation(() =>
+      previewed({
+        state: "EVENT_GALLERY_CLOSED",
+        galleryState: "CLOSED",
+        galleryOpensAt: "2026-12-10T12:00:00.000Z",
+        galleryClosesAt: "2026-11-17T12:00:00.000Z",
+      }),
+    );
+    await renderScreen();
+
+    expect(await screen.findByText("This event ended on Tue, 17 Nov, before it opened.")).toBeOnTheScreen();
+    expect(screen.queryByText("Tue, 17 Nov")).toBeNull();
+  });
+
   test("06.11 closed without a date", async () => {
     mockPreview.mockImplementation(() => previewed({ state: "EVENT_GALLERY_CLOSED", galleryClosesAt: null }));
     await renderScreen();
