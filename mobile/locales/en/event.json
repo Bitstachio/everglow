@@ -1,7 +1,9 @@
 {
   "menu": "Event menu",
   "sub": {
-    "until": "until {{when}}"
+    "until": "Photos kept until {{when}}",
+    "upcoming": "Opens {{opens}} · photos until {{when}}",
+    "untilOnly": "until {{when}}"
   },
   "band": {
     "storage": "<value>{{used}}</value> / {{limit}}",
@@ -12,8 +14,6 @@
     "onHold": "On hold",
     "suspended": "Suspended",
     "hidden": "Hidden",
-    "people_one": "<value>{{count}}</value> person ›",
-    "people_other": "<value>{{count}}</value> people ›",
     "peopleLabel_one": "{{count}} person in the event",
     "peopleLabel_other": "{{count}} people in the event"
   },
@@ -57,8 +57,8 @@
   },
   "fullNotice": {
     "title": "This event is full",
-    "body": "Ask {{organizer}} for more space.",
-    "bodyNoOrganizer": "Ask an organizer for more space.",
+    "body": "Delete some of your photos, or ask {{organizer}} to delete some.",
+    "bodyNoOrganizer": "Delete some of your photos, or ask an organizer to delete some.",
     "ok": "Ok"
   },
   "onHoldNotice": {
@@ -76,7 +76,7 @@
     "justNow": "Closed just now",
     "edge": "{{range}}",
     "edgeCut": "{{range}} · ended early",
-    "whoWasThere": "Who was there · {{count}}"
+    "whoWasThere": "Who was there"
   },
   "notice": {
     "reviewEdge": "Under review",
@@ -186,12 +186,12 @@
     "keep_other": "Leave them in the event",
     "keepBody_one": "Everyone keeps it until the event closes",
     "keepBody_other": "Everyone keeps them until the event closes",
-    "take_one": "Take it with me",
-    "take_other": "Take them with me",
+    "take_one": "Delete it",
+    "take_other": "Delete them",
     "takeBody_one": "It’s removed for everyone. This can’t be undone.",
     "takeBody_other": "All {{count}} are removed for everyone. This can’t be undone.",
     "takeBodyBoth": "Both are removed for everyone. This can’t be undone.",
-    "return": "To come back you’ll need a new invite.",
+    "return": "You can join again with an invite link.",
     "bodyClosed": "It has closed, so you can’t join it again.",
     "confirm": "Leave the event",
     "cancel": "Stay",
@@ -281,8 +281,6 @@
     "saveFailed": "Didn’t save. Try again.",
     "localStorage": "Couldn’t keep these photos on this phone. Free up some space, then retry.",
     "didntTake": "Didn’t take. Try again.",
-    "photosAccess": "Allow photo access in Settings to add photos.",
-    "libraryAccess": "Allow photo access in Settings to save photos.",
     "gone_one": "That photo was deleted.",
     "gone_other": "Those photos were deleted.",
     "cut": "Event ended early",
@@ -348,17 +346,17 @@
   },
   "room": {
     "title": "Only space for {{fits}} of {{wanted}}.",
-    "bodyParticipant_one": "The event has {{left}} left. Send the smallest now, or ask {{organizer}} for more space.",
-    "bodyParticipant_other": "The event has {{left}} left. Send the {{count}} smallest now, or ask {{organizer}} for more space.",
-    "bodyParticipantNoOrganizer_one": "The event has {{left}} left. Send the smallest now, or ask an organizer for more space.",
-    "bodyParticipantNoOrganizer_other": "The event has {{left}} left. Send the {{count}} smallest now, or ask an organizer for more space.",
-    "bodyOrganizer_one": "The event has {{left}} left. Send the smallest now, or add more space.",
-    "bodyOrganizer_other": "The event has {{left}} left. Send the {{count}} smallest now, or add more space.",
+    "bodyParticipant_one": "The event has {{left}} left. Send the smallest now, or ask {{organizer}} to delete some photos.",
+    "bodyParticipant_other": "The event has {{left}} left. Send the {{count}} smallest now, or ask {{organizer}} to delete some photos.",
+    "bodyParticipantNoOrganizer_one": "The event has {{left}} left. Send the smallest now, or ask an organizer to delete some photos.",
+    "bodyParticipantNoOrganizer_other": "The event has {{left}} left. Send the {{count}} smallest now, or ask an organizer to delete some photos.",
+    "bodyOrganizer_one": "The event has {{left}} left. Send the smallest now, or delete some photos first.",
+    "bodyOrganizer_other": "The event has {{left}} left. Send the {{count}} smallest now, or delete some photos first.",
     "noneTitle_one": "No space for this photo.",
     "noneTitle_other": "No space for these.",
-    "noneBodyParticipant": "The event has {{left}} left. Pick smaller photos, or ask {{organizer}} for more space.",
-    "noneBodyParticipantNoOrganizer": "The event has {{left}} left. Pick smaller photos, or ask an organizer for more space.",
-    "noneBodyOrganizer": "The event has {{left}} left. Pick smaller photos, or add more space.",
+    "noneBodyParticipant": "The event has {{left}} left. Pick smaller photos, or ask {{organizer}} to delete some photos.",
+    "noneBodyParticipantNoOrganizer": "The event has {{left}} left. Pick smaller photos, or ask an organizer to delete some photos.",
+    "noneBodyOrganizer": "The event has {{left}} left. Pick smaller photos, or delete some photos first.",
     "send": "Send {{count}}",
     "pickAgain": "Pick again"
   },

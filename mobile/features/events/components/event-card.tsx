@@ -89,8 +89,8 @@ const CardBackground = ({ coverUrl, event }: { coverUrl: string; event: EventRes
 
 /**
  * One event in a list: the name with the status at the top right, the caller's
- * role under the title, then timing, counts, and the description. The photo is
- * the card's background. Role is event.accessLevel from the API.
+ * role under the title, then timing and counts. The photo is the card's background.
+ * The description is on the event's own page. Role is event.accessLevel from the API.
  */
 export const EventCard = ({ event, onPress, now: clock, savedAt = null, showUntil = false }: EventCardProps) => {
   // Not a default value: React Compiler skips a component with one that isn't constant.
@@ -111,7 +111,6 @@ export const EventCard = ({ event, onPress, now: clock, savedAt = null, showUnti
   ]
     .filter(Boolean)
     .join(" · ");
-  const description = event.description?.trim() ?? "";
 
   return (
     <Pressable
@@ -133,11 +132,6 @@ export const EventCard = ({ event, onPress, now: clock, savedAt = null, showUnti
         <View className="gap-1">
           <EdgePrint tone={untilLine ? "pencil" : "text"}>{timingLine}</EdgePrint>
           <EdgePrint>{counts}</EdgePrint>
-          {description ? (
-            <Text numberOfLines={1} className="font-sans text-body text-text-2">
-              {description}
-            </Text>
-          ) : null}
         </View>
       </View>
     </Pressable>

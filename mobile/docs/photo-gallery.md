@@ -103,8 +103,12 @@ is for zooming, saving and sharing:
   (`retrying-photo.tsx`). A photo over ten minutes old is asked for once
   more, then shows its original. A tile left empty, with its original given up
   on too, is asked for again when someone pulls to refresh.
-- **Zooming in** past 1.2× loads the original of the current frame and fades it
-  in over the copy (`use-zoomed-original.ts`). It sits inside the page that
+- **Zooming in** past 1.2× shows the original of the current frame, faded in
+  over the copy (`use-zoomed-original.ts`). On Wi-Fi that isn't metered, it is
+  fetched into the disk cache once someone has stayed on the photo for a second,
+  so the zoom is sharp from the start. On mobile data it is fetched at the zoom,
+  as it is several megabytes. Until it arrives the zoom shows all the copy's
+  pixels, so the copy isn't shrunk to the screen (`allowDownscaling`). It sits inside the page that
   carries the zoom, in exactly the copy's place, and the copy stays mounted
   under it, so nothing moves, blinks or loses its place. It goes when another
   frame becomes current; its download stays in the cache. If it can't be had,
@@ -113,7 +117,7 @@ is for zooming, saving and sharing:
   view, so an original drawn at the screen's size is no sharper than its copy
   when zoomed. The zoomed original is laid out two or three times larger and
   scaled back down (`zoomedSize` in `paging.ts`). Don't turn
-  `allowDownscaling` off instead: Android can't draw a bitmap over 100 MB,
+  `allowDownscaling` off for an original instead: Android can't draw a bitmap over 100 MB,
   which a 50-megapixel photo is.
 
 Pinch and double tap zoom the current frame; paging is off until it is back
@@ -158,8 +162,8 @@ held, and the event page says so in its notice the next time it opens.
 Offline they all come back at once. Optional batch deletion is EV-174.
 
 Save all excludes the caller's own photos by default. Save requests add-only
-Photos permission. Downloads use the listed link while it is under 10 minutes
-old (links live 15), renew it through the single-photo endpoint when it is
+Photos permission, and a refusal is an alert that offers Open Settings.
+Downloads use the listed link while it is under 10 minutes old (links live 15), renew it through the single-photo endpoint when it is
 older, and try once more with a renewed link when a fresh-looking one is
 refused; there is no extra read per photo. Each download owns a unique
 temporary file with its original media extension. Photos receives that file
@@ -173,8 +177,9 @@ clears the rest. A frame that answers 404 was deleted: it leaves the list and
 the contact sheet instead of failing on every retry.
 
 On Android the app asks for the camera, and on Android 12 and older for writing
-to storage. It never reads the library: the system's own picker hands over the
-photos someone chooses, and saving on Android 13 and later needs no permission.
+to storage when it saves. It never reads the library: the system's own picker
+hands over the photos someone chooses, and saving on Android 13 and later needs
+no permission. On an iPhone it asks only to add to Photos, when saving.
 Expo's plugins add the microphone, the media reads and the photo location by
 themselves, so `android.blockedPermissions` in `app.json` takes them out of the
 built app. A feature that needs one has to remove it from that list.
