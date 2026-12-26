@@ -3504,13 +3504,7 @@ describe("what a photo offers", () => {
     if (!mine) rows.push("Report this photo");
     if (owner && whose !== "someone's I blocked") rows.push(`Block ${owner.name.split(" ")[0]}`);
     if (event === "open" && (mine || role === "organizer"))
-      rows.push(
-        mine
-          ? "Delete for everyone"
-          : whose === "a deleted account's"
-            ? "Delete this photo"
-            : `Delete ${owner?.name ?? "Unknown photographer"}’s photo`,
-      );
+      rows.push(mine ? "Delete for everyone" : owner ? `Delete ${owner.name}’s photo` : "Delete this photo");
     return rows;
   };
 
