@@ -1,5 +1,6 @@
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
 import i18n from "@/i18n/instance";
+import { NavigationBar } from "expo-navigation-bar";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -63,8 +64,6 @@ export const BottomSheetShell = ({
       animationType="none"
       visible={presented}
       transparent
-      statusBarTranslucent
-      navigationBarTranslucent
       // Only while open. A closed Modal that keeps accessibilityViewIsModal still
       // hides the host screen from queries and assistive tech.
       accessibilityViewIsModal={visible}
@@ -78,6 +77,7 @@ export const BottomSheetShell = ({
           : undefined
       }
     >
+      {visible ? <NavigationBar style="light" /> : null}
       <KeyboardAvoidingView
         behavior="padding"
         // The sheet already ends with the bottom inset, which the keyboard covers.

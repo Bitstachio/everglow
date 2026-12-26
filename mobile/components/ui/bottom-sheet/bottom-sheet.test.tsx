@@ -4,6 +4,28 @@ import { Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { BottomSheet } from "./bottom-sheet";
 
+const mockNavBarStack: string[] = [];
+jest.mock("expo-navigation-bar", () => {
+  const { useEffect } = jest.requireActual<typeof import("react")>("react");
+  return {
+    NavigationBar: ({ style }: { style?: string }) => {
+      useEffect(() => {
+        if (!style) return;
+        mockNavBarStack.push(style);
+        return () => {
+          const index = mockNavBarStack.lastIndexOf(style);
+          if (index !== -1) mockNavBarStack.splice(index, 1);
+        };
+      }, [style]);
+      return null;
+    },
+  };
+});
+
+beforeEach(() => {
+  mockNavBarStack.length = 0;
+});
+
 const initialMetrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
   insets: { top: 0, left: 0, right: 0, bottom: 0 },
@@ -164,13 +186,20 @@ test("a tap on a button lands while the keyboard is up", async () => {
   expect(screen.getByTestId("sheet-body")).toHaveProp("keyboardShouldPersistTaps", "handled");
 });
 
-test("extends behind Android system bars so the scrim covers them and insets are not doubled", async () => {
-  await renderSheet(
-    <BottomSheet testID="android-sheet" visible onClose={jest.fn()} kind="task" title="Filter">
+test("keeps Android navigation bar icons light while open so they stay visible over the dark sheet", async () => {
+  const view = await renderSheet(
+    <BottomSheet visible onClose={jest.fn()} kind="task" title="Filter">
       <Text>Sheet body</Text>
     </BottomSheet>,
   );
-  const modal = screen.getByTestId("android-sheet");
-  expect(modal).toHaveProp("statusBarTranslucent", true);
-  expect(modal).toHaveProp("navigationBarTranslucent", true);
+  expect(mockNavBarStack).toEqual(["light"]);
+
+  await view.rerender(
+    <SafeAreaProvider initialMetrics={initialMetrics}>
+      <BottomSheet visible={false} onClose={jest.fn()} kind="task" title="Filter">
+        <Text>Sheet body</Text>
+      </BottomSheet>
+    </SafeAreaProvider>,
+  );
+  expect(mockNavBarStack).toEqual([]);
 });
