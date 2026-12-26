@@ -11,7 +11,11 @@ quality, format and aspect ratio, and leave without their location. The server p
   storage preflight (room left minus photos still in the tray) and
   smallest-files-that-fit prompt.
 - `features/events/api/upload-event-photos.ts`: batches of 20, four concurrent
-  file PUTs, mint conflicts/rate limits, confirmation and reconciliation.
+  file PUTs, mint conflicts/rate limits, confirmation and reconciliation. A
+  photo is confirmed as soon as it has landed, so the others see it and "7 of
+  20" moves without waiting for its batch. One confirm runs at a time, and what
+  lands meanwhile goes together in the next, so there are never more confirms
+  than photos.
 - `features/events/lib/upload-queue.ts`: one queue per event, subscriptions,
   bounded connection retries, cancellation and account ownership.
 - `features/events/lib/upload-queue-view.ts`: pure progress, numbering and
@@ -20,7 +24,9 @@ quality, format and aspect ratio, and leave without their location. The server p
   and the bytes to write over it.
 - `features/events/lib/upload-queue-storage.ts`: private retained files and
   validated versioned snapshots; keep the preceding snapshot if a write is
-  interrupted. Byte progress does not rewrite snapshots.
+  interrupted. Byte progress does not rewrite snapshots. A saved photo is
+  found by its name in the account's folder, not by its saved path, which iOS
+  can change with an app update.
 - `features/events/providers/upload-queue-provider.tsx`: authenticated-account
   restoration independent of any event screen. Auth clears the queue through
   the shared account-cleared registry, without importing feature code, and

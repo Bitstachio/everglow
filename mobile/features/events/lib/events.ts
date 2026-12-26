@@ -70,7 +70,8 @@ export const eventTime = (event: EventResponseDto, now: Date = new Date()): Even
   const msLeft = new Date(event.galleryClosesAt).getTime() - now.getTime();
   // Closed since the list loaded; Home fetches it again.
   if (msLeft <= 0) return { kind: "closedOn", iso: event.galleryClosesAt };
-  if (msLeft <= DAY_MS) {
+  // An event on hold or suspended takes no photos, so there are no hours left to count.
+  if (msLeft <= DAY_MS && event.status === "ACTIVE") {
     return {
       kind: "closingSoon",
       hours: Math.floor(msLeft / (60 * 60 * 1000)),

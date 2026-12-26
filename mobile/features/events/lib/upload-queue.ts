@@ -27,7 +27,8 @@ import {
 /**
  * - waiting: not sent yet
  * - sending: bytes on their way
- * - uploaded: confirmed and on the roll
+ * - uploaded: confirmed and on the roll; `listed` once the roll's own list has
+ *   shown it, so it is counted but not drawn a second time
  * - inEvent: this person already had these bytes on the roll, so the API kept
  *   that frame (`photoId`) and discarded this copy; nothing to retry
  * - failed: sent but didn't make it, and why
@@ -36,7 +37,7 @@ import {
 export type UploadStatus =
   | { kind: "waiting" }
   | { kind: "sending"; bytesSent: number }
-  | { kind: "uploaded"; photoId: string }
+  | { kind: "uploaded"; photoId: string; listed?: true }
   | { kind: "inEvent"; photoId?: string }
   | { kind: "failed"; reason: Exclude<EventPhotoFailure, "cancelled" | "removed" | "expired"> }
   | { kind: "rejected"; reason: "video" | "tooLarge" };
@@ -589,6 +590,9 @@ export const reconcileQueuePhotos = (eventId: string, photos: Pick<PhotoResponse
       entry.status.kind === "waiting"
     )
       return entry;
+    // Still sending the rest: it stays, so "7 of 20" doesn't start over.
+    if (entry.status.kind === "uploaded" && queue.running)
+      return { ...entry, status: { ...entry.status, listed: true } };
     localFiles.set(entry.minted.photoId, entry.uri);
     const session = sessions.get(eventId);
     if (session) {

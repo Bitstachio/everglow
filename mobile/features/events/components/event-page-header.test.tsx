@@ -6,6 +6,7 @@ import { EventPageHeader } from "./event-page-header";
 const header = (description: string | null) => (
   <EventPageHeader
     event={buildEvent({ description })}
+    people={[]}
     stage="open"
     now={new Date("2026-10-01T12:00:00Z")}
     isFull={false}

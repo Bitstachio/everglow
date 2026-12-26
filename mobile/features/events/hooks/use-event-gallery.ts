@@ -1,3 +1,4 @@
+import { useAccessAlert } from "@/hooks/use-access-alert";
 import { onAccountCleared } from "@/lib/account-cleared";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -58,6 +59,7 @@ export const useEventGallery = ({
   showNotice,
 }: Props) => {
   const { t } = useTranslation("event");
+  const showAccessAlert = useAccessAlert();
   const renewPhoto = useRenewEventPhoto(eventId);
   const deletePhotos = useDeletePhotosMutation(eventId);
   const refusedWhileAway = useRefusedWhileAway(eventId);
@@ -212,7 +214,7 @@ export const useEventGallery = ({
     // A frame saved on its own counts only while a save of several is unfinished.
     const remembers = kind === "batch" || unsaved.length > 0;
     if (!(await requestLibraryAddAccess())) {
-      if (task.active()) showNotice(t("result.libraryAccess"));
+      if (task.active()) showAccessAlert("savePhotos");
       return;
     }
     const photos = byId(pending);
