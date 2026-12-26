@@ -163,3 +163,14 @@ test("a tap on a button lands while the keyboard is up", async () => {
   );
   expect(screen.getByTestId("sheet-body")).toHaveProp("keyboardShouldPersistTaps", "handled");
 });
+
+test("extends behind Android system bars so the scrim covers them and insets are not doubled", async () => {
+  await renderSheet(
+    <BottomSheet testID="android-sheet" visible onClose={jest.fn()} kind="task" title="Filter">
+      <Text>Sheet body</Text>
+    </BottomSheet>,
+  );
+  const modal = screen.getByTestId("android-sheet");
+  expect(modal).toHaveProp("statusBarTranslucent", true);
+  expect(modal).toHaveProp("navigationBarTranslucent", true);
+});

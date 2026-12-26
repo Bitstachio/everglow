@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { cropRect, type CropTransform, type Size } from "@/lib/photo-crop";
 import type { CropRect, PickedImage } from "@/lib/prepare-image";
+import { colorTokens } from "@/theme/tokens";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Modal, useWindowDimensions, View } from "react-native";
@@ -52,8 +53,10 @@ export const PhotoCropModal = ({ photo, shape, isSaving = false, onCancel, onUse
       animationType="fade"
       onRequestClose={isSaving ? () => undefined : onCancel}
       statusBarTranslucent
+      navigationBarTranslucent
     >
-      <GestureHandlerRootView className="flex-1 bg-viewer">
+      {/* Android's native GestureHandlerRootView ignores NativeWind className. */}
+      <GestureHandlerRootView style={{ flex: 1, backgroundColor: colorTokens.viewer }}>
         {photo ? (
           <PhotoCropper
             uri={photo.uri}

@@ -63,6 +63,8 @@ export const BottomSheetShell = ({
       animationType="none"
       visible={presented}
       transparent
+      statusBarTranslucent
+      navigationBarTranslucent
       // Only while open. A closed Modal that keeps accessibilityViewIsModal still
       // hides the host screen from queries and assistive tech.
       accessibilityViewIsModal={visible}
