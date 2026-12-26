@@ -84,13 +84,8 @@ const InviteScreen = () => {
             {...invite}
             onSelect={onSelectKind}
             action={
-              invitationUrl ? (
-                // Reset stops the current QR and link working, so it sits quietly under Share, not in the top bar.
-                <View className="items-center">
-                  <PaperButton title={t("share.cta")} onPress={() => void onShare()} />
-                  <PaperButton quiet title={t("reset.cta")} onPress={onReset} />
-                </View>
-              ) : undefined
+              // Reset stops the current QR and link working, so it sits quietly under the code, away from Share.
+              invitationUrl ? <PaperButton quiet title={t("reset.cta")} onPress={onReset} /> : undefined
             }
             code={
               invitationUrl ? (
@@ -105,6 +100,11 @@ const InviteScreen = () => {
           />
         </ScrollView>
       )}
+      {invite && invitationUrl ? (
+        <View className="px-5 pb-1 pt-2">
+          <Button tone="paper" title={t("share.cta")} onPress={() => void onShare()} />
+        </View>
+      ) : null}
 
       <BottomSheet
         visible={reset.visible}

@@ -76,20 +76,23 @@ const EventDetailScreen = () => {
       <SafeAreaView className="flex-1 bg-ground">
         <ClosedEvent
           event={event}
+          people={screen.participants}
           closedJustNow={screen.closedJustNow}
           refreshing={screen.refreshing}
           onRefresh={screen.onRefresh}
           onBack={screen.onBack}
           onOpenMenu={screen.onOpenMenu}
           onOpenPeople={screen.onOpenPeople}
+          onLeave={screen.canLeave ? screen.onLeave : undefined}
         />
+        {/* Both notes sit over the Leave button. */}
         {screen.arrivalNote ? (
-          <View pointerEvents="none" className="absolute bottom-8 left-5 right-5">
+          <View pointerEvents="none" className="absolute bottom-28 left-5 right-5">
             <ArrivalNote label={screen.arrivalNote} />
           </View>
         ) : null}
         {/* A failed Leave, or someone who was taken off the roll. */}
-        {screen.notice ? <Notice message={screen.notice} className="bottom-8" /> : null}
+        {screen.notice ? <Notice message={screen.notice} className="bottom-28" /> : null}
         <Sheets screen={screen} />
         <NotesAsk {...screen.notesAsk} />
         <FilmGrain />
@@ -136,6 +139,7 @@ const EventDetailScreen = () => {
         header={
           <EventPageHeader
             event={event}
+            people={screen.participants}
             stage={stage}
             now={screen.now}
             isFull={screen.isFull}
@@ -329,7 +333,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
         organizer={organizerName(event, screen.participants)}
         menu={{
           canDelete: screen.canDeleteEvent,
-          canLeave: screen.canLeave,
+          canLeave: screen.canLeave && screen.stage !== "closed",
           reports: screen.canReviewReports
             ? { toCheck: screen.reportsToCheck, onOpen: screen.onOpenReports }
             : undefined,

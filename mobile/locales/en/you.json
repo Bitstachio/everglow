@@ -2,6 +2,11 @@
   "title": "You",
   "edit": "Edit",
   "index": {
+    "groups": {
+      "account": "Your account",
+      "safety": "Safety",
+      "about": "About"
+    },
     "email": "Email",
     "password": "Password",
     "passwordOpening": "Opening…",

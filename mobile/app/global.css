@@ -26,7 +26,7 @@
   --color-line: #1f1f1f;
   --color-text: #f4f4f4;
   --color-text-2: #a3a3a3;
-  --color-edge: #8a8a8a;
+  --color-edge: #a3a3a3;
   --color-leader: #f4f4f4;
   --color-on-leader: #0e0e0e;
   --color-pencil: #ff4f6d;
@@ -112,6 +112,8 @@
   --text-seal--line-height: calc(54 / 54);
   --text-filled-in: 30px;
   --text-filled-in--line-height: calc(26 / 30);
+  --text-filled-in-name: 40px;
+  --text-filled-in-name--line-height: calc(40 / 40);
   --text-filled-in-card: 25px;
   --text-filled-in-card--line-height: calc(24 / 25);
   /* Text inputs take no line height: iOS re-measures the field and the first
