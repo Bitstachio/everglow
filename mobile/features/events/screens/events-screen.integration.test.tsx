@@ -140,13 +140,17 @@ test("filters the list by status and shows no-matches when nothing fits", async 
   });
   await renderScreen();
   await screen.findByText("Sam & Jo’s wedding");
+  // Only the funnel, until a filter is on.
+  const filter = screen.getByRole("button", { name: "Filter", selected: false });
+  expect(filter).toHaveTextContent("");
 
   const user = userEvent.setup();
-  await user.press(screen.getByRole("button", { name: "Filter" }));
+  await user.press(filter);
   await screen.findByTestId("home-events-filters-sheet");
   await user.press(screen.getByRole("button", { name: "Filter by Open" }));
   await user.press(screen.getByRole("button", { name: "Apply" }));
 
+  expect(screen.getByRole("button", { name: "Filter", selected: true })).toHaveTextContent("On");
   expect(screen.getByText("Sam & Jo’s wedding")).toBeOnTheScreen();
   expect(screen.queryByText("Friday at Sully’s")).not.toBeOnTheScreen();
   expect(screen.queryByText("Lake weekend")).not.toBeOnTheScreen();

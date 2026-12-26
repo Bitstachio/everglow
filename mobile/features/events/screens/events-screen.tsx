@@ -178,7 +178,7 @@ const EventsScreen = () => {
           <FilterButton
             testID="home-events-filter"
             active={filters.filtersActive}
-            label={filters.filtersActive ? t("filters.on") : t("filters.label")}
+            label={t("filters.on")}
             accessibilityLabel={t("filters.label")}
             onPress={filters.openFilters}
           />
