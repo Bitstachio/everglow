@@ -370,6 +370,19 @@ describe.each([
     for (const of of past) expect(await screen.findByLabelText(`${day(of)}, can’t be picked`)).toBeOnTheScreen();
     for (const of of open) expect(await screen.findByLabelText(day(of))).toBeOnTheScreen();
   });
+
+  test("moving to its today says the event opens right away and locks, another day doesn't", async () => {
+    const day = (of: number) => formatDate(new Date(2026, 10, of));
+    const warning = "It opens right away. The date and duration can’t change after that.";
+    await renderScreen(buildEvent({ galleryState: "UPCOMING", date: "2026-11-20", timezone }));
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: `When, ${day(20)}` }));
+
+    await user.press(await screen.findByLabelText(day(open[0] + 1)));
+    expect(screen.queryByText(warning)).toBeNull();
+    await user.press(screen.getByLabelText(day(open[0])));
+    expect(screen.getByText(warning)).toBeOnTheScreen();
+  });
 });
 
 test("moves the event to another day and keeps it in its own time zone", async () => {

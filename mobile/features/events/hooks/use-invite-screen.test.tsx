@@ -213,6 +213,7 @@ test("05.6 a closed roll's envelope is shut, with the day its photos went", asyn
     state: "closed",
     stamp: "Closed",
     stampLine: "No new guests",
+    body: "closed.body",
     date: "Mon, 21 Sep",
   });
   expect(result.current.invite).toMatchObject({ admits: "participant", pickUpBy: "Mon, 21 Sep" });
@@ -228,6 +229,7 @@ test("05.7 a roll under review is on hold, and its links are kept back", async (
     state: "onHold",
     stamp: "On hold",
     stampLine: "Under review",
+    body: "onHold.body",
     date: undefined,
   });
   expect(result.current.invite?.admits).toBe("participant");

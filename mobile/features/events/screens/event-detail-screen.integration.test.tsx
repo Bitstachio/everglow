@@ -142,6 +142,12 @@ jest.mock("expo-file-system", () => ({
     ),
   UploadType: { BINARY_CONTENT: 0 },
 }));
+// What keeps the screen on right now.
+const mockAwake = new Set<string>();
+jest.mock("expo-keep-awake", () => ({
+  activateKeepAwakeAsync: async (tag: string) => void mockAwake.add(tag),
+  deactivateKeepAwake: async (tag: string) => void mockAwake.delete(tag),
+}));
 let mockConnectionListener: ((state: { isConnected: boolean }) => void) | null = null;
 jest.mock("@react-native-community/netinfo", () => ({
   addEventListener: (listener: (state: { isConnected: boolean }) => void) => {
@@ -381,6 +387,7 @@ const saveAll = async (user: ReturnType<typeof userEvent.setup>, { includeMine =
 beforeEach(() => {
   mockUser = { id: "user-1" };
   mockReports = [];
+  mockAwake.clear();
   mockParams = { id: "event-1" };
   mockReadPushPermission.mockReset().mockResolvedValue("granted");
   mockUploadsFocused = true;
@@ -916,6 +923,22 @@ describe("open (07.4–07.8)", () => {
     expect(screen.getByLabelText("Gallery, 1 photo")).toBeOnTheScreen();
   });
 
+  test("a viewer's empty event says so, and who can let them add photos", async () => {
+    mockUser = { id: "user-3" };
+    await renderScreen({ participants: [organizer, viewer], photos: [] });
+
+    expect(await screen.findByText("No photos yet.")).toBeOnTheScreen();
+    expect(screen.getByText("You’re a viewer. An organizer can let you add photos.")).toBeOnTheScreen();
+  });
+
+  test("a participant's empty event leaves the words to the Add photos button", async () => {
+    mockUser = { id: "user-2" };
+    await renderScreen({ participants: [organizer, participant], photos: [] });
+
+    expect(await screen.findByRole("button", { name: "Add photos" })).toBeOnTheScreen();
+    expect(screen.queryByText("No photos yet.")).not.toBeOnTheScreen();
+  });
+
   test("on the last day, the time left counts hours and minutes", async () => {
     await renderScreen({
       event: openEvent({ galleryClosesAt: fromNow(5 * 60 * 60 * 1000 + 42 * 60 * 1000 + 30_000) }),
@@ -976,6 +999,27 @@ describe("arriving from an envelope (06.6, 06.7)", () => {
   test("says you were already on it", async () => {
     mockParams = { id: "event-1", arrival: "already" };
     await renderScreen({ photos: oneFrame });
+    expect(await screen.findByRole("alert")).toHaveTextContent("You’re already in this event", { exact: false });
+  });
+
+  test("a viewer who opens another invite is told who can let them add photos", async () => {
+    mockUser = { id: "user-3" };
+    mockParams = { id: "event-1", arrival: "already" };
+    await renderScreen({ participants: [organizer, viewer], photos: oneFrame });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "You’re in as a viewer. An organizer can let you add photos.",
+      { exact: false },
+    );
+  });
+
+  test("a viewer of an event on hold isn't told photos can be added", async () => {
+    mockUser = { id: "user-3" };
+    mockParams = { id: "event-1", arrival: "already" };
+    await renderScreen({
+      event: openEvent({ status: "UNDER_REVIEW" }),
+      participants: [organizer, viewer],
+      photos: oneFrame,
+    });
     expect(await screen.findByRole("alert")).toHaveTextContent("You’re already in this event", { exact: false });
   });
 });
@@ -1051,6 +1095,24 @@ describe("closed (07.9)", () => {
     expect(screen.getByText("Sun, 18 Oct – Tue, 3 Nov · ended early")).toBeOnTheScreen();
     expect(screen.queryByText(/^photos removed/)).toBeNull();
     expect(screen.queryByText(/^Event ended early/)).toBeNull();
+  });
+
+  test("an event ended before it opened says so, with no dates running backwards", async () => {
+    const endedAt = new Date(Date.UTC(2026, 8, 24, 12, 0)).toISOString();
+    await renderScreen({
+      event: { ...cutEvent(), galleryClosesAt: endedAt, deactivatedAt: endedAt },
+      participants: [organizer, participant],
+    });
+
+    expect(await screen.findByText("Closed Thu, 24 Sep")).toBeOnTheScreen();
+    expect(screen.getByText("Set for Sun, 18 Oct · never opened")).toBeOnTheScreen();
+    expect(screen.queryByText(/ended early/)).toBeNull();
+    expect(screen.getByRole("button", { name: "People, 24" })).toBeOnTheScreen();
+
+    const user = userEvent.setup();
+    await user.press(screen.getByRole("button", { name: "Event menu" }));
+    await user.press(screen.getByRole("button", { name: "Delete the event" }));
+    expect(await screen.findByText("The name, dates and people go too, for all 24 people.")).toBeOnTheScreen();
   });
 
   test("a closed event still shows its description", async () => {
@@ -1371,6 +1433,17 @@ describe("adding photos (08)", () => {
     expect(mockPush).toHaveBeenCalledTimes(2);
     sent.resolve({ status: 200, body: "", headers: {} });
     await waitFor(() => expect(mockConfirmUploads).toHaveBeenCalled());
+  });
+
+  test("the screen stays on while the phone fetches the picked photos", async () => {
+    const picked = deferred<unknown>();
+    mockLaunchLibrary.mockReturnValueOnce(picked.promise);
+    await renderScreen({ photos: oneFrame });
+    await screen.findByLabelText("Photo 1, by You");
+    await userEvent.setup().press(screen.getByRole("button", { name: "Add photos" }));
+    await waitFor(() => expect(mockAwake.size).toBe(1));
+    await act(async () => picked.resolve({ canceled: true, assets: null }));
+    await waitFor(() => expect(mockAwake.size).toBe(0));
   });
 
   test("uploads many photos in batches of 20 and counts them as they develop", async () => {
@@ -3515,6 +3588,34 @@ describe("chapter 09 gallery", () => {
     await user.press(screen.getByRole("button", { name: "Share" }));
     await waitFor(() => expect(mockSharePhotos).toHaveBeenCalledTimes(2));
     expect(mockDeleteDownload).toHaveBeenCalledTimes(2);
+  });
+
+  test("the screen stays on while photos are prepared, and not while the share sheet waits for a tap", async () => {
+    mockUser = { id: "user-2" };
+    await renderScreen({ photos: mixed, participants: [organizer, participant] });
+    const user = await selectMixed();
+    const download = deferred<{ uri: string; delete: typeof mockDeleteDownload }>();
+    mockDownloadFile.mockReturnValueOnce(download.promise);
+    const sheet = deferred<{ success: boolean }>();
+    mockSharePhotos.mockReturnValueOnce(sheet.promise);
+    await user.press(screen.getByRole("button", { name: "Share" }));
+    await waitFor(() => expect(mockAwake.size).toBe(1));
+    await act(async () => download.resolve({ uri: "file://cache/first.jpg", delete: mockDeleteDownload }));
+    await waitFor(() => expect(mockSharePhotos).toHaveBeenCalledTimes(1));
+    expect(mockAwake.size).toBe(0);
+    await act(async () => sheet.resolve({ success: true }));
+  });
+
+  test("the screen stays on while a photo saves, also when the save fails", async () => {
+    await renderScreen({ photos: oneFrame });
+    const download = deferred<never>();
+    mockDownloadFile.mockReturnValueOnce(download.promise);
+    const user = userEvent.setup();
+    await user.press(await screen.findByLabelText("Photo 1, by You"));
+    await user.press(screen.getByRole("button", { name: "Save to Photos" }));
+    await waitFor(() => expect(mockAwake.size).toBe(1));
+    await act(async () => download.reject(new Error("offline")));
+    await waitFor(() => expect(mockAwake.size).toBe(0));
   });
 
   test("a long share shows how far it has got and can be stopped, opening no share sheet", async () => {

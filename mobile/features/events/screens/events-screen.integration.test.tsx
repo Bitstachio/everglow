@@ -150,9 +150,26 @@ test("filters the list by status and shows no-matches when nothing fits", async 
   const empty = await screen.findByTestId("home-filters-empty");
   expect(empty).toBeOnTheScreen();
   expect(screen.getByText(/^No matching events\./)).toBeOnTheScreen();
-  await user.press(within(empty).getByRole("button", { name: "Reset" }));
+  await user.press(within(empty).getByRole("button", { name: "Clear filters" }));
   expect(await screen.findByText("Sam & Jo’s wedding")).toBeOnTheScreen();
   expect(screen.getByText("Friday at Sully’s")).toBeOnTheScreen();
+});
+
+test("says photos were removed only when a closed event had opened", async () => {
+  const early = buildEvent({
+    id: "early",
+    title: "Autumn dinner",
+    galleryState: "CLOSED",
+    galleryOpensAt: "2026-10-10T04:00:00.000Z",
+    galleryClosesAt: "2026-09-24T19:00:00.000Z",
+  });
+  const live = buildEvent({ id: "live-1", title: "Sam & Jo’s wedding", galleryState: "OPEN" });
+  mockFindAll.mockResolvedValue({ data: { data: [live, early] } });
+  await renderScreen();
+
+  expect(await screen.findByText("Autumn dinner")).toBeOnTheScreen();
+  expect(screen.getByText("Closed · 1")).toBeOnTheScreen();
+  expect(screen.queryByText("Photos removed")).toBeNull();
 });
 
 test("hides the closed separator when the filtered list is closed-only", async () => {
