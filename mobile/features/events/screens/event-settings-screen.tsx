@@ -8,6 +8,7 @@ import { IndexRow } from "@/components/ui/index-row";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
+import { MaxTextScale } from "@/constants/text-scale";
 import { Trans, useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { COVER_ASPECT } from "../lib/cover-image";
@@ -51,7 +52,7 @@ const EventSettingsScreen = () => {
       />
 
       <ScrollView className="flex-1" contentContainerClassName="px-5 pb-8 pt-4">
-        <Display>{screen.title}</Display>
+        <Display maxFontSizeMultiplier={MaxTextScale.bigName}>{screen.title}</Display>
         <EdgePrint className="mt-2">{screen.subtitle}</EdgePrint>
 
         <View className="mt-10">
@@ -80,11 +81,16 @@ const EventSettingsScreen = () => {
           <IndexRow label={t("event:settings.invites")} value={screen.invitesValue} />
         </View>
 
+        {screen.scheduleLocked && screen.event.galleryState === "OPEN" ? (
+          <Text className="mt-3.5 font-sans text-body text-text-2">{t("event:settings.scheduleLockedNote")}</Text>
+        ) : null}
+
         <View className="mt-10">
           {screen.onEnd ? <IndexRow first label={t("event:settings.end")} onPress={screen.onEnd} /> : null}
           <IndexRow
             first={!screen.onEnd}
-            muted
+            danger={screen.deleteRow.ready}
+            muted={!screen.deleteRow.ready}
             label={t("event:settings.delete")}
             value={screen.deleteRow.value}
             valueNeedsYou={screen.deleteRow.needsYou}
@@ -92,10 +98,6 @@ const EventSettingsScreen = () => {
             onPress={screen.deleteRow.onPress}
           />
         </View>
-
-        {screen.scheduleLocked && screen.event.galleryState === "OPEN" ? (
-          <Text className="mt-16 font-sans text-body text-text-2">{t("event:settings.scheduleLockedNote")}</Text>
-        ) : null}
       </ScrollView>
 
       <FilmGrain />

@@ -61,7 +61,7 @@ test("someone else's frame can be reported and its owner blocked", async () => {
   expect(onBlock).toHaveBeenCalledTimes(1);
 });
 
-test("an organizer's menu reads Report, Block, Delete, all in the color of what can be used", async () => {
+test("an organizer's menu reads Report, Block, Delete, and only Delete is red", async () => {
   await renderWithI18n(
     <PhotoMenu
       frame={{ photo: buildPhoto(), number: 1, by: "Leila", uploader: null, deleted: false, isNew: false }}
@@ -75,7 +75,8 @@ test("an organizer's menu reads Report, Block, Delete, all in the color of what 
   );
   const rows = ["Report this photo", "Block Leila", "Delete Leila’s photo"];
   expect(screen.getAllByRole("button").map((row) => row.props.accessibilityLabel)).toEqual(rows);
-  for (const row of rows) expect(screen.getByText(row)).toHaveProp("className", expect.stringMatching(/\btext-text$/));
+  const colors = rows.map((row) => (screen.getByText(row).props.className as string).split(" ").at(-1));
+  expect(colors).toEqual(["text-text", "text-text", "text-pencil"]);
 });
 
 test("your own frame offers neither report nor block", async () => {

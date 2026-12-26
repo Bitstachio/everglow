@@ -70,6 +70,7 @@ The design kit (`/design-kit`) only opens in development, so it is not here.
 - Safe areas around the notch and the home bar
 - Speed: a video follows the app's own clock, so dropped frames and slow loading don't show
 - Small differences in how a phone draws text
+- A drawing (`Svg`) placed with `position: "absolute"` and sized in percent: it can look right here and wrong on a phone. Put it in an absolute `View`, as [`arrow-mark.tsx`](../components/ui/arrow-mark.tsx) does
 
 Say in the PR that pictures come from the web build, and check these parts on a device.
 
