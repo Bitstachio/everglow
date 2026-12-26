@@ -60,6 +60,9 @@ const FLAKE_PATTERNS = [
   /unable to connect to .{0,80}driver/i,
   /failed to (get|obtain|fetch) (the )?(view )?hierarchy/i,
   /error getting hierarchy/i,
+  /UiAutomation/i,
+  /device offline/i,
+  /adb.*offline/i,
 ];
 
 /**

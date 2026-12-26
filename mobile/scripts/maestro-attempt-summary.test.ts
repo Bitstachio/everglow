@@ -100,3 +100,20 @@ test("still summarizes when the workflow did not say which device ran", () => {
   expect(markdown).toContain("- Simulator: unknown on unknown runtime");
   expect(markdown).not.toContain("Results artifact");
 });
+
+test("uses Android smoke labels when suite and deviceKind are provided", () => {
+  const attempts = [fail(1, "flake", true, 50_000), pass(2, 80_000)];
+  expect(rescueWarning(attempts, "maestro-login-android-99", "Android smoke")).toBe(
+    "::warning title=Android smoke retry::Login smoke passed on attempt 2 after a flake failure. Attempt 1 is in attempt-1/ of the maestro-login-android-99 artifact.",
+  );
+  const markdown = summaryMarkdown({
+    suite: "Android smoke",
+    deviceKind: "Emulator",
+    device: "pixel_7",
+    runtime: "Android API 35",
+    artifact: "maestro-login-android-99",
+    attempts,
+  });
+  expect(markdown).toContain("## Android smoke: Maestro login");
+  expect(markdown).toContain("- Emulator: pixel_7 on Android API 35");
+});

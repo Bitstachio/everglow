@@ -22,6 +22,10 @@ export type MaestroAttempt = {
 };
 
 export type MaestroRun = {
+  /** Human-readable workflow name used in the job summary and warning title (defaults to "Mac smoke"). */
+  suite?: string;
+  /** Label for the device line in the job summary (defaults to "Simulator"). */
+  deviceKind?: string;
   device?: string;
   runtime?: string;
   artifact?: string;
@@ -60,23 +64,30 @@ const attemptResult = (attempt: MaestroAttempt): string => {
 /**
  * One line for a `::warning::` annotation when a retry rescued the run.
  */
-const rescueWarning = (attempts: MaestroAttempt[], artifact?: string): string | null => {
+const rescueWarning = (attempts: MaestroAttempt[], artifact?: string, suite = "Mac smoke"): string | null => {
   const from = rescuedFrom(attempts);
   if (from === null) return null;
   const where = artifact ? ` Attempt 1 is in attempt-1/ of the ${artifact} artifact.` : "";
-  return `::warning title=Mac smoke retry::Login smoke passed on attempt ${attempts.length} after a ${from} failure.${where}`;
+  return `::warning title=${suite} retry::Login smoke passed on attempt ${attempts.length} after a ${from} failure.${where}`;
 };
 
 /**
  * GitHub-flavoured Markdown for `$GITHUB_STEP_SUMMARY`.
  */
-const summaryMarkdown = ({ device, runtime, artifact, attempts }: MaestroRun): string => {
+const summaryMarkdown = ({
+  suite = "Mac smoke",
+  deviceKind = "Simulator",
+  device,
+  runtime,
+  artifact,
+  attempts,
+}: MaestroRun): string => {
   const lines = [
-    "## Mac smoke: Maestro login",
+    `## ${suite}: Maestro login`,
     "",
     `**Result:** ${outcome(attempts)}`,
     "",
-    `- Simulator: ${device ?? "unknown"} on ${runtime ?? "unknown runtime"}`,
+    `- ${deviceKind}: ${device ?? "unknown"} on ${runtime ?? "unknown runtime"}`,
   ];
   if (artifact) lines.push(`- Results artifact: \`${artifact}\``);
   const from = rescuedFrom(attempts);
