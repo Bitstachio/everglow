@@ -86,6 +86,7 @@ const ReportCheckScreen = () => {
       </View>
     );
 
+  const ready = !screen.isLoading && !screen.loadFailure;
   const detailsTop = print ? { marginTop: PICTURE_GAP } : undefined;
 
   const body = screen.isLoading ? (
@@ -190,11 +191,13 @@ const ReportCheckScreen = () => {
         left={<BackButton accessibilityLabel={t("common:actions.back")} onPress={screen.onBack} />}
       />
       <ScrollView
+        // Measured anew once the report is there: the buttons that come with it take room from the page.
+        key={ready ? "report" : "waiting"}
         testID="report-check-page"
         className="flex-1"
         contentContainerClassName="px-5 pb-6"
         contentContainerStyle={{ paddingTop: PAGE_TOP }}
-        onLayout={picture.onPageLayout}
+        onLayout={ready ? picture.onPageLayout : undefined}
       >
         {body}
       </ScrollView>
