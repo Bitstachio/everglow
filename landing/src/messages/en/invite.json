@@ -1,12 +1,12 @@
 {
   "metadata": {
     "title": "You're invited · Everglow",
-    "description": "Open the invite to see the event and add your photos.",
+    "description": "Open the invite to see the event and its photos.",
     "imageAlt": "A paper invite that reads: You're invited"
   },
   "loading": "Opening the invite",
   "heading": "You're invited.",
-  "body": "Everyone at the event adds their photos to one gallery. Join to see them and add yours.",
+  "body": "Everyone's photos from the event go in one gallery. Join to see them.",
   "open": "Open in the app",
   "paper": {
     "title": "Invite",
@@ -26,8 +26,8 @@
     "body": "{title} isn't taking new guests or photos any more."
   },
   "gone": {
-    "heading": "This invite doesn't work any more.",
-    "body": "Ask the person who sent it for a new one."
+    "heading": "This invite doesn't open.",
+    "body": "Try again later, or ask whoever sent it for a new one."
   },
   "notFound": {
     "heading": "Page not found.",
