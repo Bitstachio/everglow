@@ -1,4 +1,4 @@
-import { Modal, View, FlatList, useWindowDimensions } from "react-native";
+import { Modal, Text, View, FlatList, useWindowDimensions } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -6,7 +6,8 @@ import Animated from "react-native-reanimated";
 import { Avatar, DeletedAvatar } from "@/components/ui/avatar";
 import { CloseButton } from "@/components/ui/top-bar";
 import { Button } from "@/components/ui/button";
-import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
+import { EdgePrint } from "@/components/ui/edge-print";
+import { NoticeStrip } from "@/components/ui/notice";
 import type { GalleryPhoto } from "../../lib/event-page";
 import { GalleryDeleteDialog } from "../gallery-delete-dialog";
 import { FilmGrain } from "@/components/ui/film-grain";
@@ -108,9 +109,9 @@ export const PhotoViewer = (props: Props) => {
   const status = busy ? (
     <GalleryProgress label={props.progressLabel} onStop={props.onStop} />
   ) : props.notice ? (
-    <EdgePrint accessibilityLiveRegion="polite" className="px-5 py-3 text-center">
-      {props.notice}
-    </EdgePrint>
+    <View className="px-5 py-3">
+      <NoticeStrip message={props.notice} />
+    </View>
   ) : null;
   const unsaved = props.unsavedCount > 0 && !busy;
   return (
@@ -149,14 +150,12 @@ export const PhotoViewer = (props: Props) => {
                   if (nativeEvent.actionName === "increment") moveTo(index + 1);
                   if (nativeEvent.actionName === "decrement") moveTo(index - 1);
                 }}
-                className="min-h-11 flex-1 flex-row items-center gap-2"
+                className="min-h-11 flex-1 justify-center gap-0.5"
               >
-                {/* Not cut: three lines fit the row. */}
-                <EdgePrint size="frame-label" className="flex-1">
-                  <EdgeValue>{name}</EdgeValue>
-                  {" · "}
-                  {time}
-                </EdgePrint>
+                <Text numberOfLines={1} className="font-sans-semibold text-name text-text">
+                  {name}
+                </Text>
+                <EdgePrint>{time}</EdgePrint>
               </View>
               <CloseButton accessibilityLabel={t("viewer.close")} onPress={requestClose} />
             </View>
@@ -224,7 +223,7 @@ export const PhotoViewer = (props: Props) => {
                 )}
               />
             </View>
-            <View className="flex-row items-center justify-between px-4 pb-2 pt-4">
+            <View className="flex-row items-center justify-between px-3 pb-footer pt-4">
               <Button
                 title={t("common:actions.save")}
                 accessibilityLabel={t("viewer.save")}

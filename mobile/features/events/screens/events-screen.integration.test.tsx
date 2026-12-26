@@ -79,6 +79,15 @@ test("shows the card placeholders while loading, then the first-run empty state"
   expect(screen.queryByRole("button", { name: "Filter" })).not.toBeOnTheScreen();
 });
 
+test("the header is the shared bar, and the profile picture has a larger touch area that ends above Filter's", async () => {
+  await renderScreen();
+  expect(within(screen.getByTestId("top-bar-start")).getByText("Everglow")).toBeOnTheScreen();
+  const profile = within(screen.getByTestId("top-bar-end")).getByRole("button", { name: "Your profile" });
+  expect(profile.props.hitSlop).toEqual({ top: 8, bottom: 2, left: 12, right: 12 });
+  // The bar's sides are as wide as the name, so a name that keeps growing with the text size pushes the picture out.
+  expect(screen.getByText("Everglow")).toHaveProp("maxFontSizeMultiplier", 1.4);
+});
+
 test("starts a roll from the first-run screen", async () => {
   await renderScreen();
   await screen.findByText(/^No events yet\./);
@@ -102,6 +111,9 @@ test("lists the rolls, groups the closed ones, and opens a roll", async () => {
   expect(screen.getByText("Friday at Sully’s")).toBeOnTheScreen();
   expect(screen.getByText("Lake weekend")).toBeOnTheScreen();
   expect(screen.getByText("Photos removed")).toBeOnTheScreen();
+  // The grain is drawn before the cards, so it stays behind them.
+  const layers = screen.getAllByTestId(/^(film-grain|event-card)$/, { includeHiddenElements: true });
+  expect(layers.map((layer) => layer.props.testID).lastIndexOf("film-grain")).toBe(0);
 
   await userEvent.setup().press(screen.getByRole("button", { name: "Filter" }));
   expect(await screen.findByTestId("home-events-filters-sheet")).toBeOnTheScreen();
@@ -147,9 +159,26 @@ test("filters the list by status and shows no-matches when nothing fits", async 
   const empty = await screen.findByTestId("home-filters-empty");
   expect(empty).toBeOnTheScreen();
   expect(screen.getByText(/^No matching events\./)).toBeOnTheScreen();
-  await user.press(within(empty).getByRole("button", { name: "Reset" }));
+  await user.press(within(empty).getByRole("button", { name: "Clear filters" }));
   expect(await screen.findByText("Sam & Jo’s wedding")).toBeOnTheScreen();
   expect(screen.getByText("Friday at Sully’s")).toBeOnTheScreen();
+});
+
+test("says photos were removed only when a closed event had opened", async () => {
+  const early = buildEvent({
+    id: "early",
+    title: "Autumn dinner",
+    galleryState: "CLOSED",
+    galleryOpensAt: "2026-10-10T04:00:00.000Z",
+    galleryClosesAt: "2026-09-24T19:00:00.000Z",
+  });
+  const live = buildEvent({ id: "live-1", title: "Sam & Jo’s wedding", galleryState: "OPEN" });
+  mockFindAll.mockResolvedValue({ data: { data: [live, early] } });
+  await renderScreen();
+
+  expect(await screen.findByText("Autumn dinner")).toBeOnTheScreen();
+  expect(screen.getByText("Closed · 1")).toBeOnTheScreen();
+  expect(screen.queryByText("Photos removed")).toBeNull();
 });
 
 test("hides the closed separator when the filtered list is closed-only", async () => {

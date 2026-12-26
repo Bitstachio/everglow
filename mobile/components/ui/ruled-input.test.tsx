@@ -21,7 +21,7 @@ test("while it saves, typing is ignored but the keyboard stays: the field is sti
 
 test("the place for a status is kept before there is one, so the field never changes width", async () => {
   const statusPlace = () => screen.root!.children[1];
-  const minWidth = 69 * Dimensions.get("window").fontScale;
+  const minWidth = 71 * Dimensions.get("window").fontScale;
   const field = (status?: ReactNode) => (
     <RuledInput size="line" accessibilityLabel="Name" value="ada" status={status} />
   );

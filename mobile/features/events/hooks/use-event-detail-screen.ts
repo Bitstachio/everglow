@@ -16,7 +16,8 @@ import { useTranslation } from "react-i18next";
 import { useLeaveEventMutation } from "../api/mutations";
 import { useDeleteEvent } from "./use-delete-event";
 import { useEventParticipantsQuery, useEventQuery, useListedEvent } from "../api/queries";
-import { closedOn } from "../lib/invite-status";
+import { deleteWaitsFor } from "../lib/delete-event";
+import { closedOn, inviteState } from "../lib/invite-status";
 import { asksAboutPhotos, leaveMenuState } from "../lib/leave-event";
 import { handOverLeftEvent } from "../lib/left-event";
 import {
@@ -50,8 +51,7 @@ import { eventStorageLeftBytes } from "../utils";
 import { useAddPhotos } from "./use-add-photos";
 import { useArrivalNote } from "./use-arrival-note";
 import { useBlockMutation } from "@/features/moderation/api/mutations";
-import { useEventOpenReportsQuery } from "@/features/moderation/api/queries";
-import { groupOpenReports, toCheckCount } from "@/features/moderation/lib/report-groups";
+import { useOrganizerReports } from "@/features/moderation/hooks/use-organizer-reports";
 
 /** What the roll's page shows, read from its three queries. */
 type EventOnScreen = {
@@ -129,13 +129,12 @@ export const useEventDetailScreen = () => {
     event?.timezone,
   );
   const participantsQuery = useEventParticipantsQuery(eventId, !leavingEventPreview);
+  const reports = useOrganizerReports(event, { enabled: !leavingEventPreview });
 
   const leaveEventMutation = useLeaveEventMutation();
   const whenInFront = useWhenInFront();
   const queue = useUploadQueue(eventId);
   const queueOnline = useQueueOnline();
-  // After joining, or opening an invite you're already on (06.6, 06.7).
-  const arrivalNote = useArrivalNote();
   // 06.6 asks about notes after a join, with the arrival note on its edge instead of under it.
   const [notesAskOpen, setNotesAskOpen] = useState(false);
 
@@ -204,10 +203,18 @@ export const useEventDetailScreen = () => {
     hasPhotos && (filterAddedByIds.length === 0 || (!!user?.id && filterAddedByIds.includes(user.id)))
       ? uploadingPhotos(queue.items, [...photos, ...deleting], frames[0]?.number ?? 0)
       : [];
+  // What has landed counts at once, before the event and its photos are read again.
+  const landing = queue.items.some((item) => item.status.kind === "uploaded");
+  const shownCount = landing
+    ? total + uploading.filter(({ item }) => item.status.kind === "uploaded").length
+    : galleryCount;
   // Stage follows the whole gallery, not the filtered page (an empty filter is not an empty event).
   const stageFrameCount = eventPhotoCount(photos.length, event?.photoCount) + uploading.length;
   const stage = event ? eventStage(event, stageFrameCount) : "open";
   const leftBytes = event ? eventStorageLeftBytes(event) : null;
+  // After joining, or opening an invite you're already on (06.6, 06.7).
+  const takesPhotos = stage === "empty" || stage === "open" || stage === "upcoming";
+  const arrivalNote = useArrivalNote(role === "viewer" && takesPhotos);
   const isFull = leftBytes !== null && leftBytes <= 0 && (stage === "open" || stage === "empty");
 
   useEffect(() => {
@@ -249,6 +256,7 @@ export const useEventDetailScreen = () => {
     const [refreshed] = await Promise.all([
       eventQuery.refetch(),
       participantsQuery.refetch(),
+      reports.refresh(),
       ...(hasPhotos ? [photosQuery.refetch()] : []),
     ]);
     askAgainForBlankImages();
@@ -300,11 +308,12 @@ export const useEventDetailScreen = () => {
 
   // Frames you added, as the people list counts them.
   const leaveFrameCount = participants.find((participant) => participant.userId === user?.id)?.photoCount ?? 0;
-  const leaveClosed = event?.galleryState === "CLOSED";
+  const leaveInvite = event ? inviteState(event) : "open";
+  const leaveCountsAsYours = event !== null && event.creatorId === user?.id && leaveInvite !== "closed";
 
   const onConfirmLeave = () => {
     if (!eventId || !event || leavingEventPreview) return;
-    const photosChoice = asksAboutPhotos(leaveFrameCount, leaveClosed) ? leavePhotos : "KEEP";
+    const photosChoice = asksAboutPhotos(leaveFrameCount, leaveInvite === "closed") ? leavePhotos : "KEEP";
     setLeaveError(null);
     // Stop active readers before membership is revoked and their caches are
     // evicted, and keep the roll on screen until Home replaces it.
@@ -461,14 +470,6 @@ export const useEventDetailScreen = () => {
     setBlockError(null);
   };
 
-  // 12.1: organizers see how many reports wait for them in the roll's menu. A
-  // suspended roll is read-only (EVENT_SUSPENDED), so it has no Reports row.
-  const canReviewReports = role === "organizer" && event?.status !== "SUSPENDED";
-  const reportsQuery = useEventOpenReportsQuery(eventId, canReviewReports && !leavingEventPreview);
-  const reportsToCheck = canReviewReports
-    ? toCheckCount(groupOpenReports(reportsQuery.data ?? [], event?.usage.members ?? 0))
-    : 0;
-
   const openFrame = gallery.openFrame;
   const ownsOpenFrame = !!openFrame && !!user && openFrame.photo.addedById === user.id;
   // Only someone still on the event can be blocked from their frame: a leaver
@@ -531,14 +532,15 @@ export const useEventDetailScreen = () => {
     isLeaving: leaveEventMutation.isPending,
     leavePhotos,
     leaveFrameCount,
-    leaveClosed,
+    leaveInvite,
+    leaveCountsAsYours,
     leaveError,
     blockTarget,
     viewerBlocking: blockTarget ? { name: blockTarget.name, busy: blockMutation.isPending, error: blockError } : null,
     appliedFilters,
     filterActive: filtersActive,
     filtersOpen,
-    galleryCount,
+    galleryCount: shownCount,
     filterEmpty,
     onOpenFilters: () => setFiltersOpen(true),
     onCloseFilters: () => setFiltersOpen(false),
@@ -598,13 +600,14 @@ export const useEventDetailScreen = () => {
     // Only an organizer's closed roll can be deleted; Leave is separate (see leaveMenuState).
     canDeleteEvent: role === "organizer" && event?.galleryState === "CLOSED" && event.status !== "SUSPENDED",
     canLeave: leaveState !== "hidden",
+    deleteWaits: event ? deleteWaitsFor(event, reports.groups) : null,
     onDeleteEvent: () => {
       deleteEvent.reset();
       setSheet("deleteEvent");
     },
     deleteEventDialog: deleteEvent.slip,
-    canReviewReports,
-    reportsToCheck,
+    canReviewReports: reports.canReview,
+    reportsToCheck: reports.toCheck,
     onOpenReports: () => {
       closeSheet();
       if (eventId) router.navigate({ pathname: "/events/[id]/reports", params: { id: eventId } });

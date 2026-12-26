@@ -5,6 +5,8 @@ import { buildEvent } from "../testing/fixtures";
 import type { useEventsScreen } from "../hooks/use-events-screen";
 import EventsScreen from "./events-screen";
 
+// The cards read the upload queue; nothing uploads here.
+jest.mock("../api/upload-event-photos", () => ({ uploadEventPhotos: jest.fn() }));
 const mockCards: string[] = [];
 jest.mock("../components/event-card", () => {
   const { EventCard } = jest.requireActual<typeof import("../components/event-card")>("../components/event-card");
@@ -95,4 +97,26 @@ test("the event being left can't be opened, and the others can", async () => {
   expect(mockOpen).not.toHaveBeenCalled();
   await fireEvent.press(screen.getByRole("button", { name: /Next week/ }));
   expect(mockOpen).toHaveBeenCalledWith(nextWeek);
+});
+
+test("the offline strip wraps with a gap between its labels", async () => {
+  mockScreen = home({ isOffline: true });
+  await render(<EventsScreen />);
+
+  const offlineRow = screen.getByText("No connection").parent;
+  expect(screen.getByText("Showing what’s saved").parent).toBe(offlineRow);
+  expect(offlineRow).toHaveProp("className", expect.stringMatching(/\bflex-wrap\b/));
+  expect(offlineRow).toHaveProp("className", expect.stringMatching(/\bgap-x-3\b/));
+  expect(offlineRow).toHaveProp("className", expect.stringMatching(/\bgap-y-1\b/));
+});
+
+test("the closed-events divider wraps with a gap between its labels", async () => {
+  mockScreen = home();
+  await render(<EventsScreen />);
+
+  const closedRow = screen.getByText("Closed · 1").parent;
+  expect(screen.getByText("Photos removed").parent).toBe(closedRow);
+  expect(closedRow).toHaveProp("className", expect.stringMatching(/\bflex-wrap\b/));
+  expect(closedRow).toHaveProp("className", expect.stringMatching(/\bgap-x-3\b/));
+  expect(closedRow).toHaveProp("className", expect.stringMatching(/\bgap-y-1\b/));
 });
