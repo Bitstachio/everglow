@@ -1,6 +1,7 @@
 import { AppIcon } from "@/components/ui/app-icon";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { IconButton } from "@/components/ui/icon-button";
+import { MaxTextScale } from "@/constants/text-scale";
 import { colorTokens } from "@/theme/tokens";
 import { Funnel } from "phosphor-react-native";
 
@@ -44,6 +45,14 @@ export const FilterButton = ({
       weight={iconOnly && active ? "fill" : "regular"}
       color={active || iconOnly ? colorTokens.text : colorTokens.edge}
     />
-    {active || !iconOnly ? <EdgePrint tone={active ? "text" : "edge"}>{label}</EdgePrint> : null}
+    {active || !iconOnly ? (
+      <EdgePrint
+        tone={active ? "text" : "edge"}
+        // No larger than the title it stands beside.
+        maxFontSizeMultiplier={iconOnly ? MaxTextScale.titleRow : undefined}
+      >
+        {label}
+      </EdgePrint>
+    ) : null}
   </IconButton>
 );

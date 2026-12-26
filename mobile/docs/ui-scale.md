@@ -26,7 +26,7 @@ Slick, dense, content-first. Think Instagram and WhatsApp, not a marketing landi
 4. Spell class names in full. Do not interpolate (`text-${size}` will not generate a utility).
 5. Put a repeating control in `@/components/ui` (`Button`, `FilterButton`, `RuledInput`, `BottomSheet`) and use it. Feature JSX chooses gutter, section gap, and composition. Do not restyle the same action per screen. See [Shared UI](./code-conventions.md#components-shared-ui).
 6. Respect safe areas with `SafeAreaView` or `useSafeAreaInsets`. Do not fake a status bar or home indicator with guessed `pt-*` / `pb-*`.
-7. Leave `allowFontScaling` on (React Native default). Layouts must wrap, not clip, when the user enlarges text. One exception: `Wordmark` stops at 1.4x, because the top bar has a fixed height and a button beside the name.
+7. Leave `allowFontScaling` on (React Native default). Layouts must wrap, not clip, when the user enlarges text. The exceptions are in `constants/text-scale.ts`, for text beside controls it can't push away: 1.4x in a bar (the app's name, the actions beside the round button), 2x for a section's title with buttons beside it.
 8. Minimum tap target is 44pt. Primary controls are 48pt tall (`h-12`).
 9. On full screens, put the primary action in a pinned bottom footer. Do not leave Save/Create/Done sitting mid-canvas under the last field.
 
