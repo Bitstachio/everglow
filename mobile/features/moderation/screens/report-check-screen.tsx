@@ -19,7 +19,7 @@ import { PAGE_TOP, PICTURE_GAP, usePictureHeight } from "../hooks/use-picture-he
 import { useReportCheckScreen } from "../hooks/use-report-check-screen";
 
 /**
- * A label and its short value on a ruled line. The label keeps to one line, level with the value's first,
+ * A label and its short value on a ruled line; several values have a line each. The label keeps to one line, level with the value's first,
  * and the value is never cut: with large text it moves under the label.
  */
 const Fact = ({ label, value }: { label: string; value: string }) => (
@@ -67,11 +67,11 @@ const ReportCheckScreen = () => {
 
   const print =
     screen.kind === "frame" ? (
-      screen.withEverglow || !screen.photo ? (
-        <View className="items-center justify-center bg-frame-empty" style={pictureSize}>
-          <EdgePrint>{screen.withEverglow ? t("everglow.hidden") : t("decide.photoGone")}</EdgePrint>
+      screen.withEverglow ? (
+        <View testID="report-check-picture" className="items-center justify-center bg-frame-empty" style={pictureSize}>
+          <EdgePrint>{t("everglow.hidden")}</EdgePrint>
         </View>
-      ) : (
+      ) : !screen.photo ? null : (
         <Pressable
           accessibilityRole="imagebutton"
           accessibilityLabel={screen.revealed ? t("decide.lookedLabel") : t("decide.lookLabel")}
@@ -98,20 +98,20 @@ const ReportCheckScreen = () => {
           )}
         </Pressable>
       )
-    ) : (
+    ) : !screen.subject ? null : (
       <View testID="report-check-picture" className="overflow-hidden bg-frame-empty" style={pictureSize}>
         <Monochrome className="h-full w-full">
-          {screen.subject ? (
-            <Avatar
-              userId={screen.subject.userId}
-              name={screen.subject.name}
-              uri={screen.subject.avatarUrl}
-              size="fill"
-            />
-          ) : null}
+          <Avatar
+            userId={screen.subject.userId}
+            name={screen.subject.name}
+            uri={screen.subject.avatarUrl}
+            size="fill"
+          />
         </Monochrome>
       </View>
     );
+
+  const detailsTop = print ? { marginTop: PICTURE_GAP } : undefined;
 
   const body = screen.isLoading ? (
     <Spinner label={t("common:actions.loading")} />
@@ -130,7 +130,7 @@ const ReportCheckScreen = () => {
     <>
       {print}
       {screen.withEverglow ? (
-        <View className="gap-3" style={{ marginTop: PICTURE_GAP }} onLayout={picture.onDetailsLayout}>
+        <View className="gap-3" style={detailsTop} onLayout={picture.onDetailsLayout}>
           <Display variant="slip" dim={t("everglow.titleDim")}>
             {t("everglow.title")}
           </Display>
@@ -139,13 +139,17 @@ const ReportCheckScreen = () => {
           </Text>
         </View>
       ) : (
-        <View style={{ marginTop: PICTURE_GAP }}>
+        <View style={detailsTop}>
+          {screen.kind === "frame" && !screen.photo ? (
+            <Text className="mb-2.5 font-sans text-body text-text-2">{t("decide.photoGone")}</Text>
+          ) : null}
           <View testID="report-check-details" onLayout={picture.onDetailsLayout}>
-            <Fact label={t("decide.reason")} value={screen.reasonValue} />
+            <Fact label={t("decide.reason", { count: screen.reasons.length })} value={screen.reasons.join("\n")} />
             <Fact
               label={screen.kind === "frame" ? t("decide.addedBy") : t("decide.person")}
-              value={screen.addedByValue}
+              value={screen.personName}
             />
+            {screen.addedAt ? <Fact label={t("decide.addedAt")} value={screen.addedAt} /> : null}
           </View>
           {screen.notes.length ? (
             <Notes
@@ -154,7 +158,6 @@ const ReportCheckScreen = () => {
               notes={screen.notes}
             />
           ) : null}
-          {screen.keepNote ? <Text className="mt-4 font-sans text-body text-text-2">{screen.keepNote}</Text> : null}
         </View>
       )}
     </>
@@ -166,6 +169,8 @@ const ReportCheckScreen = () => {
       <Button title={t("everglow.ok")} variant="secondary" onPress={screen.onBack} />
     ) : screen.isLoading || screen.loadFailure ? null : (
       <>
+        {/* Here and not on the page, so it is in view whenever the buttons are. */}
+        {screen.everglowNote ? <Text className="font-sans text-body text-text-2">{screen.everglowNote}</Text> : null}
         {screen.error ? (
           <Text accessibilityRole="alert" className="font-sans text-body text-pencil">
             {screen.error}
@@ -191,7 +196,7 @@ const ReportCheckScreen = () => {
           />
         ) : null}
         <Button
-          title={screen.kind === "frame" ? t("decide.keepPhoto") : t("decide.keepPerson")}
+          title={screen.keepLabel}
           variant="ghost"
           className={screen.pending ? undefined : "opacity-80"}
           isLoading={screen.pending === "DISMISS"}
