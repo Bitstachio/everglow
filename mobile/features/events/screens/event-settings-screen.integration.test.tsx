@@ -564,7 +564,10 @@ describe("a closed roll", () => {
   test("with open reports, Delete says so and opens them", async () => {
     await renderScreen(closed(), [buildParticipant()], [memberReport("r-1", "user-2"), memberReport("r-2", "user-3")]);
     const user = userEvent.setup();
-    await user.press(await screen.findByRole("button", { name: "Delete the event, 2 reports to check" }));
+    const row = await screen.findByRole("button", { name: "Delete the event, 2 reports to check" });
+    expect(screen.getByText("2 reports to check")).toHaveProp("className", expect.stringContaining("text-pencil"));
+    expect(screen.getByText("Delete the event")).toHaveProp("className", expect.not.stringContaining("text-pencil"));
+    await user.press(row);
 
     expect(mockNavigate).toHaveBeenCalledWith({ pathname: "/events/[id]/reports", params: { id: "event-1" } });
     expect(screen.queryByTestId("delete-event-dialog")).toBeNull();
@@ -574,7 +577,12 @@ describe("a closed roll", () => {
     const withEverglow = { ...memberReport("r-1", "user-2"), queue: "PLATFORM" };
     await renderScreen(closed(), [buildParticipant()], [withEverglow]);
     const user = userEvent.setup();
-    await user.press(await screen.findByRole("button", { name: "Delete the event, Reports with Everglow" }));
+    const row = await screen.findByRole("button", { name: "Delete the event, Reports with Everglow" });
+    expect(screen.getByText(/^Reports with Everglow/)).toHaveProp(
+      "className",
+      expect.not.stringContaining("text-pencil"),
+    );
+    await user.press(row);
     expect(mockNavigate).toHaveBeenCalledWith({ pathname: "/events/[id]/reports", params: { id: "event-1" } });
 
     await screen.unmount();

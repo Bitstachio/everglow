@@ -1,5 +1,7 @@
 {
   "menu": "Event menu",
+  "menuToCheck_one": "Event menu, {{count}} report to check",
+  "menuToCheck_other": "Event menu, {{count}} reports to check",
   "sub": {
     "until": "until {{when}}"
   },

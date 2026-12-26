@@ -1,18 +1,15 @@
-import { DotsThree } from "phosphor-react-native";
 import { useTranslation } from "react-i18next";
 import { RefreshControl, ScrollView, Text, View } from "react-native";
-import { AppIcon } from "@/components/ui/app-icon";
 import { Button } from "@/components/ui/button";
 import { Display } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
-import { IconButton } from "@/components/ui/icon-button";
 import { IndexRow } from "@/components/ui/index-row";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
-import { colorTokens } from "@/theme/tokens";
 import { formatEventDay, formatEventRange } from "../lib/event-clock";
 import { closedOn } from "../lib/invite-status";
 import type { EventParticipantResponseDto, EventResponseDto } from "../types";
 import { EventFaces } from "./event-faces";
+import { EventMenuButton } from "./event-menu-button";
 
 type ClosedEventProps = {
   event: EventResponseDto;
@@ -20,6 +17,8 @@ type ClosedEventProps = {
   people: EventParticipantResponseDto[];
   /** It closed while on screen, or moments before. */
   closedJustNow: boolean;
+  /** Reports that wait for this organizer; 0 for everyone else. */
+  reportsToCheck: number;
   refreshing: boolean;
   onRefresh: () => void;
   onBack: () => void;
@@ -37,6 +36,7 @@ export const ClosedEvent = ({
   event,
   people,
   closedJustNow,
+  reportsToCheck,
   refreshing,
   onRefresh,
   onBack,
@@ -53,11 +53,7 @@ export const ClosedEvent = ({
       <TopBar
         title={closedJustNow ? t("closed.justNow") : t("closed.top", { date: formatEventDay(event, removedOn) })}
         left={<BackButton accessibilityLabel={t("common:actions.back")} onPress={onBack} />}
-        right={
-          <IconButton testID="event-menu-button" accessibilityLabel={t("menu")} onPress={onOpenMenu}>
-            <AppIcon icon={DotsThree} size="sm" color={colorTokens.text} />
-          </IconButton>
-        }
+        right={<EventMenuButton toCheck={reportsToCheck} onPress={onOpenMenu} />}
       />
       <ScrollView
         className="flex-1"
