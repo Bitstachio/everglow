@@ -80,7 +80,7 @@ test("switches to the viewer envelope and its own link", async () => {
 test("a roll that never closes has no pick-up date", async () => {
   mockEvent = { data: buildEvent({ galleryClosesAt: null }) };
   const { result } = await render();
-  expect(result.current.invite?.pickUpBy).toBe("It stays open");
+  expect(result.current.invite?.pickUpBy).toBe("No end date");
 });
 
 test("sends anyone but an organizer back to the roll", async () => {
@@ -102,7 +102,7 @@ test("waits for the roll before filling anything in", async () => {
 test("asks for the event again after a failure", async () => {
   mockEvent = { isError: true };
   const { result } = await render();
-  expect(result.current.loadFailure).toEqual({ offline: false, message: "Something went wrong. Try again." });
+  expect(result.current.loadFailure).toMatchObject({ offline: false, message: "Something went wrong. Try again." });
 
   result.current.onRetry();
   expect(mockEventRefetch).toHaveBeenCalledTimes(1);
@@ -213,6 +213,7 @@ test("05.6 a closed roll's envelope is shut, with the day its photos went", asyn
     state: "closed",
     stamp: "Closed",
     stampLine: "No new guests",
+    body: "closed.body",
     date: "Mon, 21 Sep",
   });
   expect(result.current.invite).toMatchObject({ admits: "participant", pickUpBy: "Mon, 21 Sep" });
@@ -228,6 +229,7 @@ test("05.7 a roll under review is on hold, and its links are kept back", async (
     state: "onHold",
     stamp: "On hold",
     stampLine: "Under review",
+    body: "onHold.body",
     date: undefined,
   });
   expect(result.current.invite?.admits).toBe("participant");

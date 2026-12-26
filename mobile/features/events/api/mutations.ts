@@ -18,6 +18,7 @@ import { unwrapEnvelope } from "@/lib/api/envelope";
 import { isApiError } from "@/lib/api/errors";
 import { isConflict, retryOnceOnConflict, uploadImage } from "@/lib/api/upload-image";
 import type { CoverImage } from "../lib/cover-image";
+import { moderationKeys } from "@/features/moderation/api/keys";
 import { profileKeys } from "@/features/profile/api/keys";
 import { extractInvitationToken } from "../lib/invite";
 import { forgetQueue } from "../lib/upload-queue";
@@ -37,6 +38,8 @@ const invalidateEventCaches = (queryClient: QueryClient, eventId: string) =>
     queryClient.invalidateQueries({ queryKey: eventsKeys.detail(eventId) }),
     queryClient.invalidateQueries({ queryKey: eventsKeys.photos(eventId) }),
     queryClient.invalidateQueries({ queryKey: eventsKeys.participants(eventId) }),
+    // Ending the event or removing someone settles reports too, or hands them to Everglow.
+    queryClient.invalidateQueries({ queryKey: moderationKeys.reports(eventId) }),
   ]);
 
 /** Refused because it's no longer theirs to do, or the person has left: what's on screen is old, so load it again. */
@@ -86,11 +89,13 @@ export const useJoinEventMutation = () => {
       return unwrapEnvelope(data);
     },
     onSuccess: async (event, body) => {
-      // The invite's preview no longer holds: the caller is on the roll now. Nor does the event's own
-      // refusal, if they were removed from it before.
+      // The invite's preview no longer holds: the caller is in the event now.
       queryClient.removeQueries({ queryKey: eventsKeys.invitePreview(extractInvitationToken(body.invitationUrl)) });
-      void queryClient.resetQueries({ queryKey: eventsKeys.detail(event.id) });
-      await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
+      // The event opens from this answer at once and loads again behind it. It also replaces the
+      // event's refusal, if they were removed from it before.
+      await showSaved<EventResponseDto>(queryClient, eventsKeys.detail(event.id), () => event);
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.detail(event.id) });
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
   });
 };

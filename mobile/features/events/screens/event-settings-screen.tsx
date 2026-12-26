@@ -15,6 +15,7 @@ import { DeleteEventDialog } from "../components/delete-event-dialog";
 import { DurationChoice } from "../components/duration-choice";
 import { DatePickerSheet } from "../components/date-picker-sheet";
 import { EventTextSheet } from "../components/event-text-sheet";
+import { eventLoadFailed } from "../lib/event-load-failed";
 import { useEventSettingsScreen } from "../hooks/use-event-settings-screen";
 
 /** Roll settings for an upcoming or open roll. */
@@ -25,18 +26,20 @@ const EventSettingsScreen = () => {
   if (screen.loadFailure) {
     return (
       <ScreenState
-        state="error"
-        title={t("event:settings.loadFailed")}
-        message={screen.loadFailure.message}
-        offline={screen.loadFailure.offline}
-        onRetry={screen.onRetryLoad}
-        retrying={screen.retryingLoad}
-        onBack={screen.onBack}
+        {...eventLoadFailed({
+          failure: screen.loadFailure,
+          title: t("event:settings.loadFailed"),
+          onRetry: screen.onRetryLoad,
+          retrying: screen.retryingLoad,
+          onBack: screen.onBack,
+        })}
       />
     );
   }
 
-  if (screen.isLoading || !screen.event) return <ScreenState state="loading" label={t("event:settings.loading")} />;
+  if (screen.isLoading || !screen.event) {
+    return <ScreenState state="loading" label={t("event:settings.loading")} onBack={screen.onBack} />;
+  }
 
   const { when, film, deleteEvent } = screen;
 
@@ -71,18 +74,8 @@ const EventSettingsScreen = () => {
             preserveCase
             onPress={screen.onOpenNote}
           />
-          <IndexRow
-            label={t("event:settings.when")}
-            value={screen.whenValue}
-            lit={!screen.scheduleLocked}
-            onPress={screen.onOpenWhen}
-          />
-          <IndexRow
-            label={t("event:settings.duration")}
-            value={screen.filmValue}
-            lit={!screen.scheduleLocked}
-            onPress={screen.onOpenFilm}
-          />
+          <IndexRow label={t("event:settings.when")} value={screen.whenValue} onPress={screen.onOpenWhen} />
+          <IndexRow label={t("event:settings.duration")} value={screen.filmValue} onPress={screen.onOpenFilm} />
           <IndexRow label={t("event:settings.storage")} value={screen.storageValue} />
           <IndexRow label={t("event:settings.invites")} value={screen.invitesValue} />
         </View>
@@ -94,6 +87,7 @@ const EventSettingsScreen = () => {
             muted
             label={t("event:settings.delete")}
             value={screen.deleteRow.value}
+            valueNeedsYou={screen.deleteRow.needsYou}
             disabled={screen.deleteRow.disabled}
             onPress={screen.deleteRow.onPress}
           />
@@ -119,8 +113,11 @@ const EventSettingsScreen = () => {
         earliest={when.earliest}
         latest={when.latest}
         windowFor={when.windowFor}
-        note={
+        noteFor={(day) => (
           <View>
+            {when.opensNow(day) ? (
+              <Text className="mb-1.5 font-sans text-body text-text">{t("event:settings.editWhen.opensNow")}</Text>
+            ) : null}
             {when.people ? <Text className="font-sans text-body text-text-2">{when.people}</Text> : null}
             {when.error ? (
               <Text accessibilityRole="alert" className="mt-1.5 font-sans text-body text-pencil">
@@ -128,7 +125,7 @@ const EventSettingsScreen = () => {
               </Text>
             ) : null}
           </View>
-        }
+        )}
         setLabel={when.setLabel}
         onSet={when.onSet}
         isSetting={when.isSetting}

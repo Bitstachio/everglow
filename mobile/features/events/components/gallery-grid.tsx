@@ -25,7 +25,7 @@ const inBlocks = (items: GridItem[]) =>
 type TileProps = {
   eventId: string;
   selectedIds: Set<string>;
-  hidesMarkHints: boolean;
+  hidesSelectHints: boolean;
   /** The local file of a photo just added from this phone. */
   localFileFor: (photoId: string) => string | undefined;
   onOpen: (frame: GalleryPhoto) => void;
@@ -55,7 +55,7 @@ const Block = ({ items, ...tile }: TileProps & { items: GridItem[] }) => (
           frame={item.frame}
           placeholderUri={tile.localFileFor(item.frame.photo.id)}
           selected={tile.selectedIds.has(item.frame.photo.id)}
-          hidesMarkHint={tile.hidesMarkHints}
+          hidesSelectHint={tile.hidesSelectHints}
           onOpen={tile.onOpen}
           onSelect={tile.onSelect}
           onPreviewReady={tile.onPreviewReady}

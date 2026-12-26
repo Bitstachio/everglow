@@ -44,7 +44,7 @@ const ReportScreen = () => {
       <FormColumn
         contentClassName="gap-5 px-5 pb-6 pt-4"
         footer={
-          <View className="gap-2 px-5 pb-2 pt-3">
+          <View className="gap-2 px-5 pb-footer pt-3">
             {screen.error ? (
               <EdgePrint accessibilityLiveRegion="polite" accessibilityRole="alert" tone="text" className="text-center">
                 {screen.error}

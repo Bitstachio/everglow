@@ -199,6 +199,7 @@ export const useViewerPhoto = ({
     source: sources.copy
       ? { uri: sources.copy, cacheKey: displayCacheKey(photoId) }
       : { uri: sources.original, cacheKey: originalCacheKey(photoId) },
+    isCopy: Boolean(sources.copy),
     thumbnailUri: sources.thumbnail,
     // Each chunk that arrives restarts the current frame's stall timer.
     onProgress: () => {

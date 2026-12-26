@@ -38,6 +38,7 @@ jest.mock("@/lib/api/generated", () => ({
 }));
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: mockUser }) }));
 jest.mock("expo-router", () => ({
+  router: { dismissTo: jest.fn() },
   useRouter: () => ({ back: mockBack, navigate: mockNavigate, dismissAll: mockDismissAll, replace: mockReplace }),
   useLocalSearchParams: () => ({ id: mockEventId }),
   useNavigation: () => ({ isFocused: () => mockInFront }),
@@ -120,6 +121,22 @@ beforeEach(() => {
 afterEach(() => {
   jest.restoreAllMocks();
   clients.splice(0).forEach((client) => client.clear());
+});
+
+test("there is a way back while settings load", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  clients.push(client);
+  mockFindOne.mockReturnValue(new Promise(() => {}));
+  mockGetParticipants.mockReturnValue(new Promise(() => {}));
+  await render(
+    <QueryClientProvider client={client}>
+      <EventSettingsScreen />
+    </QueryClientProvider>,
+  );
+
+  expect(screen.getByTestId("screen-state-loading")).toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
+  expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
 test("settings that fail to load say so in place and retry", async () => {
@@ -370,6 +387,19 @@ describe.each([
     for (const of of past) expect(await screen.findByLabelText(`${day(of)}, can’t be picked`)).toBeOnTheScreen();
     for (const of of open) expect(await screen.findByLabelText(day(of))).toBeOnTheScreen();
   });
+
+  test("moving to its today says the event opens right away and locks, another day doesn't", async () => {
+    const day = (of: number) => formatDate(new Date(2026, 10, of));
+    const warning = "It opens right away. The date and duration can’t change after that.";
+    await renderScreen(buildEvent({ galleryState: "UPCOMING", date: "2026-11-20", timezone }));
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: `When, ${day(20)}` }));
+
+    await user.press(await screen.findByLabelText(day(open[0] + 1)));
+    expect(screen.queryByText(warning)).toBeNull();
+    await user.press(screen.getByLabelText(day(open[0])));
+    expect(screen.getByText(warning)).toBeOnTheScreen();
+  });
 });
 
 test("moves the event to another day and keeps it in its own time zone", async () => {
@@ -523,6 +553,8 @@ describe("the invites value comes from the roll's invites", () => {
   test("on hold while Everglow reviews the roll", async () => {
     await renderScreen(buildEvent({ galleryState: "OPEN", status: "UNDER_REVIEW" }));
     expect(await screen.findByLabelText("Invites, Two · on hold")).toBeOnTheScreen();
+    expect(screen.getByText("On hold")).toBeOnTheScreen();
+    expect(screen.queryByText(/^Open/)).not.toBeOnTheScreen();
   });
 
   test("closed once the roll has closed, when the API lists none", async () => {
@@ -564,10 +596,30 @@ describe("a closed roll", () => {
   test("with open reports, Delete says so and opens them", async () => {
     await renderScreen(closed(), [buildParticipant()], [memberReport("r-1", "user-2"), memberReport("r-2", "user-3")]);
     const user = userEvent.setup();
-    await user.press(await screen.findByRole("button", { name: "Delete the event, 2 reports to check" }));
+    const row = await screen.findByRole("button", { name: "Delete the event, 2 reports to check" });
+    expect(screen.getByText("2 reports to check")).toHaveProp("className", expect.stringContaining("text-attention"));
+    expect(screen.getByText("Delete the event")).toHaveProp("className", expect.not.stringContaining("text-pencil"));
+    await user.press(row);
 
     expect(mockNavigate).toHaveBeenCalledWith({ pathname: "/events/[id]/reports", params: { id: "event-1" } });
     expect(screen.queryByTestId("delete-event-dialog")).toBeNull();
+  });
+
+  test("with every open report at Everglow, Delete doesn't say there is something to check", async () => {
+    const withEverglow = { ...memberReport("r-1", "user-2"), queue: "PLATFORM" };
+    await renderScreen(closed(), [buildParticipant()], [withEverglow]);
+    const user = userEvent.setup();
+    const row = await screen.findByRole("button", { name: "Delete the event, Reports with Everglow" });
+    expect(screen.getByText(/^Reports with Everglow/)).toHaveProp(
+      "className",
+      expect.not.stringContaining("text-attention"),
+    );
+    await user.press(row);
+    expect(mockNavigate).toHaveBeenCalledWith({ pathname: "/events/[id]/reports", params: { id: "event-1" } });
+
+    await screen.unmount();
+    await renderScreen(closed(), [buildParticipant()], [withEverglow, memberReport("r-2", "user-3")]);
+    expect(await screen.findByRole("button", { name: "Delete the event, 1 report to check" })).toBeOnTheScreen();
   });
 
   test("under review, Delete is off and says why", async () => {
@@ -681,4 +733,21 @@ test("two quick taps delete the event once", async () => {
   await pressTwice(screen.getAllByRole("button", { name: /^Delete/ }).at(-1)!);
   await waitFor(() => expect(mockRemove).toHaveBeenCalled());
   expect(mockRemove).toHaveBeenCalledTimes(1);
+});
+
+test("an event they're not in any more says so, without a Try again that can't help", async () => {
+  mockFindOne.mockRejectedValue(createApiError("Forbidden", { status: 403 }));
+  mockGetParticipants.mockRejectedValue(createApiError("Forbidden", { status: 403 }));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  clients.push(client);
+  mockLimits.mockResolvedValue(limits());
+  await render(
+    <QueryClientProvider client={client}>
+      <EventSettingsScreen />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole("header", { name: "You can’t open this event" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Back to your events" })).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
 });

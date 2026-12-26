@@ -1,6 +1,5 @@
 import { useAuth } from "@/context/auth-context";
-import { useEventOpenReportsQuery } from "@/features/moderation/api/queries";
-import { groupOpenReports } from "@/features/moderation/lib/report-groups";
+import { useOrganizerReports } from "@/features/moderation/hooks/use-organizer-reports";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useMyLimitsQuery } from "@/features/profile/api/queries";
 import { getErrorMessage } from "@/lib/api/errors";
@@ -12,10 +11,11 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useUpdateEventMutation } from "../api/mutations";
 import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
-import { calendarDateString, galleryWindow, parseEventDate, startOfDay } from "../lib/new-event";
+import { deleteWaitsFor } from "../lib/delete-event";
+import { calendarDateString, galleryWindow, isSameDay, parseEventDate, startOfDay } from "../lib/new-event";
 import { formatEventDay } from "../lib/event-clock";
 import { closedOn, inviteCount, inviteState } from "../lib/invite-status";
-import { memberRole, storagePair } from "../lib/event-page";
+import { eventStatus, memberRole, storagePair } from "../lib/event-page";
 import { useChangeEventCover } from "./use-change-event-cover";
 import { useDeleteEvent } from "./use-delete-event";
 import { EVENT_TEXT_FIELDS, useEditEventTextForm, type EventTextField } from "./use-edit-event-text-form";
@@ -47,7 +47,7 @@ export const useEventSettingsScreen = () => {
   const role = event ? memberRole(event) : "viewer";
   const isOrganizer = role === "organizer";
   const isLoading = eventQuery.isLoading;
-  const reportsQuery = useEventOpenReportsQuery(eventId, isOrganizer && event?.status !== "SUSPENDED");
+  const reports = useOrganizerReports(event);
 
   const loadFailure = useLoadFailure(eventQuery, event !== null || isEventDeleted());
 
@@ -60,15 +60,20 @@ export const useEventSettingsScreen = () => {
   const scheduleLocked = event ? event.galleryState !== "UPCOMING" : false;
 
   const isClosed = event?.galleryState === "CLOSED";
+  const status = event ? eventStatus(event) : null;
   const subtitle = !event
     ? ""
     : isClosed
       ? t("event:closed.top", { date: formatEventDay(event, closedOn(event)) })
-      : event.galleryState === "OPEN"
-        ? event.galleryClosesAt
-          ? t("event:settings.openUntil", { until: formatEventDay(event, event.galleryClosesAt) })
-          : t("event:settings.open")
-        : t("event:settings.opens", { when: formatEventDay(event, event.date) });
+      : status === "suspended"
+        ? t("event:band.suspended")
+        : status === "underReview"
+          ? t("event:band.onHold")
+          : event.galleryState === "OPEN"
+            ? event.galleryClosesAt
+              ? t("event:settings.openUntil", { until: formatEventDay(event, event.galleryClosesAt) })
+              : t("event:settings.open")
+            : t("event:settings.opens", { when: formatEventDay(event, event.date) });
 
   const whenValue = event ? formatDate(event.date) : "";
   const filmValue =
@@ -97,29 +102,27 @@ export const useEventSettingsScreen = () => {
       : t("event:settings.invitesActive", { count });
   })();
 
-  // The API deletes an event only once it has closed (EVENT_STILL_ACTIVE), with no
-  // open reports (EVENT_HAS_OPEN_REPORTS) and not under review (EVENT_UNDER_REVIEW).
-  // Delete says the first of those that holds instead of asking the API.
-  const openReports = groupOpenReports(reportsQuery.data ?? [], event?.usage.members ?? 0).reduce(
-    (count, group) => count + group.reports.length,
-    0,
-  );
+  // The API deletes an event only once it has closed (EVENT_STILL_ACTIVE). Delete says
+  // what it still waits for instead of asking the API.
+  const deleteWaits = event ? deleteWaitsFor(event, reports.groups) : null;
   const openDelete = () => {
     deleteEvent.reset();
     setDeleteVisible(true);
   };
-  const deleteRow: { value?: string; disabled?: boolean; onPress?: () => void } = !isClosed
+  const deleteRow: { value?: string; needsYou?: boolean; disabled?: boolean; onPress?: () => void } = !isClosed
     ? { value: t("event:settings.deleteAfter"), disabled: true }
-    : openReports > 0
+    : deleteWaits
       ? {
-          value: t("event:settings.deleteReports", { count: openReports }),
-          onPress: () => {
-            if (eventId) router.navigate({ pathname: "/events/[id]/reports", params: { id: eventId } });
-          },
+          value: deleteWaits.reason,
+          needsYou: deleteWaits.needsYou,
+          disabled: !deleteWaits.opensReports,
+          onPress: deleteWaits.opensReports
+            ? () => {
+                if (eventId) router.navigate({ pathname: "/events/[id]/reports", params: { id: eventId } });
+              }
+            : undefined,
         }
-      : event?.status === "UNDER_REVIEW"
-        ? { value: t("event:settings.deleteUnderReview"), disabled: true }
-        : { onPress: openDelete };
+      : { onPress: openDelete };
 
   // The calendar counts in the event's days: today is the day it is there.
   const now = calendarDayIn(new Date(), event?.timezone);
@@ -321,6 +324,8 @@ export const useEventSettingsScreen = () => {
       earliest: now,
       latest,
       windowFor: (day: Date) => galleryWindow(day, filmDays, now),
+      // An event moved to its today opens as it is saved, and its schedule locks (docs/event-quotas.md).
+      opensNow: (day: Date) => isSameDay(day, now),
       people: othersOnEvent > 0 ? t("event:settings.editWhen.people", { count: othersOnEvent }) : null,
       error: whenError,
       setLabel: (day: string) => t("event:settings.editWhen.move", { day }),
