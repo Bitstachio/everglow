@@ -118,7 +118,6 @@ const InviteScreen = () => {
       >
         <DialogCard
           title={t("reset.title")}
-          body={reset.body}
           actions={
             <>
               <Button title={t("reset.confirm")} isLoading={reset.isResetting} onPress={onConfirmReset} />
@@ -131,17 +130,21 @@ const InviteScreen = () => {
             </>
           }
         >
-          <View accessibilityRole="radiogroup">
-            {reset.choices.map((choice) => (
-              <OptionRow
-                key={choice.key}
-                title={choice.title}
-                description={choice.description}
-                selected={reset.choice === choice.key}
-                disabled={reset.isResetting}
-                onPress={() => onSelectResetKind(choice.key)}
-              />
-            ))}
+          {/* Choices first: with large text the words alone fill a small phone, and this can't be undone. */}
+          <View className="-mt-2">
+            <View accessibilityRole="radiogroup">
+              {reset.choices.map((choice) => (
+                <OptionRow
+                  key={choice.key}
+                  title={choice.title}
+                  description={choice.description}
+                  selected={reset.choice === choice.key}
+                  disabled={reset.isResetting}
+                  onPress={() => onSelectResetKind(choice.key)}
+                />
+              ))}
+            </View>
+            <Text className="mt-3 font-sans text-body text-text-2">{reset.body}</Text>
           </View>
         </DialogCard>
       </BottomSheet>
