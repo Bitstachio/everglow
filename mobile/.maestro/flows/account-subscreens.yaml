@@ -1,0 +1,62 @@
+appId: ${APP_ID}
+name: Account settings opens Usage, Blocked people and Delete account
+tags:
+  - smoke
+  - account
+---
+# Needs a signed-in, onboarded session (the login flow runs first in the smoke suite).
+# Navigates through read-only account subscreens without changing account data.
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: "events-profile-button"
+    timeout: 60000
+- tapOn:
+    id: "events-profile-button"
+- extendedWaitUntil:
+    visible:
+      id: "account-settings"
+    timeout: 30000
+
+- tapOn: "(?i)Usage.*"
+- extendedWaitUntil:
+    visible:
+      id: "usage"
+    timeout: 30000
+- assertVisible: "(?i).*events.*"
+- tapOn: "(?i)^Back$"
+
+- extendedWaitUntil:
+    visible:
+      id: "account-settings"
+    timeout: 30000
+- tapOn: "(?i)Blocked people.*"
+- extendedWaitUntil:
+    visible: "(?i)^Blocked$"
+    timeout: 30000
+- tapOn: "(?i)^Back$"
+
+- extendedWaitUntil:
+    visible:
+      id: "account-settings"
+    timeout: 30000
+- scrollUntilVisible:
+    element: "(?i)Delete account.*"
+    direction: DOWN
+- tapOn: "(?i)Delete account.*"
+- extendedWaitUntil:
+    visible: "(?i)Delete your.*"
+    timeout: 30000
+- tapOn: "(?i)^Back$"
+
+- extendedWaitUntil:
+    visible:
+      id: "account-settings-back"
+    timeout: 30000
+- tapOn:
+    id: "account-settings-back"
+- extendedWaitUntil:
+    visible:
+      id: "events-profile-button"
+    timeout: 30000
