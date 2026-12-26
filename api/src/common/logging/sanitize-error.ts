@@ -1,4 +1,4 @@
-import { ManagementError } from "auth0";
+import { ManagementError, ManagementTimeoutError } from "auth0";
 
 /** An error as pino writes it. */
 type SerializedError = { type: string; message: string; stack?: string; raw?: unknown };
@@ -13,14 +13,21 @@ export const sanitizeError = (err: unknown): unknown => {
 
   // The SDK embeds the body in message/stack; pino also appends cause text.
   // Its raw error lets us keep diagnostics without copying either payload.
-  if (err.raw instanceof ManagementError) {
+  if (err.raw instanceof ManagementError || err.raw instanceof ManagementTimeoutError) {
     const original = err.raw;
+    if (original instanceof ManagementTimeoutError || original.statusCode === undefined) {
+      const cause = original.cause as { name?: string; code?: unknown; cause?: { code?: unknown } } | undefined;
+      const code = cause?.cause?.code ?? cause?.code;
+      const timeout =
+        original instanceof ManagementTimeoutError || original.cause === "timeout" || cause?.name === "TimeoutError";
+      const message = timeout ? "timeout" : typeof code === "string" ? code : "network error";
+      return { type: err.type, message, stack: [`${err.type}: ${message}`, ...frames].join("\n") };
+    }
     const body =
       typeof original.body === "object" && original.body !== null
         ? (original.body as Record<string, unknown>)
         : undefined;
-    const message =
-      typeof body?.message === "string" ? body.message : `Status code: ${original.statusCode ?? "unknown"}`;
+    const message = typeof body?.message === "string" ? body.message : `Status code: ${original.statusCode}`;
     return {
       type: err.type,
       statusCode: original.statusCode,

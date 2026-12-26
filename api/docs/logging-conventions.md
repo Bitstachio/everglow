@@ -80,7 +80,8 @@ Rules:
 - **An error's message can hold data too.** Prisma writes the values of a query it refuses into the message, so
   every `err` field goes through `sanitizeError`, which keeps the call and the reason and drops the query.
   Auth0 Management errors keep only their type, status, message, error codes and stack frames. Without a body
-  message, only the status line is used. Response payloads and cause text never enter the log.
+  message, use the status line; without a response, use timeout or the network code. Response payloads and cause
+  text never enter the log.
 - **Log keys, not values, when describing changes.** See `update()` in `UsersService`: it logs
   `fields: Object.keys(dto)` (e.g. `["username","name"]`), never the new values.
 - If you add a new sensitive field anywhere in the app, add it to `REDACT_PATHS`.

@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "http";
 import { Writable } from "stream";
 import type { ConfigService } from "@nestjs/config";
-import { Management, ManagementError } from "auth0";
+import { Management, ManagementError, ManagementTimeoutError } from "auth0";
 import { pinoHttp, type Options } from "pino-http";
 import request from "supertest";
 import { recordErrorLogFields } from "./error-log-fields";
@@ -274,6 +274,38 @@ describe("buildLoggerConfig", () => {
         stack: expect.stringContaining("logging.config.spec.ts") as string,
       });
       for (const value of [subject, encodeURIComponent(subject), url, token, header]) {
+        expect(JSON.stringify(lines)).not.toContain(value);
+      }
+    });
+
+    it.each([
+      [
+        "failed fetch",
+        new ManagementError({
+          message: "fetch failed",
+          cause: new TypeError("fetch failed", {
+            cause: Object.assign(new Error(`connect ECONNREFUSED ${url}`), { code: "ECONNREFUSED" }),
+          }),
+        }),
+        "ECONNREFUSED",
+      ],
+      ["SDK timer", new ManagementError({ message: JSON.stringify("timeout"), cause: "timeout" }), "timeout"],
+      [
+        "SDK timeout error",
+        new ManagementTimeoutError(`Timeout exceeded when calling GET ${url}.`, {
+          cause: new DOMException(`Aborted ${subject}`, "AbortError"),
+        }),
+        "timeout",
+      ],
+    ])("keeps only the transport reason for a %s", (_case, refused, message) => {
+      const lines = logError(refused);
+
+      expect(lines[0].err).toEqual({
+        type: refused.constructor.name,
+        message,
+        stack: expect.stringContaining("logging.config.spec.ts") as string,
+      });
+      for (const value of [subject, encodeURIComponent(subject), url, "fetch failed", "Timeout exceeded", "Aborted"]) {
         expect(JSON.stringify(lines)).not.toContain(value);
       }
     });
