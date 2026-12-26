@@ -64,7 +64,7 @@ export const ClosedEvent = ({
         contentContainerClassName="pb-8"
         refreshControl={<RefreshControl testID="event-detail-refresh" refreshing={refreshing} onRefresh={onRefresh} />}
       >
-        <View className="gap-2.5 px-5 pt-6">
+        <View className="gap-2.5 px-5 pt-4">
           <Display className="text-text-2">{event.title}</Display>
           {description ? <Text className="font-sans text-body text-text">{description}</Text> : null}
           <EdgePrint>{event.deactivatedAt ? t("closed.edgeCut", { range }) : t("closed.edge", { range })}</EdgePrint>
