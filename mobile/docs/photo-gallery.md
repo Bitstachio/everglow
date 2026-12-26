@@ -146,6 +146,9 @@ Saving, sharing and deleting end it the same way (`unmark()` in
 it, and selection ends with the last one. What didn't save, what the server
 wouldn't delete, and everything when the share sheet is closed without picking
 an app stays selected, to try again. Cancel always ends it.
+Every photo in the grid offers a screen reader what the open photo does: Save,
+Share, Select, Report, Block and Delete, as far as they are allowed. The rules
+and the words are the same list as More on the open photo (`lib/photo-options.ts`).
 Each photo gets its own handwritten pencil ring, seeded from its id: the seed
 varies the starting point, direction, lean, contour and overlap, and the same
 photo draws the same ring each time it's selected or scrolled back into view.

@@ -54,7 +54,8 @@ export const MenuAction = ({
       )}
     >
       <View className="flex-1 gap-1">
-        <Text numberOfLines={1} className={cn("font-mono-semibold uppercase text-text-button", TONE_CLASSES[tone])}>
+        {/* A long name or large text takes a second line. */}
+        <Text numberOfLines={2} className={cn("font-mono-semibold uppercase text-text-button", TONE_CLASSES[tone])}>
           {label}
           {toDo ? (
             <>

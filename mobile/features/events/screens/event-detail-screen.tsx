@@ -15,6 +15,7 @@ import { RefreshControl, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrivalNote } from "../components/arrival-note";
 import { NotesAsk } from "@/features/notifications/components/notes-ask";
+import { BlockOwnerSheet } from "../components/photo-viewer/block-owner-sheet";
 import { PhotoViewer } from "../components/photo-viewer/photo-viewer";
 import { GallerySectionHeader } from "../components/gallery-section-header";
 import { GalleryGrid, type GridItem } from "../components/gallery-grid";
@@ -145,7 +146,9 @@ const EventDetailScreen = () => {
         hidesSelectHints={hidesSelectHints}
         localFileFor={screen.localFileFor}
         onOpen={screen.onOpenFrame}
+        rights={screen.rights}
         onSelect={screen.onSelectFrame}
+        onOption={screen.onPhotoOption}
         onPreviewReady={screen.onPreviewReady}
         onOpenUploads={screen.onOpenUploads}
         // Selection only swaps overlay controls; keep the content height and scroll position unchanged.
@@ -436,12 +439,15 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
           ) : null}
         </BottomSheet>
       ) : null}
+      {!screen.openFrame ? (
+        <BlockOwnerSheet blocking={screen.blocking} onCancel={screen.onCancelBlock} onConfirm={screen.onConfirmBlock} />
+      ) : null}
       <PhotoViewer
         frame={screen.openFrame}
         frames={screen.frames}
         timeZone={event.timezone}
-        canDelete={screen.openFrameIsDeletable}
-        isOwn={!!screen.currentUserId && screen.openFrame?.photo.addedById === screen.currentUserId}
+        canDelete={!!screen.openFrameActions?.canDelete}
+        isOwn={!!screen.openFrameActions?.isOwn}
         busy={!!screen.busy}
         progressLabel={progressLabel(t, screen.progress)}
         onStop={screen.progress ? screen.onStopExport : undefined}
@@ -451,9 +457,9 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
         onDismissUnsaved={screen.onDismissUnsaved}
         onClose={screen.onCloseFrame}
         onRetry={screen.onRetryFrame}
-        onSave={screen.onSaveFrame}
-        onShare={screen.onShareFrame}
-        onDelete={screen.onDeleteFrame}
+        onSave={screen.onSaveOpenFrame}
+        onShare={screen.onShareOpenFrame}
+        onDelete={screen.onDeleteOpenFrame}
         onMove={screen.onMoveFrame}
         onLoadMore={screen.loadMore}
         hasMore={screen.hasMore}
@@ -462,7 +468,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
         onConfirmDelete={screen.onConfirmDelete}
         onReport={screen.onReportFrame}
         onBlock={screen.onBlockFrameOwner}
-        blocking={screen.viewerBlocking}
+        blocking={screen.blocking}
         onCancelBlock={screen.onCancelBlock}
         onConfirmBlock={screen.onConfirmBlock}
       />
