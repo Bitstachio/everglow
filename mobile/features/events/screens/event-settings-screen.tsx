@@ -13,6 +13,7 @@ import { ScrollView, Text, View } from "react-native";
 import { COVER_ASPECT } from "../lib/cover-image";
 import { DeleteEventDialog } from "../components/delete-event-dialog";
 import { DurationChoice } from "../components/duration-choice";
+import { PhotosKeptUntil } from "../components/photos-kept-until";
 import { DatePickerSheet } from "../components/date-picker-sheet";
 import { EventTextSheet } from "../components/event-text-sheet";
 import { eventLoadFailed } from "../lib/event-load-failed";
@@ -112,15 +113,15 @@ const EventSettingsScreen = () => {
         day={when.day}
         earliest={when.earliest}
         latest={when.latest}
-        windowFor={when.windowFor}
         noteFor={(day) => (
-          <View>
+          <View className="gap-1.5">
+            <PhotosKeptUntil closesAt={when.closesAt(day)} />
             {when.opensNow(day) ? (
-              <Text className="mb-1.5 font-sans text-body text-text">{t("event:settings.editWhen.opensNow")}</Text>
+              <Text className="font-sans text-body text-text">{t("event:settings.editWhen.opensNow")}</Text>
             ) : null}
             {when.people ? <Text className="font-sans text-body text-text-2">{when.people}</Text> : null}
             {when.error ? (
-              <Text accessibilityRole="alert" className="mt-1.5 font-sans text-body text-pencil">
+              <Text accessibilityRole="alert" className="font-sans text-body text-pencil">
                 {when.error}
               </Text>
             ) : null}
@@ -140,20 +141,10 @@ const EventSettingsScreen = () => {
       >
         <DurationChoice
           heading={film.heading}
-          unit={film.unit}
           options={film.options}
           selected={film.selected}
           onSelect={film.onSelect}
-          removed={
-            film.closes ? (
-              <Trans
-                t={t}
-                i18nKey="event:settings.editDuration.removed"
-                values={{ closes: film.closes }}
-                components={{ value: <EdgeValue>{null}</EdgeValue> }}
-              />
-            ) : undefined
-          }
+          closesAfter={film.closesAfter}
         />
         {film.error ? (
           <Text accessibilityRole="alert" className="mt-3 font-sans text-body text-pencil">

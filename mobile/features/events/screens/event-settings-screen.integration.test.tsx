@@ -340,14 +340,14 @@ test("opens when and film slips while upcoming", async () => {
   const user = userEvent.setup();
 
   await user.press(await screen.findByRole("button", { name: `When, ${formatDate("2026-11-07")}` }));
-  expect(await screen.findByText("When it happens")).toBeOnTheScreen();
+  expect(await screen.findByText("When it starts")).toBeOnTheScreen();
   // Only the organizer is on the roll, so nobody else will see the move.
   expect(screen.queryByText(/will see the new date/)).toBeNull();
 
   await user.press(screen.getAllByLabelText("Dismiss")[0]);
-  await waitFor(() => expect(screen.queryByText("When it happens")).toBeNull());
+  await waitFor(() => expect(screen.queryByText("When it starts")).toBeNull());
   await user.press(screen.getByRole("button", { name: "Duration, 7 days" }));
-  expect(await screen.findByLabelText("A week, 7 days")).toBeOnTheScreen();
+  expect(await screen.findByLabelText(/^7 days, until/)).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Save" })).toBeOnTheScreen();
 });
 
@@ -409,13 +409,23 @@ test("moves the event to another day and keeps it in its own time zone", async (
   const today = new Date();
   const nextMonth = (day: number) => calendarDateString(new Date(today.getFullYear(), today.getMonth() + 1, day));
   // The phone (native-mocks.tsx) is in Toronto, the event in Vancouver.
-  const event = buildEvent({ galleryState: "UPCOMING", date: nextMonth(10), timezone: "America/Vancouver" });
+  const event = buildEvent({
+    galleryState: "UPCOMING",
+    date: nextMonth(10),
+    timezone: "America/Vancouver",
+    galleryWindowDays: 7,
+  });
+  const keptFrom = (day: number) => `Photos kept until ${formatDate(nextMonth(day + 6))}, then deleted for everyone`;
   mockUpdate.mockResolvedValue({ data: { data: { ...event, date: nextMonth(12) } } });
   await renderScreen(event);
   const user = userEvent.setup();
 
   await user.press(await screen.findByRole("button", { name: `When, ${formatDate(nextMonth(10))}` }));
+  // It says the last day too, and both follow the tap; nothing is saved yet.
+  expect(await screen.findByText(keptFrom(10))).toBeOnTheScreen();
   await user.press(await screen.findByLabelText(formatDate(nextMonth(12))));
+  expect(screen.getByText(keptFrom(12))).toBeOnTheScreen();
+  expect(mockUpdate).not.toHaveBeenCalled();
   await user.press(screen.getByRole("button", { name: `Move to ${formatDate(nextMonth(12))}` }));
 
   await waitFor(() =>
@@ -470,7 +480,7 @@ test("saves a new film from the slip", async () => {
   const user = userEvent.setup();
 
   await user.press(await screen.findByRole("button", { name: "Duration, 7 days" }));
-  await user.press(await screen.findByLabelText("Two weeks, 14 days"));
+  await user.press(await screen.findByLabelText(/^14 days, until/));
   await user.press(screen.getByRole("button", { name: "Save" }));
 
   await waitFor(() =>
@@ -711,7 +721,7 @@ test("a film change refused because the roll opened says so and reloads the roll
   const user = userEvent.setup();
 
   await user.press(await screen.findByRole("button", { name: "Duration, 7 days" }));
-  await user.press(await screen.findByLabelText("Two weeks, 14 days"));
+  await user.press(await screen.findByLabelText(/^14 days, until/));
   await user.press(screen.getByRole("button", { name: "Save" }));
 
   expect(await screen.findByText("The date and duration can only change before the event opens.")).toBeOnTheScreen();

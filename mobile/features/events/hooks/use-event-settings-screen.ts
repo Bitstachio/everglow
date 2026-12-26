@@ -186,13 +186,6 @@ export const useEventSettingsScreen = () => {
     setFilmVisible(true);
   };
 
-  const filmNames = t("create:duration.names", { returnObjects: true }) as Record<string, string | undefined>;
-  const filmOptions = (event?.galleryWindowOptions ?? []).map((days) => {
-    const name = filmNames[String(days)] ?? t("create:duration.days", { count: days });
-    return { days, name, accessibilityLabel: t("create:duration.a11y", { name, count: days }) };
-  });
-  const filmPreview = galleryWindow(eventDate, filmDraft, now);
-
   const saveFilm = async () => {
     if (!eventId || filmSaving || filmDraft == null) return;
     if (filmDraft === filmDays) {
@@ -320,11 +313,11 @@ export const useEventSettingsScreen = () => {
         if (whenSaving) return;
         setWhenVisible(false);
       },
-      edge: t("event:settings.editWhen.edge"),
+      edge: t("create:when.edge"),
       day: eventDate,
       earliest: now,
       latest,
-      windowFor: (day: Date) => galleryWindow(day, filmDays, now),
+      closesAt: (day: Date) => galleryWindow(day, filmDays, now).closesAt,
       // An event moved to its today opens as it is saved, and its schedule locks (docs/event-quotas.md).
       opensNow: (day: Date) => isSameDay(day, now),
       people: othersOnEvent > 0 ? t("event:settings.editWhen.people", { count: othersOnEvent }) : null,
@@ -342,11 +335,10 @@ export const useEventSettingsScreen = () => {
         setFilmVisible(false);
       },
       heading: t("event:settings.editDuration.heading"),
-      unit: t("event:settings.editDuration.unit"),
-      options: filmOptions,
+      options: event?.galleryWindowOptions ?? [],
       selected: filmDraft,
       onSelect: setFilmDraft,
-      closes: filmPreview.closesAt ? formatDate(filmPreview.closesAt) : null,
+      closesAfter: (days: number) => galleryWindow(eventDate, days, now).closesAt,
       error: filmError,
       saveLabel: t("common:actions.save"),
       onSave: () => {
