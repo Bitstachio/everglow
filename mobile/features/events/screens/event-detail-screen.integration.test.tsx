@@ -3381,11 +3381,11 @@ describe("a still grid", () => {
     expect(await screen.findByLabelText("Photo 1, by You")).toBeOnTheScreen();
   });
 
-  test("a spoken hint says how to select, until selecting starts", async () => {
+  test("a spoken hint names what a photo offers, until selecting starts", async () => {
     jest.spyOn(AccessibilityInfo, "isScreenReaderEnabled").mockResolvedValue(true);
     await renderScreen({ event: openEvent({ photoCount: photos.length }), photos });
     const held = await screen.findByLabelText("Photo 9, by You");
-    expect(held).toHaveProp("accessibilityHint", "Use actions to select it.");
+    expect(held).toHaveProp("accessibilityHint", "Use actions to save, share or select it.");
     await userEvent.setup().longPress(held);
     await waitFor(() => expect(screen.getByLabelText("Photo 5, by You").props.accessibilityHint).toBeUndefined());
   });
@@ -3409,6 +3409,82 @@ describe("a still grid", () => {
     await act(async () => mockUploadProgress.get("file://photo-0.jpg")!({ bytesSent: 60 }));
     expect(mockTileRenders).toHaveLength(1);
     expect(blur().filter((radius, index) => radius !== before[index])).toHaveLength(1);
+  });
+});
+
+describe("a photo's actions for a screen reader", () => {
+  const SAVE = ["Save to Photos", "Share", "Select"];
+  const choose = async (name: string) =>
+    fireEvent(await screen.findByLabelText(/^Photo 1/), "accessibilityAction", { nativeEvent: { actionName: name } });
+
+  test.each([
+    { who: "an organizer", me: "user-1", by: "user-1", rows: ["Delete for everyone"] },
+    {
+      who: "an organizer",
+      me: "user-1",
+      by: "user-2",
+      rows: ["Report this photo", "Block Grace", "Delete Grace Hopper’s photo"],
+    },
+    {
+      who: "an organizer who blocked them",
+      me: "user-1",
+      by: "user-2",
+      blocked: true,
+      rows: ["Report this photo", "Delete Grace Hopper’s photo"],
+    },
+    { who: "an organizer", me: "user-1", by: null, rows: ["Report this photo", "Delete this photo"] },
+    { who: "a participant", me: "user-2", by: "user-2", rows: ["Delete for everyone"] },
+    { who: "a participant", me: "user-2", by: "user-1", rows: ["Report this photo", "Block Ada"] },
+    { who: "a participant", me: "user-2", by: "someone-who-left", rows: ["Report this photo"] },
+    { who: "a viewer", me: "user-3", by: "user-1", rows: ["Report this photo", "Block Ada"] },
+    { who: "an organizer", me: "user-1", by: "user-1", onHold: true, rows: [] },
+    { who: "an organizer", me: "user-1", by: "user-2", onHold: true, rows: ["Report this photo", "Block Grace"] },
+  ])("$who ($me) on a photo by $by gets $rows", async ({ me, by, blocked = false, onHold = false, rows }) => {
+    mockUser = { id: me };
+    await renderScreen({
+      event: openEvent(onHold ? { status: "UNDER_REVIEW" } : {}),
+      participants: [organizer, { ...participant, isBlockedByCaller: blocked }, viewer],
+      photos: [buildPhoto({ addedById: by })],
+    });
+    const tile = await screen.findByLabelText(/^Photo 1/);
+    await waitFor(() =>
+      expect(tile.props.accessibilityActions.map(({ label }: { label: string }) => label)).toEqual([...SAVE, ...rows]),
+    );
+  });
+
+  const theirs = {
+    participants: [organizer, participant],
+    photos: [buildPhoto({ id: "theirs", addedById: "user-2" })],
+  };
+
+  test("Delete asks first", async () => {
+    await renderScreen(theirs);
+    await choose("delete");
+    expect(await screen.findByRole("button", { name: "Delete it" })).toBeOnTheScreen();
+    expect(mockRemovePhoto).not.toHaveBeenCalled();
+  });
+
+  test("Block asks first, and says when it is done", async () => {
+    await renderScreen(theirs);
+    await screen.findByLabelText("Photo 1, by Grace");
+    await choose("block");
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Block Grace" }));
+    expect(await screen.findByText("Grace Hopper is blocked")).toBeOnTheScreen();
+  });
+
+  test("Report opens the report for that photo", async () => {
+    await renderScreen(theirs);
+    await choose("report");
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: "/events/[id]/report",
+      params: expect.objectContaining({ photoId: "theirs", number: "1" }),
+    });
+  });
+
+  test("Save saves the photo", async () => {
+    await renderScreen(theirs);
+    await choose("save");
+    await waitFor(() => expect(mockCreateAsset).toHaveBeenCalledTimes(1));
   });
 });
 

@@ -11,7 +11,7 @@ import { usePullRefresh } from "@/hooks/use-pull-refresh";
 import { useWhenInFront } from "@/hooks/use-when-in-front";
 import { openLegalPage } from "@/lib/website";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLeaveEventMutation } from "../api/mutations";
 import { useDeleteEvent } from "./use-delete-event";
@@ -33,8 +33,10 @@ import {
   galleryPhotos,
   sameNumbersTotal,
   type EventSheet,
+  type GalleryPhoto,
   type PhotoNumbering,
 } from "../lib/event-page";
+import { photoActions, type PhotoOption } from "../lib/photo-options";
 import { eventWithoutPhotos, participantsWithoutPhotos, without } from "../lib/photo-deletes";
 import { hasClosed, eventPhotoCount, toEventPhotos } from "../lib/events";
 import { readLastVisit, writeLastVisit } from "../lib/event-visits";
@@ -471,15 +473,32 @@ export const useEventDetailScreen = () => {
   };
 
   const openFrame = gallery.openFrame;
-  const ownsOpenFrame = !!openFrame && !!user && openFrame.photo.addedById === user.id;
-  // Only someone still on the event can be blocked from their frame: a leaver
-  // has no name to show, and a block needs an event in common. Someone already
-  // blocked only shows up on an event you organize, and Unblock is in People.
-  const openFrameOwner =
-    openFrame && !ownsOpenFrame
-      ? participants.find((participant) => participant.userId === openFrame.photo.addedById)
-      : undefined;
-  const blockableFrameOwner = openFrameOwner && !openFrameOwner.isBlockedByCaller ? openFrameOwner : null;
+  const openFrameActions = openFrame && photoActions(openFrame, gallery.rights);
+
+  const reportFrame = (frame: GalleryPhoto) => openReport({ photoId: frame.photo.id, number: String(frame.number) });
+  const askToBlockOwner = ({ uploader }: GalleryPhoto) => {
+    if (!uploader) return;
+    setBlockError(null);
+    setBlockTarget({ userId: uploader.userId, name: uploader.name || t("people.unknown") });
+  };
+
+  // What each option on a photo in the grid does, from a screen reader's actions.
+  // Read when one is chosen, so every tile keeps the handler it has.
+  const photoOptions = useRef<Record<PhotoOption, (frame: GalleryPhoto) => void> | null>(null);
+  useLayoutEffect(() => {
+    photoOptions.current = {
+      save: gallery.onSaveFrame,
+      share: gallery.onShareFrame,
+      select: gallery.onSelectFrame,
+      report: reportFrame,
+      block: askToBlockOwner,
+      delete: gallery.onDeleteFrame,
+    };
+  });
+  const onPhotoOption = useCallback(
+    (option: PhotoOption, frame: GalleryPhoto) => photoOptions.current?.[option](frame),
+    [],
+  );
 
   const organizerCount = participants.filter((participant) => participant.accessLevel === "ORGANIZER").length;
   const leaveState = leaveMenuState({ role, organizerCount, memberCount: participants.length });
@@ -536,7 +555,11 @@ export const useEventDetailScreen = () => {
     leaveCountsAsYours,
     leaveError,
     blockTarget,
-    viewerBlocking: blockTarget ? { name: blockTarget.name, busy: blockMutation.isPending, error: blockError } : null,
+    openFrameActions,
+    onSaveOpenFrame: () => openFrame && gallery.onSaveFrame(openFrame),
+    onShareOpenFrame: () => openFrame && gallery.onShareFrame(openFrame),
+    onDeleteOpenFrame: () => openFrame && gallery.onDeleteFrame(openFrame),
+    blocking: blockTarget ? { name: blockTarget.name, busy: blockMutation.isPending, error: blockError } : null,
     appliedFilters,
     filterActive: filtersActive,
     filtersOpen,
@@ -615,21 +638,9 @@ export const useEventDetailScreen = () => {
     // 10.6: anyone but an organizer can report the roll from its menu.
     onReportEvent: () => reportAfterSheet({}),
     // 10.1: someone else's frame, from the frame menu (09.3, 09.4). The viewer is closed by then.
-    onReportFrame:
-      openFrame && !ownsOpenFrame
-        ? () => {
-            openReport({ photoId: openFrame.photo.id, number: String(openFrame.number) });
-          }
-        : undefined,
-    onBlockFrameOwner: blockableFrameOwner
-      ? () => {
-          setBlockError(null);
-          setBlockTarget({
-            userId: blockableFrameOwner.userId,
-            name: blockableFrameOwner.name || t("people.unknown"),
-          });
-        }
-      : undefined,
+    onReportFrame: openFrame && openFrameActions?.canReport ? () => reportFrame(openFrame) : undefined,
+    onBlockFrameOwner: openFrame && openFrameActions?.canBlock ? () => askToBlockOwner(openFrame) : undefined,
+    onPhotoOption,
     onCancelBlock,
     onConfirmBlock,
     onOpenRules: () => void openLegalPage("terms"),
