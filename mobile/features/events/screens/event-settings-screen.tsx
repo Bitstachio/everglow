@@ -115,21 +115,18 @@ const EventSettingsScreen = () => {
         latest={when.latest}
         noteFor={(day) => (
           <View className="gap-1.5">
-            <PhotosKeptUntil closesAt={when.closesAt(day)} />
+            {/* First: it is what must be read before the button, on the smallest screen too. */}
             {when.opensNow(day) ? (
               <Text className="font-sans text-body text-text">{t("event:settings.editWhen.opensNow")}</Text>
             ) : null}
+            <PhotosKeptUntil closesAt={when.closesAt(day)} />
             {when.people ? <Text className="font-sans text-body text-text-2">{when.people}</Text> : null}
-            {when.error ? (
-              <Text accessibilityRole="alert" className="font-sans text-body text-pencil">
-                {when.error}
-              </Text>
-            ) : null}
           </View>
         )}
         setLabel={when.setLabel}
         onSet={when.onSet}
         isSetting={when.isSetting}
+        error={when.error}
       />
 
       <BottomSheet

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBottomSheetMotion } from "./use-bottom-sheet";
+import { SheetOverflowContext } from "./use-sheet-overflow";
 
 type BottomSheetShellProps = {
   visible: boolean;
@@ -169,7 +170,9 @@ export const BottomSheetShell = ({
               onLayout={({ nativeEvent }) => setBodyHeight(nativeEvent.layout.height)}
               onContentSizeChange={(_, next) => setContentHeight(next)}
             >
-              {shownChildren}
+              <SheetOverflowContext value={scrolls ? contentHeight - bodyHeight : 0}>
+                {shownChildren}
+              </SheetOverflowContext>
             </ScrollView>
             {shownFooter ? (
               <View testID="sheet-footer" className="px-4 pt-4">

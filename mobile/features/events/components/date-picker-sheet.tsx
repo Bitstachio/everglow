@@ -2,6 +2,7 @@ import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format-date";
 import { useState, type ReactNode } from "react";
+import { Text, View } from "react-native";
 import { DatePickerCard, type DatePickerCardProps } from "./date-picker-card/date-picker-card";
 
 type DatePickerSheetProps = Pick<DatePickerCardProps, "day" | "earliest" | "latest"> & {
@@ -15,6 +16,8 @@ type DatePickerSheetProps = Pick<DatePickerCardProps, "day" | "earliest" | "late
   onSet: (day: Date) => void;
   /** Disable the button while a move is saving. */
   isSetting?: boolean;
+  /** Why the day couldn't be set, next to the button so it is always in view. */
+  error?: string | null;
 };
 
 /** The calendar in its sheet. Each opening starts from `day`, not from what was tapped last time. */
@@ -29,6 +32,7 @@ export const DatePickerSheet = ({
   setLabel,
   onSet,
   isSetting = false,
+  error,
 }: DatePickerSheetProps) => {
   const [wasVisible, setWasVisible] = useState(visible);
   const [opening, setOpening] = useState(0);
@@ -54,13 +58,20 @@ export const DatePickerSheet = ({
       accessibilityLabel={edge}
       footer={
         setLabel ? (
-          <Button
-            testID="date-picker-set"
-            title={setLabel(formatDate(picked))}
-            onPress={() => onSet(picked)}
-            isLoading={isSetting}
-            disabled={isSetting}
-          />
+          <View className="gap-4">
+            {error ? (
+              <Text accessibilityRole="alert" className="font-sans text-body text-pencil">
+                {error}
+              </Text>
+            ) : null}
+            <Button
+              testID="date-picker-set"
+              title={setLabel(formatDate(picked))}
+              onPress={() => onSet(picked)}
+              isLoading={isSetting}
+              disabled={isSetting}
+            />
+          </View>
         ) : undefined
       }
     >

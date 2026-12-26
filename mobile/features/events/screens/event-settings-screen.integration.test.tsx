@@ -402,6 +402,8 @@ describe.each([
     expect(screen.queryByText(warning)).toBeNull();
     await user.press(screen.getByLabelText(day(open[0])));
     expect(screen.getByText(warning)).toBeOnTheScreen();
+    // First under the calendar, so a small screen shows it without scrolling.
+    expect(screen.getByTestId("date-picker-note")).toHaveTextContent(/^It opens right away.*Photos kept until/);
   });
 });
 

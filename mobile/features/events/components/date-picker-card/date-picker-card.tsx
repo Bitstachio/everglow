@@ -1,4 +1,5 @@
 import { AppIcon } from "@/components/ui/app-icon";
+import { useSheetOverflow } from "@/components/ui/bottom-sheet/use-sheet-overflow";
 import { Display } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { IconButton } from "@/components/ui/icon-button";
@@ -6,7 +7,7 @@ import i18n from "@/i18n/instance";
 import { formatDate, formatMonth } from "@/lib/format-date";
 import { colorTokens } from "@/theme/tokens";
 import { CaretLeft, CaretRight, type Icon } from "phosphor-react-native";
-import { memo, type ReactNode } from "react";
+import { memo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { calendarMonth, WEEKDAY_INITIALS, type CalendarDayState, type CalendarOptions } from "../../lib/new-event";
@@ -39,6 +40,8 @@ const DAY_CLASSES: Record<CalendarDayState, { cell: string; text: string }> = {
 
 // Every month takes six rows, so the slip keeps its height as the months turn.
 const CELLS = 6 * 7;
+/** The least a week takes, in points. */
+const WEEK_HEIGHT = 44;
 
 const StepButton = ({ icon, label, onPress }: { icon: Icon; label: string; onPress?: () => void }) => (
   <IconButton accessibilityLabel={label} disabled={!onPress} onPress={onPress}>
@@ -110,6 +113,14 @@ export const DatePickerCard = ({ edge, day, earliest, latest, window, note, onPi
     once,
   });
 
+  // On a small screen the notes move up over an empty sixth week. Only when the sheet is as tall as it
+  // may be even then: it doesn't change its height as the months turn.
+  const overflow = useSheetOverflow();
+  const [isClosed, setIsClosed] = useState(false);
+  const hasEmptyWeek = calendarMonth(month, { selected: day, earliest: firstDay, latest }).length <= CELLS - 7;
+  const closes = hasEmptyWeek && overflow > (isClosed ? 0 : WEEK_HEIGHT);
+  if (closes !== isClosed) setIsClosed(closes);
+
   return (
     <View>
       {edge ? <EdgePrint className="mb-2">{edge}</EdgePrint> : null}
@@ -155,7 +166,11 @@ export const DatePickerCard = ({ edge, day, earliest, latest, window, note, onPi
         )}
       </ScrollView>
 
-      {note ? <View className="mt-3.5">{note}</View> : null}
+      {note ? (
+        <View testID="date-picker-note" className="bg-sheet pt-3.5" style={{ marginTop: closes ? -WEEK_HEIGHT : 0 }}>
+          {note}
+        </View>
+      ) : null}
     </View>
   );
 };
