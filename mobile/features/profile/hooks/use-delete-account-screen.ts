@@ -1,6 +1,5 @@
 import { useAuth } from "@/context/auth-context";
 import { useUnsentPhotoCount } from "@/features/events/lib/upload-queue";
-import { useIsOnline } from "@/hooks/use-is-online";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { getErrorCode, isApiError } from "@/lib/api/errors";
 import { messageForApiErrorCode } from "@/lib/api/error-messages";
@@ -10,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
 import { useDeleteProfileMutation } from "../api/mutations";
 import { useDeletionPreviewQuery } from "../api/queries";
-import { setStartedDeletionChoice, startedDeletionChoice } from "../lib/deletion-attempt";
+import { deletionAttempt } from "../lib/deletion-attempt";
 import type { AccountDeletionEventOutcome, DeleteAccountPhotoPolicy } from "../types";
 
 export type EventOutcome = AccountDeletionEventOutcome;
@@ -33,8 +32,7 @@ export type EventOutcome = AccountDeletionEventOutcome;
 export const useDeleteAccountScreen = () => {
   const { t } = useTranslation("you");
   const { identity, isSuspended, logout } = useAuth();
-  const isOnline = useIsOnline();
-  const [photos, setPhotos] = useState(startedDeletionChoice);
+  const [photos, setPhotos] = useState(() => deletionAttempt().choice);
   const [started, setStarted] = useState(photos !== null);
   const preview = useDeletionPreviewQuery(photos ?? "KEEP");
   const deleteProfile = useDeleteProfileMutation();
@@ -84,9 +82,9 @@ export const useDeleteAccountScreen = () => {
     if (!photos || deleting.current) return;
     deleting.current = true;
     setIsDeleting(true);
-    const earlier = startedDeletionChoice();
-    // Without a network nothing leaves the phone.
-    if (isOnline) setStartedDeletionChoice(photos);
+    const attempt = deletionAttempt();
+    const earlier = attempt.choice;
+    attempt.choice = photos;
     try {
       await deleteProfile.mutateAsync(photos);
     } catch (error) {
@@ -112,13 +110,18 @@ export const useDeleteAccountScreen = () => {
       }
       deleting.current = false;
       setIsDeleting(false);
+      // Refused before anything was touched, so this try started nothing.
+      const refused = code === "ACCOUNT_DELETION_UNAVAILABLE" || status === 429;
+      if (refused) attempt.choice = earlier;
+      setStarted(attempt.choice !== null);
       if (code === "ACCOUNT_DELETION_UNAVAILABLE") {
-        // Checked before anything was touched: the account is as it was.
-        setStartedDeletionChoice(earlier);
         Alert.alert(t("delete.unavailableTitle"), messageForApiErrorCode(code));
         return;
       }
-      setStarted(startedDeletionChoice() !== null);
+      if (refused) {
+        Alert.alert(t("delete.failedTitle"), messageForApiErrorCode(code));
+        return;
+      }
       // A request that never reached the API changed nothing; anything else
       // may have started the deletion, which Delete my account resumes.
       Alert.alert(t("delete.failedTitle"), status !== undefined ? t("delete.failedBody") : undefined);

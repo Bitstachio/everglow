@@ -408,18 +408,45 @@ describe("once a deletion may have started", () => {
   });
 
   test.each([
-    ["the API refused before touching anything", true],
-    ["the phone is offline", false],
-  ])("not when %s: the choice stays open", async (_case, online) => {
-    onlineManager.setOnline(online);
-    const { result } = await failWith(
-      online
-        ? toApiError({ response: { status: 503, data: { code: "ACCOUNT_DELETION_UNAVAILABLE" } } })
-        : toApiError({ request: {} }),
-    );
+    [
+      503,
+      "ACCOUNT_DELETION_UNAVAILABLE",
+      "Can’t delete your account right now",
+      "Deleting accounts isn't working right now. Nothing was deleted. Try again later.",
+    ],
+    [429, "RATE_LIMIT_EXCEEDED", "Couldn’t delete your account", "Too many requests. Try again later."],
+  ])("not when the API refused before starting (%s): the choice stays open", async (status, code, title, body) => {
+    const { result } = await failWith(toApiError({ response: { status, data: { code } } }));
+    expect(alert).toHaveBeenCalledWith(title, body);
     expect(result.current.choiceFixed).toBe(false);
     await act(() => result.current.onChoosePhotos("KEEP"));
     expect(result.current.photos).toBe("KEEP");
+  });
+
+  test("a refusal after it leaves the first choice in place", async () => {
+    const { result } = await failWith(lostAnswer());
+    mockDelete.mockRejectedValueOnce(toApiError({ response: { status: 429, data: { code: "RATE_LIMIT_EXCEEDED" } } }));
+    await act(async () => result.current.ask.onConfirm());
+    expect(result.current).toMatchObject({ photos: "DELETE", choiceFixed: true });
+  });
+
+  test("also when the phone thought it was offline: the request may have gone out", async () => {
+    onlineManager.setOnline(false);
+    const { result } = await failWith(lostAnswer());
+    expect(result.current.choiceFixed).toBe(true);
+  });
+
+  test("an answer that comes after the account was cleared doesn't reach the next account", async () => {
+    const { result, unmount } = await failWith(lostAnswer());
+    let refuse!: (reason: unknown) => void;
+    mockDelete.mockReturnValueOnce(new Promise((_resolve, reject) => (refuse = reject)));
+    await act(async () => result.current.ask.onConfirm());
+    await unmount();
+    runAccountCleared("signedOut");
+    await act(async () =>
+      refuse(toApiError({ response: { status: 503, data: { code: "ACCOUNT_DELETION_UNAVAILABLE" } } })),
+    );
+    expect((await render()).result.current).toMatchObject({ photos: null, choiceFixed: false });
   });
 
   test("a deletion this phone doesn't know about: the last page names no choice", async () => {
