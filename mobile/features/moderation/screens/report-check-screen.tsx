@@ -22,7 +22,7 @@ import { useReportCheckScreen } from "../hooks/use-report-check-screen";
  * The label keeps to one line, and the value is never cut: with large text it moves under the label.
  */
 const Fact = ({ label, value, words = false }: { label: string; value: string; words?: boolean }) => (
-  <View className="min-h-11 flex-row flex-wrap items-center gap-x-4 gap-y-1 border-b border-line py-2.5">
+  <View className="min-h-11 flex-row flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-2.5">
     <EdgePrint className="shrink-0">{label}</EdgePrint>
     {words ? (
       <Text className="shrink grow basis-44 text-right font-sans text-body text-text">{value}</Text>
