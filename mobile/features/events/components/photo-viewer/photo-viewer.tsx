@@ -70,6 +70,8 @@ export const PhotoViewer = (props: Props) => {
   const { width } = useWindowDimensions();
   const stripStep = Math.floor(width / 5);
   const showMore = photoMenuHasActions({ canDelete: props.canDelete, onReport, onBlock });
+  // A menu of one row is one tap too many: with nothing but Delete in it, Delete takes its place.
+  const onlyDelete = showMore && !onReport && !onBlock;
   const index = frames.findIndex((item) => item.photo.id === frame?.photo.id);
   const moveTo = (page: number) => {
     const target = frames[page];
@@ -223,7 +225,7 @@ export const PhotoViewer = (props: Props) => {
                 )}
               />
             </View>
-            <View className="flex-row items-center justify-between px-4 pb-2 pt-4">
+            <View className="flex-row items-center justify-between px-3 pb-footer pt-4">
               <Button
                 title={t("common:actions.save")}
                 accessibilityLabel={t("viewer.save")}
@@ -242,11 +244,11 @@ export const PhotoViewer = (props: Props) => {
               />
               {showMore ? (
                 <Button
-                  title={t("viewer.moreAction")}
-                  accessibilityLabel={t("gallery.more")}
+                  title={onlyDelete ? t("viewer.deleteAction") : t("viewer.moreAction")}
+                  accessibilityLabel={onlyDelete ? t("viewer.deleteOwn") : t("gallery.more")}
                   variant="ghost"
                   fullWidth={false}
-                  onPress={openMenu}
+                  onPress={onlyDelete ? props.onDelete : openMenu}
                   disabled={busy}
                 />
               ) : null}
@@ -254,7 +256,7 @@ export const PhotoViewer = (props: Props) => {
           </Animated.View>
         </View>
       </GestureHandlerRootView>
-      {showMore ? (
+      {showMore && !onlyDelete ? (
         <BottomSheet
           testID="photo-menu-dialog"
           visible={menuVisible && !!frame}

@@ -106,6 +106,11 @@ export const useEventPeopleScreen = () => {
     showFull: isOrganizer && event !== null && inviteState(event) === "open" && isFullOfPeople(event),
     sheet: openSheet,
     person,
+    // An organizer still sees the photos of someone they blocked.
+    showsPhotoCount:
+      event?.galleryState !== "CLOSED" &&
+      event?.status !== "SUSPENDED" &&
+      (role === "organizer" || !person?.isBlockedByCaller),
     draftAccess: draftAccess ?? person?.accessLevel ?? "PARTICIPANT",
     canChangeRole: canManagePerson,
     canRemovePerson: canManagePerson && person?.accessLevel !== "ORGANIZER",
@@ -195,7 +200,7 @@ export const useEventPeopleScreen = () => {
     onCancelBlock: () => {
       if (blockMutation.isPending) return;
       setBlockError(null);
-      setSheet("person");
+      closeSheet();
     },
     onConfirmRemove: (photos: MemberPhotos) => {
       if (!person || !removing.start()) return;
@@ -215,6 +220,9 @@ export const useEventPeopleScreen = () => {
         },
       );
     },
-    onBackToPerson: () => setSheet("person"),
+    onCancelRemove: () => {
+      if (removeParticipantMutation.isPending) return;
+      closeSheet();
+    },
   };
 };

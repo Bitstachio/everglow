@@ -2,6 +2,7 @@ import { onAccountCleared, type AccountClearedReason } from "@/lib/account-clear
 import { keepScreenOn } from "@/lib/keep-screen-on";
 import NetInfo from "@react-native-community/netinfo";
 import { useSyncExternalStore } from "react";
+import { summarizeQueue } from "./upload-queue-view";
 import { retainCompletedQueueRows } from "./upload-queue-session";
 import {
   persistUploadQueues,
@@ -625,6 +626,12 @@ export const useUploadQueue = (eventId: string | undefined): UploadQueue =>
 
 export const useUploadQueueSession = (eventId: string | undefined): UploadQueue =>
   useSyncExternalStore(subscribe, () => (eventId ? getQueueSession(eventId) : EMPTY_QUEUE));
+
+/** Photos of every event that aren't added yet but still could be: signing out drops them. */
+const unsentPhotoCount = () =>
+  [...queues.values()].map(summarizeQueue).reduce((sum, { inFlight, retryable }) => sum + inFlight + retryable, 0);
+
+export const useUnsentPhotoCount = (): number => useSyncExternalStore(subscribe, unsentPhotoCount);
 
 /** One file of the queue with how much of it has been sent, kept up to date while it sends. */
 export const useUploadProgress = (eventId: string | undefined, item: UploadItem): UploadItem =>

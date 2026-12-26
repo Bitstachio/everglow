@@ -9,7 +9,7 @@ import { screen, userEvent, waitFor, within } from "@testing-library/react-nativ
 import { Alert, Share } from "react-native";
 import InviteScreen from "./invite-screen";
 import { buildEvent, buildParticipant } from "../testing/fixtures";
-import { createConnectionError } from "@/lib/api/errors";
+import { createApiError, createConnectionError } from "@/lib/api/errors";
 
 // The pencil note's arrow renders already drawn, so no animation runs outside act().
 jest.mock("@/hooks/use-reduce-motion", () => ({ useReduceMotion: () => true }));
@@ -31,6 +31,7 @@ jest.mock("@/context/auth-context", () => ({
   useAuth: () => ({ user: { id: "user-1", details: { name: "Ada Lovelace" } } }),
 }));
 jest.mock("expo-router", () => ({
+  router: { dismissTo: jest.fn() },
   useRouter: () => ({ back: mockBack, replace: mockReplace, canGoBack: () => true }),
   useLocalSearchParams: () => mockParams,
   useIsFocused: () => true,
@@ -347,6 +348,21 @@ test("two quick taps reset an invite once", async () => {
   await pressTwice(screen.getAllByRole("button", { name: /^Reset/ }).at(-1)!);
   await waitFor(() => expect(mockRegenerate).toHaveBeenCalled());
   expect(mockRegenerate).toHaveBeenCalledTimes(1);
+});
+
+test("an event they're not in any more says so, without a Try again that can't help", async () => {
+  mockFindOne.mockRejectedValue(createApiError("Forbidden", { status: 403 }));
+  mockGetParticipants.mockRejectedValue(createApiError("Forbidden", { status: 403 }));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  await renderWithI18n(
+    <QueryClientProvider client={client}>
+      <InviteScreen />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole("header", { name: "You can’t open this event" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Back to your events" })).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
 });
 
 test("the invite of an event ended before it opened has no end date, and speaks of no photos", async () => {

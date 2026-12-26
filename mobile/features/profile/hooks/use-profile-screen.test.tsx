@@ -15,6 +15,8 @@ jest.mock("expo-router", () => ({
     canGoBack: () => mockCanGoBack,
   },
 }));
+let mockUnsentCount = 0;
+jest.mock("@/features/events/lib/upload-queue", () => ({ useUnsentPhotoCount: () => mockUnsentCount }));
 let mockSub = "auth0|user-1";
 const mockUseProfileCard = jest.fn((_options?: unknown) => ({
   card: { title: "Joined Oct 2026", fields: [], accessibilityLabel: "" },
@@ -66,6 +68,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockLogout.mockResolvedValue(undefined);
   mockSub = "auth0|user-1";
+  mockUnsentCount = 0;
   mockCanGoBack = true;
   mockLimit = 2;
   mockActive = 1;
@@ -133,6 +136,22 @@ test("Sign out asks on a slip first, then signs out", async () => {
   await act(() => result.current.onConfirmSignOut());
   expect(result.current.signOutVisible).toBe(false);
   expect(mockLogout).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  [0, "Your events and photos stay. Sign in again any time."],
+  [
+    1,
+    "1 photo is still waiting to be added, and won’t be if you sign out. Everything else stays. Sign in again any time.",
+  ],
+  [
+    3,
+    "3 photos are still waiting to be added, and won’t be if you sign out. Everything else stays. Sign in again any time.",
+  ],
+])("the sign-out slip says what is lost with %i photos waiting", async (count, body) => {
+  mockUnsentCount = count;
+  const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
+  expect(result.current.signOutBody).toBe(body);
 });
 
 test("Back returns Home when there is nothing to go back to", async () => {

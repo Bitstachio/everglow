@@ -39,7 +39,7 @@
     "invite": "Invite",
     "inviteLabel": "Invite",
     "addPhotos": "Add photos",
-    "preparing": "Uploading…",
+    "preparing": "Getting photos…",
     "lockedLabel": "Adding photos opens {{when}}",
     "onHold": "On hold",
     "onHoldLabel": "Event on hold",
@@ -70,8 +70,7 @@
   },
   "freeUp": {
     "title": "Delete photos to free up space?",
-    "body": "This event is full, and only deleting photos frees up space. Deleted photos are gone for everyone.",
-    "select": "Select photos"
+    "body": "This event is full, and only deleting photos frees up space. Deleted photos are gone for everyone."
   },
   "closed": {
     "top": "Closed {{date}}",
@@ -274,6 +273,7 @@
     "menuA11y": "Photo actions",
     "shareAction": "Share",
     "moreAction": "More ⋯",
+    "deleteAction": "Delete",
     "deleteOwn": "Delete for everyone",
     "deleteOther": "Delete {{name}}’s photo",
     "deleteDeleted": "Delete this photo",
@@ -291,11 +291,16 @@
     "savedSome": "{{saved}} of {{total}} saved. The rest didn’t save; try again.",
     "saveFailed": "Didn’t save. Try again.",
     "localStorage": "Couldn’t keep these photos on this phone. Free up some space, then retry.",
-    "didntTake": "Didn’t take. Try again.",
     "gone_one": "That photo was deleted.",
     "gone_other": "Those photos were deleted.",
     "cut": "Event ended early",
     "removed": "{{name}} is off the event."
+  },
+  "gone": {
+    "edge": "Not available",
+    "title": "You can’t open this event",
+    "body": "It was deleted, or you’re not in it.",
+    "back": "Back to your events"
   },
   "loadFailed": "Couldn’t load this event",
   "refresh": {
@@ -430,8 +435,7 @@
     "shareLeftOut_other": "{{count}} photos were deleted and left out.",
     "loadFailed": "Couldn’t load the photos. Try again.",
     "all": "All",
-    "marked": "{{count}} marked · {{mine}} yours",
-    "markedOrganizer": "{{count}} marked · organizer",
+    "selected": "{{count}} selected",
     "saveCount": "Save {{count}}",
     "deleteCount": "Delete {{count}}",
     "deleteTitle_one": "Delete this photo for everyone?",
@@ -452,9 +456,10 @@
     "stop": "Stop",
     "stopLabel": "Stop saving or sharing",
     "dismissUnsaved": "Dismiss unsaved photos",
-    "mark": "Mark",
-    "unmark": "Unmark",
-    "markHint": "Use actions to mark it.",
+    "select": "Select",
+    "selectPhotos": "Select photos",
+    "deselect": "Deselect",
+    "selectHint": "Use actions to select it.",
     "saveTitle_one": "Save this photo?",
     "saveTitle_other": "Save {{count}} photos?"
   }

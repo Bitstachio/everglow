@@ -15,6 +15,7 @@ import { DeleteEventDialog } from "../components/delete-event-dialog";
 import { DurationChoice } from "../components/duration-choice";
 import { DatePickerSheet } from "../components/date-picker-sheet";
 import { EventTextSheet } from "../components/event-text-sheet";
+import { eventLoadFailed } from "../lib/event-load-failed";
 import { useEventSettingsScreen } from "../hooks/use-event-settings-screen";
 
 /** Roll settings for an upcoming or open roll. */
@@ -25,18 +26,20 @@ const EventSettingsScreen = () => {
   if (screen.loadFailure) {
     return (
       <ScreenState
-        state="error"
-        title={t("event:settings.loadFailed")}
-        message={screen.loadFailure.message}
-        offline={screen.loadFailure.offline}
-        onRetry={screen.onRetryLoad}
-        retrying={screen.retryingLoad}
-        onBack={screen.onBack}
+        {...eventLoadFailed({
+          failure: screen.loadFailure,
+          title: t("event:settings.loadFailed"),
+          onRetry: screen.onRetryLoad,
+          retrying: screen.retryingLoad,
+          onBack: screen.onBack,
+        })}
       />
     );
   }
 
-  if (screen.isLoading || !screen.event) return <ScreenState state="loading" label={t("event:settings.loading")} />;
+  if (screen.isLoading || !screen.event) {
+    return <ScreenState state="loading" label={t("event:settings.loading")} onBack={screen.onBack} />;
+  }
 
   const { when, film, deleteEvent } = screen;
 

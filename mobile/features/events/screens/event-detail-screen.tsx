@@ -26,6 +26,7 @@ import { EventPageFooter } from "../components/event-page-footer";
 import { EventPageHeader } from "../components/event-page-header";
 import { EventUploadStatus } from "../components/event-upload-status";
 import { GalleryFilter } from "../components/gallery-filter";
+import { eventLoadFailed } from "../lib/event-load-failed";
 import { useEventDetailScreen } from "../hooks/use-event-detail-screen";
 import { organizerName } from "../lib/event-page";
 import { eventPhotoCount } from "../lib/events";
@@ -33,6 +34,9 @@ import { uploadsNeedAttention } from "../lib/upload-queue-view";
 
 // Room under the sheet so the last row clears the shutter.
 const FOOT_SPACE = 190;
+// Clearance above the Leave button on a closed event, and extra lift when stacked over an arrival note.
+const CLOSED_NOTE_BOTTOM = 88;
+const CLOSED_NOTE_STACK_OFFSET = 64;
 
 /** A round button over the cover, darkened so it reads on any photo. */
 const CoverButton = ({ children }: { children: ReactNode }) => (
@@ -44,21 +48,21 @@ const EventDetailScreen = () => {
   const insets = useSafeAreaInsets();
   const screen = useEventDetailScreen();
   const { event, frames, role, stage } = screen;
-  // Every tile drops its spoken "how to mark" hint while marking, which only a
+  // Every tile drops its spoken "how to select" hint while selecting, which only a
   // screen reader says. It can follow a moment later: the bars answer first.
   const screenReader = useScreenReader();
-  const hidesMarkHints = useDeferredValue(screen.selecting && screenReader);
+  const hidesSelectHints = useDeferredValue(screen.selecting && screenReader);
 
   if (screen.loadFailure) {
     return (
       <ScreenState
-        state="error"
-        title={t("loadFailed")}
-        message={screen.loadFailure.message}
-        offline={screen.loadFailure.offline}
-        onRetry={screen.onRetryLoad}
-        retrying={screen.retryingLoad}
-        onBack={screen.onBack}
+        {...eventLoadFailed({
+          failure: screen.loadFailure,
+          title: t("loadFailed"),
+          onRetry: screen.onRetryLoad,
+          retrying: screen.retryingLoad,
+          onBack: screen.onBack,
+        })}
       />
     );
   }
@@ -83,14 +87,25 @@ const EventDetailScreen = () => {
           onOpenPeople={screen.onOpenPeople}
           onLeave={screen.canLeave ? screen.onLeave : undefined}
         />
-        {/* Both notes sit over the Leave button. */}
+        {/* Both notes sit over the Leave button, above the bottom safe area. */}
         {screen.arrivalNote ? (
-          <View pointerEvents="none" className="absolute bottom-28 left-5 right-5">
+          <View
+            pointerEvents="none"
+            className="absolute left-5 right-5"
+            style={{ bottom: insets.bottom + CLOSED_NOTE_BOTTOM }}
+          >
             <ArrivalNote label={screen.arrivalNote} />
           </View>
         ) : null}
         {/* A failed Leave, or someone who was taken off the roll. */}
-        {screen.notice ? <Notice message={screen.notice} className="bottom-28" /> : null}
+        {screen.notice ? (
+          <Notice
+            message={screen.notice}
+            style={{
+              bottom: insets.bottom + CLOSED_NOTE_BOTTOM + (screen.arrivalNote ? CLOSED_NOTE_STACK_OFFSET : 0),
+            }}
+          />
+        ) : null}
         <Sheets screen={screen} />
         <NotesAsk {...screen.notesAsk} />
         <FilmGrain />
@@ -127,7 +142,7 @@ const EventDetailScreen = () => {
         eventId={event.id}
         items={sheetItems}
         selectedIds={screen.selectedIds}
-        hidesMarkHints={hidesMarkHints}
+        hidesSelectHints={hidesSelectHints}
         localFileFor={screen.localFileFor}
         onOpen={screen.onOpenFrame}
         onSelect={screen.onSelectFrame}
@@ -151,6 +166,10 @@ const EventDetailScreen = () => {
                 filterActive={screen.filterActive}
                 showFilter={count > 0}
                 onFilterPress={screen.onOpenFilters}
+                // Whoever sees a photo can save and share it, so there is always something to select it for.
+                onSelectPress={frames.length > 0 ? screen.onStartSelection : undefined}
+                selecting={screen.selecting}
+                selectDisabled={!screen.canSelect}
               />
             ) : null}
           </EventPageHeader>
@@ -217,15 +236,17 @@ const EventDetailScreen = () => {
           style={{ paddingTop: insets.top }}
         >
           <TopBar
-            title={t(role === "organizer" ? "gallery.markedOrganizer" : "gallery.marked", {
-              count: screen.selectedCount,
-              mine: screen.selectedMineCount,
-            })}
+            title={
+              screen.selectedCount === 0
+                ? t("gallery.selectPhotos")
+                : t("gallery.selected", { count: screen.selectedCount })
+            }
             left={
               <Button
                 title={t("common:actions.cancel")}
                 fullWidth={false}
                 variant="ghost"
+                className="-ml-2"
                 onPress={screen.onCancelSelection}
                 disabled={!!screen.busy}
               />
@@ -235,6 +256,9 @@ const EventDetailScreen = () => {
                 title={t("gallery.all")}
                 fullWidth={false}
                 variant="ghost"
+                className="-mr-2"
+                // The word is short: this keeps 44 points for a finger, up and down as in every text button.
+                hitSlop={{ top: 3, bottom: 3, left: 8 }}
                 onPress={screen.onSelectAll}
                 disabled={!!screen.busy}
               />
@@ -242,7 +266,7 @@ const EventDetailScreen = () => {
           />
         </View>
       ) : (
-        <View className="absolute left-0 right-0 flex-row justify-between px-5" style={{ top: insets.top + 8 }}>
+        <View className="absolute left-0 right-0 flex-row justify-between px-5" style={{ top: insets.top + 7 }}>
           <CoverButton>
             <BackButton accessibilityLabel={t("common:actions.back")} onPress={screen.onBack} />
           </CoverButton>

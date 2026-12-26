@@ -54,6 +54,9 @@ export const IndexRow = ({
 }: IndexRowProps) => {
   const tone = danger ? "pencil" : muted ? "edge" : "text";
   const arrow = Boolean(onPress) && !action;
+  const hasRightContent = Boolean(value || picture);
+  const capLabel = truncate === "value" && hasRightContent;
+  const hasValueText = Boolean(value && !picture);
   const className = [
     "flex-row items-center justify-between gap-4 border-b border-line py-4.25",
     first ? "border-t-2 border-t-text" : "",
@@ -64,17 +67,17 @@ export const IndexRow = ({
     .join(" ");
   const content = (
     <>
-      <EdgePrint tone={tone} numberOfLines={1} className={truncate === "value" ? "max-w-[50%] shrink-0" : "flex-1"}>
+      <EdgePrint tone={tone} numberOfLines={1} className={capLabel ? "max-w-[50%] shrink-0" : "min-w-0 flex-1"}>
         {label}
       </EdgePrint>
       {/* Taller than a line of text, so its margins keep the row at its height. */}
       {picture ? <View className="-my-3 ml-auto">{picture}</View> : null}
-      {(value && !picture) || arrow ? (
+      {hasValueText || arrow ? (
         <EdgePrint
           tone={tone}
           uppercase={!preserveCase}
           numberOfLines={1}
-          className={picture ? "" : truncate === "value" ? "min-w-0 flex-1 text-right" : "shrink"}
+          className={!hasValueText ? "shrink-0" : truncate === "value" ? "min-w-0 flex-1 text-right" : "shrink"}
         >
           {value && !picture && valueNeedsYou ? (
             <>

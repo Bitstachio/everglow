@@ -822,12 +822,16 @@ test("Android close does not wait for the iOS-only dismissal event", async () =>
 
 test("changing photos clears a closing menu's deferred action", async () => {
   const input = props();
+  input.isOwn = false;
+  input.frame = { ...input.frame!, by: "Grace" };
+  input.frames = [input.frame];
   input.canDelete = true;
+  input.onReport = jest.fn();
   const view = await render(<PhotoViewer {...input} />);
   const user = userEvent.setup();
   await user.press(screen.getByRole("button", { name: "More" }));
   await user.press(
-    within(screen.getByTestId("photo-menu-dialog")).getByRole("button", { name: "Delete for everyone" }),
+    within(screen.getByTestId("photo-menu-dialog")).getByRole("button", { name: "Delete Grace’s photo" }),
   );
   const second = { ...input.frame!, photo: buildPhoto({ id: "photo-2" }), by: "Leila" };
   await view.rerender(
@@ -850,6 +854,7 @@ test("a frame kept by a deleted account is signed as one, not as an unknown phot
   const input = props();
   input.isOwn = false;
   input.canDelete = true;
+  input.onReport = jest.fn();
   input.frame = { ...input.frame!, photo: buildPhoto({ addedById: null }), by: null, deleted: true };
   input.frames = [input.frame];
   await render(<PhotoViewer {...input} />);
@@ -889,6 +894,17 @@ test("hides More when the sheet would have no actions", async () => {
   expect(screen.getByRole("button", { name: "Save to Photos" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Share" })).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "More" })).not.toBeOnTheScreen();
+});
+
+test("on your own photo Delete takes More's place, since the menu would hold nothing else", async () => {
+  const input = props();
+  input.canDelete = true;
+  await render(<PhotoViewer {...input} />);
+  expect(screen.queryByRole("button", { name: "More" })).not.toBeOnTheScreen();
+  const remove = screen.getByRole("button", { name: "Delete for everyone" });
+  expect(remove).toHaveTextContent("Delete");
+  await userEvent.setup().press(remove);
+  expect(input.onDelete).toHaveBeenCalledTimes(1);
 });
 
 test("tells when a photo was added on the event's clock, without naming the place", async () => {

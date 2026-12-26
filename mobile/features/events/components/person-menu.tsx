@@ -11,6 +11,8 @@ type PersonMenuProps = {
   person: EventParticipantResponseDto;
   /** Their role in edge print: "Participant". */
   roleLabel: string;
+  /** Off when their photos are gone, or hidden from the viewer: the API then counts 0. */
+  showsPhotoCount: boolean;
   onReport: () => void;
   onBlock: () => void;
   onUnblock: () => void;
@@ -24,6 +26,7 @@ type PersonMenuProps = {
 export const PersonMenu = ({
   person,
   roleLabel,
+  showsPhotoCount,
   onReport,
   onBlock,
   onUnblock,
@@ -32,8 +35,9 @@ export const PersonMenu = ({
 }: PersonMenuProps) => {
   const { t } = useTranslation(["report", "event"]);
   const name = person.name || t("event:people.unknown");
-  const frames = t("person.photos", { count: person.photoCount });
-  const meta = t("person.edge", { role: roleLabel, frames });
+  const meta = showsPhotoCount
+    ? t("person.edge", { role: roleLabel, frames: t("person.photos", { count: person.photoCount }) })
+    : roleLabel;
   return (
     <View testID="person-menu">
       <View className="flex-row items-center gap-3 pb-4">

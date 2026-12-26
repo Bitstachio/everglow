@@ -10,8 +10,6 @@ type MenuActionProps = {
   /** What waits for the person there, after the label and in yellow: "1 to check". */
   toDo?: string;
   onPress: () => void;
-  /** The label dims. Not for a row that works: gray reads as off. */
-  muted?: boolean;
   /** Can't be undone, such as Delete the event: the row is red, unless a `reason` says it has to wait. */
   danger?: boolean;
   /** Why it doesn't do what it says yet, under the label, which dims. */
@@ -32,7 +30,6 @@ export const MenuAction = ({
   icon,
   toDo,
   onPress,
-  muted = false,
   danger = false,
   reason,
   reasonNeedsYou = false,
@@ -40,7 +37,8 @@ export const MenuAction = ({
   first = false,
   testID,
 }: MenuActionProps) => {
-  const tone = muted || reason !== undefined ? "edge" : danger ? "pencil" : "text";
+  // Gray means it can't be used, so nothing but a reason to wait dims a row.
+  const tone = reason !== undefined ? "edge" : danger ? "pencil" : "text";
   const name = toDo ? `${label} · ${toDo}` : label;
   return (
     <Pressable
