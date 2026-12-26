@@ -25,6 +25,7 @@ export const DisplayNameSheet = ({ visible, onClose, form, onSave }: DisplayName
       onClose={onClose}
       kind="task"
       title={t("editCard.title")}
+      dismissible={!isSubmitting}
     >
       <Controller
         control={form.control}
