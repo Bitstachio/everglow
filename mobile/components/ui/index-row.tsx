@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { EdgePrint } from "./edge-print";
 
 type IndexRowProps = {
   label: string;
   /** Edge print on the right: the current value, a count or a state. */
   value?: string;
+  /** The value is something for the person to do, such as reports to check: it's in the accent. */
+  valueNeedsYou?: boolean;
   /** Drawn in the value's place, such as people's faces. Screen readers still get the `value`. */
   picture?: ReactNode;
   /** Opens the row; without it the row only shows its value. */
@@ -39,6 +41,7 @@ type IndexRowProps = {
 export const IndexRow = ({
   label,
   value,
+  valueNeedsYou = false,
   picture,
   onPress,
   disabled = false,
@@ -73,7 +76,14 @@ export const IndexRow = ({
           numberOfLines={1}
           className={picture ? "" : truncate === "value" ? "min-w-0 flex-1 text-right" : "shrink"}
         >
-          {[picture ? null : value, arrow ? "›" : null].filter(Boolean).join(" ")}
+          {value && !picture && valueNeedsYou ? (
+            <>
+              <Text className="text-pencil">{value}</Text>
+              {arrow ? " ›" : null}
+            </>
+          ) : (
+            [picture ? null : value, arrow ? "›" : null].filter(Boolean).join(" ")
+          )}
         </EdgePrint>
       ) : null}
     </>

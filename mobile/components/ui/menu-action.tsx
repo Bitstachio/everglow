@@ -7,11 +7,15 @@ import { AppIcon } from "./app-icon";
 type MenuActionProps = {
   label: string;
   icon: ComponentProps<typeof AppIcon>["icon"];
+  /** What waits for the person there, after the label and in the accent: "1 to check". */
+  toDo?: string;
   onPress: () => void;
   /** A way out, such as Block or Leave the roll: the label dims. */
   muted?: boolean;
   /** Why it doesn't do what it says yet, under the label, which dims. */
   reason?: string;
+  /** The reason is something for the person to do: it's in the accent. */
+  reasonNeedsYou?: boolean;
   disabled?: boolean;
   /** The first row of a menu with no header above it: no rule on top. */
   first?: boolean;
@@ -22,19 +26,22 @@ type MenuActionProps = {
 export const MenuAction = ({
   label,
   icon,
+  toDo,
   onPress,
   muted = false,
   reason,
+  reasonNeedsYou = false,
   disabled = false,
   first = false,
   testID,
 }: MenuActionProps) => {
   const dim = muted || reason !== undefined;
+  const name = toDo ? `${label} · ${toDo}` : label;
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={reason ? `${label}, ${reason}` : label}
+      accessibilityLabel={reason ? `${name}, ${reason}` : name}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
@@ -49,8 +56,16 @@ export const MenuAction = ({
           className={cn("font-mono-semibold uppercase text-text-button", dim ? "text-edge" : "text-text")}
         >
           {label}
+          {toDo ? (
+            <>
+              {" · "}
+              <Text className="text-pencil">{toDo}</Text>
+            </>
+          ) : null}
         </Text>
-        {reason ? <Text className="font-sans text-body text-text-2">{reason}</Text> : null}
+        {reason ? (
+          <Text className={cn("font-sans text-body", reasonNeedsYou ? "text-pencil" : "text-text-2")}>{reason}</Text>
+        ) : null}
       </View>
       <AppIcon icon={icon} size="sm" color={dim ? colorTokens.edge : colorTokens.text} />
     </Pressable>
