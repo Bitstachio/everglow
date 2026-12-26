@@ -66,7 +66,7 @@ export const TopBar = ({ title, left, right, tone = "ground" }: TopBarProps) => 
   };
 
   return (
-    <View className="h-14 flex-row items-center gap-2 px-5">
+    <View className="min-h-14 flex-row items-center gap-2 px-5">
       <TopBarSide align="start" width={side} onWidth={remember(setStartWidth)}>
         {left}
       </TopBarSide>
@@ -99,8 +99,8 @@ type ChromeButtonProps = {
 };
 
 /** The round back button for a `TopBar`. */
-export const BackButton = ({ accessibilityLabel, onPress, testID, tone = "ground" }: ChromeButtonProps) => (
-  <IconButton testID={testID} accessibilityLabel={accessibilityLabel} onPress={onPress} tone={tone}>
+export const BackButton = ({ accessibilityLabel, onPress, testID, disabled, tone = "ground" }: ChromeButtonProps) => (
+  <IconButton testID={testID} accessibilityLabel={accessibilityLabel} onPress={onPress} disabled={disabled} tone={tone}>
     <CaretLeft size={18} weight="bold" color={inkFor(tone)} />
   </IconButton>
 );

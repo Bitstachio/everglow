@@ -79,6 +79,15 @@ test("shows the card placeholders while loading, then the first-run empty state"
   expect(screen.queryByRole("button", { name: "Filter" })).not.toBeOnTheScreen();
 });
 
+test("the header is the shared bar, and the profile picture has a larger touch area that ends above Filter's", async () => {
+  await renderScreen();
+  expect(within(screen.getByTestId("top-bar-start")).getByText("Everglow")).toBeOnTheScreen();
+  const profile = within(screen.getByTestId("top-bar-end")).getByRole("button", { name: "Your profile" });
+  expect(profile.props.hitSlop).toEqual({ top: 8, bottom: 2, left: 12, right: 12 });
+  // The bar's sides are as wide as the name, so a name that keeps growing with the text size pushes the picture out.
+  expect(screen.getByText("Everglow")).toHaveProp("maxFontSizeMultiplier", 1.4);
+});
+
 test("starts a roll from the first-run screen", async () => {
   await renderScreen();
   await screen.findByText(/^No events yet\./);
