@@ -12,7 +12,7 @@ import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { BlockDialog } from "@/features/moderation/components/block-dialog";
 import { colorTokens } from "@/theme/tokens";
 import { Trans, useTranslation } from "react-i18next";
-import { ScrollView, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { UserPlus } from "phosphor-react-native";
 import { ChangeRoleDialog } from "../components/change-role-dialog";
 import { ROLE_KEY } from "../lib/role-labels";
@@ -49,7 +49,7 @@ const EventPeopleScreen = () => {
     );
   }
 
-  if (screen.isLoading) return <ScreenState state="loading" />;
+  if (screen.isLoading) return <ScreenState state="loading" onBack={screen.onBack} />;
 
   const shared = {
     testID: "people-person-sheet",
@@ -94,6 +94,9 @@ const EventPeopleScreen = () => {
 
         {screen.memberLimit !== null ? (
           <MemberCapacityBar used={screen.memberCount} limit={screen.memberLimit} />
+        ) : null}
+        {screen.showFull ? (
+          <Text className="mt-3 font-sans text-body text-text-2">{t("event:people.full")}</Text>
         ) : null}
 
         <View className="mt-8">
