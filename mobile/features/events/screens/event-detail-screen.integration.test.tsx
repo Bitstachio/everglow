@@ -3491,7 +3491,7 @@ describe("a photo's actions for a screen reader", () => {
     await choose("report");
     expect(mockPush).toHaveBeenCalledWith({
       pathname: "/events/[id]/report",
-      params: expect.objectContaining({ photoId: "theirs", number: "1" }),
+      params: { id: "event-1", photoId: "theirs", number: "1", from: "grid" },
     });
   });
 
@@ -3646,7 +3646,7 @@ describe("holding a photo", () => {
     await waitFor(() =>
       expect(mockPush).toHaveBeenCalledWith({
         pathname: "/events/[id]/report",
-        params: expect.objectContaining({ photoId: "theirs", number: "1" }),
+        params: { id: "event-1", photoId: "theirs", number: "1", from: "grid" },
       }),
     );
   });

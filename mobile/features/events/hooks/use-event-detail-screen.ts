@@ -441,7 +441,7 @@ export const useEventDetailScreen = () => {
     if (resume) router.setParams({ resume: undefined });
   }, [resume, router]);
 
-  const openReport = (params: { photoId?: string; userId?: string; number?: string }) => {
+  const openReport = (params: { photoId?: string; userId?: string; number?: string; from?: "grid" }) => {
     if (eventId) router.navigate({ pathname: "/events/[id]/report", params: { id: eventId, ...params } });
   };
 
@@ -475,7 +475,9 @@ export const useEventDetailScreen = () => {
   const openFrame = gallery.openFrame;
   const openFrameActions = openFrame && photoActions(openFrame, gallery.rights);
 
-  const reportFrame = (frame: GalleryPhoto) => openReport({ photoId: frame.photo.id, number: String(frame.number) });
+  /** `from` the grid, a cancelled report goes back there instead of into the photo. */
+  const reportFrame = (frame: GalleryPhoto, from?: "grid") =>
+    openReport({ photoId: frame.photo.id, number: String(frame.number), ...(from ? { from } : {}) });
   const askToBlockOwner = ({ uploader }: GalleryPhoto) => {
     if (!uploader) return;
     setBlockError(null);
@@ -490,7 +492,7 @@ export const useEventDetailScreen = () => {
       save: gallery.onSaveFrame,
       share: gallery.onShareFrame,
       select: gallery.onSelectFrame,
-      report: reportFrame,
+      report: (frame) => reportFrame(frame, "grid"),
       block: askToBlockOwner,
       delete: gallery.onDeleteFrame,
     };
