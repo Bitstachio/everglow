@@ -111,6 +111,7 @@ export const useEventPeopleScreen = () => {
     canRemovePerson: canManagePerson && person?.accessLevel !== "ORGANIZER",
     isRemoving: removeParticipantMutation.isPending,
     isChangingRole: updateAccessMutation.isPending,
+    isUnblocking: unblockMutation.isPending,
     blocking:
       openSheet === "block" && person
         ? { name: person.name || t("event:people.unknown"), busy: blockMutation.isPending, error: blockError }
@@ -137,7 +138,7 @@ export const useEventPeopleScreen = () => {
       }
     },
     onChangeRole: () => {
-      if (!person) return;
+      if (!person || unblockMutation.isPending) return;
       setDraftAccess(person.accessLevel);
       setSheet("role");
     },
@@ -148,7 +149,7 @@ export const useEventPeopleScreen = () => {
       applyAccess(draftAccess);
     },
     onReportPerson: () => {
-      if (!person || !eventId) return;
+      if (!person || !eventId || unblockMutation.isPending) return;
       const userId = person.userId;
       afterSheetCloses.current = () => {
         router.navigate({ pathname: "/events/[id]/report", params: { id: eventId, userId } });
@@ -156,7 +157,7 @@ export const useEventPeopleScreen = () => {
       closeSheet();
     },
     onBlockPerson: () => {
-      if (!person) return;
+      if (!person || unblockMutation.isPending) return;
       setBlockError(null);
       setSheet("block");
     },
@@ -176,7 +177,7 @@ export const useEventPeopleScreen = () => {
       });
     },
     onRemovePerson: () => {
-      if (!person) return;
+      if (!person || unblockMutation.isPending) return;
       setSheet("remove");
     },
     onConfirmBlock: () => {

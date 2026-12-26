@@ -30,6 +30,7 @@ const EventPeopleScreen = () => {
   const { sheet, onOpenPerson } = screen;
   const personName = screen.person?.name || t("event:people.unknown");
   const dismissible = !(
+    (sheet === "person" && screen.isUnblocking) ||
     (sheet === "role" && screen.isChangingRole) ||
     (sheet === "block" && screen.blocking?.busy) ||
     (sheet === "remove" && screen.isRemoving)
