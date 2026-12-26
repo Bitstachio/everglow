@@ -255,10 +255,14 @@ test("deleted confirmation scrolls its body above the pinned start button", asyn
 });
 
 describe("14.13 Suspended account", () => {
-  test("says the account is on hold without saying why", async () => {
+  test("says the account is suspended, once, without a reason or a promise of a review", async () => {
     await renderScreen(<AccountSuspendedScreen />);
-    expect(screen.getByText("Account suspended")).toBeOnTheScreen();
-    expect(screen.getByRole("header", { name: "Your account is\non hold." })).toBeOnTheScreen();
+    expect(screen.getByRole("header", { name: "Your account is\nsuspended." })).toBeOnTheScreen();
+    expect(
+      screen.getByText("You can’t join, add or change anything. You can still delete your account."),
+    ).toBeOnTheScreen();
+    expect(screen.getAllByText(/suspended/i)).toHaveLength(1);
+    expect(screen.queryByText(/on hold|review/i)).not.toBeOnTheScreen();
     expect(screen.getByLabelText("Your profile: Ada, @ada")).toBeOnTheScreen();
   });
 

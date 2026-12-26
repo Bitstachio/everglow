@@ -110,6 +110,11 @@ test("cancel does not close or reset the username editor while a save is in flig
   });
   await waitFor(() => expect(result.current.usernameForm.formState.isSubmitting).toBe(true));
 
+  // A second Return while the first save runs changes nothing.
+  await act(() => result.current.onSaveUsername());
+  expect(result.current.usernameForm.formState.isSubmitting).toBe(true);
+  expect(mockMutateAsync).toHaveBeenCalledTimes(1);
+
   await act(() => result.current.cancel());
   expect(result.current.editing).toBe("username");
   expect(result.current.usernameForm.getValues("username")).toBe("ada.l");

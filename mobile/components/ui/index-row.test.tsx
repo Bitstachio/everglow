@@ -15,6 +15,11 @@ test("a row without an action only shows its value", async () => {
   await render(<IndexRow label="Email" value="ada@example.com" />);
   expect(screen.queryByRole("button")).not.toBeOnTheScreen();
   expect(screen.getByLabelText("Email, ada@example.com")).toBeOnTheScreen();
+  // Nothing opens to read the rest, so it is never cut.
+  expect(screen.getByText("ada@example.com")).not.toHaveProp("numberOfLines");
+
+  await screen.rerender(<IndexRow label="Email" value="ada@example.com" preserveCase />);
+  expect(screen.getByText("ada@example.com")).not.toHaveProp("numberOfLines");
 });
 
 test("someone's own words are body text as written, on one line, with the arrow apart so it is never cut off", async () => {
