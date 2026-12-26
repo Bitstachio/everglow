@@ -126,7 +126,7 @@ export type GalleryPhoto = {
   /** Only current participants can supply an uploader portrait. */
   uploader: Pick<
     EventParticipantResponseDto,
-    "userId" | "name" | "avatarUrl" | "username" | "isBlockedByCaller"
+    "userId" | "name" | "avatarUrl" | "username" | "accessLevel" | "isBlockedByCaller"
   > | null;
   /** Added by someone else since the caller last looked. */
   isNew: boolean;
