@@ -53,7 +53,7 @@ const RootNavigator = () => {
       <Stack.Screen name="onboarding" options={{ animation: "fade" }} />
       {/* Shown once the account is gone and its session cleared. */}
       <Stack.Screen name="account-deleted" options={{ animation: "fade", gestureEnabled: false }} />
-      {/* An invite opens here signed out too, sealed until sign-in. */}
+      {/* An invite opens here signed out too, with the two ways in. */}
       <Stack.Screen name="join/[token]" />
       <Stack.Protected guard={__DEV__}>
         <Stack.Screen name="design-kit" />

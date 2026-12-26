@@ -76,6 +76,7 @@ const EventDetailScreen = () => {
       <SafeAreaView className="flex-1 bg-ground">
         <ClosedEvent
           event={event}
+          people={screen.participants}
           closedJustNow={screen.closedJustNow}
           refreshing={screen.refreshing}
           onRefresh={screen.onRefresh}
@@ -138,6 +139,7 @@ const EventDetailScreen = () => {
         header={
           <EventPageHeader
             event={event}
+            people={screen.participants}
             stage={stage}
             now={screen.now}
             isFull={screen.isFull}
@@ -173,6 +175,11 @@ const EventDetailScreen = () => {
                   </View>
                 ) : null}
               </View>
+            </View>
+          ) : stage === "empty" && role === "viewer" ? (
+            <View className="px-5 py-8">
+              <Text className="font-sans text-body text-text">{t("gallery.emptyViewer.title")}</Text>
+              <Text className="mt-1 font-sans text-body text-text-2">{t("gallery.emptyViewer.body")}</Text>
             </View>
           ) : null
         }
