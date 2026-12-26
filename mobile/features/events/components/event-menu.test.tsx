@@ -1,6 +1,7 @@
 import "../testing/native-mocks";
 import { renderWithI18n } from "@/testing/render";
 import { screen, userEvent } from "@testing-library/react-native";
+import type { ComponentProps } from "react";
 import { EventMenu } from "./event-menu";
 
 const handlers = () => ({
@@ -26,6 +27,35 @@ test("an organizer runs the roll from the menu", async () => {
   await user.press(screen.getByRole("button", { name: "End now" }));
   expect(on.onOpenSettings).toHaveBeenCalledTimes(1);
   expect(on.onCut).toHaveBeenCalledTimes(1);
+});
+
+test.each(["organizer", "participant"] as const)("Leave works for a %s, so it isn't gray", async (role) => {
+  await renderWithI18n(<EventMenu role={role} canOpenSettings canCut {...handlers()} />);
+  expect(screen.getByText("Leave the event")).toHaveProp("className", expect.not.stringContaining("text-edge"));
+});
+
+test("Delete is red once it can be used, and gray while it has to wait", async () => {
+  const menu = (deleteWaits: ComponentProps<typeof EventMenu>["deleteWaits"]) => (
+    <EventMenu
+      role="organizer"
+      canOpenSettings
+      canCut={false}
+      canDelete
+      deleteWaits={deleteWaits}
+      onDelete={jest.fn()}
+      {...handlers()}
+    />
+  );
+  await renderWithI18n(menu(null));
+  expect(screen.getByText("Delete the event")).toHaveProp("className", expect.stringContaining("text-pencil"));
+
+  for (const waits of [
+    { reason: "Under review", opensReports: false, needsYou: false },
+    { reason: "1 report to check", opensReports: true, needsYou: true },
+  ]) {
+    await renderWithI18n(menu(waits));
+    expect(screen.getByText("Delete the event")).toHaveProp("className", expect.stringContaining("text-edge"));
+  }
 });
 
 test("an organizer's menu leaves out invite and People, which the footer and band already open", async () => {

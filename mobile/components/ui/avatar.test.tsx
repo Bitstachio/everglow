@@ -19,6 +19,14 @@ test("falls back to the initial when there is no avatar", async () => {
   expect(screen.getByText("A", hidden)).toBeOnTheScreen();
 });
 
+test.each(["caption", "face", "md", "header", "lg", "fill"] as const)(
+  "the initial stays inside a %s portrait with large text",
+  async (size) => {
+    await render(<Avatar userId="user-1" name="Ada" uri={null} size={size} />);
+    expect(screen.getByText("A", hidden)).toHaveProp("allowFontScaling", false);
+  },
+);
+
 test("falls back to the initial when the image fails to load", async () => {
   await render(<Avatar userId="user-1" name="Ada" uri={signedUrl("a")} />);
   await fireEvent(screen.getByTestId("avatar-image", hidden), "error", { nativeEvent: { error: "expired" } });

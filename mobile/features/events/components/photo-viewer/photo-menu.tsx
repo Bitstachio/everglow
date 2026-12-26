@@ -54,6 +54,7 @@ export const PhotoMenu = ({
       {canDelete ? (
         <MenuAction
           first={!onReport && !onBlock}
+          danger
           label={
             isOwn
               ? t("viewer.deleteOwn")

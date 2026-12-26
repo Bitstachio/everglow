@@ -15,7 +15,7 @@ type IndexRowProps = {
   disabled?: boolean;
   /** The first row of an index: a heavier rule above it. */
   first?: boolean;
-  /** A way out, such as Delete the event: the row dims. */
+  /** Has to wait, such as Delete while the event is open: the row dims. Not for a row that works: gray reads as off. */
   muted?: boolean;
   /** Can't be undone, such as Delete account: the row is red. */
   danger?: boolean;
