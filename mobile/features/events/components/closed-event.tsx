@@ -7,7 +7,7 @@ import { IndexRow } from "@/components/ui/index-row";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { MaxTextScale } from "@/constants/text-scale";
 import { formatEventDay, formatEventRange } from "../lib/event-clock";
-import { closedOn, neverOpened } from "../lib/invite-status";
+import { closedOn, neverOpened, photosWereRemoved } from "../lib/invite-status";
 import type { EventParticipantResponseDto, EventResponseDto } from "../types";
 import { EventFaces } from "./event-faces";
 import { EventMenuButton } from "./event-menu-button";
@@ -74,6 +74,9 @@ export const ClosedEvent = ({
                 ? t("closed.edgeCut", { range })
                 : t("closed.edge", { range })}
           </EdgePrint>
+          {photosWereRemoved(event) ? (
+            <Text className="font-sans text-body text-text">{t("closed.photosRemoved")}</Text>
+          ) : null}
         </View>
         <View className="mt-8 px-5">
           <IndexRow

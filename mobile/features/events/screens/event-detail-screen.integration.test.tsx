@@ -1016,22 +1016,22 @@ describe("open (07.4–07.8)", () => {
 });
 
 describe("arriving from an envelope (06.6, 06.7)", () => {
-  test("says which member you are after joining", async () => {
+  test("says you are in after joining", async () => {
     mockUser = { id: "user-2" };
-    mockParams = { id: "event-1", arrival: "joined", place: "2" };
+    mockParams = { id: "event-1", arrival: "joined" };
     await renderScreen({ participants: [organizer, participant], photos: oneFrame });
-    expect(await screen.findByRole("alert")).toHaveTextContent("You’re in the event · 2nd", { exact: false });
+    expect(await screen.findByText("You’re in the event")).toBeOnTheScreen();
   });
 
   test("asks about notes after joining, with the note on the slip's edge instead of under it", async () => {
     mockReadPushPermission.mockResolvedValue("undetermined");
     mockUser = { id: "user-2" };
-    mockParams = { id: "event-1", arrival: "joined", place: "2" };
+    mockParams = { id: "event-1", arrival: "joined" };
     await renderScreen({ participants: [organizer, participant], photos: oneFrame });
 
     expect(await screen.findByText("Want a reminder before photos are removed?")).toBeOnTheScreen();
-    expect(screen.getByText("You’re in the event · 2nd")).toBeOnTheScreen();
-    expect(screen.queryByRole("alert")).not.toBeOnTheScreen();
+    // Once: on the sheet, not under it too.
+    expect(screen.getAllByText("You’re in the event")).toHaveLength(1);
   });
 
   test("says you were already on it", async () => {
@@ -1148,6 +1148,7 @@ describe("closed (07.9)", () => {
 
     expect(await screen.findByText("Closed Thu, 24 Sep")).toBeOnTheScreen();
     expect(screen.getByText("Set for Sun, 18 Oct · never opened")).toBeOnTheScreen();
+    expect(screen.queryByText("Its photos were removed when it closed.")).toBeNull();
     expect(screen.queryByText(/ended early/)).toBeNull();
     expect(screen.getByRole("button", { name: "People, 24" })).toBeOnTheScreen();
 
@@ -1155,6 +1156,17 @@ describe("closed (07.9)", () => {
     await user.press(screen.getByRole("button", { name: "Event menu" }));
     await user.press(screen.getByRole("button", { name: "Delete the event" }));
     expect(await screen.findByText("The name, dates and people go too, for all 24 people.")).toBeOnTheScreen();
+  });
+
+  test("a closed event says its photos are gone, but not while Everglow keeps them for a review", async () => {
+    const gone = "Its photos were removed when it closed.";
+    const { unmount } = await renderScreen({ event: closedEvent(), participants: [organizer] });
+    expect(await screen.findByText(gone)).toBeOnTheScreen();
+    await unmount();
+
+    await renderScreen({ event: { ...closedEvent(), status: "UNDER_REVIEW" }, participants: [organizer] });
+    expect(await screen.findByText("Closed Mon, 21 Sep")).toBeOnTheScreen();
+    expect(screen.queryByText(gone)).toBeNull();
   });
 
   test("a closed event still shows its description", async () => {
@@ -1946,7 +1958,7 @@ describe("adding photos (08)", () => {
 
     expect(await screen.findByText("5 photos didn’t make it.")).toBeOnTheScreen();
     expect(
-      screen.getByText("The event closed while they were sending. The other 20 got in before it did."),
+      screen.getByText("The event closed while they were sending. Its photos were removed when it closed."),
     ).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Send them again" })).not.toBeOnTheScreen();
 

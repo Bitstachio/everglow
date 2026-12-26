@@ -78,7 +78,8 @@
     "edge": "{{range}}",
     "edgeCut": "{{range}} · ended early",
     "edgeNeverOpened": "Set for {{date}} · never opened",
-    "whoWasThere": "Who was there"
+    "whoWasThere": "Who was there",
+    "photosRemoved": "Its photos were removed when it closed."
   },
   "notice": {
     "reviewEdge": "Under review",
@@ -313,7 +314,7 @@
       "offline": "{{count}} didn’t take · offline",
       "waitingOffline": "{{count}} waiting · offline",
       "didntTake": "{{count}} didn’t take",
-      "noRoom": "{{count}} didn’t fit · the event is full",
+      "noRoom": "{{count}} didn’t fit · event full",
       "closed": "{{count}} didn’t make it · event closed",
       "cantAdd": "{{count}} can’t be added"
     },
@@ -377,8 +378,8 @@
     "edge": "Closed {{when}}",
     "title_one": "{{count}} photo didn’t make it.",
     "title_other": "{{count}} photos didn’t make it.",
-    "body_one": "The event closed while they were sending. The other one got in before it did.",
-    "body_other": "The event closed while they were sending. The other {{count}} got in before it did.",
+    "body_one": "The event closed while it was sending.",
+    "body_other": "The event closed while they were sending.",
     "bodyNone_one": "The event closed before it was sent.",
     "bodyNone_other": "The event closed before they were sent.",
     "ok": "Ok"

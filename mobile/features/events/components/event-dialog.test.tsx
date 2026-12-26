@@ -68,8 +68,8 @@ describe("when the picked photos don't all fit", () => {
 });
 
 test.each([
-  [1, "1 photo didn’t make it.", "The event closed before it was sent."],
-  [3, "3 photos didn’t make it.", "The event closed before they were sent."],
+  [1, "1 photo didn’t make it.", "The event closed before it was sent. Its photos were removed when it closed."],
+  [3, "3 photos didn’t make it.", "The event closed before they were sent. Its photos were removed when it closed."],
 ])("says %i didn't go before the event closed", async (count, title, body) => {
   await open({ sheet: "closedSending", closedSending: { count, at: "2026-10-01T10:00:00.000Z", landed: 0 } });
   expect(screen.getByRole("header", { name: title })).toBeOnTheScreen();
