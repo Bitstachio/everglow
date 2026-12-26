@@ -78,6 +78,7 @@
     "justNow": "Closed just now",
     "edge": "{{range}}",
     "edgeCut": "{{range}} · ended early",
+    "edgeNeverOpened": "Set for {{date}} · never opened",
     "whoWasThere": "Who was there"
   },
   "notice": {
@@ -144,6 +145,8 @@
       "title": "Delete the event?",
       "body_one": "The name, dates and people go too. The photos were already removed when it closed.",
       "body_other": "The name, dates and people go too, for all {{count}} people. The photos were already removed when it closed.",
+      "bodyNeverOpened_one": "The name, dates and people go too.",
+      "bodyNeverOpened_other": "The name, dates and people go too, for all {{count}} people.",
       "confirm": "Delete {{title}}",
       "cancel": "Keep it",
       "failed": "Couldn’t delete the event. Try again."
@@ -169,6 +172,7 @@
     "editWhen": {
       "edge": "When it happens",
       "move": "Move to {{day}}",
+      "opensNow": "It opens right away. The date and duration can’t change after that.",
       "people_one": "{{count}} person will see the new date.",
       "people_other": "{{count}} people will see the new date.",
       "failed": "Couldn’t move the date. Try again."
@@ -228,6 +232,7 @@
     "count": "<value>{{count}}</value> / <value>{{limit}}</value>",
     "countUnlimited": "<value>{{count}}</value>",
     "invite": "Invite",
+    "full": "The event is full. No one new can join until someone leaves or is removed.",
     "loadFailed": "Couldn’t open People",
     "you": "{{name}} (you)",
     "youMark": "you",
@@ -253,8 +258,8 @@
     "reported": "The reported photo is removed either way.",
     "keep_one": "Keep their photo",
     "keep_other": "Keep their photos",
-    "keepBody_one": "It stays in the event, still signed by {{name}}",
-    "keepBody_other": "They stay in the event, still signed by {{name}}",
+    "keepBody_one": "Everyone keeps it until the event closes",
+    "keepBody_other": "Everyone keeps them until the event closes",
     "delete_one": "Delete it too",
     "delete_other": "Delete them too",
     "deleteBody_one": "It’s removed for everyone",
@@ -406,6 +411,10 @@
       "emptyTitle": "No matching photos.",
       "emptyBody": "Clear or change filters to see the full gallery.",
       "clear": "Clear filters"
+    },
+    "emptyViewer": {
+      "title": "No photos yet.",
+      "body": "You’re a viewer. An organizer can let you add photos."
     },
     "more": "More",
     "share": "Share",

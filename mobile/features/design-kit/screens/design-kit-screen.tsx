@@ -268,7 +268,7 @@ const DesignKitScreen = () => {
             />
           </View>
           <View accessibilityRole="radiogroup">
-            <OptionRow title="Keep her photos" description="They stay in the event, signed by Leila." selected />
+            <OptionRow title="Keep her photos" description="Everyone keeps them until the event closes." selected />
             <OptionRow title="Delete them too" description="All 31 are removed for everyone." selected={false} />
           </View>
         </Section>

@@ -12,6 +12,8 @@ import { eventStatus, type EventStatus } from "../lib/event-page";
 import type { EventResponseDto } from "../types";
 import { getEventCoverCacheKey } from "./event-cover";
 import { ROLE_KEY } from "../lib/role-labels";
+import { useQueueOnline, useUploadQueue } from "../lib/upload-queue";
+import { notUploadedCount } from "../lib/upload-queue-view";
 
 type EventCardProps = {
   event: EventResponseDto;
@@ -109,6 +111,12 @@ export const EventCard = ({ event, onPress, now: clock, savedAt = null, showUnti
     .filter(Boolean)
     .join(" · ");
 
+  const queue = useUploadQueue(event.id);
+  const online = useQueueOnline();
+  // Only an open event's page has the uploads, to send them from.
+  const notUploaded = event.galleryState === "OPEN" ? notUploadedCount(queue, online) : 0;
+  const notUploadedLine = notUploaded > 0 ? t("event.notUploaded", { count: notUploaded }) : null;
+
   return (
     <Pressable
       testID="event-card"
@@ -119,6 +127,7 @@ export const EventCard = ({ event, onPress, now: clock, savedAt = null, showUnti
       })}
       onPress={onPress}
       className="mx-5 overflow-hidden rounded-paper border border-line bg-sheet active:opacity-80"
+      accessibilityValue={notUploadedLine ? { text: notUploadedLine } : undefined}
     >
       {event.coverUrl ? <CardBackground coverUrl={event.coverUrl} event={event} /> : null}
       <View className="gap-2 p-4">
@@ -132,6 +141,7 @@ export const EventCard = ({ event, onPress, now: clock, savedAt = null, showUnti
         <View className="gap-1">
           <EdgePrint tone={untilLine ? "pencil" : "text"}>{timingLine}</EdgePrint>
           <EdgePrint>{counts}</EdgePrint>
+          {notUploadedLine ? <EdgePrint tone="pencil">{notUploadedLine}</EdgePrint> : null}
         </View>
       </View>
     </Pressable>
