@@ -1,5 +1,4 @@
 import { useMyLimitsQuery } from "@/features/profile/api/queries";
-import { formatDate } from "@/lib/format-date";
 import { useFocusEffect, useNavigation, useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { useWatch } from "react-hook-form";
@@ -8,7 +7,7 @@ import { useLoadFailure } from "@/hooks/use-load-failure";
 import i18n from "@/i18n/instance";
 import { Alert, Keyboard, type TextInput } from "react-native";
 import { useSetNewEventCoverMutation } from "../api/mutations";
-import { calendarDateString, galleryWindow, parseEventDate } from "../lib/new-event";
+import { calendarDateString, galleryWindow, isSameDay, parseEventDate } from "../lib/new-event";
 import { useLeaveUnsaved } from "./use-leave-unsaved";
 import { useNewEventCover } from "./use-new-event-cover";
 import { useNewEventForm } from "./use-new-event-form";
@@ -79,15 +78,6 @@ export const useNewEventScreen = () => {
   const now = new Date();
   const latest = parseEventDate(newEvent?.latestDate ?? calendarDateString(now));
 
-  // Names for the usual lengths; any other length is printed in days.
-  const names = t("duration.names", { returnObjects: true }) as Record<string, string | undefined>;
-  const filmOptions = (newEvent?.galleryWindowOptions ?? []).map((days) => {
-    const name = names[String(days)] ?? t("duration.days", { count: days });
-    return { days, name, accessibilityLabel: t("duration.a11y", { name, count: days }) };
-  });
-
-  const gallery = galleryWindow(date, galleryWindowDays, now);
-
   return {
     // Offline, the first read pauses instead of failing: say so rather than spin.
     status: (loadFailure
@@ -112,10 +102,12 @@ export const useNewEventScreen = () => {
     guestLineRef,
     onNameSubmit: () => guestLineRef.current?.focus(),
     film: {
-      options: filmOptions,
+      options: newEvent?.galleryWindowOptions ?? [],
       selected: galleryWindowDays,
       onSelect: (days: number) => form.setValue("galleryWindowDays", days, { shouldDirty: true }),
-      closes: gallery.closesAt ? formatDate(gallery.closesAt) : null,
+      closesAfter: (days: number) => galleryWindow(date, days, now).closesAt,
+      // An event for today opens as it is created, and its schedule locks (docs/event-quotas.md).
+      opensNow: isSameDay(date, now),
     },
     cover: {
       uri: cover?.uri,
@@ -130,7 +122,6 @@ export const useNewEventScreen = () => {
     when: {
       date,
       latest,
-      galleryWindowDays,
       onChange: (next: Date) => form.setValue("date", next, { shouldDirty: true }),
     },
     leave: {
