@@ -140,6 +140,7 @@ const EventSettingsScreen = () => {
           options={film.options}
           selected={film.selected}
           onSelect={film.onSelect}
+          disabled={film.isSaving}
           removed={
             film.closes ? (
               <Trans
