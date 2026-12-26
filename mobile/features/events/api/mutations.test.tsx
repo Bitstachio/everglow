@@ -57,7 +57,7 @@ test.each([true, false])(
   },
 );
 
-test("joining again forgets that the event was refused after a removal", async () => {
+test("joining opens the event from the answer, also after it was refused for a removal", async () => {
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false, gcTime: 0 } } });
   const refusal = { queryKey: eventsKeys.detail("event-1"), retry: false };
   await client.prefetchQuery({ ...refusal, queryFn: () => Promise.reject(new Error("Not on this event")) });
@@ -68,7 +68,9 @@ test("joining again forgets that the event was refused after a removal", async (
 
   await act(() => result.current.mutateAsync({ invitationUrl: "https://everglow.social/join/k8Qm2" }));
 
-  expect(client.getQueryState(refusal.queryKey)?.status).toBe("pending");
+  // Marked old, so the event also loads again once it is on screen.
+  expect(client.getQueryState(refusal.queryKey)).toMatchObject({ status: "success", error: null, isInvalidated: true });
+  expect(client.getQueryData(refusal.queryKey)).toEqual({ id: "event-1" });
   client.clear();
 });
 
