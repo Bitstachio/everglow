@@ -77,11 +77,16 @@ const EventSettingsScreen = () => {
           <IndexRow label={t("event:settings.invites")} value={screen.invitesValue} />
         </View>
 
+        {screen.scheduleLocked && screen.event.galleryState === "OPEN" ? (
+          <Text className="mt-3.5 font-sans text-body text-text-2">{t("event:settings.scheduleLockedNote")}</Text>
+        ) : null}
+
         <View className="mt-10">
           {screen.onEnd ? <IndexRow first label={t("event:settings.end")} onPress={screen.onEnd} /> : null}
           <IndexRow
             first={!screen.onEnd}
-            muted
+            danger={screen.deleteRow.ready}
+            muted={!screen.deleteRow.ready}
             label={t("event:settings.delete")}
             value={screen.deleteRow.value}
             valueNeedsYou={screen.deleteRow.needsYou}
@@ -89,10 +94,6 @@ const EventSettingsScreen = () => {
             onPress={screen.deleteRow.onPress}
           />
         </View>
-
-        {screen.scheduleLocked && screen.event.galleryState === "OPEN" ? (
-          <Text className="mt-16 font-sans text-body text-text-2">{t("event:settings.scheduleLockedNote")}</Text>
-        ) : null}
       </ScrollView>
 
       <FilmGrain />

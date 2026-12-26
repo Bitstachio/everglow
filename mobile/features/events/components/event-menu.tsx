@@ -65,12 +65,13 @@ export const EventMenu = ({
           testID: "event-menu-delete",
           label: t("menuSheet.delete"),
           icon: Trash,
+          danger: true,
           reason: deleteWaits?.reason,
           reasonNeedsYou: deleteWaits?.needsYou,
           disabled: deleteWaits !== null && !deleteWaits.opensReports,
           onPress: deleteWaits?.opensReports && reports ? reports.onOpen : onDelete,
         },
-      canLeave && { muted: true, label: t("menuSheet.leave"), icon: SignOut, onPress: onLeave },
+      canLeave && { label: t("menuSheet.leave"), icon: SignOut, onPress: onLeave },
     ];
     return (
       <View testID="event-menu">
