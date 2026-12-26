@@ -249,8 +249,8 @@ Registered in `app/global.css` as `--text-*`, with line height and letter spacin
 | `text-body`           | 15   | 20   | 0        | sans          | Running text, list names                        |
 | `text-leader-label`   | 13.5 | 16   | 1.35     | mono-semibold | Leader button labels, uppercase                 |
 | `text-text-button`    | 12.5 | 16   | 1.5      | mono-semibold | Text buttons, uppercase                         |
-| `text-edge-print`     | 10.5 | 14   | 1.26     | mono          | Edge print, uppercase                           |
-| `text-frame-label`    | 9.5  | 12   | 0.95     | mono          | Labels under frames, uppercase                  |
+| `text-edge-print`     | 12   | 16   | 0.6      | mono          | Edge print, uppercase                           |
+| `text-frame-label`    | 11   | 14   | 0        | mono          | Labels under frames, uppercase                  |
 | `text-counter`        | 64   | 64   | 0        | mono-semibold | The frame counter                               |
 | `text-note`           | 28   | 26   | 0        | hand          | Pencil notes, at most one per screen            |
 | `text-seal`           | 54   | 54   | 0        | hand          | The words that seal an invite                   |
@@ -264,7 +264,7 @@ Registered in `app/global.css` as `--text-*`, with line height and letter spacin
 
 Text inputs use the `text-input-*` sizes, which set no line height: on iOS a line height on a `TextInput` makes the first typed letter jump. Give the input a fixed height instead.
 
-A size name must never repeat a colour name: `text-edge` would mean both the 10.5pt size and the `edge` colour, and the colour wins. Hence `text-edge-print` and `text-leader-label`.
+A size name must never repeat a colour name: `text-edge` would mean both the 12pt size and the `edge` colour, and the colour wins. Hence `text-edge-print` and `text-leader-label`.
 
 The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet; new work uses the scale above.
 
