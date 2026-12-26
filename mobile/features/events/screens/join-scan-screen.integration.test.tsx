@@ -1,9 +1,9 @@
-import { mockCameraPermission, mockRequestPermission } from "../testing/native-mocks";
+import { mockCameraPermission, mockReadPermission, mockRequestPermission } from "../testing/native-mocks";
 import { renderWithI18n } from "@/testing/render";
 import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
 // Settings is a native boundary the screen hook reaches.
-import { Animated, Linking } from "react-native";
+import { Animated, AppState, Linking, type AppStateStatus } from "react-native";
 import JoinScanScreen from "./join-scan-screen";
 
 jest.mock("expo-clipboard", () => ({
@@ -141,6 +141,22 @@ describe("06.1 Scan", () => {
 });
 
 describe("06.2 Paste a link", () => {
+  test("reads the permission again on the way back from Settings", async () => {
+    let onChange: (state: AppStateStatus) => void = () => undefined;
+    jest.spyOn(AppState, "addEventListener").mockImplementation((_event, listener) => {
+      onChange = listener as typeof onChange;
+      return { remove: jest.fn() };
+    });
+    mockCameraPermission.mockReturnValue({ granted: false, canAskAgain: false, status: "denied" } as never);
+    await renderWithI18n(<JoinScanScreen />);
+    await press("Open Settings");
+
+    onChange("background");
+    expect(mockReadPermission).not.toHaveBeenCalled();
+    onChange("active");
+    expect(mockReadPermission).toHaveBeenCalledTimes(1);
+  });
+
   test("offers a link found on the clipboard", async () => {
     getClipboard.mockResolvedValue("  https://everglow.social/join/k8Qm2  ");
     await renderWithI18n(<JoinScanScreen />);
