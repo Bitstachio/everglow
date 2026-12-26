@@ -73,6 +73,45 @@ test("marks a closed event and leaves out photos", async () => {
   expect(screen.queryByText(/photos?/)).not.toBeOnTheScreen();
 });
 
+test("says On hold, not Open, while Everglow reviews an event", async () => {
+  const event = buildEvent({
+    title: "Rooftop dinner",
+    status: "UNDER_REVIEW",
+    galleryState: "OPEN",
+    // Its last day: nothing can be added, so no hours are counted.
+    galleryClosesAt: "2026-10-16T17:42:00.000Z",
+    timezone: "America/Halifax",
+    photoCount: 41,
+    usage: { members: 12, storageBytes: "0" },
+  });
+
+  await renderWithI18n(<EventCard event={event} now={NOW} />);
+
+  expect(screen.getByText("On hold")).toBeOnTheScreen();
+  expect(screen.queryByText("Open")).not.toBeOnTheScreen();
+  expect(screen.getByText("41 photos · 12 people")).toBeOnTheScreen();
+  expect(screen.getByLabelText("Rooftop dinner, On hold, Until Fri, 16 Oct")).toBeOnTheScreen();
+});
+
+test("says Suspended and leaves out photos, which are hidden", async () => {
+  const event = buildEvent({
+    title: "Cabin weekend",
+    status: "SUSPENDED",
+    galleryState: "OPEN",
+    galleryClosesAt: "2026-11-06T02:59:59.999Z",
+    timezone: "America/Halifax",
+    photoCount: 0,
+    usage: { members: 12, storageBytes: "0" },
+  });
+
+  await renderWithI18n(<EventCard event={event} now={NOW} />);
+
+  expect(screen.getByText("Suspended")).toBeOnTheScreen();
+  expect(screen.queryByText("Open")).not.toBeOnTheScreen();
+  expect(screen.getByText("12 people")).toBeOnTheScreen();
+  expect(screen.getByLabelText("Cabin weekend, Suspended, Until Thu, 5 Nov")).toBeOnTheScreen();
+});
+
 test("on the limit screen, shows the calendar day the gallery closes, in pencil", async () => {
   const event = buildEvent({
     title: "Friday at Sully’s",
