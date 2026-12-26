@@ -1,5 +1,6 @@
 import { I18nProvider } from "@/providers/i18n-provider";
 import { act, renderHook } from "@testing-library/react-native";
+import { Linking } from "react-native";
 import { useProfileScreen } from "./use-profile-screen";
 
 const mockNavigate = jest.fn();
@@ -16,7 +17,7 @@ jest.mock("expo-router", () => ({
 }));
 let mockSub = "auth0|user-1";
 const mockUseProfileCard = jest.fn((_options?: unknown) => ({
-  card: { title: "Profile · joined Oct 2026", fields: [], accessibilityLabel: "" },
+  card: { title: "Joined Oct 2026", fields: [], accessibilityLabel: "" },
 }));
 const mockStartName = jest.fn();
 const mockStartUsername = jest.fn();
@@ -89,6 +90,13 @@ test.each([
   result.current[handler]();
   expect(mockOpenBrowser).toHaveBeenCalledWith(url);
   expect(mockNavigate).not.toHaveBeenCalled();
+});
+
+test("Contact us starts an email to the website's address", async () => {
+  const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
+  const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
+  result.current.onContactUs();
+  expect(openURL).toHaveBeenCalledWith("mailto:hello@everglow.social");
 });
 
 test("an email and password account opens Auth0's page for Password", async () => {
