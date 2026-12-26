@@ -14,6 +14,7 @@ import { useJoinEventMutation } from "../api/mutations";
 import { useInvitePreviewQuery, usePublicInviteQuery } from "../api/queries";
 import { formatEventDay } from "../lib/event-clock";
 import { firstName } from "../lib/invite";
+import { neverOpened } from "../lib/invite-status";
 import type { InvitePreviewState } from "../types";
 
 /** Why an invite doesn't admit the caller (06.8–06.13): a preview state, or a link that doesn't open. */
@@ -169,6 +170,7 @@ export const useJoinInviteScreen = () => {
     /** The organizer by first name, or null when their profile is gone. API field is still `host`. */
     organizer: data?.host?.name ? firstName(data.host.name) : null,
     memberLimit: data?.memberLimit ?? null,
+    neverOpened: data ? neverOpened(data) : false,
     closedOn: data?.galleryClosesAt ? formatEventDay(data, data.galleryClosesAt) : null,
     loadFailure,
     retryingLoad: preview.isFetching,

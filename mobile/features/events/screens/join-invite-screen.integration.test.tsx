@@ -345,10 +345,25 @@ describe("Refusals", () => {
     expect(screen.getByText("Back to your events")).toHaveProp("className", expect.stringContaining("text-paper-ink"));
   });
 
+  test("an event ended before it opened says so, and has no end date or photos to speak of", async () => {
+    mockPreview.mockImplementation(() =>
+      previewed({
+        state: "EVENT_GALLERY_CLOSED",
+        galleryState: "CLOSED",
+        galleryOpensAt: "2026-12-10T12:00:00.000Z",
+        galleryClosesAt: "2026-11-17T12:00:00.000Z",
+      }),
+    );
+    await renderScreen();
+
+    expect(await screen.findByText("This event ended on Tue, 17 Nov, before it opened.")).toBeOnTheScreen();
+    expect(screen.queryByText("Tue, 17 Nov")).toBeNull();
+  });
+
   test("06.11 closed without a date", async () => {
     mockPreview.mockImplementation(() => previewed({ state: "EVENT_GALLERY_CLOSED", galleryClosesAt: null }));
     await renderScreen();
-    expect(await screen.findByText("This event has closed and its photos were removed.")).toBeOnTheScreen();
+    expect(await screen.findByText("This event has closed.")).toBeOnTheScreen();
   });
 
   test("06.12 joining is on hold while Everglow reviews the roll", async () => {
@@ -605,7 +620,7 @@ describe("Not signed in yet", () => {
     says({ galleryState: "CLOSED" });
     await renderScreen();
 
-    expect(await screen.findByText("This event has closed and its photos were removed.")).toBeOnTheScreen();
+    expect(await screen.findByText("This event has closed.")).toBeOnTheScreen();
     expect(stampText("Closed")).toBeOnTheScreen();
     expect(screen.getByRole("header", { name: "Sam & Jo’s wedding" })).toBeOnTheScreen();
     expect(screen.queryByText("Photos until")).not.toBeOnTheScreen();
@@ -613,11 +628,19 @@ describe("Not signed in yet", () => {
     expect(screen.queryByRole("button", { name: "Back to your events" })).not.toBeOnTheScreen();
   });
 
+  test("a closed event says nothing about photos, since it may have ended before it opened", async () => {
+    says({ galleryState: "CLOSED", date: "2026-12-10" });
+    await renderScreen();
+
+    expect(await screen.findByText("This event has closed.")).toBeOnTheScreen();
+    expect(screen.queryByText(/photos were removed/)).not.toBeOnTheScreen();
+  });
+
   test("Back from a closed event that opened the app goes to the welcome", async () => {
     says({ galleryState: "CLOSED" });
     mockRouter.canGoBack.mockReturnValue(false);
     await renderScreen();
-    await screen.findByText("This event has closed and its photos were removed.");
+    await screen.findByText("This event has closed.");
 
     await userEvent.setup().press(screen.getAllByRole("button", { name: "Back" }).at(-1)!);
     expect(mockRouter.replace).toHaveBeenCalledWith("/login");
