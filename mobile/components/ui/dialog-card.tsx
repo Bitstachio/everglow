@@ -1,5 +1,6 @@
 import { type ReactNode } from "react";
 import { Text, View } from "react-native";
+import { SheetFooter } from "./bottom-sheet/sheet-footer";
 import { EdgePrint } from "./edge-print";
 
 type DialogCardProps = {
@@ -12,14 +13,16 @@ type DialogCardProps = {
   body?: string;
   /** Leaders, primary first. */
   children?: ReactNode;
+  /** The buttons of a dialog that can get taller than a small screen: they stay in view while the rest scrolls. */
+  actions?: ReactNode;
 };
 
 /**
  * The content of a confirmation slip: edge print, a title, what will happen,
  * then the actions. Put it in a `BottomSheet` with `kind="confirm"`.
  */
-export const DialogCard = ({ edge, title, titleMaxScale, body, children }: DialogCardProps) => (
-  <View className="gap-2">
+export const DialogCard = ({ edge, title, titleMaxScale, body, children, actions }: DialogCardProps) => (
+  <View className={`gap-2 ${actions ? "pb-0.5" : ""}`}>
     {edge ? <EdgePrint>{edge}</EdgePrint> : null}
     <Text
       accessibilityRole="header"
@@ -30,5 +33,10 @@ export const DialogCard = ({ edge, title, titleMaxScale, body, children }: Dialo
     </Text>
     {body ? <Text className="font-sans text-body text-text-2">{body}</Text> : null}
     {children ? <View className="gap-2.5 pt-2.5">{children}</View> : null}
+    {actions ? (
+      <SheetFooter>
+        <View className="gap-2.5">{actions}</View>
+      </SheetFooter>
+    ) : null}
   </View>
 );
