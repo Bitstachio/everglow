@@ -110,6 +110,8 @@ describe("06.4 The envelope", () => {
       signal: expect.any(AbortSignal),
       throwOnError: true,
     });
+    // Signed in, the full answer is enough.
+    expect(mockPublicInvite).not.toHaveBeenCalled();
   });
 
   test("06.5 says a viewer envelope lets them look", async () => {
