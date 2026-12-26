@@ -90,7 +90,7 @@ const ReportCheckScreen = () => {
       state="error"
       message={screen.loadFailure.message}
       offline={screen.loadFailure.offline}
-      onRetry={screen.onRetry}
+      onRetry={screen.loadFailure.refused ? undefined : screen.onRetry}
       retrying={screen.retryingLoad}
     />
   ) : screen.isGone ? (
@@ -173,7 +173,7 @@ const ReportCheckScreen = () => {
       <ScrollView className="flex-1" contentContainerClassName="px-5 pb-6 pt-4">
         {body}
       </ScrollView>
-      {actions ? <View className="gap-2.5 px-5 pb-2 pt-3">{actions}</View> : null}
+      {actions ? <View className="gap-2.5 px-5 pb-footer pt-3">{actions}</View> : null}
       <FilmGrain />
       {/* 10.9 departs from its drawing here: a removal confirms first, with the same slips as the roll. */}
       <BottomSheet
