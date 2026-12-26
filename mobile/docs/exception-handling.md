@@ -50,7 +50,9 @@ On every failed response:
    A login that can't be renewed never gets this far unless Auth0 refused it: the
    request interceptor fails the request first, with `createConnectionError`
    offline or `createSignInCheckError` online. Both are `isConnectionError`
-   (nothing was refused, try again); use `isOfflineError` to pick the words. See
+   (nothing was refused, try again); use `isOfflineError` to pick the words. After an action, call
+   `offerSignInAgain(error)` before showing the message, and pass `signInCheck` from
+   `useLoadFailure` to `ScreenState`. See
    [Opening the app](../../docs/authentication.md#12-opening-the-app).
 3. Reject with **`toApiError(error)`** so callers always see an `ApiError`
    (or a safe wrapper), never a raw Axios error.
