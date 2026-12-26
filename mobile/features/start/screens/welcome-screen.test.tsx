@@ -83,7 +83,7 @@ test("after a 401 the welcome opens with the signed-out slip", async () => {
 });
 
 test.each([
-  ["1", /^For your safety, Everglow signs you out after a while\./],
+  ["1", /^For your safety, Everglow can sign you out after a while or after a password change\./],
   ["password", /^Changing your password signs you out\. Use the new one to sign in\./],
 ])("the signed-out slip gives the right reason (signedOut=%s)", async (signedOut, body) => {
   mockParams = { signedOut };
