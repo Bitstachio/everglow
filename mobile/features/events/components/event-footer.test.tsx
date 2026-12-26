@@ -1,6 +1,7 @@
 import "../testing/native-mocks";
 import { renderWithI18n } from "@/testing/render";
 import { screen, userEvent } from "@testing-library/react-native";
+import { MaxTextScale } from "@/constants/text-scale";
 import { EventFooter } from "./event-footer";
 
 const save = { title: "Save all ↓", accessibilityLabel: "Save all photos to Photos", onPress: jest.fn() };
@@ -42,4 +43,22 @@ test("stopped without a right action keeps Save all and the word only", async ()
 
   expect(screen.getAllByRole("button")).toHaveLength(2);
   expect(screen.getByRole("button", { name: "Event full" })).toBeEnabled();
+});
+
+const shutter = { kind: "shutter", addPhotosLabel: "Add photos", busy: false, onAddPhotos: jest.fn() } as const;
+const goes = { title: "Invite", accessibilityLabel: "Invite people", onPress: jest.fn(), forward: true };
+
+test("beside the round button the text stops growing, or the three would overlap", async () => {
+  await renderWithI18n(<EventFooter bottomInset={0} {...shutter} save={save} right={goes} />);
+  for (const words of [save.title, "Invite", "▸"]) {
+    expect(screen.getByText(words, { includeHiddenElements: true })).toHaveProp(
+      "maxFontSizeMultiplier",
+      MaxTextScale.bar,
+    );
+  }
+});
+
+test("an action alone in the footer grows with the phone's text size", async () => {
+  await renderWithI18n(<EventFooter bottomInset={0} kind="viewer" save={save} />);
+  expect(screen.getByText(save.title).props.maxFontSizeMultiplier).toBeUndefined();
 });

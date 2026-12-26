@@ -35,6 +35,8 @@ type ButtonProps = Omit<PressableProps, "children" | "style"> & {
   forward?: boolean;
   /** Surface the button sits on. `paper` for the invite. Default: ground. */
   tone?: ButtonTone;
+  /** Only where the label can't grow without a limit: a value of `MaxTextScale`. */
+  maxFontSizeMultiplier?: number;
 };
 
 const VARIANT_CLASSES: Record<ButtonTone, Record<ButtonVariant, string>> = {
@@ -77,8 +79,13 @@ const GHOST_HIT_SLOP = { top: 3, bottom: 3 };
 /** The one button glyph: "▸" for a button that goes somewhere. */
 export const FORWARD_MARK = "▸";
 
-const ForwardMark = ({ labelClass }: { labelClass: string }) => (
-  <Text importantForAccessibility="no" accessibilityElementsHidden className={`font-mono-semibold ${labelClass}`}>
+const ForwardMark = ({ labelClass, maxScale }: { labelClass: string; maxScale?: number }) => (
+  <Text
+    importantForAccessibility="no"
+    accessibilityElementsHidden
+    maxFontSizeMultiplier={maxScale}
+    className={`font-mono-semibold ${labelClass}`}
+  >
     {FORWARD_MARK}
   </Text>
 );
@@ -100,6 +107,7 @@ export const Button = ({
   disabled = false,
   className = "",
   accessibilityLabel,
+  maxFontSizeMultiplier,
   onLayout,
   ...props
 }: ButtonProps) => {
@@ -146,10 +154,14 @@ export const Button = ({
       ) : (
         <View className="shrink flex-row items-center gap-3">
           {leadingIcon ? <AppIcon icon={leadingIcon} size="sm" color={tint} /> : null}
-          <Text numberOfLines={2} className={`shrink text-center font-mono-semibold uppercase ${labelClass}`}>
+          <Text
+            numberOfLines={2}
+            maxFontSizeMultiplier={maxFontSizeMultiplier}
+            className={`shrink text-center font-mono-semibold uppercase ${labelClass}`}
+          >
             {title}
           </Text>
-          {forward ? <ForwardMark labelClass={labelClass} /> : null}
+          {forward ? <ForwardMark labelClass={labelClass} maxScale={maxFontSizeMultiplier} /> : null}
         </View>
       )}
     </Pressable>
