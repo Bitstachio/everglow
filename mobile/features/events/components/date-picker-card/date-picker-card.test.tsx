@@ -63,11 +63,12 @@ test("shows the chosen month's name over its days", async () => {
   expect(screen.getByRole("button", { name: "Previous month" })).toBeEnabled();
 });
 
-test("wraps a long month name with space before the step arrows instead of truncating the year", async () => {
+test("keeps a long month name on one line with space before the step arrows", async () => {
   await renderDialog({ day: new Date(2027, 8, 5), latest: new Date(2027, 10, 30) });
 
   const heading = screen.getByText("September 2027");
-  expect(heading).not.toHaveProp("numberOfLines", 1);
+  expect(heading).toHaveProp("numberOfLines", 1);
+  expect(heading).toHaveProp("adjustsFontSizeToFit", true);
   expect(heading).toHaveProp("className", expect.stringMatching(/\bmin-w-0\b/));
   expect(heading).toHaveProp("className", expect.stringMatching(/\bflex-1\b/));
   expect(heading.parent).toHaveProp("className", expect.stringMatching(/\bgap-3\b/));
