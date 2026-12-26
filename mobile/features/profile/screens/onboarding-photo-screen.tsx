@@ -25,7 +25,7 @@ const OnboardingPhotoScreen = () => {
         backLabel={t("common:actions.back")}
         action={
           <View>
-            <Button title={t("photo.skip")} variant="ghost" fullWidth={false} onPress={skip} />
+            <Button title={t("photo.skip")} variant="ghost" fullWidth={false} className="-mr-2" onPress={skip} />
           </View>
         }
       />

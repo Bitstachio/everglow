@@ -27,6 +27,7 @@ const mockLeave = jest.fn();
 const mockDeactivate = jest.fn();
 const mockRemoveEvent = jest.fn();
 const mockDismissAll = jest.fn();
+const mockDismissTo = jest.fn();
 const mockRemoveParticipant = jest.fn();
 const mockCreateUploadUrls = jest.fn();
 const mockConfirmUploads = jest.fn();
@@ -77,7 +78,7 @@ jest.mock("@/lib/api/generated", () => ({
 jest.mock("@/hooks/use-reduce-motion", () => ({ useReduceMotion: () => true }));
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: mockUser }) }));
 jest.mock("expo-router", () => ({
-  router: { setParams: jest.fn() },
+  router: { setParams: jest.fn(), dismissTo: (...args: unknown[]) => mockDismissTo(...args) },
   useRouter: () => ({
     back: mockBack,
     replace: mockReplace,
@@ -280,13 +281,21 @@ const pickPhotos = (count: number) =>
 
 const oneFrame = [buildPhoto({ createdAt: fromNow(-DAY) })];
 
+/**
+ * The native dismiss iOS sends once a sheet has gone. Read it before the press that closes the
+ * sheet: on a slow computer the sheet can be off the page right after that press.
+ */
+const nativeDismissOf = (testID: string): (() => void) =>
+  screen.getByTestId(testID, { includeHiddenElements: true }).props.onDismiss;
+
 /** Save all, through the slip that asks whether to include the caller's own frames. */
 const saveAll = async (user: ReturnType<typeof userEvent.setup>, { includeMine = true } = {}) => {
   await user.press(await screen.findByRole("button", { name: "Save all photos to Photos" }));
   const include = await screen.findByRole("checkbox", { name: /^Include \d+ you added$/ });
   if (includeMine) await user.press(include);
+  const nativeDismiss = nativeDismissOf("save-event-dialog");
   await user.press(screen.getByRole("button", { name: /^Save \d+$/ }));
-  await act(async () => screen.getByTestId("save-event-dialog", { includeHiddenElements: true }).props.onDismiss());
+  await act(async () => nativeDismiss());
 };
 
 beforeEach(() => {
@@ -1247,17 +1256,33 @@ describe("adding photos (08)", () => {
     expect(options).toMatchObject({ allowsMultipleSelection: true, mediaTypes: ["images"] });
   });
 
-  test("shows developing until the picker hands the photos over, and clears it on cancel", async () => {
+  test("says it is getting the photos until the picker hands the photos over, and clears it on cancel", async () => {
     const picked = deferred<unknown>();
     mockLaunchLibrary.mockReturnValue(picked.promise);
     await renderScreen();
     await screen.findByText("Weekend meetup");
     await userEvent.setup().press(screen.getByRole("button", { name: "Add photos" }));
 
-    expect(await screen.findByText("Uploading…")).toBeOnTheScreen();
+    expect(await screen.findByText("Getting photos…")).toBeOnTheScreen();
+    expect(screen.queryByText(/Uploading/)).not.toBeOnTheScreen();
     picked.resolve({ canceled: true, assets: null });
 
     expect(await screen.findByRole("button", { name: "Add photos" })).toBeEnabled();
+    expect(mockCreateUploadUrls).not.toHaveBeenCalled();
+  });
+
+  test("says why photos the phone couldn't hand over weren't added", async () => {
+    mockLaunchLibrary.mockRejectedValue(new Error("Failed to read picked image"));
+    await renderScreen();
+    await screen.findByText("Weekend meetup");
+    await userEvent.setup().press(screen.getByRole("button", { name: "Add photos" }));
+
+    expect(
+      await screen.findByText(
+        "Couldn’t open what you picked. If it’s only in iCloud, check your connection and try again.",
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Add photos" })).toBeEnabled();
     expect(mockCreateUploadUrls).not.toHaveBeenCalled();
   });
 
@@ -1631,9 +1656,9 @@ describe("adding photos (08)", () => {
 
     expect(await screen.findByText("No space for these.")).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: /^Send/ })).not.toBeOnTheScreen();
-    await user.press(screen.getByRole("button", { name: "Pick again" }));
     // A finished JS animation is not proof that iOS dismissed its native modal.
-    const nativeDismiss = screen.getByTestId("event-dialog", { includeHiddenElements: true }).props.onDismiss;
+    const nativeDismiss = nativeDismissOf("event-dialog");
+    await user.press(screen.getByRole("button", { name: "Pick again" }));
     await waitFor(() => expect(screen.queryByTestId("event-dialog", { includeHiddenElements: true })).toBeNull());
     expect(mockLaunchLibrary).toHaveBeenCalledTimes(1);
     await act(async () => nativeDismiss());
@@ -1819,10 +1844,7 @@ describe("saving and deleting photos", () => {
   test("Save all continues after a library write fails and cleans both temporary files", async () => {
     await renderScreen({ photos: [buildPhoto({ id: "photo-2" }), buildPhoto()] });
     mockCreateAsset.mockRejectedValueOnce(new Error("library write failed"));
-    await userEvent.setup().press(await screen.findByRole("button", { name: "Save all photos to Photos" }));
-    await userEvent.setup().press(await screen.findByRole("checkbox", { name: "Include 2 you added" }));
-    await userEvent.setup().press(screen.getByRole("button", { name: "Save 2" }));
-    await act(async () => screen.getByTestId("save-event-dialog", { includeHiddenElements: true }).props.onDismiss());
+    await saveAll(userEvent.setup());
     expect(await screen.findByText("1 of 2 saved. The rest didn’t save; try again.")).toBeOnTheScreen();
     expect(mockCreateAsset).toHaveBeenCalledTimes(2);
     expect(mockDeleteDownload).toHaveBeenCalledTimes(2);
@@ -1935,11 +1957,7 @@ describe("saving and deleting photos", () => {
       photos: [buildPhoto({ id: "photo-2", url: "https://cdn.example.com/2.jpg" }), buildPhoto()],
     });
     await screen.findByLabelText("Photo 2, by You");
-    await userEvent.setup().press(screen.getByRole("button", { name: "Save all photos to Photos" }));
-
-    await userEvent.setup().press(await screen.findByRole("checkbox", { name: "Include 2 you added" }));
-    await userEvent.setup().press(screen.getByRole("button", { name: "Save 2" }));
-    await act(async () => screen.getByTestId("save-event-dialog", { includeHiddenElements: true }).props.onDismiss());
+    await saveAll(userEvent.setup());
     expect(await screen.findByText("2 photos saved to Photos.")).toBeOnTheScreen();
     expect(mockDownloadFile).toHaveBeenCalledWith(
       "https://cdn.example.com/2.jpg",
@@ -2194,8 +2212,9 @@ describe("saving and deleting photos", () => {
 
     mockDetailResponses({ photos: [] });
     await user.press(screen.getAllByRole("button", { name: "More" })[0]);
+    const nativeDismiss = nativeDismissOf("photo-menu-dialog");
     await user.press(screen.getByRole("button", { name: "Delete for everyone" }));
-    await act(async () => screen.getByTestId("photo-menu-dialog", { includeHiddenElements: true }).props.onDismiss());
+    await act(async () => nativeDismiss());
     await user.press(await screen.findByRole("button", { name: "Delete it" }));
 
     await waitFor(() =>
@@ -2248,6 +2267,26 @@ const leaveSlipCloser = () => {
 };
 
 describe("people and the menu", () => {
+  test.each([
+    [
+      "created it",
+      "user-2",
+      "You can’t join again while Everglow is reviewing it. It still counts as one of your events until it closes.",
+    ],
+    ["didn't create it", "user-1", "You can’t join again while Everglow is reviewing it."],
+  ])("leaving an event on hold, someone who %s", async (_, creatorId, words) => {
+    mockUser = { id: "user-2" };
+    await renderScreen({
+      event: openEvent({ creatorId, status: "UNDER_REVIEW" }),
+      participants: [organizer, participant],
+      photos: oneFrame,
+    });
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Event menu" }));
+    await user.press(screen.getByRole("button", { name: "Leave the event" }));
+    expect(await screen.findByText(words)).toBeOnTheScreen();
+  });
+
   test("a participant leaves the roll from the menu", async () => {
     mockUser = { id: "user-2" };
     const client = await renderScreen({ participants: [organizer, participant], photos: oneFrame });
@@ -2727,7 +2766,7 @@ describe("opening an event Home already lists", () => {
     mockGetParticipants.mockRejectedValue(refused);
     await openFromHome();
 
-    expect(await screen.findByRole("header", { name: "Couldn’t load this event" })).toBeOnTheScreen();
+    expect(await screen.findByRole("header", { name: "You can’t open this event" })).toBeOnTheScreen();
     expect(screen.queryByText("Weekend meetup")).not.toBeOnTheScreen();
   });
 });
@@ -2789,9 +2828,12 @@ test.each([403, 404])("an event that answers %i says so after one request", asyn
     </QueryClientProvider>,
   );
 
-  expect(await screen.findByRole("header", { name: "Couldn’t load this event" })).toBeOnTheScreen();
+  expect(await screen.findByRole("header", { name: "You can’t open this event" })).toBeOnTheScreen();
   expect(screen.queryByText("Weekend meetup")).not.toBeOnTheScreen();
   expect(mockFindOne).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Back to your events" }));
+  expect(mockDismissTo).toHaveBeenCalledWith("/events");
 });
 
 test.each([403, 404])("a refresh the server answers with %i takes the event off the page", async (status) => {
@@ -2803,7 +2845,7 @@ test.each([403, 404])("a refresh the server answers with %i takes the event off 
   mockGetParticipants.mockRejectedValue(refused);
   await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
 
-  expect(await screen.findByRole("header", { name: "Couldn’t load this event" })).toBeOnTheScreen();
+  expect(await screen.findByRole("header", { name: "You can’t open this event" })).toBeOnTheScreen();
   expect(screen.queryByText("Weekend meetup")).not.toBeOnTheScreen();
 });
 
@@ -3258,8 +3300,9 @@ describe("chapter 09 gallery", () => {
     expect(screen.getByText("Save this photo?")).toBeOnTheScreen();
     await user.press(screen.getByRole("checkbox", { name: "Include 1 you added" }));
     mockCreateAsset.mockRejectedValueOnce(new Error("full"));
+    const nativeDismiss = nativeDismissOf("save-event-dialog");
     await user.press(screen.getByRole("button", { name: "Save 2" }));
-    await act(async () => screen.getByTestId("save-event-dialog", { includeHiddenElements: true }).props.onDismiss());
+    await act(async () => nativeDismiss());
     await user.press(await screen.findByRole("button", { name: "Retry 1 unsaved" }));
     expect(await screen.findByText("Saved to Photos.")).toBeOnTheScreen();
     expect(mockCreateAsset).toHaveBeenCalledTimes(3);
@@ -3496,6 +3539,8 @@ describe("chapter 09 gallery", () => {
     mockListPhotos
       .mockResolvedValueOnce({ data: { data: { items: mixed, nextCursor: "later" } } })
       .mockRejectedValueOnce(new Error("offline"));
+    // A short word, under 44 points wide without the space around it.
+    expect(screen.getByRole("button", { name: "All" }).props.hitSlop).toEqual({ top: 3, bottom: 3, left: 8 });
     await user.press(screen.getByRole("button", { name: "All" }));
     expect(await screen.findByText("Couldn’t load the photos. Try again.")).toBeOnTheScreen();
     expect(screen.getByText("2 marked · 1 yours")).toBeOnTheScreen();

@@ -14,6 +14,8 @@ jest.mock("expo-router", () => ({
   router: { replace: (href: unknown) => mockReplace(href), navigate: (href: unknown) => mockNavigate(href) },
   useLocalSearchParams: () => mockParams,
 }));
+let mockUnsentCount = 0;
+jest.mock("@/features/events/lib/upload-queue", () => ({ useUnsentPhotoCount: () => mockUnsentCount }));
 const mockLogout = jest.fn();
 let mockAuthLoading = false;
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ logout: mockLogout, isLoading: mockAuthLoading }) }));
@@ -24,6 +26,7 @@ jest.mock("../hooks/use-profile-card", () => ({
 }));
 
 const mockDeleteScreen = {
+  unsentCount: 0,
   photos: null as "KEEP" | "DELETE" | null,
   rolls: [
     { id: "e1", title: "Nadia turns 30", fate: "HANDED_OVER" as const },
@@ -55,6 +58,8 @@ const renderScreen = (ui: React.ReactElement) =>
 beforeEach(() => {
   jest.clearAllMocks();
   mockAuthLoading = false;
+  mockUnsentCount = 0;
+  mockDeleteScreen.unsentCount = 0;
   mockDeleteScreen.photos = null;
   mockDeleteScreen.showEvents = true;
   mockDeleteScreen.eventsFailure = null;
@@ -120,6 +125,12 @@ describe("14.11 Delete account", () => {
     ).toBeOnTheScreen();
   });
 
+  test("says how many waiting photos won't be added", async () => {
+    mockDeleteScreen.unsentCount = 3;
+    await renderScreen(<DeleteAccountScreen />);
+    expect(screen.getByText("3 photos are still waiting to be added, and won’t be.")).toBeOnTheScreen();
+  });
+
   test("the leader waits while the account is being deleted", async () => {
     mockDeleteScreen.photos = "DELETE";
     mockDeleteScreen.isDeleting = true;
@@ -154,6 +165,12 @@ describe("14.13 Suspended account", () => {
     expect(screen.getByText("Account suspended")).toBeOnTheScreen();
     expect(screen.getByRole("header", { name: "Your account is\non hold." })).toBeOnTheScreen();
     expect(screen.getByLabelText("Your profile: Ada, @ada")).toBeOnTheScreen();
+  });
+
+  test("says how many waiting photos signing out drops", async () => {
+    mockUnsentCount = 1;
+    await renderScreen(<AccountSuspendedScreen />);
+    expect(screen.getByText("1 photo is still waiting to be added, and won’t be if you sign out.")).toBeOnTheScreen();
   });
 
   test("gives the address the terms promise, and starts an email to it", async () => {
