@@ -10,8 +10,6 @@ type MenuActionProps = {
   /** What waits for the person there, after the label and in yellow: "1 to check". */
   toDo?: string;
   onPress: () => void;
-  /** A way out, such as Block or Leave the roll: the label dims. */
-  muted?: boolean;
   /** Why it doesn't do what it says yet, under the label, which dims. */
   reason?: string;
   /** The reason is something for the person to do: it's yellow. */
@@ -28,14 +26,14 @@ export const MenuAction = ({
   icon,
   toDo,
   onPress,
-  muted = false,
   reason,
   reasonNeedsYou = false,
   disabled = false,
   first = false,
   testID,
 }: MenuActionProps) => {
-  const dim = muted || reason !== undefined;
+  // Gray means it can't be used, so nothing but a reason to wait dims a row.
+  const dim = reason !== undefined;
   const name = toDo ? `${label} · ${toDo}` : label;
   return (
     <Pressable

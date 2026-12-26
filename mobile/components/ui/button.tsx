@@ -1,4 +1,5 @@
 import { AppIcon } from "@/components/ui/app-icon";
+import { ArrowMark } from "@/components/ui/arrow-mark";
 import { Spinner } from "@/components/ui/spinner";
 import i18n from "@/i18n/instance";
 import { colorTokens, type ColorTokenName } from "@/theme/tokens";
@@ -30,7 +31,7 @@ type ButtonProps = Omit<PressableProps, "children" | "style"> & {
   /**
    * The button goes somewhere (another screen, a sheet of options): draw "▸"
    * after the label. Buttons that act in place carry no mark. Decorative; the
-   * glyph is never part of the label.
+   * arrow is never part of the label.
    */
   forward?: boolean;
   /** Surface the button sits on. `paper` for the invite. Default: ground. */
@@ -75,20 +76,6 @@ const ICON_TOKEN: Record<ButtonTone, Record<ButtonVariant, ColorTokenName>> = {
 };
 
 const GHOST_HIT_SLOP = { top: 3, bottom: 3 };
-
-/** The one button glyph: "▸" for a button that goes somewhere. */
-export const FORWARD_MARK = "▸";
-
-const ForwardMark = ({ labelClass, maxScale }: { labelClass: string; maxScale?: number }) => (
-  <Text
-    importantForAccessibility="no"
-    accessibilityElementsHidden
-    maxFontSizeMultiplier={maxScale}
-    className={`font-mono-semibold ${labelClass}`}
-  >
-    {FORWARD_MARK}
-  </Text>
-);
 
 /**
  * Full-width action bar with a centered mono uppercase label. It never changes
@@ -161,7 +148,14 @@ export const Button = ({
           >
             {title}
           </Text>
-          {forward ? <ForwardMark labelClass={labelClass} maxScale={maxFontSizeMultiplier} /> : null}
+          {forward ? (
+            <ArrowMark
+              shape="forward"
+              textClass={labelClass}
+              maxFontSizeMultiplier={maxFontSizeMultiplier}
+              color={tint}
+            />
+          ) : null}
         </View>
       )}
     </Pressable>
