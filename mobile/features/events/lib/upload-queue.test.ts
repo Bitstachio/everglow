@@ -22,6 +22,7 @@ import {
 } from "./upload-queue";
 import { releaseUploadFile } from "./upload-queue-storage";
 import { runAccountCleared } from "@/lib/account-cleared";
+import { onlineManager } from "@tanstack/react-query";
 
 type Upload = (
   eventId: string,
@@ -50,6 +51,12 @@ let mockConnectionListener: ((state: { isConnected: boolean; isInternetReachable
 
 jest.mock("../api/upload-event-photos", () => ({
   uploadEventPhotos: (...args: Parameters<Upload>) => mockUpload(...args),
+}));
+// What keeps the screen on right now.
+const mockAwake = new Set<string>();
+jest.mock("expo-keep-awake", () => ({
+  activateKeepAwakeAsync: async (tag: string) => void mockAwake.add(tag),
+  deactivateKeepAwake: async (tag: string) => void mockAwake.delete(tag),
 }));
 const mockFetchConnection = jest.fn();
 jest.mock("@react-native-community/netinfo", () => ({
@@ -85,6 +92,7 @@ const settle = jest.fn().mockResolvedValue(undefined);
 const flush = () => new Promise<void>((resolve) => setImmediate(() => resolve()));
 
 beforeEach(() => {
+  mockAwake.clear();
   clearUploadQueues();
   mockUpload.mockReset().mockImplementation(uploadAll);
   settle.mockReset().mockResolvedValue(undefined);
@@ -93,6 +101,45 @@ beforeEach(() => {
   mockFetchConnection.mockReset().mockResolvedValue({ isConnected: true, isInternetReachable: true });
   // Every test starts online; the connection state is the module's, like the phone's.
   mockConnectionListener?.({ isConnected: true });
+});
+
+test.each([
+  ["uploaded", { kind: "uploaded" as const, photoId: "p" }],
+  ["not uploaded", { kind: "failed" as const, reason: "refused" as const }],
+  // Waits a moment before its next try, or for Retry.
+  ["dropped", { kind: "failed" as const, reason: "connection" as const }],
+])("the screen stays on until the photos are %s", async (_name, outcome) => {
+  let finish = () => {};
+  mockUpload.mockImplementationOnce(async (_eventId, _files, { onFile }) => {
+    await new Promise<void>((resolve) => (finish = resolve));
+    onFile(0, outcome);
+  });
+  addToQueue("event-1", [item("a")], settle);
+  await flush();
+  expect(mockAwake.size).toBe(1);
+  finish();
+  await flush();
+  expect(mockAwake.size).toBe(0);
+});
+
+test("a photo whose upload waits out a dropped connection lets the screen turn off meanwhile", async () => {
+  // As on iOS: the upload neither fails nor ends while the phone is offline.
+  mockUpload.mockReturnValueOnce(new Promise(() => {}));
+  addToQueue("event-1", [item("a")], settle);
+  expect(mockAwake.size).toBe(1);
+  onlineManager.setOnline(false);
+  expect(getQueue("event-1").running).toBe(true);
+  expect(mockAwake.size).toBe(0);
+  onlineManager.setOnline(true);
+  expect(mockAwake.size).toBe(1);
+});
+
+test("photos waiting for a connection let the screen turn off", async () => {
+  mockConnectionListener?.({ isConnected: false });
+  addToQueue("event-1", [item("a")], settle);
+  await flush();
+  expect(getQueue("event-1").items[0]?.status).toEqual({ kind: "waiting" });
+  expect(mockAwake.size).toBe(0);
 });
 
 test("sends what can go, refreshes the roll, then drops the developed photos", async () => {

@@ -39,7 +39,8 @@
   "closed": {
     "stamp": "Closed",
     "stampLine": "No new guests",
-    "body": "The event closed on <value>{{date}}</value> and its photos were removed, so no one new can join."
+    "body": "The event closed on <value>{{date}}</value> and its photos were removed, so no one new can join.",
+    "bodyNeverOpened": "The event ended on <value>{{date}}</value>, before it opened, so no one new can join."
   },
   "onHold": {
     "stamp": "On hold",

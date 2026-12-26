@@ -73,7 +73,7 @@ const InviteScreen = () => {
           <Text className="mt-8 px-5 font-sans text-body text-paper-ink-2">
             <Trans
               t={t}
-              i18nKey={`${shut.state}.body`}
+              i18nKey={shut.body}
               values={{ date: shut.date }}
               components={{ value: <Text className="font-sans-semibold text-paper-ink" /> }}
             />

@@ -92,12 +92,12 @@
   --text-body--line-height: calc(20 / 15);
   --text-name: 16px;
   --text-name--line-height: calc(20 / 16);
-  --text-edge-print: 10.5px;
-  --text-edge-print--line-height: calc(14 / 10.5);
-  --text-edge-print--letter-spacing: 1.26px;
-  --text-frame-label: 9.5px;
-  --text-frame-label--line-height: calc(12 / 9.5);
-  --text-frame-label--letter-spacing: 0.95px;
+  --text-edge-print: 12px;
+  --text-edge-print--line-height: calc(16 / 12);
+  --text-edge-print--letter-spacing: 0.6px;
+  --text-frame-label: 11px;
+  --text-frame-label--line-height: calc(14 / 11);
+  --text-frame-label--letter-spacing: 0px;
   --text-leader-label: 13.5px;
   --text-leader-label--line-height: calc(16 / 13.5);
   --text-leader-label--letter-spacing: 1.35px;
