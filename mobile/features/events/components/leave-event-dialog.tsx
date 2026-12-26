@@ -3,6 +3,7 @@ import { OptionRow } from "@/components/ui/option-row";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import type { InviteState } from "../lib/invite-status";
 import { asksAboutPhotos } from "../lib/leave-event";
 import type { MemberPhotos } from "../types";
 
@@ -10,7 +11,10 @@ type LeaveEventDialogProps = {
   rollTitle: string;
   /** Frames this member added. */
   frameCount: number;
-  closed: boolean;
+  /** Whether an invite would let them back in. */
+  invite: InviteState;
+  /** They created it, so it keeps one of their places until it closes (docs/event-quotas.md). */
+  countsAsYours: boolean;
   photos: MemberPhotos;
   error: string | null;
   isLeaving: boolean;
@@ -19,11 +23,19 @@ type LeaveEventDialogProps = {
   onStay: () => void;
 };
 
+const RETURN_KEYS = {
+  open: "leave.return",
+  onHold: "leave.returnOnHold",
+  suspended: "leave.returnSuspended",
+  closed: "leave.bodyClosed",
+} as const;
+
 /** What happens to the frames you added, then leave or stay. */
 export const LeaveEventDialog = ({
   rollTitle,
   frameCount,
-  closed,
+  invite,
+  countsAsYours,
   photos,
   error,
   isLeaving,
@@ -32,13 +44,14 @@ export const LeaveEventDialog = ({
   onStay,
 }: LeaveEventDialogProps) => {
   const { t } = useTranslation("event");
-  const asks = asksAboutPhotos(frameCount, closed);
+  const asks = asksAboutPhotos(frameCount, invite === "closed");
+  const after = [t(RETURN_KEYS[invite]), countsAsYours ? t("leave.stillCounts") : null].filter(Boolean).join(" ");
 
   return (
     <DialogCard
       edge={asks ? t("leave.edge", { title: rollTitle }) : undefined}
       title={asks ? t("leave.photosTitle", { count: frameCount }) : t("leave.title", { title: rollTitle })}
-      body={asks ? undefined : closed ? t("leave.bodyClosed") : t("leave.return")}
+      body={asks ? undefined : after}
     >
       {asks ? (
         // As drawn (13.2): the choices sit right under the title, and the line about coming back has room below.
@@ -59,7 +72,7 @@ export const LeaveEventDialog = ({
               onPress={() => onChoose("DELETE")}
             />
           </View>
-          <Text className="mb-2 mt-3 font-sans text-body text-text-2">{t("leave.return")}</Text>
+          <Text className="mb-2 mt-3 font-sans text-body text-text-2">{after}</Text>
         </View>
       ) : null}
       {error ? (
