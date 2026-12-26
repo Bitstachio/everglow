@@ -35,8 +35,9 @@ export const PhotoCropModal = ({ photo, shape, isSaving = false, onCancel, onUse
   const insets = useSafeAreaInsets();
   const round = shape === "round";
   const frameWidth = screenWidth - 2 * FRAME_GUTTER;
+  const roundDiameter = Math.min(2 * ROUND_CROP_RADIUS, frameWidth);
   const frame: Size = round
-    ? { width: 2 * ROUND_CROP_RADIUS, height: 2 * ROUND_CROP_RADIUS }
+    ? { width: roundDiameter, height: roundDiameter }
     : { width: frameWidth, height: (frameWidth * shape.aspect[1]) / shape.aspect[0] };
   const placement = useRef<{ area: Size; transform: CropTransform } | null>(null);
 
@@ -72,7 +73,7 @@ export const PhotoCropModal = ({ photo, shape, isSaving = false, onCancel, onUse
           className="flex-1"
           style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}
         >
-          <View className="h-14 flex-row items-center justify-between px-3">
+          <View className="min-h-14 flex-row items-center justify-between px-3 py-1.5">
             <View>
               <Button
                 title={t("actions.cancel")}
