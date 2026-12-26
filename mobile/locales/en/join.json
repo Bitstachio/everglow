@@ -8,11 +8,12 @@
     "cameraOff": "The camera is off",
     "allowCamera": "Allow the camera"
   },
+  "notAnInvite": "There’s no Everglow invite in that.",
   "paste": {
     "edge": "Paste a link",
     "title": "From a message?",
     "label": "Invite link",
-    "placeholder": "everglow.social/join/…",
+    "placeholder": "everglow.social/join?code=…",
     "fromClipboard": "Found on your clipboard",
     "open": "Open the invite"
   },

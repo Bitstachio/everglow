@@ -1,7 +1,7 @@
 import "../testing/native-mocks";
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, render, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 // eslint-disable-next-line no-restricted-imports
 import { Alert } from "react-native";
 import EventSettingsScreen from "./event-settings-screen";
@@ -199,12 +199,14 @@ test("upcoming: every schedule row can still change", async () => {
   await renderScreen(event);
 
   expect(await screen.findByText("Event settings")).toBeOnTheScreen();
-  expect(screen.getByText(event.title)).toBeOnTheScreen();
+  expect(screen.getByRole("header", { name: event.title })).toBeOnTheScreen();
   expect(screen.getByText(`Opens ${formatDate(event.date)}`)).toBeOnTheScreen();
 
   expect(screen.getByRole("button", { name: `Name, ${event.title}` })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Cover, Add" })).toBeOnTheScreen();
-  expect(screen.getByRole("button", { name: "Note for guests, Add" })).toBeOnTheScreen();
+  const description = screen.getByRole("button", { name: "Description, Add" });
+  // Nobody wrote "Add", so it looks like the cover's.
+  expect(within(description).getByText("Add")).toHaveProp("className", expect.stringContaining("uppercase"));
   expect(screen.getByRole("button", { name: `When, ${formatDate(event.date)}` })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Duration, 7 days" })).toBeOnTheScreen();
   expect(screen.getByLabelText("Storage, 0 of 3 GB")).toBeOnTheScreen();
@@ -228,7 +230,8 @@ test("open: date and film are locked and explain why", async () => {
     await screen.findByText(`Open · until ${formatDate(event.galleryClosesAt!, new Date(), event.timezone)}`),
   ).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Cover, Change" })).toBeOnTheScreen();
-  expect(screen.getByRole("button", { name: "Note for guests, Black tie" })).toBeOnTheScreen();
+  const description = screen.getByRole("button", { name: "Description, Black tie" });
+  expect(within(description).getByText("Black tie")).toHaveProp("className", expect.stringContaining("text-body"));
   expect(screen.getByLabelText(`When, ${formatDate(event.date)} · locked`)).toBeOnTheScreen();
   expect(screen.getByLabelText("Duration, 30 days · locked")).toBeOnTheScreen();
   expect(screen.getByText(/locked once the event opens/)).toBeOnTheScreen();
@@ -290,9 +293,9 @@ test("a note saved blank is removed", async () => {
   mockUpdate.mockResolvedValue({ data: { data: { ...event, description: null } } });
   const user = userEvent.setup();
 
-  await user.press(await screen.findByRole("button", { name: "Note for guests, An afternoon with friends" }));
+  await user.press(await screen.findByRole("button", { name: "Description, An afternoon with friends" }));
   expect(await screen.findByText("Leave it blank to remove it.")).toBeOnTheScreen();
-  await user.clear(screen.getByLabelText("Note for guests, optional"));
+  await user.clear(screen.getByLabelText("Description, optional"));
   await user.press(screen.getByRole("button", { name: "Save" }));
 
   await waitFor(() =>

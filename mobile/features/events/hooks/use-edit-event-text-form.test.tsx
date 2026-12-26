@@ -110,7 +110,7 @@ describe("the name", () => {
   });
 });
 
-describe("the note for guests", () => {
+describe("the description", () => {
   test("is saved trimmed", async () => {
     await renderNote();
     const user = userEvent.setup();
@@ -136,6 +136,6 @@ describe("the note for guests", () => {
     const user = userEvent.setup();
     await user.paste(screen.getByLabelText("Text"), " please");
     await save(user);
-    expect(await screen.findByText("Couldn’t update the note. Try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("Couldn’t update the description. Try again.")).toBeOnTheScreen();
   });
 });
