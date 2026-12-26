@@ -56,3 +56,12 @@ test.each([
     }
   },
 );
+
+test("removes Android font padding and centers the input so @ and handle share a baseline", async () => {
+  await renderWithI18n(<PanelHarness />);
+  expect(screen.getByText("@")).toHaveStyle({ includeFontPadding: false });
+  expect(screen.getByLabelText("Username")).toHaveStyle({
+    includeFontPadding: false,
+    textAlignVertical: "center",
+  });
+});

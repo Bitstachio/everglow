@@ -102,7 +102,9 @@ const UsernameEditor = ({ form, onLeave, onSave }: UsernameEditorProps) => {
       name="username"
       render={({ field }) => (
         <View className="flex-1 flex-row items-center" style={{ minHeight: inputHeight }}>
-          <Text className="font-hand text-input-card text-ink-blue">@</Text>
+          <Text className="font-hand text-input-card text-ink-blue" style={{ includeFontPadding: false }}>
+            @
+          </Text>
           <TextInput
             value={field.value}
             // Ignored while it saves. Turning the field off instead would close the keyboard.
@@ -126,7 +128,7 @@ const UsernameEditor = ({ form, onLeave, onSave }: UsernameEditorProps) => {
             selectionColor={colorTokens.pencil}
             cursorColor={colorTokens.pencil}
             className="flex-1 p-0 font-hand text-input-card text-ink-blue"
-            style={{ height: inputHeight }}
+            style={{ height: inputHeight, includeFontPadding: false, textAlignVertical: "center" }}
           />
         </View>
       )}
