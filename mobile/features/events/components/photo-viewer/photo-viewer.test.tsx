@@ -872,7 +872,13 @@ test("the uploader's portrait sits in the header next to their name", async () =
   input.frame = {
     ...input.frame!,
     by: "Grace",
-    uploader: { userId: "user-2", name: "Grace Lee", avatarUrl: "https://img/grace", username: "grace" },
+    uploader: {
+      userId: "user-2",
+      name: "Grace Lee",
+      avatarUrl: "https://img/grace",
+      username: "grace",
+      isBlockedByCaller: false,
+    },
   };
   input.frames = [input.frame];
   input.isOwn = false;

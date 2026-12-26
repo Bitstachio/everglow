@@ -113,7 +113,7 @@ Add a **context header** only when the screen behind the sheet does not make it 
 
 - Each row is one action: a label and an icon. The same action uses the same icon everywhere in the app.
 - A label starts with a verb and names the object when that removes doubt ("Delete Sam's photo", not "Delete").
-- A label fits on one line.
+- A label fits on one line. A long name or large text takes a second one; it is never cut off.
 - Order rows from most used to least used. Destructive actions come last.
 - Destructive actions use the danger color.
 - An action the person cannot take is left out, not shown and disabled. A dimmed row only ever means disabled; available actions are never dimmed.

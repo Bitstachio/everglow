@@ -1,8 +1,8 @@
 import { View } from "react-native";
 import { useTranslation } from "react-i18next";
-import { Flag, Prohibit, Trash } from "phosphor-react-native";
 import { MenuAction } from "@/components/ui/menu-action";
-import { firstName, type GalleryPhoto } from "../../lib/event-page";
+import type { GalleryPhoto } from "../../lib/event-page";
+import { photoMenuRows } from "../../lib/photo-options";
 
 /** Whether More has any actions (Save/Share live on the viewer bar). */
 export const photoMenuHasActions = ({
@@ -40,32 +40,20 @@ export const PhotoMenu = ({
   onBlock?: () => void;
 }) => {
   const { t } = useTranslation(["event", "report"]);
+  const rows = photoMenuRows(t, frame, { name, isOwn, canDelete, canReport: !!onReport, canBlock: !!onBlock });
+  const press = { report: onReport, block: onBlock, delete: onDelete };
   return (
     <View>
-      {onReport ? <MenuAction first label={t("report:menu.reportPhoto")} icon={Flag} onPress={onReport} /> : null}
-      {onBlock ? (
+      {rows.map(({ option, label, icon, danger }, index) => (
         <MenuAction
-          first={!onReport}
-          label={t("report:menu.block", { name: firstName(name) })}
-          icon={Prohibit}
-          onPress={onBlock}
+          key={option}
+          first={index === 0}
+          label={label}
+          icon={icon}
+          danger={danger}
+          onPress={() => press[option as keyof typeof press]?.()}
         />
-      ) : null}
-      {canDelete ? (
-        <MenuAction
-          first={!onReport && !onBlock}
-          danger
-          label={
-            isOwn
-              ? t("viewer.deleteOwn")
-              : frame?.deleted
-                ? t("viewer.deleteDeleted")
-                : t("viewer.deleteOther", { name })
-          }
-          icon={Trash}
-          onPress={onDelete}
-        />
-      ) : null}
+      ))}
     </View>
   );
 };
