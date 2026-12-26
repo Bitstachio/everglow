@@ -40,13 +40,15 @@ export const useReportsScreen = () => {
           ? t("check.photoRow", { number, name: byName })
           : t("check.photoRowNoNumber", { name: byName });
     const edge = [
-      t("check.edge", { count: group.reports.length, reason: t(`reasonShort.${group.reason}`) }),
-      group.withEverglow ? t("check.withEverglow") : group.hidden ? t("check.hidden") : null,
+      t("check.edge", { count: group.reports.length, reason: t(`reasonShort.${group.reasons[0].reason}`) }),
+      // The heading above those with Everglow says where they are.
+      group.hidden && !group.withEverglow ? t("check.hidden") : null,
     ]
       .filter(Boolean)
       .join(" · ");
     return {
       key: group.key,
+      withEverglow: group.withEverglow,
       title,
       edge,
       blurred: group.hidden || group.withEverglow,
@@ -58,9 +60,11 @@ export const useReportsScreen = () => {
   });
 
   return {
-    title: toCheck ? t("check.top", { count: toCheck }) : t("check.topNone"),
-    rows,
-    /** What organizers can still decide; rows with Everglow are listed but not counted. */
+    title: t("check.top"),
+    rows: rows.filter((row) => !row.withEverglow),
+    /** Reports Everglow decides on: listed last, not counted. */
+    withEverglow: rows.filter((row) => row.withEverglow),
+    /** What organizers can still decide. */
     toCheck,
     done: doneThisWeek(recentQuery.data ?? [], now),
     // Names and frame numbers come with the roll call and the frames, so wait for them too.
