@@ -206,8 +206,8 @@ const DesignKitScreen = () => {
               fields={[
                 { label: "Event", value: "Sam & Jo’s wedding" },
                 { label: "From", value: "Maya Chen" },
-                { label: "Start", value: "Sun, 18 Oct" },
-                { label: "End", value: "Tue, 17 Nov" },
+                { label: "Date", value: "Sun, 18 Oct" },
+                { label: "Photos until", value: "Tue, 17 Nov" },
               ]}
               options={[
                 { label: "Participant", checked: true },
@@ -235,7 +235,7 @@ const DesignKitScreen = () => {
 
         <Section title="Card" only={only}>
           <ProfileCard
-            title="Profile · joined Oct 2026"
+            title="Joined Oct 2026"
             photoUri={photo(40)}
             fields={[
               { label: "Name", value: "Maya Chen", showEdit: true },

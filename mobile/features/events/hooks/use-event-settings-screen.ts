@@ -1,6 +1,6 @@
 import { useAuth } from "@/context/auth-context";
 import { useEventOpenReportsQuery } from "@/features/moderation/api/queries";
-import { groupOpenReports } from "@/features/moderation/lib/report-groups";
+import { groupOpenReports, toCheckCount } from "@/features/moderation/lib/report-groups";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useMyLimitsQuery } from "@/features/profile/api/queries";
 import { getErrorMessage } from "@/lib/api/errors";
@@ -15,7 +15,7 @@ import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
 import { calendarDateString, galleryWindow, parseEventDate, startOfDay } from "../lib/new-event";
 import { formatEventDay } from "../lib/event-clock";
 import { closedOn, inviteCount, inviteState } from "../lib/invite-status";
-import { memberRole, storagePair } from "../lib/event-page";
+import { eventStatus, memberRole, storagePair } from "../lib/event-page";
 import { useChangeEventCover } from "./use-change-event-cover";
 import { useDeleteEvent } from "./use-delete-event";
 import { EVENT_TEXT_FIELDS, useEditEventTextForm, type EventTextField } from "./use-edit-event-text-form";
@@ -60,15 +60,20 @@ export const useEventSettingsScreen = () => {
   const scheduleLocked = event ? event.galleryState !== "UPCOMING" : false;
 
   const isClosed = event?.galleryState === "CLOSED";
+  const status = event ? eventStatus(event) : null;
   const subtitle = !event
     ? ""
     : isClosed
       ? t("event:closed.top", { date: formatEventDay(event, closedOn(event)) })
-      : event.galleryState === "OPEN"
-        ? event.galleryClosesAt
-          ? t("event:settings.openUntil", { until: formatEventDay(event, event.galleryClosesAt) })
-          : t("event:settings.open")
-        : t("event:settings.opens", { when: formatEventDay(event, event.date) });
+      : status === "suspended"
+        ? t("event:band.suspended")
+        : status === "underReview"
+          ? t("event:band.onHold")
+          : event.galleryState === "OPEN"
+            ? event.galleryClosesAt
+              ? t("event:settings.openUntil", { until: formatEventDay(event, event.galleryClosesAt) })
+              : t("event:settings.open")
+            : t("event:settings.opens", { when: formatEventDay(event, event.date) });
 
   const whenValue = event ? formatDate(event.date) : "";
   const filmValue =
@@ -99,20 +104,22 @@ export const useEventSettingsScreen = () => {
 
   // The API deletes an event only once it has closed (EVENT_STILL_ACTIVE), with no
   // open reports (EVENT_HAS_OPEN_REPORTS) and not under review (EVENT_UNDER_REVIEW).
-  // Delete says the first of those that holds instead of asking the API.
-  const openReports = groupOpenReports(reportsQuery.data ?? [], event?.usage.members ?? 0).reduce(
-    (count, group) => count + group.reports.length,
-    0,
-  );
+  // Delete says the first of those that holds instead of asking the API. Closing hands
+  // every open report to Everglow, so often there is nothing left to check here.
+  const openReports = groupOpenReports(reportsQuery.data ?? [], event?.usage.members ?? 0);
+  const toCheck = toCheckCount(openReports);
   const openDelete = () => {
     deleteEvent.reset();
     setDeleteVisible(true);
   };
   const deleteRow: { value?: string; disabled?: boolean; onPress?: () => void } = !isClosed
     ? { value: t("event:settings.deleteAfter"), disabled: true }
-    : openReports > 0
+    : openReports.length > 0
       ? {
-          value: t("event:settings.deleteReports", { count: openReports }),
+          value:
+            toCheck > 0
+              ? t("event:settings.deleteReports", { count: toCheck })
+              : t("event:settings.deleteWithEverglow"),
           onPress: () => {
             if (eventId) router.navigate({ pathname: "/events/[id]/reports", params: { id: eventId } });
           },

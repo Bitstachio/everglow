@@ -523,6 +523,8 @@ describe("the invites value comes from the roll's invites", () => {
   test("on hold while Everglow reviews the roll", async () => {
     await renderScreen(buildEvent({ galleryState: "OPEN", status: "UNDER_REVIEW" }));
     expect(await screen.findByLabelText("Invites, Two · on hold")).toBeOnTheScreen();
+    expect(screen.getByText("On hold")).toBeOnTheScreen();
+    expect(screen.queryByText(/^Open/)).not.toBeOnTheScreen();
   });
 
   test("closed once the roll has closed, when the API lists none", async () => {
@@ -568,6 +570,18 @@ describe("a closed roll", () => {
 
     expect(mockNavigate).toHaveBeenCalledWith({ pathname: "/events/[id]/reports", params: { id: "event-1" } });
     expect(screen.queryByTestId("delete-event-dialog")).toBeNull();
+  });
+
+  test("with every open report at Everglow, Delete doesn't say there is something to check", async () => {
+    const withEverglow = { ...memberReport("r-1", "user-2"), queue: "PLATFORM" };
+    await renderScreen(closed(), [buildParticipant()], [withEverglow]);
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Delete the event, Reports with Everglow" }));
+    expect(mockNavigate).toHaveBeenCalledWith({ pathname: "/events/[id]/reports", params: { id: "event-1" } });
+
+    await screen.unmount();
+    await renderScreen(closed(), [buildParticipant()], [withEverglow, memberReport("r-2", "user-3")]);
+    expect(await screen.findByRole("button", { name: "Delete the event, 1 report to check" })).toBeOnTheScreen();
   });
 
   test("under review, Delete is off and says why", async () => {
