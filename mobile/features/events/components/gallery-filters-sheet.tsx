@@ -5,10 +5,12 @@ import { FilterSheetLabel } from "@/components/ui/filter-sheet-label";
 import { IndexRow } from "@/components/ui/index-row";
 import { OptionRow } from "@/components/ui/option-row";
 import { EdgePrint } from "@/components/ui/edge-print";
+import { cn } from "@/lib/cn";
+import { calendarDayIn } from "@/lib/time-zone";
+import { colorTokens } from "@/theme/tokens";
 import { CalendarBlank } from "phosphor-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { calendarDayIn } from "@/lib/time-zone";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import {
   galleryUploadedWindow,
@@ -124,7 +126,12 @@ export const GalleryFiltersSheet = ({
         title={t("gallery.filter.addedBy")}
         dismissAccessibilityLabel={t("gallery.filter.dismiss")}
       >
-        <ScrollView testID="gallery-filters-uploaders" style={{ maxHeight: 420 }} bounces={uploaders.length > 8}>
+        <ScrollView
+          testID="gallery-filters-uploaders"
+          style={{ maxHeight: 420 }}
+          bounces={uploaders.length > 8}
+          nestedScrollEnabled
+        >
           {uploaders.map((participant, index) => {
             const label = labelFor(participant);
             return (
@@ -218,10 +225,10 @@ export const GalleryFiltersSheet = ({
               accessibilityRole="button"
               accessibilityLabel={t("gallery.filter.uploadedFromA11y")}
               onPress={() => setPanel("uploadedFrom")}
-              className="h-12 flex-row items-center gap-2 rounded-paper border border-line bg-ground px-3.5"
+              className="min-h-12 flex-row items-center gap-2 rounded-paper border border-line bg-ground px-3.5 py-2"
             >
-              <AppIcon icon={CalendarBlank} size="xs" className="text-text-2" />
-              <Text className={`font-sans text-body ${draft.uploadedFrom ? "text-text" : "text-text-2"}`}>
+              <AppIcon icon={CalendarBlank} size="xs" color={colorTokens.text2} />
+              <Text className={cn("shrink font-sans text-body", draft.uploadedFrom ? "text-text" : "text-text-2")}>
                 {draft.uploadedFrom ? displayFilterDay(draft.uploadedFrom) : t("gallery.filter.selectDay")}
               </Text>
             </Pressable>
@@ -232,10 +239,10 @@ export const GalleryFiltersSheet = ({
               accessibilityRole="button"
               accessibilityLabel={t("gallery.filter.uploadedToA11y")}
               onPress={() => setPanel("uploadedTo")}
-              className="h-12 flex-row items-center gap-2 rounded-paper border border-line bg-ground px-3.5"
+              className="min-h-12 flex-row items-center gap-2 rounded-paper border border-line bg-ground px-3.5 py-2"
             >
-              <AppIcon icon={CalendarBlank} size="xs" className="text-text-2" />
-              <Text className={`font-sans text-body ${draft.uploadedTo ? "text-text" : "text-text-2"}`}>
+              <AppIcon icon={CalendarBlank} size="xs" color={colorTokens.text2} />
+              <Text className={cn("shrink font-sans text-body", draft.uploadedTo ? "text-text" : "text-text-2")}>
                 {draft.uploadedTo ? displayFilterDay(draft.uploadedTo) : t("gallery.filter.selectDay")}
               </Text>
             </Pressable>
