@@ -9,7 +9,8 @@ import { createHash } from "crypto";
 export const inviteTokenHash = (token: string): string => createHash("sha256").update(token).digest("hex");
 
 // GET /events/invites/:token/preview and /public, under any prefix, with or without a query string.
-const INVITE_PREVIEW_PATH = /(\/events\/invites\/)([^/?#]+)(?=\/(?:preview|public)(?:[/?#]|$))/;
+// Case-insensitive: Express routing is case-insensitive by default, so mixed-case paths still hit the route.
+const INVITE_PREVIEW_PATH = /(\/events\/invites\/)([^/?#]+)(?=\/(?:preview|public)(?:[/?#]|$))/i;
 
 const decoded = (segment: string): string => {
   try {
