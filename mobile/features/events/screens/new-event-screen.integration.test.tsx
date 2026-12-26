@@ -32,7 +32,6 @@ jest.mock("@/lib/api/generated", () => ({
 }));
 // Native boundaries: the photo picker, the on-device crop and the byte upload.
 jest.mock("expo-image-picker", () => ({
-  requestMediaLibraryPermissionsAsync: () => Promise.resolve({ granted: true }),
   launchImageLibraryAsync: () =>
     Promise.resolve({ canceled: false, assets: [{ uri: "file://picked.heic", width: 4032, height: 3024 }] }),
 }));
