@@ -132,6 +132,7 @@
     "deleteAfter": "After it closes",
     "deleteReports_one": "{{count}} report to check",
     "deleteReports_other": "{{count}} reports to check",
+    "deleteWithEverglow": "Reports with Everglow",
     "deleteUnderReview": "Under review",
     "deleteEvent": {
       "edge_one": "Closed {{date}} · {{count}} person",
