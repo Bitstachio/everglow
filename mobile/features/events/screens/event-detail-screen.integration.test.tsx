@@ -14,7 +14,7 @@ import { buildEvent, buildParticipant, buildPhoto, deferred } from "../testing/f
 // eslint-disable-next-line no-restricted-imports
 import { eventsKeys } from "../api/keys";
 import { takeLeftEvent } from "../lib/left-event";
-import { createApiError, createConnectionError } from "@/lib/api/errors";
+import { createApiError, createConnectionError, createSignInCheckError } from "@/lib/api/errors";
 import UploadsScreen from "./uploads-screen";
 import { addToQueue, activateUploadQueues, getQueue, OFFLINE_QUEUE_LIMIT } from "../lib/upload-queue";
 import { runAccountCleared } from "@/lib/account-cleared";
@@ -2710,10 +2710,13 @@ test.each([403, 404])("a refresh the server answers with %i takes the event off 
   expect(screen.queryByText("Weekend meetup")).not.toBeOnTheScreen();
 });
 
-test("a refresh that fails keeps the roll on screen and says so", async () => {
+test.each([
+  ["a server error", createApiError("Server error", { status: 500 })],
+  ["a login that can't be checked", createSignInCheckError(new Error("Auth0 is busy"))],
+])("a refresh that fails with %s keeps the roll on screen and says so", async (_what, error) => {
   await renderScreen();
   await screen.findByText("Weekend meetup");
-  mockFindOne.mockRejectedValue(createApiError("Server error", { status: 500 }));
+  mockFindOne.mockRejectedValue(error);
   await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
   expect(await screen.findByText("Couldn’t refresh. Pull to try again.")).toBeOnTheScreen();
   expect(screen.getByText("Weekend meetup")).toBeOnTheScreen();

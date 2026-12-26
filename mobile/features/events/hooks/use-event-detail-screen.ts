@@ -4,7 +4,7 @@ import { useGalleryQuery, type GalleryPage, type SignedPhoto } from "../api/gall
 import { useDeletingPhotos } from "../api/photo-deletes";
 import { uploadingPhotos, summarizeQueue } from "../lib/upload-queue-view";
 import { useAuth } from "@/context/auth-context";
-import { getErrorMessage, isApiError, isConnectionError } from "@/lib/api/errors";
+import { getErrorMessage, isApiError, isOfflineError } from "@/lib/api/errors";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { NOTICE_MS, useNotice } from "@/hooks/use-notice";
 import { usePullRefresh } from "@/hooks/use-pull-refresh";
@@ -254,7 +254,7 @@ export const useEventDetailScreen = () => {
     askAgainForBlankImages();
     // The roll stays on screen; say the refresh failed instead of leaving.
     if (refreshed.isError) {
-      showNotice(isConnectionError(refreshed.error) ? t("refresh.offline") : t("refresh.failed"));
+      showNotice(isOfflineError(refreshed.error) ? t("refresh.offline") : t("refresh.failed"));
     }
   });
 

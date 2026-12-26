@@ -1,5 +1,5 @@
 import "../testing/native-mocks";
-import { createApiError } from "@/lib/api/errors";
+import { createApiError, createSignInCheckError } from "@/lib/api/errors";
 // Integration tests compose the real screen with its data provider.
 // eslint-disable-next-line no-restricted-imports
 import { dehydrate, hydrate, onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -241,6 +241,19 @@ test("a server error with no saved list says so with Try again, not No events ye
   await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByText("Nadia turns 30")).toBeOnTheScreen();
   expect(screen.queryByText("Didn’t load")).not.toBeOnTheScreen();
+});
+
+test("a login that can't be checked keeps the saved events and says so, not that there is no connection", async () => {
+  mockFindAll.mockResolvedValue({ data: { data: [buildEvent({ title: "Nadia turns 30" })] } });
+  await renderScreen();
+  await screen.findByText("Nadia turns 30");
+  mockFindAll.mockRejectedValue(createSignInCheckError(new Error("Auth0 is busy")));
+  await fireEvent(screen.getByTestId("home-refresh"), "refresh");
+  await waitFor(() =>
+    expect(Alert.alert).toHaveBeenCalledWith(expect.any(String), expect.stringMatching(/check your sign-in/)),
+  );
+  expect(screen.getByText("Nadia turns 30")).toBeOnTheScreen();
+  expect(screen.queryByText("No connection")).not.toBeOnTheScreen();
 });
 
 test("keeps the saved rolls on screen when the connection drops", async () => {
