@@ -3709,6 +3709,7 @@ describe("chapter 09 gallery", () => {
     expect(screen.getByLabelText("Photo 2, by You")).toBeSelected();
     await user.press(screen.getByRole("button", { name: "Delete 1" }));
     expect(screen.getByText("Delete this photo for everyone?")).toBeOnTheScreen();
+    expect(screen.getByText(/You can only delete your own\. The other one stays\.$/)).toBeOnTheScreen();
     await user.press(screen.getByRole("button", { name: "Delete it" }));
     await waitFor(() => expect(mockRemovePhoto).toHaveBeenCalledTimes(1));
     expect(mockRemovePhoto).toHaveBeenCalledWith(expect.objectContaining({ path: { photoId: "mine" } }));

@@ -440,6 +440,8 @@
     "deleteTitle_other": "Delete {{count}} photos for everyone?",
     "deleteBody_one": "Only this photo is removed. Everyone in the event stops seeing it. This can’t be undone.",
     "deleteBody_other": "Only these photos are removed. Everyone in the event stops seeing them. This can’t be undone.",
+    "deleteOthersStay_one": "You can only delete your own. The other one stays.",
+    "deleteOthersStay_other": "You can only delete your own. The other {{count}} stay.",
     "deleted_one": "Photo deleted.",
     "deleted_other": "{{count}} photos deleted.",
     "deleteFailed_one": "One photo couldn’t be deleted. Try again.",
