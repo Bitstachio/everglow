@@ -545,6 +545,8 @@ describe("Not signed in yet", () => {
     expect(screen.getByText("Sam Rivera")).toBeOnTheScreen();
     expect(screen.getByText("Sun, 18 Oct")).toBeOnTheScreen();
     expect(screen.getByText("Create an account or sign in to join.")).toBeOnTheScreen();
+    // The bar every other page has.
+    expect(screen.getByTestId("top-bar-start")).toHaveTextContent("Everglow");
     expect(screen.getByRole("button", { name: "Create an account" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
     expect(screen.queryByLabelText("A sealed invite")).not.toBeOnTheScreen();
