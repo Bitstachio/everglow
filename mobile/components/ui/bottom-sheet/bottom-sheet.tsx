@@ -12,6 +12,8 @@ type SharedSheetProps = {
   /** After the sheet has fully gone, for something that must not open over it. */
   onClosed?: () => void;
   children: ReactNode;
+  /** The buttons of a sheet that can get taller than the screen. They stay in view while `children` scrolls. */
+  footer?: ReactNode;
   testID?: string;
   dismissAccessibilityLabel?: string;
   /**
@@ -71,7 +73,7 @@ const TaskHeader = ({ title, onBack, backAccessibilityLabel, dismissible }: Task
 );
 
 export const BottomSheet = (props: BottomSheetProps) => {
-  const { visible, onClose, onClosed, children, testID, dismissAccessibilityLabel, kind } = props;
+  const { visible, onClose, onClosed, children, footer, testID, dismissAccessibilityLabel, kind } = props;
   const dismissible = props.dismissible !== false;
   const onBack = kind === "task" ? props.onBack : undefined;
   const accessibilityLabel = kind === "task" ? props.title : props.accessibilityLabel;
@@ -96,6 +98,7 @@ export const BottomSheet = (props: BottomSheetProps) => {
       accessibilityLabel={accessibilityLabel}
       dismissible={dismissible}
       header={header}
+      footer={footer}
     >
       {children}
     </BottomSheetShell>

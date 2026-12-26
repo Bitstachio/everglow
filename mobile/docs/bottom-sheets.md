@@ -253,7 +253,7 @@ Shared on every kind:
 
 - Grabber at the top. Tap it, or drag the sheet down, to dismiss. The dimmed area and Android back dismiss too. A short drag brings the sheet back up.
 - The sheet drags from anywhere on it, except where the content scrolls: a body taller than the sheet may be, or a nested step (`onBack`), which has its own list. There only the top of the sheet drags.
-- The shell caps the height and scrolls what is under the header. The actions are part of `children`, so on a sheet that tall they still scroll with the rest. It also lifts the sheet above the keyboard, so content with an input needs no `KeyboardAvoidingView`.
+- The shell caps the height and scrolls what is under the header. Pass the actions as `footer` when the content can get that tall, on a small phone or with large text: they stay in view, and the content fades out above them while there is more below. Actions inside `children` scroll with the rest. It also lifts the sheet above the keyboard, so content with an input needs no `KeyboardAvoidingView`.
 - `onClosed` runs after the sheet has fully gone. Use it before opening a system picker or another screen.
 - `dismissible={false}` while an action from the sheet is running. Scrim, grabber, swipe, and system back then do nothing. Disable the buttons in the body yourself.
 - On a task sheet, `onBack` is system back and the caret. The scrim, grabber, and swipe still call `onClose`.
@@ -261,8 +261,8 @@ Shared on every kind:
 - Do not mount a second `BottomSheet` over an open one. Swap `children` (a menu becoming a confirm, a task opening its one nested step).
 
 ```tsx
-<BottomSheet visible={open} onClose={close} kind="task" title="Filter">
-  {/* controls, then Apply and an optional Reset */}
+<BottomSheet visible={open} onClose={close} kind="task" title="Filter" footer={<Button title="Apply" onPress={apply} />}>
+  {/* controls */}
 </BottomSheet>
 
 <BottomSheet visible={open} onClose={cancel} kind="confirm" accessibilityLabel="Delete 3 photos?">

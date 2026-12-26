@@ -1,5 +1,7 @@
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
 import i18n from "@/i18n/instance";
+import { colorTokens } from "@/theme/tokens";
+import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -13,6 +15,8 @@ type BottomSheetShellProps = {
   onBack?: () => void;
   children: ReactNode;
   header?: ReactNode;
+  /** The sheet's buttons. They stay in view under the body when it scrolls. */
+  footer?: ReactNode;
   testID?: string;
   dismissAccessibilityLabel?: string;
   /** Accessible name of the sheet. Task sheets pass their title. */
@@ -21,7 +25,12 @@ type BottomSheetShellProps = {
   dismissible?: boolean;
 };
 
-const EMPTY_CONTENT: { children: ReactNode; header: ReactNode } = { children: null, header: null };
+type SheetContent = { children: ReactNode; header: ReactNode; footer: ReactNode };
+
+const EMPTY_CONTENT: SheetContent = { children: null, header: null, footer: null };
+
+/** From clear to the sheet's own color. */
+const FADE = [`${colorTokens.sheet}00`, colorTokens.sheet] as const;
 
 export const BottomSheetShell = ({
   visible,
@@ -30,6 +39,7 @@ export const BottomSheetShell = ({
   onBack,
   children,
   header,
+  footer,
   testID,
   dismissAccessibilityLabel,
   accessibilityLabel,
@@ -50,21 +60,33 @@ export const BottomSheetShell = ({
     visibleRef.current = visible;
   }, [visible]);
 
-  // Keep the last open header and body mounted through the exit animation so callers that
+  const [scrolled, setScrolled] = useState(0);
+
+  // Keep the last open header, body and footer mounted through the exit animation so callers that
   // clear children on close don't collapse the closing sheet to an empty stub.
-  const [retained, setRetained] = useState(() => (visible ? { children, header } : EMPTY_CONTENT));
-  if (visible && (!Object.is(retained.children, children) || !Object.is(retained.header, header))) {
-    setRetained({ children, header });
+  const [retained, setRetained] = useState<SheetContent>(() =>
+    visible ? { children, header, footer } : EMPTY_CONTENT,
+  );
+  if (
+    visible &&
+    (!Object.is(retained.children, children) ||
+      !Object.is(retained.header, header) ||
+      !Object.is(retained.footer, footer))
+  ) {
+    setRetained({ children, header, footer });
   } else if (!visible && !presented && retained !== EMPTY_CONTENT) {
     setRetained(EMPTY_CONTENT);
+    setScrolled(0);
   }
   const shownHeader = visible ? header : retained.header;
   const shownChildren = visible ? children : retained.children;
+  const shownFooter = visible ? footer : retained.footer;
 
   // Content taller than the sheet may be scrolls, and then a drag on it can't also move the sheet.
   const [bodyHeight, setBodyHeight] = useState(0);
   const [contentHeight, setContentHeight] = useState(0);
   const scrolls = contentHeight > bodyHeight + 1;
+  const hasMoreBelow = scrolls && scrolled + bodyHeight < contentHeight - 1;
   // A nested step is a list that scrolls by itself.
   const bodyDrags = !scrolls && !onBack;
 
@@ -138,6 +160,8 @@ export const BottomSheetShell = ({
             </View>
             <ScrollView
               testID="sheet-body"
+              scrollEventThrottle={16}
+              onScroll={({ nativeEvent }) => setScrolled(nativeEvent.contentOffset.y)}
               className="shrink grow-0"
               contentContainerClassName="gap-6 px-4"
               scrollEnabled={scrolls}
@@ -147,6 +171,17 @@ export const BottomSheetShell = ({
             >
               {shownChildren}
             </ScrollView>
+            {shownFooter ? (
+              <View testID="sheet-footer" className="px-4 pt-4">
+                {hasMoreBelow ? (
+                  // Over the last lines in view, so they are seen to go on under the buttons.
+                  <View testID="sheet-more-below" pointerEvents="none" className="absolute inset-x-0 bottom-full h-8">
+                    <LinearGradient colors={FADE} style={{ flex: 1 }} />
+                  </View>
+                ) : null}
+                {shownFooter}
+              </View>
+            ) : null}
           </View>
         </Animated.View>
       </KeyboardAvoidingView>
