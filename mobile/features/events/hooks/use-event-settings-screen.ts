@@ -4,6 +4,7 @@ import { groupOpenReports } from "@/features/moderation/lib/report-groups";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useMyLimitsQuery } from "@/features/profile/api/queries";
 import { getErrorMessage } from "@/lib/api/errors";
+import { offerSignInAgain } from "@/lib/sign-in-again";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { formatDate } from "@/lib/format-date";
 import { calendarDayIn } from "@/lib/time-zone";
@@ -163,7 +164,7 @@ export const useEventSettingsScreen = () => {
       await updateMutation.mutateAsync({ date: calendarDateString(day) });
       setWhenVisible(false);
     } catch (error) {
-      setWhenError(getErrorMessage(error, t("event:settings.editWhen.failed")));
+      if (!offerSignInAgain(error)) setWhenError(getErrorMessage(error, t("event:settings.editWhen.failed")));
       // The roll may have opened meanwhile (EVENT_SCHEDULE_LOCKED): show the index as it is now.
       void eventQuery.refetch();
     }
@@ -202,7 +203,7 @@ export const useEventSettingsScreen = () => {
       await updateMutation.mutateAsync({ galleryWindowDays: filmDraft });
       setFilmVisible(false);
     } catch (error) {
-      setFilmError(getErrorMessage(error, t("event:settings.editDuration.failed")));
+      if (!offerSignInAgain(error)) setFilmError(getErrorMessage(error, t("event:settings.editDuration.failed")));
       // The roll may have opened meanwhile (EVENT_SCHEDULE_LOCKED): show the index as it is now.
       void eventQuery.refetch();
     }
