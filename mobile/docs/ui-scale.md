@@ -237,28 +237,28 @@ The Funnel files are static weights cut from the variable fonts; IBM Plex Mono a
 
 Registered in `app/global.css` as `--text-*`, with line height and letter spacing built in, so one class sets all three. Letter spacing is in px because native has no `em`.
 
-| Class                 | Size | Line | Tracking | Family        | Use                                             |
-| --------------------- | ---- | ---- | -------- | ------------- | ----------------------------------------------- |
-| `text-title-event`    | 40   | 40   | -1.4     | display       | Event title over the cover                      |
-| `text-title-screen`   | 34   | 36   | -1       | display       | Screen titles; the second line in `text-text-2` |
-| `text-title-roll`     | 24   | 28   | -0.6     | display       | Event names on Home rolls                       |
-| `text-title-sheet`    | 18   | 22   | -0.36    | display       | Whose frame or who, atop a menu sheet           |
-| `text-wordmark`       | 22   | 24   | -0.4     | display       | "Everglow" in the header                        |
-| `text-name`           | 16   | 20   | 0        | sans-medium   | People in a roll call                           |
-| `text-body`           | 15   | 20   | 0        | sans          | Running text, list names                        |
-| `text-leader-label`   | 13.5 | 16   | 1.35     | mono-semibold | Leader button labels, uppercase                 |
-| `text-text-button`    | 12.5 | 16   | 1.5      | mono-semibold | Text buttons, uppercase                         |
-| `text-edge-print`     | 10.5 | 14   | 1.26     | mono          | Edge print, uppercase                           |
-| `text-frame-label`    | 9.5  | 12   | 0.95     | mono          | Labels under frames, uppercase                  |
-| `text-counter`        | 64   | 64   | 0        | mono-semibold | The frame counter                               |
-| `text-note`           | 28   | 26   | 0        | hand          | Pencil notes, at most one per screen            |
-| `text-seal`           | 54   | 54   | 0        | hand          | The words that seal an invite                   |
-| `text-filled-in`      | 30   | 26   | 0        | hand          | Details written on paper                        |
-| `text-filled-in-card` | 25   | 24   | 0        | hand          | Details on the lab card                         |
-| `text-input-name`     | 40   | none | -1.4     | display       | The name field in onboarding                    |
-| `text-input-handle`   | 28   | none | -0.8     | display       | The username field in onboarding                |
-| `text-input-roll`     | 30   | none | -0.9     | display       | A new roll's name, on its label                 |
-| `text-input-line`     | 18   | none | -0.5     | display       | The optional line for guests on a new roll      |
+| Class                 | Size | Line | Tracking | Family        | Use                                              |
+| --------------------- | ---- | ---- | -------- | ------------- | ------------------------------------------------ |
+| `text-title-event`    | 40   | 40   | -1.4     | display       | Event title over the cover                       |
+| `text-title-screen`   | 34   | 36   | -1       | display       | Screen titles; the second line in `text-text-2`  |
+| `text-title-roll`     | 24   | 28   | -0.6     | display       | Event names on Home rolls                        |
+| `text-title-sheet`    | 18   | 22   | -0.36    | display       | Whose frame or who, atop a menu sheet            |
+| `text-wordmark`       | 22   | 24   | -0.4     | display       | "Everglow" in the header                         |
+| `text-name`           | 16   | 20   | 0        | sans-medium   | People in a roll call, the viewer’s photographer |
+| `text-body`           | 15   | 20   | 0        | sans          | Running text, list names                         |
+| `text-leader-label`   | 13.5 | 16   | 1.35     | mono-semibold | Leader button labels, uppercase                  |
+| `text-text-button`    | 12.5 | 16   | 1.5      | mono-semibold | Text buttons, uppercase                          |
+| `text-edge-print`     | 10.5 | 14   | 1.26     | mono          | Edge print, uppercase                            |
+| `text-frame-label`    | 9.5  | 12   | 0.95     | mono          | Labels under frames, uppercase                   |
+| `text-counter`        | 64   | 64   | 0        | mono-semibold | The frame counter                                |
+| `text-note`           | 28   | 26   | 0        | hand          | Pencil notes, at most one per screen             |
+| `text-seal`           | 54   | 54   | 0        | hand          | The words that seal an invite                    |
+| `text-filled-in`      | 30   | 26   | 0        | hand          | Details written on paper                         |
+| `text-filled-in-card` | 25   | 24   | 0        | hand          | Details on the lab card                          |
+| `text-input-name`     | 40   | none | -1.4     | display       | The name field in onboarding                     |
+| `text-input-handle`   | 28   | none | -0.8     | display       | The username field in onboarding                 |
+| `text-input-roll`     | 30   | none | -0.9     | display       | A new roll's name, on its label                  |
+| `text-input-line`     | 18   | none | -0.5     | display       | The optional line for guests on a new roll       |
 
 Text inputs use the `text-input-*` sizes, which set no line height: on iOS a line height on a `TextInput` makes the first typed letter jump. Give the input a fixed height instead.
 
@@ -285,7 +285,7 @@ The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet;
 | A photo in the gallery      | `PhotoTile`, three to a row; `selected` circles it, `isNew` ticks it       |
 | Adding photos               | `AddPhotosButton`                                                          |
 | The gallery opening         | `PhotoCounter`                                                             |
-| What an action just did     | `Notice`, with its message from `useNotice`; nothing to tap away           |
+| What an action just did     | `Notice`, with its message from `useNotice`; inside a modal, `NoticeStrip` |
 | Choosing the gallery length | `DurationOption`, four in a row                                            |
 | The invite                  | `InviteCard`, with a `Stamp` beside it                                     |
 | A full screen of paper      | `PaperScreen`, which also turns the phone's clock dark                     |
