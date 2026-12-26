@@ -580,7 +580,7 @@ describe("a closed roll", () => {
     await renderScreen(closed(), [buildParticipant()], [memberReport("r-1", "user-2"), memberReport("r-2", "user-3")]);
     const user = userEvent.setup();
     const row = await screen.findByRole("button", { name: "Delete the event, 2 reports to check" });
-    expect(screen.getByText("2 reports to check")).toHaveProp("className", expect.stringContaining("text-pencil"));
+    expect(screen.getByText("2 reports to check")).toHaveProp("className", expect.stringContaining("text-attention"));
     expect(screen.getByText("Delete the event")).toHaveProp("className", expect.not.stringContaining("text-pencil"));
     await user.press(row);
 
@@ -595,7 +595,7 @@ describe("a closed roll", () => {
     const row = await screen.findByRole("button", { name: "Delete the event, Reports with Everglow" });
     expect(screen.getByText(/^Reports with Everglow/)).toHaveProp(
       "className",
-      expect.not.stringContaining("text-pencil"),
+      expect.not.stringContaining("text-attention"),
     );
     await user.press(row);
     expect(mockNavigate).toHaveBeenCalledWith({ pathname: "/events/[id]/reports", params: { id: "event-1" } });

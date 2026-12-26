@@ -300,7 +300,7 @@ describe("a report that waits for the organizer", () => {
   });
   const dot = () => screen.queryByTestId("icon-button-dot", { includeHiddenElements: true });
 
-  test("puts a dot on the menu button, says it aloud, and says it in the accent inside", async () => {
+  test("puts a dot on the menu button, says it aloud, and says it in yellow inside", async () => {
     mockReports = [waiting(), waiting({ id: "report-2", photoId: "photo-2" })];
     await renderScreen({ participants: [organizer, participant], photos: oneFrame });
 
@@ -309,7 +309,7 @@ describe("a report that waits for the organizer", () => {
     await userEvent.setup().press(button);
 
     expect(screen.getByRole("button", { name: "Reports · 2 to check" })).toBeOnTheScreen();
-    expect(screen.getByText("2 to check")).toHaveProp("className", expect.stringContaining("text-pencil"));
+    expect(screen.getByText("2 to check")).toHaveProp("className", expect.stringContaining("text-attention"));
   });
 
   test("goes with a pull to refresh once someone else has handled it", async () => {
@@ -356,21 +356,34 @@ describe("a report that waits for the organizer", () => {
     expect(dot()).toBeNull();
   });
 
+  /** Every request has answered, so a list that was asked for is on the page. */
+  const everythingArrived = (client: QueryClient) => waitFor(() => expect(client.isFetching()).toBe(0));
+
   test("never shows to a guest, whatever is kept from when they were an organizer", async () => {
     mockUser = { id: "user-2" };
+    mockReports = [waiting()];
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
     client.setQueryData(moderationKeys.reports("event-1", "OPEN"), [waiting()]);
     await renderScreen({ client, participants: [organizer, participant], photos: oneFrame });
 
-    expect(await screen.findByRole("button", { name: "Event menu" })).toBeOnTheScreen();
+    await screen.findByRole("button", { name: /^Event menu/ });
+    await everythingArrived(client);
+    expect(screen.getByRole("button", { name: "Event menu" })).toBeOnTheScreen();
     expect(dot()).toBeNull();
   });
 
   test("never shows on a suspended event, which its organizer can't act on", async () => {
     mockReports = [waiting()];
-    await renderScreen({ event: { ...openEvent(), status: "SUSPENDED" }, participants: [organizer, participant] });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    await renderScreen({
+      client,
+      event: { ...openEvent(), status: "SUSPENDED" },
+      participants: [organizer, participant],
+    });
 
-    expect(await screen.findByRole("button", { name: "Event menu" })).toBeOnTheScreen();
+    await screen.findByRole("button", { name: /^Event menu/ });
+    await everythingArrived(client);
+    expect(screen.getByRole("button", { name: "Event menu" })).toBeOnTheScreen();
     expect(dot()).toBeNull();
   });
 });
@@ -1192,8 +1205,8 @@ describe("closed (07.9)", () => {
     await userEvent.setup().press(await screen.findByRole("button", { name: "Event menu, 1 report to check" }));
 
     const menu = within(screen.getByTestId("event-menu"));
-    expect(menu.getByText("1 to check")).toHaveProp("className", expect.stringContaining("text-pencil"));
-    expect(menu.getByText("1 report to check")).toHaveProp("className", expect.stringContaining("text-pencil"));
+    expect(menu.getByText("1 to check")).toHaveProp("className", expect.stringContaining("text-attention"));
+    expect(menu.getByText("1 report to check")).toHaveProp("className", expect.stringContaining("text-attention"));
     expect(menu.getByText("Delete the event")).toHaveProp("className", expect.not.stringContaining("text-pencil"));
   });
 
@@ -1203,7 +1216,7 @@ describe("closed (07.9)", () => {
     await userEvent.setup().press(await screen.findByRole("button", { name: "Event menu" }));
 
     const reason = await screen.findByText("Reports with Everglow");
-    expect(reason).toHaveProp("className", expect.not.stringContaining("text-pencil"));
+    expect(reason).toHaveProp("className", expect.not.stringContaining("text-attention"));
     expect(screen.queryByTestId("icon-button-dot", { includeHiddenElements: true })).toBeNull();
   });
 

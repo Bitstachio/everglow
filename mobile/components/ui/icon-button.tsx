@@ -57,7 +57,7 @@ export const IconButton = ({
       <View
         testID="icon-button-dot"
         pointerEvents="none"
-        className="absolute -right-[2px] -top-[2px] size-[12px] rounded-full border-2 border-ground bg-pencil"
+        className="absolute -right-[2px] -top-[2px] size-[12px] rounded-full border-2 border-ground bg-attention"
       />
     ) : null}
   </Pressable>

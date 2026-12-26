@@ -1,6 +1,6 @@
 # Theme
 
-Screens and components are styled with NativeWind classes (`className`), the same way a Tailwind web app is. The app is **dark only**: the contact-sheet design ([EV-133](https://linear.app/mehrshadfb/issue/EV-133)) is monochrome film with one strawberry pencil colour, and `app.json` sets `userInterfaceStyle` to `dark`. There are no `dark:` pairs and no light values.
+Screens and components are styled with NativeWind classes (`className`), the same way a Tailwind web app is. The app is **dark only**: the contact-sheet design ([EV-133](https://linear.app/mehrshadfb/issue/EV-133)) is monochrome film with a strawberry pencil colour and a yellow for what waits, and `app.json` sets `userInterfaceStyle` to `dark`. There are no `dark:` pairs and no light values.
 
 Type size, spacing, radius, and tap targets are a separate scale: [UI scale](./ui-scale.md). Use that document for padding, gaps, font sizes, and control dimensions; this document is color and how tokens are wired.
 
@@ -102,13 +102,14 @@ If you change a hex in `global.css`, change the matching key in `theme/tokens.ts
 | `leader` / `on-leader`                                        | `#f4f4f4` / `#0e0e0e` | Leader buttons and their labels                  |
 | `leader-pressed`                                              | `#d4d4d4`             | A leader while pressed                           |
 | `pencil`                                                      | `#ff4f6d`             | Grease pencil and error text. Never a fill       |
+| `attention`                                                   | `#f5c542`             | Something waits for the person to check          |
 | `stamp`                                                       | `#e11d48`             | The invite's stamps and seal, on paper           |
 | `paper`, `paper-ink`, `paper-ink-2`, `paper-rule`, `ink-blue` | `#eee8df` …           | The envelope, ticket and lab card                |
 | `viewer`                                                      | `#000000`             | The photo viewer                                 |
 | `paper-flap`                                                  | `#e2dbd0`             | The envelope's flap                              |
 | `outline` / `outline-soft`                                    | white at 40% / 18%    | Outlined leaders / icon buttons                  |
 
-`shadow-paper` lays paper on the ground. The design has no status colours: success and warning are plain text colour. `pencil` also marks what waits for the person, in words ("1 to check") and as the dot on an icon button, its only fill.
+`shadow-paper` lays paper on the ground. The design has no status colours: success and warning are plain text colour. Yellow (`attention`) means something waits for the person to check, in words ("1 to check") or as the dot on an icon button, and is used nowhere else for now. Red-pink (`pencil`) stays for risky actions and time running out.
 
 ## Third-party views and `className`
 
