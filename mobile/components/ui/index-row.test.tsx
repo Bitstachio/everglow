@@ -1,4 +1,5 @@
 import { render, screen, userEvent } from "@testing-library/react-native";
+import { View } from "react-native";
 import { IndexRow } from "./index-row";
 
 test("a row that opens somewhere is a button named with its value", async () => {
@@ -69,4 +70,42 @@ test("a row that can't be used yet reads as disabled, with the reason as its val
   await render(<IndexRow muted disabled label="Delete the event" value="After it closes" />);
   expect(screen.getByLabelText("Delete the event, After it closes")).toBeDisabled();
   expect(screen.queryByRole("button")).toBeNull();
+});
+
+test("the value is as bright as its label, except in a dimmed row", async () => {
+  await render(<IndexRow label="Email" value="ada@example.com" />);
+  expect(screen.getByText("ada@example.com")).toHaveProp("className", expect.stringContaining("text-text"));
+  await render(<IndexRow muted label="Delete account" value="After it closes" />);
+  expect(screen.getByText("After it closes")).toHaveProp("className", expect.stringContaining("text-edge "));
+});
+
+test("a row that can't be undone is red", async () => {
+  await render(<IndexRow danger label="Delete account" onPress={jest.fn()} />);
+  expect(screen.getByText("Delete account")).toHaveProp("className", expect.stringContaining("text-pencil"));
+  expect(screen.getByText("›")).toHaveProp("className", expect.stringContaining("text-pencil"));
+});
+
+test("a row without a value lets its label span the full width", async () => {
+  await render(<IndexRow label="Blocked people" onPress={jest.fn()} />);
+  const label = screen.getByText("Blocked people");
+  expect(label).toHaveProp("className", expect.stringContaining("min-w-0 flex-1"));
+  expect(label).toHaveProp("className", expect.not.stringContaining("max-w-[50%]"));
+  expect(screen.getByText("›")).toHaveProp("className", expect.stringContaining("shrink-0"));
+  expect(screen.getByText("›")).toHaveProp("className", expect.not.stringContaining("flex-1"));
+});
+
+test("an action row without a value lets its label span the full width", async () => {
+  await render(<IndexRow action label="Sign out" onPress={jest.fn()} />);
+  const label = screen.getByText("Sign out");
+  expect(label).toHaveProp("className", expect.stringContaining("min-w-0 flex-1"));
+  expect(label).toHaveProp("className", expect.not.stringContaining("max-w-[50%]"));
+});
+
+test("a row with a value or picture caps the label at half width when truncating the value", async () => {
+  await render(<IndexRow label="Note for guests" value="Bring a jacket" onPress={jest.fn()} />);
+  expect(screen.getByText("Note for guests")).toHaveProp("className", expect.stringContaining("max-w-[50%] shrink-0"));
+
+  await render(<IndexRow label="Who was there" picture={<View testID="faces" />} onPress={jest.fn()} />);
+  expect(screen.getByText("Who was there")).toHaveProp("className", expect.stringContaining("max-w-[50%] shrink-0"));
+  expect(screen.getByText("›")).toHaveProp("className", expect.stringContaining("shrink-0"));
 });

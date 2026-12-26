@@ -141,6 +141,9 @@ const DesignKitScreen = () => {
             <IconButton accessibilityLabel="More">
               <AppIcon icon={DotsThree} size="sm" color={text} />
             </IconButton>
+            <IconButton dot accessibilityLabel="More, 1 to check">
+              <AppIcon icon={DotsThree} size="sm" color={text} />
+            </IconButton>
           </View>
         </Section>
 
@@ -206,8 +209,8 @@ const DesignKitScreen = () => {
               fields={[
                 { label: "Event", value: "Sam & Jo’s wedding" },
                 { label: "From", value: "Maya Chen" },
-                { label: "Start", value: "Sun, 18 Oct" },
-                { label: "End", value: "Tue, 17 Nov" },
+                { label: "Date", value: "Sun, 18 Oct" },
+                { label: "Photos until", value: "Tue, 17 Nov" },
               ]}
               options={[
                 { label: "Participant", checked: true },
@@ -235,7 +238,7 @@ const DesignKitScreen = () => {
 
         <Section title="Card" only={only}>
           <ProfileCard
-            title="Profile · joined Oct 2026"
+            title="Joined Oct 2026"
             photoUri={photo(40)}
             fields={[
               { label: "Name", value: "Maya Chen", showEdit: true },
@@ -265,7 +268,7 @@ const DesignKitScreen = () => {
             />
           </View>
           <View accessibilityRole="radiogroup">
-            <OptionRow title="Keep her photos" description="They stay in the event, signed by Leila." selected />
+            <OptionRow title="Keep her photos" description="Everyone keeps them until the event closes." selected />
             <OptionRow title="Delete them too" description="All 31 are removed for everyone." selected={false} />
           </View>
         </Section>

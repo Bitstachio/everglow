@@ -45,7 +45,7 @@ It replaces the personal 5 GB storage limit with limits per event; [photos-archi
 The API refuses with a 403 and a `code`, and the error carries nothing else. The app takes the numbers for its copy from two places, which share one shape: a `plan`, its `limits` (null for no limit), and the `usage` counted the same way.
 
 - **An event** carries its own: `limits.members` and `limits.storageBytes`, with `usage` for both (storage in bytes, as a decimal string).
-- **`GET /users/me/limits`** has the account's: `limits.activeEvents` and `usage.activeEvents`, plus `nextClosingEvent` (`id`, `title`, `galleryClosesAt`), the active event they are still in whose gallery closes first and frees a place, or null. An event its creator left still counts until it closes, but is never named: they can no longer read it. Its `newEvent` lists what the create form offers: the plan a new event gets, its gallery lengths, the default, and the latest date it can have.
+- **`GET /users/me/limits`** has the account's: `limits.activeEvents` and `usage.activeEvents`, plus `nextClosingEvent` (`id`, `title`, `galleryClosesAt`), the active event they are still in whose gallery closes first and frees a place, or null. An event its creator left still counts until it closes, but is never named: they can no longer read it. The app says so on the Leave sheet, and says how many of them count on the limit page. Its `newEvent` lists what the create form offers: the plan a new event gets, its gallery lengths, the default, and the latest date it can have.
 
 | Code                          | When                                                                                  |
 | ----------------------------- | ------------------------------------------------------------------------------------- |
@@ -104,7 +104,7 @@ Concurrent requests can't slip past a limit. Creates by the same person, joins t
 An event has one time zone, the one it was created in, and everything about it follows that zone's clock and calendar.
 
 - **Days are the event's days, for everyone.** An event in Vancouver that is open until 7 July says 7 July in Halifax too, where its last minute is already 8 July. The app formats them with `mobile/features/events/lib/event-clock.ts`, never in the phone's zone.
-- **The time zone is never named.** It is set once from the creator's phone and kept when the date moves. Under the event's name the app shows the last day only, "until Tue, 7 Jul"; the time a photo was added is on the event's clock too.
+- **The time zone is never named.** It is set once from the creator's phone and kept when the date moves. Under the event's name the app shows the last day only, "Photos kept until Tue, 7 Jul"; the time a photo was added is on the event's clock too.
 - **A photo** was added on the day and at the time it was at the event. "Photos from 1 July" in the filter is the same set for everyone. The moment is the upload; the app does not read when or where a photo was taken.
 - **How long something takes** ("5h 42m left", "Opens in 4 days") needs no zone and is the same everywhere.
 

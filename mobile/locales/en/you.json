@@ -2,6 +2,11 @@
   "title": "You",
   "edit": "Edit",
   "index": {
+    "groups": {
+      "account": "Your account",
+      "safety": "Safety",
+      "about": "About"
+    },
     "email": "Email",
     "password": "Password",
     "passwordOpening": "Opening…",
@@ -13,6 +18,7 @@
     "blocked": "Blocked people",
     "terms": "Terms of use",
     "privacy": "Privacy",
+    "contact": "Contact us",
     "childSafety": "Child safety",
     "signOut": "Sign out",
     "delete": "Delete account"
@@ -35,9 +41,16 @@
     },
     "comingSoon": "Additional plans will be coming soon to the app."
   },
+  "unsent": {
+    "signOut_one": "{{count}} photo is still waiting to be added, and won’t be if you sign out.",
+    "signOut_other": "{{count}} photos are still waiting to be added, and won’t be if you sign out.",
+    "delete_one": "{{count}} photo is still waiting to be added, and won’t be.",
+    "delete_other": "{{count}} photos are still waiting to be added, and won’t be."
+  },
   "signOut": {
     "title": "Sign out?",
     "body": "Your events and photos stay. Sign in again any time.",
+    "bodyUnsent": "Everything else stays. Sign in again any time.",
     "confirm": "Sign out"
   },
   "editCard": {
@@ -82,7 +95,7 @@
     "edge": "Blocked",
     "edgeCount": "Blocked · {{count}}",
     "title": "Blocked",
-    "body": "You don’t see each other’s photos, except in events one of you organizes.",
+    "body": "You don’t see each other’s photos. In an event one of you organizes, the organizer still sees the other’s.",
     "empty": "You haven’t blocked anyone.",
     "noProfile": "No profile",
     "unblock": "Unblock",
@@ -122,11 +135,17 @@
     "start": "Back to the start",
     "apple": "Signed in with Apple? In Settings, open your Apple ID, then Sign in with Apple, and remove Everglow if it’s still there."
   },
+  "contact": {
+    "noMailTitle": "Couldn’t open a mail app",
+    "noMailBody": "We copied the address, so you can write from somewhere else: {{address}}"
+  },
   "suspended": {
     "edge": "Account suspended",
     "title": "Your account is",
     "titleDim": "on hold.",
     "body": "You can’t join, add or change anything while Everglow reviews it. You can still delete your account.",
+    "contactBody": "If you think we got it wrong, write to us.",
+    "contact": "Email",
     "signOut": "Sign out",
     "delete": "Delete my account"
   }
