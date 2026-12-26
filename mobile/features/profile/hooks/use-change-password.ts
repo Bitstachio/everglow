@@ -9,10 +9,10 @@ import { useCreatePasswordChangeTicketMutation } from "../api/mutations";
 
 /**
  * Signed-in password change: mint a ticket from the API, open Auth0's hosted
- * page in the system auth browser, then revalidate the local session. A password
- * change often revokes the refresh token — when that happens the auth context
- * ends the session like a 401, clearing the account and its cache, rather than
- * trying to keep a dead session.
+ * page in the system auth browser, then ask Auth0 whether the session still
+ * stands. A password change can revoke the refresh token — when that happens the
+ * auth context ends the session like a 401, clearing the account and its cache,
+ * rather than trying to keep a dead session.
  */
 export const useChangePassword = () => {
   const { identity, endExpiredSession } = useAuth();
