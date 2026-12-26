@@ -20,9 +20,7 @@ export const DurationChoice = ({ heading, options, selected, onSelect, closesAft
   const { t } = useTranslation("create");
   return (
     <View>
-      <EdgePrint className="mb-2.5" numberOfLines={1} adjustsFontSizeToFit>
-        {heading}
-      </EdgePrint>
+      <EdgePrint className="mb-2.5">{heading}</EdgePrint>
       <View accessibilityRole="radiogroup" className="flex-row gap-2">
         {options.map((days) => {
           const closesAt = closesAfter(days);
