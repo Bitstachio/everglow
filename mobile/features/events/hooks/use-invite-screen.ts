@@ -10,12 +10,12 @@ import { useRegenerateInviteMutation } from "../api/mutations";
 import { useEventQuery } from "../api/queries";
 import { formatEventDay } from "../lib/event-clock";
 import {
+  isFullOfPeople,
   closedOn,
   ENVELOPE_KINDS,
   inviteAccessLevel,
   inviteState,
   inviteUrl,
-  isFullOfPeople,
   type InviteKind,
 } from "../lib/invite-status";
 
