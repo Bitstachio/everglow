@@ -112,8 +112,8 @@ The flow keeps app data (`clearState: false`): it needs a signed-in, onboarded s
 `flows/event-upload.yaml` runs against the shared staging API, as the E2E user:
 
 1. Taps New event (`home-new-event`) and names the event `Smoke-<timestamp>`.
-2. Moves the event to the half hour under way now in the When slip, swiping the times strip until that time shows (the strip lists only the times on screen). A new event starts tonight by default, and photos can only be added once it has opened; a time already past opens it at once.
-3. Loads the event, closes the envelope, and taps the shutter (`event-add-photos`).
+2. Creates it for today, the day a new event starts on, so it opens at once. Photos can only be added once it has opened.
+3. Closes the envelope, and taps the shutter (`event-add-photos`).
 4. Picks the fixture photo in the system photo picker by its date label (`Photo, January 01, 2001, …`), taps Done (Add on older iOS), and waits up to two minutes for a photo in the event (`gallery-photo`).
 
 `launchApp` grants Photos access, so no permission alert shows. The photo is `.maestro/fixtures/smoke-photo.jpg`, a 15 KB generated image. Its EXIF date, 1 January 2001, is older than every sample photo the simulator ships with, so its label in the picker is unique. CI adds it with `xcrun simctl addmedia` before Maestro runs.
@@ -122,11 +122,13 @@ The flow keeps app data (`clearState: false`): it needs a signed-in, onboarded s
 
 Mac smoke runs one at a time (see [When it runs](./mac-smoke.md#when-it-runs)), so two CI runs never delete each other's event. A local run at the same time as CI still can.
 
+`scripts/maestro-ids.test.ts` runs with the unit tests. It fails when a flow uses an id that is no longer a `testID` in the app, so change the flow in the same pull request.
+
 Add further test YAML files under `flows/`. Keep reusable subflows in a sibling `helpers/` directory and call them with `runFlow` so they are not discovered as standalone tests.
 
 ## Login helper
 
-`helpers/login.yaml` taps `login-submit`, drives Auth0 Universal Login with `E2E_EMAIL` / `E2E_PASSWORD`, and waits for `events-profile-button`. It handles both pages Auth0 can show: the login form on a fresh simulator, and the "Authorize App" consent page (it taps **Accept**) when an earlier login on the same simulator left an Auth0 web session behind. That session lives in the system web view's cookies, which `clearState` and `clearKeychain` do not clear, so a CI retry after a later flow failed lands on the consent page instead of the form. The staging Auth0 API has **Allow Skipping User Consent** enabled, so the **Accept** tap is meant only as a fallback for a tenant where it is off. Run `42913061684` still showed the consent page on its retry after that setting was turned on, so do not remove the fallback. A wrong password still fails: the form path waits for Events, and the CI script reads "Wrong email or password" from the screen and classifies it `clear`. It is not discovered as its own test; `flows/login-smoke.yaml` calls it after `clearState: true`. Seeded users (`api` `pnpm run seed:staging-e2e`) skip onboarding.
+`helpers/login.yaml` taps `login-submit`, drives Auth0 Universal Login with `E2E_EMAIL` / `E2E_PASSWORD`, and waits for `events-profile-button`. It handles both pages Auth0 can show: the login form on a fresh simulator, and the "Authorize App" consent page (it taps **Accept**) when an earlier login on the same simulator left an Auth0 web session behind. That session lives in the system web view's cookies, which `clearState` and `clearKeychain` do not clear, so a CI retry after a later flow failed lands on the consent page instead of the form. The staging Auth0 API has **Allow Skipping User Consent** enabled, so the **Accept** tap is meant only as a fallback for a tenant where it is off. Run `42913061684` still showed the consent page on its retry after that setting was turned on, so do not remove the fallback. A wrong password still fails: the form path waits for Events, and the CI script reads "Wrong email or password" from the screen and classifies it `clear`. It is not discovered as its own test; `flows/login-smoke.yaml` calls it after `clearState: true`. An account without a profile lands on sign-up instead of Events; `helpers/sign-up.yaml` then fills in a name and a new username, accepts the terms and skips the photo. That happens once per database.
 
 ## CI: Mac smoke
 
