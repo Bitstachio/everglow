@@ -167,7 +167,7 @@ const EventsScreen = () => {
 
       {/* With nothing saved, the offline state below says it instead. */}
       {isOffline && !loadFailure ? (
-        <View className="mx-5 mb-3 mt-2.5 flex-row items-center justify-between border-b border-t border-outline-soft py-2">
+        <View className="mx-5 mb-3 mt-2.5 flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-t border-outline-soft py-2">
           <EdgePrint tone="text">{t("offline.edge")}</EdgePrint>
           <EdgePrint>{t("offline.note")}</EdgePrint>
         </View>
@@ -201,7 +201,7 @@ const EventsScreen = () => {
             />
           ) : (
             <ListRow moving={moving}>
-              <View className="mx-5 mb-1.5 mt-7.75 flex-row items-center justify-between border-t-2 border-text pt-2.5">
+              <View className="mx-5 mb-1.5 mt-7.75 flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t-2 border-text pt-2.5">
                 <EdgePrint tone="text">{t("closed.heading", { count: groups.closed.length })}</EdgePrint>
                 {groups.closed.every(neverOpened) ? null : <EdgePrint>{t("closed.note")}</EdgePrint>}
               </View>
