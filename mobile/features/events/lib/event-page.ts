@@ -124,7 +124,10 @@ export type GalleryPhoto = {
    */
   deleted: boolean;
   /** Only current participants can supply an uploader portrait. */
-  uploader: Pick<EventParticipantResponseDto, "userId" | "name" | "avatarUrl" | "username"> | null;
+  uploader: Pick<
+    EventParticipantResponseDto,
+    "userId" | "name" | "avatarUrl" | "username" | "isBlockedByCaller"
+  > | null;
   /** Added by someone else since the caller last looked. */
   isNew: boolean;
 };

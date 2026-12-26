@@ -18,3 +18,8 @@ test("an action that can't be undone is red, and gray while it has to wait", asy
   );
   expect(screen.getByText("Delete the event")).toHaveProp("className", expect.stringContaining("text-edge"));
 });
+
+test("a long label takes a second line instead of being cut off", async () => {
+  await render(<MenuAction label="Delete Bartholomew Montgomery’s photo" icon={QrCode} onPress={jest.fn()} />);
+  expect(screen.getByText("Delete Bartholomew Montgomery’s photo")).toHaveProp("numberOfLines", 2);
+});
