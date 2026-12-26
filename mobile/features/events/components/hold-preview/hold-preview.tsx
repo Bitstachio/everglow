@@ -3,9 +3,11 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, View } from "react-native";
 import { GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
+import { BottomFade } from "@/components/ui/bottom-fade";
 import { MenuAction } from "@/components/ui/menu-action";
 import { Photo } from "@/components/ui/photo";
 import { gaveUpOnImage, RetryingPhoto } from "@/components/ui/retrying-photo";
+import { colorTokens } from "@/theme/tokens";
 import type { GalleryPhoto } from "../../lib/event-page";
 import type { HeldTile } from "../../lib/hold-preview";
 import { photoOptionRows, photoOwnerName, type PhotoOption, type PhotoRights } from "../../lib/photo-options";
@@ -63,6 +65,7 @@ export const HoldPreview = ({ frame, tile, placeholderUri, rights, page, onOpen,
   const [copy, setCopy] = useState(() => copyOf(photo));
   const [optionsRoom, setOptionsRoom] = useState(0);
   const scrolls = optionsRoom > place.optionsHeight + 1;
+  const [atEnd, setAtEnd] = useState(false);
 
   return (
     <GestureHandlerRootView
@@ -140,9 +143,14 @@ export const HoldPreview = ({ frame, tile, placeholderUri, rights, page, onOpen,
               },
               optionsStyle,
             ]}
+                testID="hold-preview-options"
           >
             <View className="shrink overflow-hidden rounded-leader border border-border bg-sheet">
               <ScrollView
+                scrollEventThrottle={16}
+                onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) =>
+                  setAtEnd(contentOffset.y + layoutMeasurement.height > contentSize.height - 1)
+                }
                 className="shrink grow-0"
                 contentContainerClassName="px-4"
                 scrollEnabled={scrolls}
@@ -160,6 +168,10 @@ export const HoldPreview = ({ frame, tile, placeholderUri, rights, page, onOpen,
                     icon={icon}
                     danger={danger}
                     onPress={() => close(() => onOption(option, frame))}
+              {/* Large text on a small phone: there is more under the last row you see. */}
+              {scrolls && !atEnd ? (
+                <BottomFade testID="hold-preview-more" color={colorTokens.sheet} className="bottom-0 h-12" />
+              ) : null}
                   />
                 ))}
               </ScrollView>
