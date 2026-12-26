@@ -231,6 +231,39 @@ test("a pinch zooms the current frame and disables paging", async () => {
   expect(input.onMove).not.toHaveBeenCalled();
 });
 
+test("a zoomed photo stops at its own edges, not at the screen's", async () => {
+  await renderPager(props());
+  const { width } = Dimensions.get("window");
+  const height = 600;
+  await fireEvent(screen.getByTestId("photo-viewer-pager"), "layout", { nativeEvent: { layout: { width, height } } });
+  // Twice as wide as it is tall.
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "load", {
+    nativeEvent: { source: { width: 4000, height: 2000 } },
+  });
+  const moved = () => {
+    const { transform } = getAnimatedStyle(screen.getByTestId("photo-page-photo-1"));
+    return Object.assign({}, ...(transform as object[])) as { translateX: number; translateY: number; scale: number };
+  };
+  const scale = 2.5;
+  const limitY = Math.max(0, ((width / 2) * scale - height) / 2);
+  await act(async () => {
+    fireGestureHandler(getByGestureTestId("photo-viewer-double-tap"), [
+      { state: State.BEGAN, x: width / 2, y: 20 },
+      { state: State.ACTIVE, x: width / 2, y: 20 },
+      { state: State.END, x: width / 2, y: 20 },
+    ]);
+    jest.advanceTimersByTime(1000);
+  });
+  expect(moved()).toEqual({ translateX: 0, translateY: expect.closeTo(limitY, 1), scale });
+
+  await drag({ translationX: 5000, translationY: -5000 });
+  expect(moved()).toEqual({
+    translateX: expect.closeTo((width * scale - width) / 2, 1),
+    translateY: expect.closeTo(-limitY, 1),
+    scale,
+  });
+});
+
 test("dragging the photo down closes the viewer; a short drag springs back", async () => {
   const input = props();
   await renderPager(input);

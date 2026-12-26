@@ -18,6 +18,7 @@ import {
   doubleTapTranslate,
   dragOffset,
   dragPan,
+  fittedSize,
   focalTranslate,
   nearestIndex,
   needsOriginal,
@@ -64,6 +65,9 @@ export const usePhotoPager = ({
 }) => {
   const stride = pageStride(width);
   const [height, setHeight] = useState(0);
+  // Width divided by height of each photo that has loaded, by id.
+  const [aspects, setAspects] = useState<Record<string, number>>({});
+  const aspect = frameId ? aspects[frameId] : undefined;
   const position = useSharedValue(pageOffset(Math.max(0, index), stride));
   const start = useSharedValue(0);
   // Where the finger came down.
@@ -85,11 +89,11 @@ export const usePhotoPager = ({
   // The photo zoomed in on, until another one is current. Its id and not a flag,
   // so the next photo can't take over the last one's zoom.
   const zoomedPhotoId = useSharedValue<string | null>(null);
-  const metrics = useSharedValue({ count, stride, width, height, reduceMotion, frameId });
+  const metrics = useSharedValue({ count, stride, width, height, reduceMotion, frameId, aspect });
 
   useEffect(() => {
-    metrics.set({ count, stride, width, height, reduceMotion, frameId });
-  }, [metrics, count, stride, width, height, reduceMotion, frameId]);
+    metrics.set({ count, stride, width, height, reduceMotion, frameId, aspect });
+  }, [metrics, count, stride, width, height, reduceMotion, frameId, aspect]);
 
   const settleTarget = useSharedValue(-1);
   const handlers = useRef({ onSelect, onDismiss });
@@ -230,8 +234,9 @@ export const usePhotoPager = ({
         dismissY.set(Math.max(0, event.translationY));
         dismiss.set(dismissProgress(event.translationY, tall));
       } else if (mode.value === PANNING_ZOOM) {
-        x.set(dragPan(startX.value + event.translationX, across, scale.value));
-        y.set(dragPan(startY.value + event.translationY, tall, scale.value));
+        const photo = fittedSize(across, tall, metrics.value.aspect);
+        x.set(dragPan(startX.value + event.translationX, across, photo.width, scale.value));
+        y.set(dragPan(startY.value + event.translationY, tall, photo.height, scale.value));
       }
     })
     // eslint-disable-next-line react-hooks/refs -- gesture callbacks read the handler ref only during touches
@@ -250,8 +255,9 @@ export const usePhotoPager = ({
           dismissY.set(withSpring(0, spring));
         }
       } else if (mode.value === PANNING_ZOOM) {
-        x.set(withSpring(clampPan(x.value, across, scale.value), spring));
-        y.set(withSpring(clampPan(y.value, tall, scale.value), spring));
+        const photo = fittedSize(across, tall, metrics.value.aspect);
+        x.set(withSpring(clampPan(x.value, across, photo.width, scale.value), spring));
+        y.set(withSpring(clampPan(y.value, tall, photo.height, scale.value), spring));
       }
       mode.set(IDLE);
     })
@@ -293,8 +299,9 @@ export const usePhotoPager = ({
       }
       const spring = { ...snapSpring(still), reduceMotion: ReduceMotion.Never };
       scale.set(withSpring(resting, spring));
-      x.set(withSpring(clampPan(x.value, across, resting), spring));
-      y.set(withSpring(clampPan(y.value, tall, resting), spring));
+      const photo = fittedSize(across, tall, metrics.value.aspect);
+      x.set(withSpring(clampPan(x.value, across, photo.width, resting), spring));
+      y.set(withSpring(clampPan(y.value, tall, photo.height, resting), spring));
     });
 
   const doubleTap = Gesture.Tap()
@@ -311,8 +318,9 @@ export const usePhotoPager = ({
       const spring = { ...snapSpring(still), reduceMotion: ReduceMotion.Never };
       scale.set(withSpring(DOUBLE_TAP_ZOOM, spring));
       zoomedPhotoId.set(metrics.value.frameId);
-      x.set(withSpring(doubleTapTranslate(event.x - across / 2, across, DOUBLE_TAP_ZOOM), spring));
-      y.set(withSpring(doubleTapTranslate(event.y - tall / 2, tall, DOUBLE_TAP_ZOOM), spring));
+      const photo = fittedSize(across, tall, metrics.value.aspect);
+      x.set(withSpring(doubleTapTranslate(event.x - across / 2, across, photo.width, DOUBLE_TAP_ZOOM), spring));
+      y.set(withSpring(doubleTapTranslate(event.y - tall / 2, tall, photo.height, DOUBLE_TAP_ZOOM), spring));
     });
 
   const stripStyle = useAnimatedStyle(() => ({ transform: [{ translateX: position.value }] }));
@@ -325,6 +333,9 @@ export const usePhotoPager = ({
     stripStyle,
     zoom: { scale, x, y, dismissX, dismissY, dismiss, photoId: zoomedPhotoId },
     zoomedSize: zoomedSize(width, height, PixelRatio.get()),
+    /** A photo has loaded, so its shape is known: a zoom stops at its own edges. */
+    onPhotoAspect: (photoId: string, value: number) =>
+      setAspects((known) => (known[photoId] === value ? known : { ...known, [photoId]: value })),
     onLayout: (event: LayoutChangeEvent) => setHeight(event.nativeEvent.layout.height),
   };
 };
