@@ -108,7 +108,7 @@ If you change a hex in `global.css`, change the matching key in `theme/tokens.ts
 | `paper-flap`                                                  | `#e2dbd0`             | The envelope's flap                              |
 | `outline` / `outline-soft`                                    | white at 40% / 18%    | Outlined leaders / icon buttons                  |
 
-`shadow-paper` lays paper on the ground. The design has no status colours: success and warning are plain text colour.
+`shadow-paper` lays paper on the ground. The design has no status colours: success and warning are plain text colour. `pencil` also marks what waits for the person, in words ("1 to check") and as the dot on an icon button, its only fill.
 
 ## Third-party views and `className`
 
