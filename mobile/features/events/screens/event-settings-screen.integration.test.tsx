@@ -199,7 +199,7 @@ test("upcoming: every schedule row can still change", async () => {
   await renderScreen(event);
 
   expect(await screen.findByText("Event settings")).toBeOnTheScreen();
-  expect(screen.getByText(event.title)).toBeOnTheScreen();
+  expect(screen.getByRole("header", { name: event.title })).toBeOnTheScreen();
   expect(screen.getByText(`Opens ${formatDate(event.date)}`)).toBeOnTheScreen();
 
   expect(screen.getByRole("button", { name: `Name, ${event.title}` })).toBeOnTheScreen();
