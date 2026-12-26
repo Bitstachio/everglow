@@ -257,6 +257,7 @@ Shared on every kind:
 - A sheet stands on the bottom of the screen, so when its height changes everything in it moves. Content that is tapped again and again, such as a calendar whose notes follow the day, calls `keepHeight` from `useSheetRoom()`: the sheet then keeps its height until it closes, and what no longer fits scrolls above the footer.
 - `onClosed` runs after the sheet has fully gone. Use it before opening a system picker or another screen.
 - `dismissible={false}` while an action from the sheet is running. Scrim, grabber, swipe, and system back then do nothing. Disable the buttons in the body yourself.
+- `waitsToSettle` on a confirm sheet for something that can't be undone, such as deleting an account or an event. Taps in the sheet count only once it stands still: it slides up under the finger that opened it, so a double tap could answer the question by accident. Leave it out everywhere else, so sheets don't feel slow.
 - On a task sheet, `onBack` is system back and the caret. The scrim, grabber, and swipe still call `onClose`.
 - Spacing and the grabber follow [UI scale](./ui-scale.md#sheets-and-modal-panels). With reduced motion the sheet fades instead of sliding.
 - Do not mount a second `BottomSheet` over an open one. Swap `children` (a menu becoming a confirm, a task opening its one nested step).

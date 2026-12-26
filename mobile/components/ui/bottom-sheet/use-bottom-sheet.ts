@@ -127,5 +127,5 @@ export const useBottomSheetMotion = ({ visible, onDismiss, onClosed, draggable }
     [position, height],
   );
 
-  return { presented, position, shown, onLayout, panHandlers: pan.panHandlers };
+  return { presented, atRest, position, shown, onLayout, panHandlers: pan.panHandlers };
 };
