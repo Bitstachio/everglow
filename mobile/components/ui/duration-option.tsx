@@ -39,7 +39,7 @@ export const DurationOption = ({
       accessibilityRole="radio"
       accessibilityState={{ checked: selected }}
       className={[
-        "h-28 flex-1 justify-between overflow-hidden rounded-paper px-2.5 pb-2.5 active:opacity-80",
+        "h-28 flex-1 justify-between overflow-hidden rounded-paper px-2 pb-2.5 active:opacity-80",
         name ? "pt-2.5" : "pt-4",
         // Keep the border in both states: on Android, dropping it when a box is
         // chosen left the rounded clip stale and the box painted blank white.

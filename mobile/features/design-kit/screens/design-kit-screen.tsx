@@ -235,7 +235,7 @@ const DesignKitScreen = () => {
 
         <Section title="Card" only={only}>
           <ProfileCard
-            title="Profile · joined Oct 2026"
+            title="Joined Oct 2026"
             photoUri={photo(40)}
             fields={[
               { label: "Name", value: "Maya Chen", showEdit: true },
@@ -265,7 +265,7 @@ const DesignKitScreen = () => {
             />
           </View>
           <View accessibilityRole="radiogroup">
-            <OptionRow title="Keep her photos" description="They stay in the event, signed by Leila." selected />
+            <OptionRow title="Keep her photos" description="Everyone keeps them until the event closes." selected />
             <OptionRow title="Delete them too" description="All 31 are removed for everyone." selected={false} />
           </View>
         </Section>
