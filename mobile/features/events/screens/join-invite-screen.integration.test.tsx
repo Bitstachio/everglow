@@ -570,7 +570,9 @@ describe("Not signed in yet", () => {
     client.setDefaultOptions({ queries: { gcTime: Infinity, retryDelay: 0 } });
     await renderScreen(client);
 
-    await waitFor(() => expect(client.getQueryCache().find({ status: "error", exact: false })).toBeDefined());
+    await waitFor(() =>
+      expect(client.getQueryCache().findAll({ predicate: (query) => query.state.status === "error" })).toHaveLength(1),
+    );
     expect(screen.getByLabelText("A sealed invite")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Create an account" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
