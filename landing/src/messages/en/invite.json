@@ -26,8 +26,8 @@
     "body": "{title} isn't taking new guests or photos any more."
   },
   "gone": {
-    "heading": "This invite doesn't work any more.",
-    "body": "Ask the person who sent it for a new one."
+    "heading": "This invite doesn't open.",
+    "body": "Try again later, or ask whoever sent it for a new one."
   },
   "notFound": {
     "heading": "Page not found.",
