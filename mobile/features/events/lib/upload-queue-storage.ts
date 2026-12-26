@@ -45,6 +45,9 @@ const snapshots = (directory: Directory) =>
     .list()
     .filter((entry): entry is File => entry instanceof File && /^jobs-\d+\.json$/.test(entry.name))
     .sort((a, b) => b.name.localeCompare(a.name));
+/** A picked photo's copy, by its name in the account's folder. */
+const copyName = (uri: string) => /[^/]*$/.exec(uri)![0];
+const isCopy = (name: string) => name.startsWith("picked-");
 let revision = Date.now();
 const lastSnapshot = new Map<string, string>();
 
@@ -110,7 +113,12 @@ export const restoreUploadQueues = (userId: string): Map<string, UploadQueue> =>
                 (entry) =>
                   entry.status.kind === "rejected" ||
                   (entry.status.kind === "failed" && entry.status.reason === "missing") ||
-                  entry.uri.startsWith(`${directory.uri.replace(/\/+$/, "")}/`),
+                  isCopy(copyName(entry.uri)),
+              )
+              // iOS can move the app's folder with an update, so the saved path may
+              // be the old one: the copy is in the folder as it is now.
+              .map((entry) =>
+                isCopy(copyName(entry.uri)) ? { ...entry, uri: new File(directory, copyName(entry.uri)).uri } : entry,
               )
               // A file that never got a reservation never started a PUT: it is
               // still queued and goes by itself. One that did may still be
@@ -124,9 +132,12 @@ export const restoreUploadQueues = (userId: string): Map<string, UploadQueue> =>
         ]),
       );
       // Reclaim copies no longer referenced after successful uploads or cancellation.
-      const retained = new Set([...restored.values()].flatMap((queue) => queue.items.map((entry) => entry.uri)));
+      // By name: the same file's path can be written in more than one way.
+      const retained = new Set(
+        [...restored.values()].flatMap((queue) => queue.items.map((entry) => copyName(entry.uri))),
+      );
       for (const entry of directory.list()) {
-        if (entry instanceof File && entry.name.startsWith("picked-") && !retained.has(entry.uri)) entry.delete();
+        if (entry instanceof File && isCopy(entry.name) && !retained.has(entry.name)) entry.delete();
       }
       return restored;
     } catch {
