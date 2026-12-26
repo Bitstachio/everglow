@@ -296,15 +296,23 @@ test("10.8 counts only what organizers can decide, and names someone who left", 
   expect(screen.getByRole("button", { name: "Someone who left, 1 report · spam" })).toBeOnTheScreen();
 });
 
-test("10.8 an organizer-only list that fails to load says why, and tries again", async () => {
+test("10.8 a list that is only for organizers says why, without a Try again that can't help", async () => {
   mockParams.mockReturnValue({ id: "event-1" });
-  mockListReports.mockRejectedValueOnce(createApiError("Only organizers", { status: 403, code: "ORGANIZER_ONLY" }));
-  mockListReports.mockImplementation(() => listed([]));
+  mockListReports.mockRejectedValue(createApiError("Only organizers", { status: 403, code: "ORGANIZER_ONLY" }));
   await renderWithClient(<ReportsScreen />);
 
   expect(await screen.findByText("Only organizers can do that.")).toBeOnTheScreen();
   expect(screen.getByText("Didn’t load")).toBeOnTheScreen();
-  await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
+  expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
+});
+
+test("10.8 a list that fails to load says why, and tries again", async () => {
+  mockParams.mockReturnValue({ id: "event-1" });
+  mockListReports.mockRejectedValueOnce(createApiError("Server error", { status: 500 }));
+  mockListReports.mockImplementation(() => listed([]));
+  await renderWithClient(<ReportsScreen />);
+
+  await userEvent.setup().press(await screen.findByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("header", { name: "Nothing to check in your event." })).toBeOnTheScreen();
 });
 

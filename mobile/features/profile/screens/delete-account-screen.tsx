@@ -22,6 +22,7 @@ const DeleteAccountScreen = () => {
   const { t } = useTranslation(["you", "common"]);
   const {
     photos,
+    unsentCount,
     rolls,
     showEvents,
     eventsFailure,
@@ -37,7 +38,7 @@ const DeleteAccountScreen = () => {
     <SafeAreaView className="flex-1 bg-ground">
       <TopBar
         title={t("delete.edge")}
-        left={<BackButton accessibilityLabel={t("common:actions.back")} onPress={onBack} />}
+        left={<BackButton accessibilityLabel={t("common:actions.back")} onPress={onBack} disabled={isDeleting} />}
       />
       <ScrollView className="flex-1" contentContainerClassName="px-5 pb-6 pt-4">
         <Display dim={t("delete.titleDim")}>{t("delete.title")}</Display>
@@ -60,6 +61,9 @@ const DeleteAccountScreen = () => {
               disabled={isDeleting}
             />
           </View>
+          {unsentCount ? (
+            <Text className="mt-3 font-sans text-body text-text-2">{t("unsent.delete", { count: unsentCount })}</Text>
+          ) : null}
         </View>
 
         {showEvents ? (

@@ -58,3 +58,19 @@ test("a disabled close button can't be pressed", async () => {
   await render(<CloseButton accessibilityLabel="Close" onPress={onPress} disabled />);
   expect(screen.getByRole("button", { name: "Close" })).toBeDisabled();
 });
+
+test("a disabled back button can't be pressed", async () => {
+  const onPress = jest.fn();
+  await render(<BackButton accessibilityLabel="Back" onPress={onPress} disabled />);
+  const button = screen.getByRole("button", { name: "Back" });
+  expect(button).toBeDisabled();
+  await userEvent.setup().press(button);
+  expect(onPress).not.toHaveBeenCalled();
+});
+
+test("grows vertically instead of clipping scaled controls", async () => {
+  await render(<TopBar title="You" left={<BackButton accessibilityLabel="Back" onPress={jest.fn()} />} />);
+  const bar = screen.getByTestId("top-bar-start").parent;
+  expect(bar).toHaveProp("className", expect.stringContaining("min-h-14"));
+  expect(bar).not.toHaveProp("className", expect.stringMatching(/(^| )h-/));
+});
