@@ -30,9 +30,9 @@ const PanelHarness = () => {
 };
 
 test.each([
-  [0.85, 28],
-  [1, 28],
-  [2, 56],
+  [0.85, 24.5],
+  [1, 24.5],
+  [2, 49],
 ])(
   "scales the inline username field height at %sx system text so letters are not clipped",
   async (fontScale, height) => {
@@ -47,7 +47,7 @@ test.each([
 
       const row = input.parent;
       const rowClasses = String(row?.props.className ?? "").split(/\s+/);
-      expect(row).toHaveStyle({ minHeight: height });
+      expect(row).toHaveStyle({ height });
       expect(rowClasses).not.toContain("h-7");
     } finally {
       await act(() => {

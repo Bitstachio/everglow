@@ -89,8 +89,8 @@ export const ProfileCardPanel = ({
 
 type UsernameEditorProps = { form: UseFormReturn<EditUsernameValues>; onLeave: () => void; onSave: () => void };
 
-// Matches the card's line height at 1x and grows with system text size so enlarged letters aren't clipped.
-const USERNAME_INPUT_HEIGHT = 28;
+// Matches the card's h-7 height (24.5pt on a phone, where 1rem = 14) at 1x and grows with system text size.
+const USERNAME_INPUT_HEIGHT = 24.5;
 
 const UsernameEditor = ({ form, onLeave, onSave }: UsernameEditorProps) => {
   const { t } = useTranslation("you");
@@ -101,7 +101,7 @@ const UsernameEditor = ({ form, onLeave, onSave }: UsernameEditorProps) => {
       control={form.control}
       name="username"
       render={({ field }) => (
-        <View className="flex-1 flex-row items-center" style={{ minHeight: inputHeight }}>
+        <View className="flex-1 flex-row items-center" style={{ height: inputHeight }}>
           <Text className="font-hand text-input-card text-ink-blue" style={{ includeFontPadding: false }}>
             @
           </Text>
