@@ -92,8 +92,11 @@ export const useHoldPreview = ({
 
   const lifted = square !== null && optionsHeight > 0 && pictured;
   const started = useRef(false);
+  // The first thing chosen is the only one, also when a second tap comes before the next render.
+  const over = useRef(false);
   useEffect(() => {
-    if (!lifted || started.current) return;
+    // Closed before its picture was there: it doesn't open any more.
+    if (!lifted || started.current || over.current) return;
     started.current = true;
     // It starts as small as the finger left it.
     const left = (square.size * (1 - HELD_SCALE)) / 2;
@@ -114,9 +117,6 @@ export const useHoldPreview = ({
   const after = (ms: number, then: () => void) => {
     timer.current = setTimeout(then, ms);
   };
-
-  // The first thing chosen is the only one, also when a second tap comes before the next render.
-  const over = useRef(false);
 
   /**
    * Puts the photo back, then runs `then`: what an option does. Until that has

@@ -3890,6 +3890,55 @@ describe("holding a photo", () => {
     });
     await gone();
   });
+
+  test("stays closed when a photo that left the page comes back", async () => {
+    const { client } = await holdFirst();
+    const photos = [buildPhoto({ id: "theirs", addedById: "user-2" })];
+    const read = async (now: typeof photos) => {
+      mockDetailResponses({ participants: [organizer, participant, viewer], photos: now });
+      await act(async () => {
+        await client.invalidateQueries();
+      });
+    };
+    await read([]);
+    await gone();
+    await read(photos);
+    expect(await screen.findByLabelText(/^Photo 1/)).toBeOnTheScreen();
+    expect(preview()).not.toBeOnTheScreen();
+  });
+
+  describe("when another screen comes in front", () => {
+    const cover = async (client: QueryClient) => {
+      mockUploadsFocused = false;
+      await screen.rerender(
+        <QueryClientProvider client={client}>
+          <EventDetailScreen />
+        </QueryClientProvider>,
+      );
+    };
+
+    test("it goes, and leaves Android's Back to that screen", async () => {
+      const backs = new Set<unknown>();
+      const add = jest.spyOn(BackHandler, "addEventListener").mockImplementation((_, listener) => {
+        backs.add(listener);
+        return { remove: () => void backs.delete(listener) };
+      });
+      const { client } = await holdFirst();
+      expect(backs.size).toBe(1);
+      await cover(client);
+      expect(preview()).not.toBeOnTheScreen();
+      expect(backs.size).toBe(0);
+      add.mockRestore();
+    });
+
+    test("an option chosen just before doesn't run", async () => {
+      const { client } = await holdFirst();
+      await fireEvent.press(option("Report this photo"));
+      await cover(client);
+      await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+      expect(mockPush).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe("chapter 09 gallery", () => {

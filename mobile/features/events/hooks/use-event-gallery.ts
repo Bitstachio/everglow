@@ -1,3 +1,4 @@
+import { useFocusEffect } from "expo-router";
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
 import { useAccessAlert } from "@/hooks/use-access-alert";
 import { onAccountCleared } from "@/lib/account-cleared";
@@ -130,6 +131,10 @@ export const useEventGallery = ({
   const visibleFrames = useMemo(() => frames.filter((frame) => !deleted.has(frame.photo.id)), [frames, deleted]);
   const openFrame = (enabled && visibleFrames.find((frame) => frame.photo.id === openId)) || null;
   const heldFrame = (enabled && visibleFrames.find((frame) => frame.photo.id === held?.id)) || null;
+  // Its photo left the page: the preview doesn't come back with it.
+  if (held && !heldFrame) setHeld(null);
+  // Another screen in front, as from a notification, ends the preview and what was chosen in it.
+  useFocusEffect(useCallback(() => () => setHeld(null), []));
   const selectedPhotos = enabled && marked ? marked.filter((photo) => !deleted.has(photo.id)) : [];
   const selectedIds = new Set(selectedPhotos.map((photo) => photo.id));
   // The same object until one of them changes: every tile is given it.
