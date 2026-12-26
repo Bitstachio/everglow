@@ -52,7 +52,7 @@ export const EventFaces = ({ people, count, on = "band" }: EventFacesProps) => {
       {more > 0 ? (
         <View className={PLACE[on]}>
           <View className="h-7 min-w-7 items-center justify-center rounded-full bg-border px-1.5">
-            <EdgePrint>
+            <EdgePrint allowFontScaling={false}>
               <EdgeValue>{`+${more}`}</EdgeValue>
             </EdgePrint>
           </View>
