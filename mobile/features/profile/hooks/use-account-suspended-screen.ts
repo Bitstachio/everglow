@@ -1,4 +1,5 @@
 import { useAuth } from "@/context/auth-context";
+import { useUnsentPhotoCount } from "@/features/events/lib/upload-queue";
 import { router } from "expo-router";
 import { useProfileCard } from "./use-profile-card";
 
@@ -9,6 +10,7 @@ export const useAccountSuspendedScreen = () => {
 
   return {
     card,
+    unsentCount: useUnsentPhotoCount(),
     isSigningOut: isLoading,
     onSignOut: () => void logout(),
     onDeleteAccount: () => router.navigate("/delete-account"),

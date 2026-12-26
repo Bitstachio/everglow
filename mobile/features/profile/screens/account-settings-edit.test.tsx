@@ -23,6 +23,7 @@ const user = {
   },
 };
 
+jest.mock("@/features/events/lib/upload-queue", () => ({ useUnsentPhotoCount: () => 0 }));
 jest.mock("@/context/auth-context", () => ({
   useAuth: () => ({
     user,

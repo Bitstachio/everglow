@@ -22,6 +22,7 @@ const DeleteAccountScreen = () => {
   const { t } = useTranslation(["you", "common"]);
   const {
     photos,
+    unsentCount,
     rolls,
     showEvents,
     eventsFailure,
@@ -60,6 +61,9 @@ const DeleteAccountScreen = () => {
               disabled={isDeleting}
             />
           </View>
+          {unsentCount ? (
+            <Text className="mt-3 font-sans text-body text-text-2">{t("unsent.delete", { count: unsentCount })}</Text>
+          ) : null}
         </View>
 
         {showEvents ? (
