@@ -36,7 +36,9 @@
     "status": {
       "upcoming": "Upcoming",
       "open": "Open",
-      "closed": "Closed"
+      "closed": "Closed",
+      "underReview": "On hold",
+      "suspended": "Suspended"
     },
     "photos_one": "{{count}} photo",
     "photos_other": "{{count}} photos",
@@ -45,7 +47,6 @@
   },
   "time": {
     "left": "{{hours}}h {{minutes}}m left",
-    "open": "Open",
     "until": "Until {{date}}",
     "opensAt": "Opens {{when}}",
     "closedOn": "Closed {{date}}"
