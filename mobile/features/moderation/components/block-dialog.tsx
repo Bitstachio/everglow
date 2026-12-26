@@ -15,14 +15,14 @@ type BlockDialogProps = {
 };
 
 /**
- * Block someone. Silent and both ways; organizers still see you in their own
- * events. Put it in a `BottomSheet` with `kind="confirm"`.
+ * Block someone. Silent and both ways, except that an organizer still sees the
+ * other's photos in their own event. Put it in a `BottomSheet` with `kind="confirm"`.
  */
 export const BlockDialog = ({ name, busy, error, onConfirm, onCancel }: BlockDialogProps) => {
   const { t } = useTranslation(["report", "common"]);
   const first = firstName(name) || name;
   return (
-    <DialogCard edge={t("block.edge", { name })} title={t("block.title")} body={t("block.body", { name: first })}>
+    <DialogCard edge={t("block.edge", { name })} title={t("block.title")} body={t("block.body")}>
       {error ? (
         <Text accessibilityRole="alert" className="font-sans text-body text-pencil">
           {error}

@@ -15,7 +15,7 @@ Slick, dense, content-first. Think Instagram and WhatsApp, not a marketing landi
 - Funnel, IBM Plex Mono and Nanum Pen for all text (see [Typeface](#typeface)), on a dark-only film palette ([Theme](./theme.md)).
 - Same tokens on iOS and Android. Native chrome (stack headers, tab bars, keyboards) stays platform-native.
 - Tight grouping, open sectioning: related items sit 8-12px apart; separate sections sit 24px apart.
-- 16px page gutters. Full-width primary buttons. Soft rounding (16px on controls), not pills on every block and not sharp 4px rectangles.
+- One page gutter, `px-5` (17.5pt on the phone). Full-width primary buttons. Soft rounding (16px on controls), not pills on every block and not sharp 4px rectangles.
 - Page-level submit, save, and completion actions sit in a **pinned footer** (thumb zone), not under the last field. That matches Instagram/WhatsApp create flows and the product's form screens.
 
 ## Non-negotiables
@@ -26,7 +26,7 @@ Slick, dense, content-first. Think Instagram and WhatsApp, not a marketing landi
 4. Spell class names in full. Do not interpolate (`text-${size}` will not generate a utility).
 5. Put a repeating control in `@/components/ui` (`Button`, `FilterButton`, `RuledInput`, `BottomSheet`) and use it. Feature JSX chooses gutter, section gap, and composition. Do not restyle the same action per screen. See [Shared UI](./code-conventions.md#components-shared-ui).
 6. Respect safe areas with `SafeAreaView` or `useSafeAreaInsets`. Do not fake a status bar or home indicator with guessed `pt-*` / `pb-*`.
-7. Leave `allowFontScaling` on (React Native default). Layouts must wrap, not clip, when the user enlarges text.
+7. Leave `allowFontScaling` on (React Native default). Layouts must wrap, not clip, when the user enlarges text. One exception: `Wordmark` stops at 1.4x, because the top bar has a fixed height and a button beside the name.
 8. Minimum tap target is 44pt. Primary controls are 48pt tall (`h-12`).
 9. On full screens, put the primary action in a pinned bottom footer. Do not leave Save/Create/Done sitting mid-canvas under the last field.
 
@@ -40,8 +40,8 @@ All space, padding, and control sizes snap to **4px**. 8px is the default rhythm
 | 1     | 4   | `1`        | Hairline stack: input to error, icon optical inset         |
 | 2     | 8   | `2`        | Label to input, icon to label, chip gap                    |
 | 3     | 12  | `3`        | Inside a compact card, filter row padding, stacked buttons |
-| 4     | 16  | `4`        | **Default.** Screen gutter, field-to-field, card padding   |
-| 5     | 20  | `5`        | Slightly roomy card or sheet inset (use sparingly)         |
+| 4     | 16  | `4`        | **Default.** Field-to-field, card padding                  |
+| 5     | 20  | `5`        | Screen gutter; elsewhere a slightly roomy card             |
 | 6     | 24  | `6`        | Section gap, sheet block gap, title to first field         |
 | 8     | 32  | `8`        | Major break, empty-state padding                           |
 | 10    | 40  | `10`       | Rare: hero offset on auth / onboarding                     |
@@ -50,7 +50,7 @@ All space, padding, and control sizes snap to **4px**. 8px is the default rhythm
 
 Do not use `0.5` (2px) except to optically center a 1px border or an icon that otherwise looks off. Do not use 7, 9, 11, 13, 14 for padding, margin, or gap. `h-11` (44) is allowed as the minimum tap-target height.
 
-Until semantic spacing names are registered in `app/global.css`, write the numeric classes (`px-4`, `gap-6`). The [token registration](#token-registration-follow-up) section is the follow-up mapping.
+`pb-footer` is registered in `app/global.css`. Until the other spacing names are, write the numeric classes (`px-5`, `gap-6`). The [token registration](#token-registration-follow-up) section is the follow-up mapping.
 
 ## Spacing recipes
 
@@ -60,7 +60,7 @@ These are the values to reach for. If a recipe does not match, pick the nearest 
 
 ```
 Safe area (system)
-  px-4          16  horizontal gutter
+  px-5          20  horizontal gutter
   pt-4          16  below a native stack header
   pt-6          24  when the screen has no header (in-content H1)
   gap-6         24  between page sections
@@ -111,14 +111,15 @@ On **sheets**, the actions follow the last field with `gap-6`.
 
 ### Lists and rows
 
-WhatsApp-style rows, Instagram-style feed cards: dense vertically, 16px from the screen edge.
+WhatsApp-style rows, Instagram-style feed cards: dense vertically, on the page gutter.
 
 | Element                      | Value              | Class                               |
 | ---------------------------- | ------------------ | ----------------------------------- |
-| Row horizontal inset         | 16                 | `px-4`                              |
+| Row horizontal inset         | 20                 | `px-5`                              |
 | Row vertical padding         | 12                 | `py-3`                              |
 | Min row height (text only)   | 48                 | `min-h-12`                          |
 | Min row height (with avatar) | 56                 | `min-h-14`                          |
+| Face in a row                | 28, 10 overlap     | `EventFaces`                        |
 | Avatar to text               | 12                 | `gap-3`                             |
 | Title to subtitle            | 4                  | `gap-1`                             |
 | Row to row                   | 0 + divider, or 12 | `border-b border-border` or `gap-3` |
@@ -160,27 +161,29 @@ Default for Save, Create, Join, Share, Done, and other **page-level** submits. C
 ```
 ┌─────────────────────────┐
 │  Native header          │
-│  px-4 pt-4              │
+│  px-5 pt-4              │
 │  Fields / hero          │  ← ScrollView flex-1, content at top
 │                         │
 │                         │  ← leftover space (not a spacer component)
 ├─────────────────────────┤  ← optional border-t only if content scrolls under
-│  px-4 pt-3              │
+│  px-5 pt-3              │
 │  [ Primary, h-12 ]      │
 │  gap-3                  │
 │  [ Secondary, h-12 ]    │
-│  pb-4 + bottom inset    │
+│  pb-footer + safe area  │
 └─────────────────────────┘
 ```
 
-| Element                     | Value          | Class                                                                    |
-| --------------------------- | -------------- | ------------------------------------------------------------------------ |
-| Footer horizontal inset     | 16             | `px-4`                                                                   |
-| Footer top padding          | 12             | `pt-3`                                                                   |
-| Footer bottom padding       | 16 + safe area | `pb-4` plus bottom inset (home indicator). Do not guess `pb-8` / `pb-10` |
-| Button height / radius      | 48 / 16        | `h-12 rounded-2xl`, full width                                           |
-| Stacked footer buttons      | 12             | `gap-3`                                                                  |
-| Scroll content above footer | 24             | `pb-6` on the scroll content (breathing room, not a fake footer)         |
+| Element                     | Value         | Class                                                                |
+| --------------------------- | ------------- | -------------------------------------------------------------------- |
+| Footer horizontal inset     | 20            | `px-5`                                                               |
+| Footer top padding          | 12            | `pt-3`                                                               |
+| Footer bottom padding       | 7 + safe area | `pb-footer` on every page. Never a number of its own, such as `pb-1` |
+| Button height / radius      | 48 / 16       | `h-12 rounded-2xl`, full width                                       |
+| Stacked footer buttons      | 12            | `gap-3`                                                              |
+| Scroll content above footer | 24            | `pb-6` on the scroll content (breathing room, not a fake footer)     |
+
+`pb-footer` comes from `--spacing-footer` in `app/global.css`, exactly 7pt. It goes on top of the safe area, so on a phone without a home bar the button ends 7 above the edge of the screen, and with the keyboard open 7 above the keyboard. `SafeAreaView` adds the safe area; a full-screen modal adds `insets.bottom` itself.
 
 Layout structure: a `flex-1` column. The scroll view is `flex-1`. The footer is a sibling **below** the scroll view, not `absolute`/`fixed` over the content. That way fields never hide under the button and you do not have to compute footer height.
 
@@ -244,16 +247,17 @@ Registered in `app/global.css` as `--text-*`, with line height and letter spacin
 | `text-title-roll`     | 24   | 28   | -0.6     | display       | Event names on Home rolls                       |
 | `text-title-sheet`    | 18   | 22   | -0.36    | display       | Whose frame or who, atop a menu sheet           |
 | `text-wordmark`       | 22   | 24   | -0.4     | display       | "Everglow" in the header                        |
-| `text-name`           | 16   | 20   | 0        | sans-medium   | People in a roll call                           |
+| `text-name`           | 16   | 20   | 0        | sans-medium   | People in a roll call, a photo’s photographer   |
 | `text-body`           | 15   | 20   | 0        | sans          | Running text, list names                        |
 | `text-leader-label`   | 13.5 | 16   | 1.35     | mono-semibold | Leader button labels, uppercase                 |
 | `text-text-button`    | 12.5 | 16   | 1.5      | mono-semibold | Text buttons, uppercase                         |
-| `text-edge-print`     | 10.5 | 14   | 1.26     | mono          | Edge print, uppercase                           |
-| `text-frame-label`    | 9.5  | 12   | 0.95     | mono          | Labels under frames, uppercase                  |
+| `text-edge-print`     | 12   | 16   | 0.6      | mono          | Edge print, uppercase                           |
+| `text-frame-label`    | 11   | 14   | 0        | mono          | Labels under frames, uppercase                  |
 | `text-counter`        | 64   | 64   | 0        | mono-semibold | The frame counter                               |
 | `text-note`           | 28   | 26   | 0        | hand          | Pencil notes, at most one per screen            |
 | `text-seal`           | 54   | 54   | 0        | hand          | The words that seal an invite                   |
 | `text-filled-in`      | 30   | 26   | 0        | hand          | Details written on paper                        |
+| `text-filled-in-name` | 40   | 40   | 0        | hand          | The event's name on an invite a guest opens     |
 | `text-filled-in-card` | 25   | 24   | 0        | hand          | Details on the lab card                         |
 | `text-input-name`     | 40   | none | -1.4     | display       | The name field in onboarding                    |
 | `text-input-handle`   | 28   | none | -0.8     | display       | The username field in onboarding                |
@@ -262,7 +266,7 @@ Registered in `app/global.css` as `--text-*`, with line height and letter spacin
 
 Text inputs use the `text-input-*` sizes, which set no line height: on iOS a line height on a `TextInput` makes the first typed letter jump. Give the input a fixed height instead.
 
-A size name must never repeat a colour name: `text-edge` would mean both the 10.5pt size and the `edge` colour, and the colour wins. Hence `text-edge-print` and `text-leader-label`.
+A size name must never repeat a colour name: `text-edge` would mean both the 12pt size and the `edge` colour, and the colour wins. Hence `text-edge-print` and `text-leader-label`.
 
 The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet; new work uses the scale above.
 
@@ -281,11 +285,11 @@ The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet;
 | Any action                  | `Button` (the leader)                                                      |
 | A title or action on paper  | `Display`, `Wordmark` or `Button` with `tone="paper"`, printed in ink      |
 | A top-bar icon              | `IconButton` around an `AppIcon`                                           |
-| The ground's grain          | `FilmGrain`, last child of a full-screen container                         |
+| The ground's grain          | `FilmGrain`, last child of a full-screen container (before event cards)    |
 | A photo in the gallery      | `PhotoTile`, three to a row; `selected` circles it, `isNew` ticks it       |
 | Adding photos               | `AddPhotosButton`                                                          |
 | The gallery opening         | `PhotoCounter`                                                             |
-| What an action just did     | `Notice`, with its message from `useNotice`; nothing to tap away           |
+| What an action just did     | `Notice`, with its message from `useNotice`; inside a modal, `NoticeStrip` |
 | Choosing the gallery length | `DurationOption`, four in a row                                            |
 | The invite                  | `InviteCard`, with a `Stamp` beside it                                     |
 | A full screen of paper      | `PaperScreen`, which also turns the phone's clock dark                     |
@@ -318,13 +322,14 @@ Nothing else is rounded: no pills, no rounded cards. The older `rounded-xl` … 
 
 Apple asks for 44pt minimum. Material asks for 48dp.
 
-| Control           | Size | Class        | Notes                                                          |
-| ----------------- | ---- | ------------ | -------------------------------------------------------------- |
-| Leader (`Button`) | 58   | `min-h-14.5` | Full width; `px-5`; centered label, optional ▸ with the group  |
-| Text button       | 44   | `min-h-11`   | `Button variant="ghost"`; `hitSlop` makes up what EV-165 takes |
-| Icon button       | 40   | `size-10`    | Round outline; `hitSlop={8}` makes the hit box 56              |
-| The shutter       | 78   | `size-19.5`  | The only other round control                                   |
-| List row          | 48+  | `min-h-12`   | Tappable row, not only the trailing icon                       |
+| Control           | Size | Class         | Notes                                                          |
+| ----------------- | ---- | ------------- | -------------------------------------------------------------- |
+| Leader (`Button`) | 58   | `min-h-14.5`  | Full width; `px-5`; centered label, optional ▸ with the group  |
+| Text button       | 44   | `min-h-11`    | `Button variant="ghost"`; `hitSlop` makes up what EV-165 takes |
+| Icon button       | 40   | `size-10`     | Round outline; `hitSlop={8}` makes the hit box 56              |
+| Icon in a row     | 44   | `size-[44px]` | No outline, no `hitSlop`: two sit side by side, `gap-2` apart  |
+| The shutter       | 78   | `size-19.5`   | The only other round control                                   |
+| List row          | 48+  | `min-h-12`    | Tappable row, not only the trailing icon                       |
 
 Disabled controls keep layout size and use `opacity-50`. A loading `Button` keeps its size too: the spinner replaces the label, and the button holds the size it had while idle. Every control changes while a finger is on it (an `active:` class). Inline `Pressable` text still needs a 44pt hit box: wrap to `min-h-11` or set `hitSlop`.
 
@@ -380,7 +385,7 @@ Copy from this list unless a primitive already wraps the choice.
 
 **Width helpers:** `w-full` `w-8` `w-9` `w-10` `w-12` · `flex-1` for shared rows
 
-**Default screen shell:** `flex-1 bg-ground` with `px-4` on the body and on the footer separately
+**Default screen shell:** `flex-1 bg-ground` with `px-5` on the body and on the footer separately
 
 **Default form screen:** scroll `flex-1` + pinned footer sibling (see [Pinned bottom actions](#pinned-bottom-actions))
 
@@ -388,10 +393,10 @@ Copy from this list unless a primitive already wraps the choice.
 
 | Don't                                                   | Do instead                                                                                           |
 | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `p-5` on every screen because it "looks airy"           | `px-4` gutter; add air with `gap-6` between sections                                                 |
+| `p-6` on every screen because it "looks airy"           | `px-5` gutter; add air with `gap-6` between sections                                                 |
 | Save/Create in the scroll view under the last field     | Pinned footer sibling; leftover space is flex, not `mt-auto` on a lone button inside the scroll view |
 | `absolute bottom-0` footer over scrolling fields        | Column: `ScrollView` `flex-1`, then footer                                                           |
-| Footer `pb-10` to clear the home indicator              | `pb-4` plus the system bottom inset                                                                  |
+| Footer `pb-10` to clear the home indicator              | `pb-footer` plus the system bottom inset                                                             |
 | Footer Cancel plus header Back                          | Header Back only                                                                                     |
 | `gap-2` between form fields (too tight)                 | `gap-4` between fields; `gap-2` only for label to input                                              |
 | Extra `mb-2` on a label the field already spaces        | Let the shared field own internal rhythm                                                             |
@@ -411,7 +416,7 @@ Screen with a native header, a filter row, and a list:
 
 ```tsx
 <View className="flex-1 bg-ground">
-  <View className="px-4 pt-4 gap-6">
+  <View className="px-5 pt-4 gap-6">
     <View className="flex-row flex-wrap items-center gap-2">{/* chips */}</View>
     <View className="gap-3">{/* cards */}</View>
   </View>
@@ -426,7 +431,7 @@ Form screen with pinned Save (keyboard-avoiding column):
   <FormColumn
     contentClassName="px-5 pb-4 pt-4"
     footer={
-      <View className="px-5 pb-1 pt-3">
+      <View className="px-5 pb-footer pt-3">
         <Button title="Save" onPress={onSubmit} isLoading={isSubmitting} />
       </View>
     }
@@ -482,7 +487,7 @@ When we register tokens in `app/global.css` `@theme`, use these names so semanti
   --text-3xl: 30px;
   --text-3xl--line-height: 36px;
 
-  --spacing-gutter: 16px;
+  --spacing-gutter: 17.5px;
   --spacing-section: 24px;
   --spacing-field: 16px;
   --spacing-label: 8px;
@@ -496,9 +501,9 @@ If a JS consumer needs a px number (icon `size`, `hitSlop`, a third-party prop),
 
 ## Review checklist
 
-- [ ] Screen uses `px-4` gutters and safe-area insets, not guessed top padding
+- [ ] Screen uses `px-5` gutters and safe-area insets, not guessed top padding
 - [ ] Page-level Save/Create/Done is a pinned footer sibling, not mid-scroll under the last field
-- [ ] Footer uses `pt-3 pb-4` plus bottom inset; no shadow; `border-t` only if content scrolls into it
+- [ ] Footer uses `pt-3 pb-footer` plus bottom inset; no shadow; `border-t` only if content scrolls into it
 - [ ] Form fields are `gap-4` apart; label/error spacing is inside the shared field
 - [ ] Primary buttons and inputs are `h-12` and `rounded-2xl`
 - [ ] Type is one of the seven roles; no arbitrary font sizes

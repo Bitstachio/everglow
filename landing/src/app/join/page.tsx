@@ -3,4 +3,6 @@ import { inviteMetadata, InvitePage } from "@/components/sections/invite/invite-
 /** Invite links: `/join?code=<token>`. */
 export const generateMetadata = inviteMetadata;
 
-export default InvitePage;
+const JoinPage = () => <InvitePage startsAsInvite />;
+
+export default JoinPage;

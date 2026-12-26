@@ -5,7 +5,7 @@ import { FilmGrain } from "@/components/ui/film-grain";
 import { ProfileCard } from "@/components/ui/profile-card";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { OnboardingStepBar } from "../components/onboarding-step-bar";
 import { useOnboardingPhotoScreen } from "../hooks/use-onboarding-photo-screen";
 
@@ -25,21 +25,23 @@ const OnboardingPhotoScreen = () => {
         backLabel={t("common:actions.back")}
         action={
           <View>
-            <Button title={t("photo.skip")} variant="ghost" fullWidth={false} onPress={skip} />
+            <Button title={t("photo.skip")} variant="ghost" fullWidth={false} className="-mr-2" onPress={skip} />
           </View>
         }
       />
 
-      <View className="px-5.5 pt-2">
-        <ProfileCard {...card} />
-      </View>
+      <ScrollView testID="onboarding-photo-scroll" className="flex-1" contentContainerClassName="pb-6">
+        <View className="px-5.5 pt-2">
+          <ProfileCard {...card} />
+        </View>
 
-      <View className="px-5 pt-14">
-        <Display dim={t("photo.titleDim")}>{t("photo.title")}</Display>
-        <Text className="mt-3 font-sans text-body text-text-2">{t("photo.body")}</Text>
-      </View>
+        <View className="px-5 pt-14">
+          <Display dim={t("photo.titleDim")}>{t("photo.title")}</Display>
+          <Text className="mt-3 font-sans text-body text-text-2">{t("photo.body")}</Text>
+        </View>
+      </ScrollView>
 
-      <View className="mt-auto gap-3 px-5 pb-1">
+      <View className="gap-3 px-5 pb-footer pt-3">
         <Button title={t("common:picker.take")} onPress={takePhoto} />
         <Button title={t("common:picker.choose")} forward variant="secondary" onPress={chooseFromLibrary} />
       </View>

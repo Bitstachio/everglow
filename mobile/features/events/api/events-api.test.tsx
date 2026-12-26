@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react-native";
+import { act, renderHook, waitFor } from "@testing-library/react-native";
 import type { PropsWithChildren } from "react";
 import { createApiError } from "@/lib/api/errors";
 import { useEventsQuery, useInvitePreviewQuery } from "./queries";
@@ -109,7 +109,7 @@ test("a failed join preserves existing event caches", async () => {
   expect(client.getQueryState(eventsKeys.list("user-1"))?.isInvalidated).toBe(false);
 });
 
-test("joining remains pending until active lists finish refreshing", async () => {
+test("joining doesn't wait for the events list, which refreshes behind it", async () => {
   const { wrapper } = setupClient();
   mockFindAll.mockResolvedValue({ data: { data: [] } });
   mockJoin.mockResolvedValue({ data: { data: buildEvent() } });
@@ -119,13 +119,11 @@ test("joining remains pending until active lists finish refreshing", async () =>
   await waitFor(() => expect(result.current.query.isSuccess).toBe(true));
   const pending = deferred<unknown>();
   mockFindAll.mockReturnValue(pending.promise);
-  const mutation = result.current.mutation.mutateAsync({ invitationUrl: "token" });
-  await waitFor(() => expect(result.current.query.isRefetching).toBe(true));
-  expect(result.current.mutation.isPending).toBe(true);
-  pending.resolve({ data: { data: [buildEvent()] } });
-  await mutation;
+  await act(() => result.current.mutation.mutateAsync({ invitationUrl: "token" }));
   await waitFor(() => expect(result.current.mutation.isSuccess).toBe(true));
-  expect(result.current.query.data).toEqual([buildEvent()]);
+  expect(result.current.query.isRefetching).toBe(true);
+  pending.resolve({ data: { data: [buildEvent()] } });
+  await waitFor(() => expect(result.current.query.data).toEqual([buildEvent()]));
 });
 
 describe("useInvitePreviewQuery", () => {

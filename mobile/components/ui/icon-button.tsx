@@ -1,6 +1,6 @@
 import { cn } from "@/lib/cn";
 import { type ReactNode } from "react";
-import { Pressable, type PressableProps } from "react-native";
+import { Pressable, View, type PressableProps } from "react-native";
 
 type IconButtonTone = "ground" | "paper";
 
@@ -9,6 +9,11 @@ type IconButtonProps = Omit<PressableProps, "children"> & {
   children: ReactNode;
   /** Surface the button sits on. `paper` for the invite. Default: ground. */
   tone?: IconButtonTone;
+  /**
+   * Something behind the button waits for the person: a dot on its ring, which
+   * takes no room. Say what waits in the `accessibilityLabel` too.
+   */
+  dot?: boolean;
 };
 
 const TONE_CLASSES: Record<IconButtonTone, string> = {
@@ -27,6 +32,7 @@ export const IconButton = ({
   children,
   disabled = false,
   tone = "ground",
+  dot = false,
   className = "",
   hitSlop = 8,
   ...props
@@ -46,5 +52,13 @@ export const IconButton = ({
     {...props}
   >
     {children}
+    {dot ? (
+      // The ground's ring around it keeps it apart from the button's own ring and a bright photo.
+      <View
+        testID="icon-button-dot"
+        pointerEvents="none"
+        className="absolute -right-[2px] -top-[2px] size-[12px] rounded-full border-2 border-ground bg-attention"
+      />
+    ) : null}
   </Pressable>
 );

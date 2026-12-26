@@ -1,8 +1,10 @@
 import { File } from "expo-file-system";
-import * as ImagePicker from "expo-image-picker";
+import type * as ImagePicker from "expo-image-picker";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getErrorMessage } from "@/lib/api/errors";
+import { keepScreenOn } from "@/lib/keep-screen-on";
+import { pickFromPhotos } from "@/lib/pick-from-photos";
 import { useRefreshEventAfterUpload } from "../api/mutations";
 import type { EventPhotoFile } from "../api/upload-event-photos";
 import {
@@ -91,7 +93,7 @@ type AddPhotosOptions = {
   onNeedsAttention: () => void;
 };
 
-/** Picks photos from the library and puts them in the event's upload queue. */
+/** Picks photos in the system's picker, which needs no access to the library, and puts them in the event's upload queue. */
 export const useAddPhotos = ({
   eventId,
   userId,
@@ -103,8 +105,8 @@ export const useAddPhotos = ({
 }: AddPhotosOptions) => {
   const { t } = useTranslation("event");
   const refreshEvent = useRefreshEventAfterUpload();
-  // From the moment the picker closes until its photos are in the queue: iOS
-  // copies every selected photo into the app first, which takes a while.
+  // Until the picked photos are in the queue: iOS first copies each into the
+  // app, and downloads those only in iCloud, which takes a while.
   const [preparing, setPreparing] = useState(false);
   const [roomCheck, setRoomCheck] = useState<RoomCheck | null>(null);
 
@@ -116,7 +118,7 @@ export const useAddPhotos = ({
       showNotice(t("queue.full"));
       return;
     }
-    const retained = await retainUploadFiles(userId, items);
+    const retained = await retainUploadFiles(userId, items).finally(keepScreenOn());
     if (!ownsUploadQueues(userId)) {
       retained.forEach((item) => releaseUploadFile(userId, item.uri));
       return;
@@ -127,14 +129,9 @@ export const useAddPhotos = ({
 
   const pickPhotos = async () => {
     if (!eventId) return;
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      showNotice(t("result.photosAccess"));
-      return;
-    }
-
     setPreparing(true);
-    const result = await ImagePicker.launchImageLibraryAsync(PICKER_OPTIONS);
+    // Also while iOS copies or downloads what was picked, which it does before answering.
+    const result = await pickFromPhotos(PICKER_OPTIONS).finally(keepScreenOn());
     if (result.canceled || !result.assets?.length) return;
 
     const picked: PickedFile[] = result.assets.map((asset) => ({
@@ -164,7 +161,7 @@ export const useAddPhotos = ({
     if (!roomCheck) return;
     const fits = new Set(roomCheck.fits.map((item) => item.key));
     void sendToQueue(roomCheck.items.filter((item) => fits.has(item.key) || item.status.kind === "rejected")).catch(
-      (error) => showNotice(getErrorMessage(error, t("result.didntTake"))),
+      (error) => showNotice(getErrorMessage(error, t("result.localStorage"))),
     );
     setRoomCheck(null);
   };
@@ -174,7 +171,7 @@ export const useAddPhotos = ({
     roomCheck,
     pick: () =>
       void pickPhotos()
-        .catch((error) => showNotice(getErrorMessage(error, t("result.didntTake"))))
+        .catch((error) => showNotice(getErrorMessage(error, t("result.localStorage"))))
         .then(() => setPreparing(false)),
     sendWhatFits,
     dropRoomCheck: () => setRoomCheck(null),

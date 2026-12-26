@@ -26,8 +26,8 @@ export type DatePickerCardProps = {
   windowFor: (day: Date) => CalendarOptions["window"];
   /** Every tap on a day, before it is set. */
   onPick?: (day: Date) => void;
-  /** Optional line above the button, such as who will see the new date. */
-  note?: ReactNode;
+  /** Optional lines above the button for the day picked so far, such as who will see the new date. */
+  noteFor?: (day: Date) => ReactNode;
   /** "Set Sat, 7 Nov" / "Move to Sat, 14 Nov". */
   setLabel: (day: string) => string;
   onSet: (day: Date) => void;
@@ -83,7 +83,7 @@ type MonthGridProps = CalendarOptions & { month: Date; width: number; onPick: (t
 const MonthGrid = ({ month, width, onPick, ...options }: MonthGridProps) => {
   const days = calendarMonth(month, options);
   return (
-    <View style={{ width }} className="flex-row flex-wrap gap-y-1.5 px-5">
+    <View style={{ width }} className="flex-row flex-wrap gap-y-1.5 px-4">
       {days.map(({ key, date, state }) =>
         date ? <DayCell key={key} time={date.getTime()} state={state} onPick={onPick} /> : <BlankCell key={key} />,
       )}
@@ -107,7 +107,7 @@ export const DatePickerCard = ({
   latest,
   windowFor,
   onPick,
-  note,
+  noteFor,
   setLabel,
   onSet,
   isSetting = false,
@@ -120,6 +120,7 @@ export const DatePickerCard = ({
     onPick,
   });
   const window = windowFor(picked);
+  const note = noteFor?.(picked);
 
   return (
     <View>
@@ -145,7 +146,7 @@ export const DatePickerCard = ({
         pagingEnabled
         showsHorizontalScrollIndicator={false}
         scrollEventThrottle={16}
-        className="-mx-5 mt-1.5"
+        className="-mx-4 mt-1.5"
         {...strip}
       >
         {months.map(({ index, month: shown, isDrawn }) =>

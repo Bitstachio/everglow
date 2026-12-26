@@ -9,7 +9,7 @@ import { screen, userEvent, waitFor, within } from "@testing-library/react-nativ
 import { Alert, Share } from "react-native";
 import InviteScreen from "./invite-screen";
 import { buildEvent, buildParticipant } from "../testing/fixtures";
-import { createConnectionError } from "@/lib/api/errors";
+import { createApiError, createConnectionError } from "@/lib/api/errors";
 
 // The pencil note's arrow renders already drawn, so no animation runs outside act().
 jest.mock("@/hooks/use-reduce-motion", () => ({ useReduceMotion: () => true }));
@@ -31,6 +31,7 @@ jest.mock("@/context/auth-context", () => ({
   useAuth: () => ({ user: { id: "user-1", details: { name: "Ada Lovelace" } } }),
 }));
 jest.mock("expo-router", () => ({
+  router: { dismissTo: jest.fn() },
   useRouter: () => ({ back: mockBack, replace: mockReplace, canGoBack: () => true }),
   useLocalSearchParams: () => mockParams,
   useIsFocused: () => true,
@@ -89,22 +90,30 @@ test("05.2 switches to the viewer envelope", async () => {
   expect(screen.getByLabelText("QR code: https://everglow.social/join/weekend-viewer")).toBeOnTheScreen();
 });
 
-test("Close is on the top bar's left, and Reset sits quietly right under Share", async () => {
-  await renderScreen();
-  await screen.findByRole("button", { name: "Reset an invite" });
-
-  const labels = screen.getAllByRole("button").map((button) => button.props.accessibilityLabel);
-  expect(labels[0]).toBe("Close the invite");
-  const share = labels.indexOf("Share link");
-  expect(share).toBeGreaterThan(0);
-  expect(labels[share + 1]).toBe("Reset an invite");
-});
-
-test("scrolls down to Reset, which a small phone has no room for", async () => {
+test("Share stays under the page, and Reset scrolls with it, under the code", async () => {
   await renderScreen();
 
   const invite = within(await screen.findByTestId("invite-scroll"));
   expect(invite.getByRole("button", { name: "Reset an invite" })).toBeOnTheScreen();
+  expect(invite.queryByRole("button", { name: "Share link" })).not.toBeOnTheScreen();
+
+  const labels = screen.getAllByRole("button").map((button) => button.props.accessibilityLabel);
+  expect(labels).toEqual(["Close the invite", "Reset an invite", "Share link"]);
+});
+
+test("a full event's invite says no one new can join, and can still be shared", async () => {
+  const full = "The event is full, with 30 people. No one new can join until someone leaves or is removed.";
+  const limits = { members: 30, storageBytes: "3221225472" };
+  await renderScreen({ ...nadia, limits, usage: { members: 30, storageBytes: "0" } });
+
+  expect(await screen.findByText(full)).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Share link" })).toBeEnabled();
+  expect(screen.getByLabelText(/QR code/)).toBeOnTheScreen();
+
+  await screen.unmount();
+  await renderScreen({ ...nadia, limits, usage: { members: 29, storageBytes: "0" } });
+  expect(await screen.findByRole("button", { name: "Share link" })).toBeOnTheScreen();
+  expect(screen.queryByText(/The event is full/)).toBeNull();
 });
 
 test("shows a blank envelope while the roll loads", async () => {
@@ -339,4 +348,36 @@ test("two quick taps reset an invite once", async () => {
   await pressTwice(screen.getAllByRole("button", { name: /^Reset/ }).at(-1)!);
   await waitFor(() => expect(mockRegenerate).toHaveBeenCalled());
   expect(mockRegenerate).toHaveBeenCalledTimes(1);
+});
+
+test("an event they're not in any more says so, without a Try again that can't help", async () => {
+  mockFindOne.mockRejectedValue(createApiError("Forbidden", { status: 403 }));
+  mockGetParticipants.mockRejectedValue(createApiError("Forbidden", { status: 403 }));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  await renderWithI18n(
+    <QueryClientProvider client={client}>
+      <InviteScreen />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole("header", { name: "You can’t open this event" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Back to your events" })).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
+});
+
+test("the invite of an event ended before it opened has no end date, and speaks of no photos", async () => {
+  await renderScreen(
+    buildEvent({
+      galleryState: "CLOSED",
+      galleryOpensAt: "2026-10-10T12:00:00.000Z",
+      galleryClosesAt: "2026-09-21T12:00:00.000Z",
+      invites: [],
+    }),
+  );
+
+  expect(await screen.findByText(/The event ended on/)).toHaveTextContent(
+    "The event ended on Mon, 21 Sep, before it opened, so no one new can join.",
+  );
+  // Once, in that line: not as the end on the paper, which would come before its start.
+  expect(screen.getAllByText("Mon, 21 Sep")).toHaveLength(1);
 });

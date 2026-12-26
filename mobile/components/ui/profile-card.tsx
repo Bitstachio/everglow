@@ -20,7 +20,7 @@ export type ProfileCardField = {
 };
 
 type ProfileCardProps = {
-  /** The printed head, for example "Profile · joined Oct 2026". */
+  /** The printed head, for example "Joined Oct 2026". */
   title: string;
   /** The person's photo. Without one, a camera marks the empty spot. */
   photoUri?: string;
@@ -50,7 +50,7 @@ export const ProfileCard = ({
   const hasControls = Boolean(onPressPhoto) || fields.some((field) => field.editor || (field.showEdit && field.onEdit));
 
   const photoSpot = photoBusyLabel ? (
-    <Spinner label={photoBusyLabel} />
+    <Spinner tone="paper" label={photoBusyLabel} />
   ) : photoUri ? (
     <Photo
       testID="profile-card-photo"
