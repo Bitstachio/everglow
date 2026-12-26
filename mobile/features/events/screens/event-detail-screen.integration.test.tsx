@@ -1001,6 +1001,24 @@ describe("closed (07.9)", () => {
     expect(screen.queryByText(/^Event ended early/)).toBeNull();
   });
 
+  test("an event ended before it opened says so, with no dates running backwards", async () => {
+    const endedAt = new Date(Date.UTC(2026, 8, 24, 12, 0)).toISOString();
+    await renderScreen({
+      event: { ...cutEvent(), galleryClosesAt: endedAt, deactivatedAt: endedAt },
+      participants: [organizer, participant],
+    });
+
+    expect(await screen.findByText("Closed Thu, 24 Sep")).toBeOnTheScreen();
+    expect(screen.getByText("Set for Sun, 18 Oct · never opened")).toBeOnTheScreen();
+    expect(screen.queryByText(/ended early/)).toBeNull();
+    expect(screen.getByRole("button", { name: "People, 24" })).toBeOnTheScreen();
+
+    const user = userEvent.setup();
+    await user.press(screen.getByRole("button", { name: "Event menu" }));
+    await user.press(screen.getByRole("button", { name: "Delete the event" }));
+    expect(await screen.findByText("The name, dates and people go too, for all 24 people.")).toBeOnTheScreen();
+  });
+
   test("a closed event still shows its description", async () => {
     await renderScreen({ event: { ...closedEvent(), description: "Cake at eight." }, participants: [organizer] });
     expect(await screen.findByText("Cake at eight.")).toBeOnTheScreen();

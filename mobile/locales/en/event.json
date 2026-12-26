@@ -76,6 +76,7 @@
     "justNow": "Closed just now",
     "edge": "{{range}}",
     "edgeCut": "{{range}} · ended early",
+    "edgeNeverOpened": "Set for {{date}} · never opened",
     "whoWasThere": "Who was there"
   },
   "notice": {
@@ -142,6 +143,8 @@
       "title": "Delete the event?",
       "body_one": "The name, dates and people go too. The photos were already removed when it closed.",
       "body_other": "The name, dates and people go too, for all {{count}} people. The photos were already removed when it closed.",
+      "bodyNeverOpened_one": "The name, dates and people go too.",
+      "bodyNeverOpened_other": "The name, dates and people go too, for all {{count}} people.",
       "confirm": "Delete {{title}}",
       "cancel": "Keep it",
       "failed": "Couldn’t delete the event. Try again."

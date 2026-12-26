@@ -27,6 +27,13 @@ export const inviteState = (event: Pick<EventResponseDto, "galleryState" | "stat
 export const closedOn = (event: Pick<EventResponseDto, "deactivatedAt" | "galleryClosesAt" | "updatedAt">): string =>
   event.deactivatedAt ?? event.galleryClosesAt ?? event.updatedAt;
 
+/**
+ * An organizer ended it before it opened: it closed ahead of the day it was set
+ * for, and never had photos. Every other event closes after it opens.
+ */
+export const neverOpened = (event: Pick<EventResponseDto, "galleryOpensAt" | "galleryClosesAt">): boolean =>
+  event.galleryClosesAt !== null && new Date(event.galleryClosesAt) < new Date(event.galleryOpensAt);
+
 /** The link an invite carries. The API lists invites for organizers only, so anyone else gets none. */
 export const inviteUrl = (event: Pick<EventResponseDto, "invites">, kind: InviteKind): string | null =>
   event.invites.find((invite) => invite.accessLevel === ACCESS_LEVELS[kind])?.invitationUrl ?? null;

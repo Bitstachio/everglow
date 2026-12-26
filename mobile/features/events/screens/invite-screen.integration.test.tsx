@@ -333,3 +333,20 @@ test("two quick taps reset an invite once", async () => {
   await waitFor(() => expect(mockRegenerate).toHaveBeenCalled());
   expect(mockRegenerate).toHaveBeenCalledTimes(1);
 });
+
+test("the invite of an event ended before it opened has no end date, and speaks of no photos", async () => {
+  await renderScreen(
+    buildEvent({
+      galleryState: "CLOSED",
+      galleryOpensAt: "2026-10-10T12:00:00.000Z",
+      galleryClosesAt: "2026-09-21T12:00:00.000Z",
+      invites: [],
+    }),
+  );
+
+  expect(await screen.findByText(/The event ended on/)).toHaveTextContent(
+    "The event ended on Mon, 21 Sep, before it opened, so no one new can join.",
+  );
+  // Once, in that line: not as the end on the paper, which would come before its start.
+  expect(screen.getAllByText("Mon, 21 Sep")).toHaveLength(1);
+});
