@@ -17,7 +17,7 @@ import { useLeaveEventMutation } from "../api/mutations";
 import { useDeleteEvent } from "./use-delete-event";
 import { useEventParticipantsQuery, useEventQuery, useListedEvent } from "../api/queries";
 import { deleteWaitsFor } from "../lib/delete-event";
-import { closedOn } from "../lib/invite-status";
+import { closedOn, inviteState } from "../lib/invite-status";
 import { asksAboutPhotos, leaveMenuState } from "../lib/leave-event";
 import { handOverLeftEvent } from "../lib/left-event";
 import {
@@ -307,11 +307,12 @@ export const useEventDetailScreen = () => {
 
   // Frames you added, as the people list counts them.
   const leaveFrameCount = participants.find((participant) => participant.userId === user?.id)?.photoCount ?? 0;
-  const leaveClosed = event?.galleryState === "CLOSED";
+  const leaveInvite = event ? inviteState(event) : "open";
+  const leaveCountsAsYours = event !== null && event.creatorId === user?.id && leaveInvite !== "closed";
 
   const onConfirmLeave = () => {
     if (!eventId || !event || leavingEventPreview) return;
-    const photosChoice = asksAboutPhotos(leaveFrameCount, leaveClosed) ? leavePhotos : "KEEP";
+    const photosChoice = asksAboutPhotos(leaveFrameCount, leaveInvite === "closed") ? leavePhotos : "KEEP";
     setLeaveError(null);
     // Stop active readers before membership is revoked and their caches are
     // evicted, and keep the roll on screen until Home replaces it.
@@ -537,7 +538,8 @@ export const useEventDetailScreen = () => {
     isLeaving: leaveEventMutation.isPending,
     leavePhotos,
     leaveFrameCount,
-    leaveClosed,
+    leaveInvite,
+    leaveCountsAsYours,
     leaveError,
     blockTarget,
     viewerBlocking: blockTarget ? { name: blockTarget.name, busy: blockMutation.isPending, error: blockError } : null,
