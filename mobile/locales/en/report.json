@@ -144,6 +144,8 @@
     "addedByValue": "{{name}} · {{time}}",
     "person": "Reported",
     "note": "Note",
+    "notes_one": "Note",
+    "notes_other": "Notes",
     "removePhoto": "Remove the photo",
     "removePerson": "Remove {{name}} from the event",
     "keepPhoto": "Keep it, it’s fine",

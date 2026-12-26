@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
-import { screen, userEvent, waitFor } from "@testing-library/react-native";
+import { fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { buildEvent, buildParticipant, buildPhoto } from "@/features/events/testing/fixtures";
 import type { ReportResponseDto } from "../types";
@@ -149,6 +149,80 @@ test("10.9 one decision closes the photo's reports, then goes back to the list",
       body: { action: "DISMISS", shown: { newestTargetReportAt: newest } },
     }),
   );
+});
+
+test("reads each reporter's note out with its label, under one heading, and shows it whole", async () => {
+  const long = "She asked us not to share this one. ".repeat(13).trim();
+  mockListReports.mockImplementation(() =>
+    listed([
+      report({ reason: "OTHER", note: long }),
+      report({ reason: "OTHER", note: "Please take it down" }),
+      report(),
+    ]),
+  );
+  await renderWithClient(<ReportCheckScreen />);
+
+  expect(await screen.findByLabelText(`Note, ${long}`)).toHaveTextContent(long);
+  expect(screen.getByLabelText("Note, Please take it down")).toBeOnTheScreen();
+  expect(screen.getAllByText("Notes", { includeHiddenElements: true })).toHaveLength(1);
+  expect(screen.getByText(long).props.numberOfLines).toBeUndefined();
+});
+
+test("counts the reports beside a reason only when there are several", async () => {
+  mockListReports.mockImplementation(() => listed([report({ reason: "SPAM" })]));
+  await renderWithClient(<ReportCheckScreen />);
+
+  expect(await screen.findByRole("header", { name: "Photo 2 · 1 report" })).toBeOnTheScreen();
+  expect(screen.getByText("Spam")).toBeOnTheScreen();
+});
+
+describe("the picture leaves room for why it was reported", () => {
+  const lay = async (page: number, details: { width: number; height: number }) => {
+    await fireEvent(screen.getByTestId("report-check-page"), "layout", { nativeEvent: { layout: { height: page } } });
+    await fireEvent(screen.getByTestId("report-check-details"), "layout", { nativeEvent: { layout: details } });
+  };
+  const details = { width: 325, height: 77 };
+
+  test("lower than square on a small phone, and lower still with a note", async () => {
+    mockListReports.mockImplementation(() => listed([report()]));
+    await renderWithClient(<ReportCheckScreen />);
+    const height = async () => {
+      const photo = await screen.findByRole("imagebutton", { name: "The reported photo, blurred. Tap to look." });
+      await lay(420, details);
+      return photo.props.style.height;
+    };
+    const alone = await height();
+    expect(alone).toBeLessThan(details.width);
+    expect(alone + details.height).toBeLessThan(420);
+    await screen.unmount();
+
+    mockListReports.mockImplementation(() => listed([report({ reason: "OTHER", note: "Please take it down" })]));
+    await renderWithClient(<ReportCheckScreen />);
+    expect(await height()).toBeLessThan(alone);
+  });
+
+  test("square when there is room, for a person too", async () => {
+    mockParams.mockReturnValue({ id: "event-1", key: "person:u-marcus" });
+    mockListReports.mockImplementation(() => listed([report({ targetType: "MEMBER", photoId: null })]));
+    await renderWithClient(<ReportCheckScreen />);
+    await screen.findByTestId("report-check-picture");
+    await lay(700, details);
+    expect(screen.getByTestId("report-check-picture")).toHaveStyle({ height: details.width });
+  });
+
+  test("a tap shows the whole photo, in its own shape", async () => {
+    mockListReports.mockImplementation(() => listed([report()]));
+    await renderWithClient(<ReportCheckScreen />);
+    const photo = await screen.findByRole("imagebutton", { name: "The reported photo, blurred. Tap to look." });
+    await lay(420, details);
+    await userEvent.setup().press(photo);
+    await fireEvent(screen.getByTestId("report-check-photo", { includeHiddenElements: true }), "load", {
+      nativeEvent: { source: { width: 3000, height: 4000 } },
+    });
+    const looked = screen.getByRole("imagebutton", { name: "The reported photo." });
+    expect(looked).toHaveStyle({ aspectRatio: 0.75 });
+    expect(looked.props.style.height).toBeUndefined();
+  });
 });
 
 describe("keeping a photo that someone else reported meanwhile", () => {
