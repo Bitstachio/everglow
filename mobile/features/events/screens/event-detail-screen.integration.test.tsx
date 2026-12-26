@@ -346,10 +346,7 @@ describe("a report that waits for the organizer", () => {
 
     const user = userEvent.setup();
     await user.press(await screen.findByLabelText("Photo 1, by You"));
-    await user.press(screen.getAllByRole("button", { name: "More" })[0]);
-    const nativeDismiss = nativeDismissOf("photo-menu-dialog");
     await user.press(screen.getByRole("button", { name: "Delete for everyone" }));
-    await act(async () => nativeDismiss());
     await user.press(await screen.findByRole("button", { name: "Delete it" }));
 
     await waitFor(() => expect(mockRemovePhoto).toHaveBeenCalled());
@@ -2411,10 +2408,10 @@ describe("saving and deleting photos", () => {
     await waitFor(() => expect(mockCreateAsset).toHaveBeenCalledWith(temporaryFile("photo-1")));
 
     mockDetailResponses({ photos: [] });
-    await user.press(screen.getAllByRole("button", { name: "More" })[0]);
-    const nativeDismiss = nativeDismissOf("photo-menu-dialog");
+    // Delete is all your own photo has besides Save and Share, so no menu. It still asks first.
+    expect(screen.queryByRole("button", { name: "More" })).not.toBeOnTheScreen();
     await user.press(screen.getByRole("button", { name: "Delete for everyone" }));
-    await act(async () => nativeDismiss());
+    expect(mockRemovePhoto).not.toHaveBeenCalled();
     await user.press(await screen.findByRole("button", { name: "Delete it" }));
 
     await waitFor(() =>
@@ -2423,6 +2420,72 @@ describe("saving and deleting photos", () => {
       ),
     );
     expect(await screen.findByText("Photo deleted.")).toBeOnTheScreen();
+  });
+
+  test.each([
+    { who: "an organizer", me: "user-1", by: "user-1", event: "open", beside: "Delete for everyone", rows: [] },
+    {
+      who: "an organizer",
+      me: "user-1",
+      by: "user-2",
+      event: "open",
+      beside: "More",
+      rows: ["Report this photo", "Block Grace", "Delete Grace Hopper’s photo"],
+    },
+    { who: "a participant", me: "user-2", by: "user-2", event: "open", beside: "Delete for everyone", rows: [] },
+    {
+      who: "a participant",
+      me: "user-2",
+      by: "user-1",
+      event: "open",
+      beside: "More",
+      rows: ["Report this photo", "Block Ada"],
+    },
+    {
+      who: "a viewer",
+      me: "user-3",
+      by: "user-1",
+      event: "open",
+      beside: "More",
+      rows: ["Report this photo", "Block Ada"],
+    },
+    { who: "an organizer", me: "user-1", by: "user-1", event: "on hold", beside: null, rows: [] },
+    {
+      who: "an organizer",
+      me: "user-1",
+      by: "user-2",
+      event: "on hold",
+      beside: "More",
+      rows: ["Report this photo", "Block Grace"],
+    },
+  ])("$who ($me) on a photo by $by, event $event, has $beside beside Share", async (seen) => {
+    mockUser = { id: seen.me };
+    await renderScreen({
+      event: openEvent(seen.event === "on hold" ? { status: "UNDER_REVIEW" } : {}),
+      participants: [organizer, participant, viewer],
+      photos: [buildPhoto({ addedById: seen.by })],
+    });
+    const user = userEvent.setup();
+    await user.press(await screen.findByLabelText(/^Photo 1/));
+    const dialog = within(screen.getByTestId("photo-viewer-dialog"));
+    for (const name of ["Delete for everyone", "More"]) {
+      const button = dialog.queryByRole("button", { name });
+      if (name === seen.beside) expect(button).toBeOnTheScreen();
+      else expect(button).not.toBeOnTheScreen();
+    }
+    if (!seen.rows.length) return;
+    await user.press(dialog.getByRole("button", { name: "More" }));
+    const rows = within(screen.getByTestId("photo-menu-dialog")).getAllByRole("button", {
+      name: /^(Report|Block|Delete)/,
+    });
+    expect(rows.map((row) => row.props.accessibilityLabel)).toEqual(seen.rows);
+    const remove = rows.find((row) => /^Delete/.test(row.props.accessibilityLabel));
+    if (!remove) return;
+    const nativeDismiss = nativeDismissOf("photo-menu-dialog");
+    await user.press(remove);
+    await act(async () => nativeDismiss());
+    expect(await screen.findByRole("button", { name: "Delete it" })).toBeOnTheScreen();
+    expect(mockRemovePhoto).not.toHaveBeenCalled();
   });
 
   test("a participant can't delete someone else's photo", async () => {
