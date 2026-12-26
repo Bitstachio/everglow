@@ -40,6 +40,8 @@
       "underReview": "On hold",
       "suspended": "Suspended"
     },
+    "notUploaded_one": "{{count}} photo not uploaded",
+    "notUploaded_other": "{{count}} photos not uploaded",
     "photos_one": "{{count}} photo",
     "photos_other": "{{count}} photos",
     "members_one": "{{count}} person",

@@ -151,6 +151,10 @@ answers, so there it also stays on while the picker is open.
 
 ## Failures and cancellation
 
+- An open event's card, on Home and on New event's limit page, says "20 photos
+  not uploaded" while photos need attention or wait for a connection. It says
+  nothing while they upload, and nothing on a closed event, whose page has no
+  uploads to open.
 - Each tray row shows a small square film thumbnail with Developed, Developing
   or why it didn't take on the right (`docs/voice.md`). The tray is a
   `FlatList`, so only rows on screen mount; a local file is decoded at the

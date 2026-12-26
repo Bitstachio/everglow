@@ -1,7 +1,25 @@
 import { renderWithI18n } from "@/testing/render";
-import { fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen } from "@testing-library/react-native";
 import { buildEvent } from "../testing/fixtures";
+import { addToQueue, clearUploadQueues, removeFromQueue, retryQueue, type UploadItem } from "../lib/upload-queue";
 import { EventCard } from "./event-card";
+
+const mockUpload = jest.fn();
+jest.mock("../api/upload-event-photos", () => ({ uploadEventPhotos: (...args: unknown[]) => mockUpload(...args) }));
+jest.mock("../lib/upload-queue-storage", () => ({
+  persistUploadQueues: jest.fn(),
+  restoreUploadQueues: () => new Map(),
+  releaseUploadFile: jest.fn(),
+  removeUploadStorage: jest.fn(),
+}));
+let mockConnectionListener: ((state: { isConnected: boolean }) => void) | null = null;
+jest.mock("@react-native-community/netinfo", () => ({
+  addEventListener: (listener: (state: { isConnected: boolean }) => void) => {
+    mockConnectionListener = listener;
+    return () => undefined;
+  },
+  fetch: async () => ({ isConnected: true, isInternetReachable: true }),
+}));
 
 const NOW = new Date("2026-10-16T12:00:00.000Z");
 
@@ -172,4 +190,69 @@ test("names the event's own days to people anywhere", async () => {
   await renderWithI18n(<EventCard event={event} now={NOW} />);
 
   expect(screen.getByText("Until Sun, 18 Oct")).toBeOnTheScreen();
+});
+
+const waitingItem = (key: string, status: UploadItem["status"] = { kind: "waiting" }): UploadItem => ({
+  key,
+  name: key,
+  uri: `file://${key}.jpg`,
+  contentType: "image/jpeg",
+  sizeBytes: 100,
+  status,
+});
+
+describe("photos picked for the event that aren't in it", () => {
+  const event = buildEvent({ title: "Lake weekend", galleryState: "OPEN", photoCount: 12 });
+  const pick = (...items: UploadItem[]) => act(async () => addToQueue(event.id, items, async () => undefined));
+
+  beforeEach(() => {
+    mockUpload.mockReset().mockReturnValue(new Promise(() => {}));
+  });
+  afterEach(() =>
+    act(async () => {
+      mockConnectionListener?.({ isConnected: true });
+      clearUploadQueues();
+    }),
+  );
+
+  test("says nothing with none waiting, or while they are uploading", async () => {
+    await renderWithI18n(<EventCard event={event} now={NOW} />);
+    expect(screen.queryByText(/not uploaded/)).not.toBeOnTheScreen();
+    await pick(waitingItem("a"));
+    expect(mockUpload).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/not uploaded/)).not.toBeOnTheScreen();
+  });
+
+  test("counts those that didn't take, for a screen reader too, until they are in the event", async () => {
+    mockUpload.mockImplementationOnce(async (_eventId, _files, { onFile }) => {
+      onFile(0, { kind: "failed", reason: "refused" });
+      onFile(1, { kind: "failed", reason: "refused" });
+    });
+    await renderWithI18n(<EventCard event={event} now={NOW} savedAt="21:40" />);
+    await pick(waitingItem("a"), waitingItem("b"));
+    expect(screen.getByText("2 photos not uploaded")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Lake weekend, as of 21:40" })).toHaveAccessibilityValue({
+      text: "2 photos not uploaded",
+    });
+    await act(async () => removeFromQueue(event.id, "a"));
+    expect(screen.getByText("1 photo not uploaded")).toBeOnTheScreen();
+    await act(async () => retryQueue(event.id));
+    expect(screen.queryByText(/not uploaded/)).not.toBeOnTheScreen();
+  });
+
+  test("counts those waiting for a connection, also on the limit screen", async () => {
+    await renderWithI18n(<EventCard event={event} now={NOW} showUntil />);
+    await act(async () => mockConnectionListener?.({ isConnected: false }));
+    await pick(waitingItem("a"));
+    expect(screen.getByText("1 photo not uploaded")).toBeOnTheScreen();
+    await act(async () => mockConnectionListener?.({ isConnected: true }));
+    expect(screen.queryByText(/not uploaded/)).not.toBeOnTheScreen();
+  });
+
+  test("says nothing on a closed event, which has no uploads to open", async () => {
+    await act(async () => mockConnectionListener?.({ isConnected: false }));
+    await pick(waitingItem("a"));
+    await renderWithI18n(<EventCard event={{ ...event, galleryState: "CLOSED" }} now={NOW} />);
+    expect(screen.queryByText(/not uploaded/)).not.toBeOnTheScreen();
+  });
 });
