@@ -10,7 +10,7 @@ type IndexRowProps = {
   valueNeedsYou?: boolean;
   /** Drawn in the value's place, such as people's faces. Screen readers still get the `value`. */
   picture?: ReactNode;
-  /** Opens the row; without it the row only shows its value. */
+  /** Opens the row. Without it there is nowhere else to read the value, so it's shown in full, on as many lines as it takes. */
   onPress?: () => void;
   disabled?: boolean;
   /** The first row of an index: a heavier rule above it. */
@@ -75,13 +75,16 @@ export const IndexRow = ({
       {picture ? <View className="-my-3 ml-auto">{picture}</View> : null}
       {hasValueText && preserveCase ? (
         // Its lines are taller than the label's, so here too margins keep the row at its height.
-        <Text numberOfLines={1} className="-my-3 min-w-0 flex-1 text-right font-sans text-body text-text">
+        <Text
+          numberOfLines={onPress ? 1 : undefined}
+          className={`min-w-0 flex-1 text-right font-sans text-body text-text ${onPress ? "-my-3" : "-my-0.5"}`}
+        >
           {value}
         </Text>
       ) : hasValueText ? (
         <EdgePrint
           tone={tone}
-          numberOfLines={1}
+          numberOfLines={onPress ? 1 : undefined}
           className={truncate === "value" ? "min-w-0 flex-1 text-right" : "shrink"}
         >
           {valueNeedsYou ? <Text className="text-attention">{value}</Text> : value}

@@ -55,25 +55,24 @@ export const useEditEventTextForm = ({ eventId, field, initialText, onSuccess }:
     reset({ text: initialText }, { keepDirtyValues: true });
   }, [initialText, reset]);
 
-  const onSubmit = () =>
-    form.handleSubmit(async ({ text: next }) => {
-      if (next === initialText) {
-        reset({ text: next });
-        onSuccess();
-        return;
-      }
-      if (!start()) return;
-      form.clearErrors("root");
-      try {
-        await mutation.mutateAsync(config.payload(next));
-        reset({ text: next });
-        onSuccess();
-      } catch (error) {
-        form.setError("root.server", { message: getErrorMessage(error, t(config.failed)) });
-      } finally {
-        finish();
-      }
-    })();
+  const save = form.handleSubmit(async ({ text: next }) => {
+    if (next === initialText) {
+      reset({ text: next });
+      onSuccess();
+      return;
+    }
+    form.clearErrors("root");
+    try {
+      await mutation.mutateAsync(config.payload(next));
+      reset({ text: next });
+      onSuccess();
+    } catch (error) {
+      form.setError("root.server", { message: getErrorMessage(error, t(config.failed)) });
+    }
+  });
+  const onSubmit = async () => {
+    if (start()) await save().finally(finish);
+  };
 
   return { form, onSubmit };
 };

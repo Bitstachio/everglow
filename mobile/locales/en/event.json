@@ -163,7 +163,6 @@
     },
     "editNote": {
       "title": "Description",
-      "label": "A line for guests · optional",
       "placeholder": "Bring a jacket, we’re on the roof",
       "a11y": "Description, optional",
       "hint": "Leave it blank to remove it.",
