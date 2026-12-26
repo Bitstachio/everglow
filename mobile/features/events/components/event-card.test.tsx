@@ -163,6 +163,11 @@ test("says when the list was loaded in place of the timing, offline", async () =
   expect(screen.queryByText("5h 42m left")).not.toBeOnTheScreen();
 });
 
+test("gives a long name a second line", async () => {
+  await renderWithI18n(<EventCard event={buildEvent({ title: "Sofia & Jonas’ wedding weekend" })} now={NOW} />);
+  expect(screen.getByText("Sofia & Jonas’ wedding weekend")).toHaveProp("numberOfLines", 2);
+});
+
 test("leaves the description to the event's page", async () => {
   const event = buildEvent({ description: "An afternoon with friends" });
 

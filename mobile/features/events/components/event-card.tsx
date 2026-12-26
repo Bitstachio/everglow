@@ -138,7 +138,7 @@ export const EventCard = ({ event, onPress, now: clock, savedAt = null, showUnti
         <View className="flex-row items-start justify-between gap-3">
           <Display
             variant="roll"
-            numberOfLines={1}
+            numberOfLines={2}
             maxFontSizeMultiplier={MaxTextScale.bar}
             className={`min-w-0 flex-1 ${closed ? "text-text-2" : ""}`}
           >
