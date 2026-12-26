@@ -6,6 +6,7 @@ export type {
   EventParticipantResponseDto,
   EventResponseDto,
   InvitePreviewResponseDto,
+  PublicInviteResponseDto,
   InvitePreviewState,
   JoinEventDto,
   MemberPhotos,
