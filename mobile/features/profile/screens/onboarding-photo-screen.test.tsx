@@ -139,3 +139,10 @@ test("Skip goes to the invite that brought them, when there is one", async () =>
   await user.press(screen.getByRole("button", { name: "Skip" }));
   expect(mockReplace).toHaveBeenCalledWith("/join/k8Qm2");
 });
+
+test("places the card and heading in a scroll view above the pinned actions", async () => {
+  await renderStep();
+  const scroll = screen.getByTestId("onboarding-photo-scroll");
+  expect(scroll).toContainElement(screen.getByRole("header", { name: "Add a face\nto the name." }));
+  expect(scroll).not.toContainElement(screen.getByRole("button", { name: "Take a photo" }));
+});
