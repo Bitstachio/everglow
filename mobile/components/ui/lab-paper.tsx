@@ -26,8 +26,8 @@ export const PaperHead = ({ title, number }: { title: string; number?: string })
 );
 
 /**
- * A printed label with a value filled in by hand, on a ruled line. With `lead`
- * it's what the paper is about: large, under its label, on up to two lines.
+ * A printed label with a value filled in by hand, on up to two lines. With
+ * `lead` it's what the paper is about: large, under its label.
  */
 export const PaperField = ({ label, value, lead = false }: { label: string; value?: ReactNode; lead?: boolean }) => (
   <View
@@ -36,7 +36,7 @@ export const PaperField = ({ label, value, lead = false }: { label: string; valu
     <Text className={`font-mono text-edge-print uppercase text-paper-ink-2 ${lead ? "" : "w-28"}`.trim()}>{label}</Text>
     <Text
       className={`font-hand text-ink-blue ${lead ? "text-filled-in-name" : "flex-1 text-filled-in"}`}
-      numberOfLines={lead ? 2 : 1}
+      numberOfLines={2}
     >
       {value ?? " "}
     </Text>

@@ -82,3 +82,17 @@ test("a returned invite's stamp sits in the middle, undimmed, outside the dimmed
   expect(middle).not.toHaveProp("className", expect.stringContaining("opacity"));
   expect(within(middle).queryByLabelText("Invite")).not.toBeOnTheScreen();
 });
+
+test("a long name gets a second line, large or beside its label", async () => {
+  await render(
+    <InviteCard
+      fields={[
+        { label: "Event", value: "Sofia & Jonas’ wedding weekend", lead: true },
+        { label: "From", value: "Alexandria Montgomery-Fitzgerald" },
+      ]}
+      accessibilityLabel="Invite"
+    />,
+  );
+  expect(screen.getByText("Sofia & Jonas’ wedding weekend")).toHaveProp("numberOfLines", 2);
+  expect(screen.getByText("Alexandria Montgomery-Fitzgerald")).toHaveProp("numberOfLines", 2);
+});
