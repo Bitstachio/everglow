@@ -151,6 +151,23 @@ test("10.9 one decision closes the photo's reports, then goes back to the list",
   );
 });
 
+test("reads each reporter's note out with its label, under one heading, and shows it whole", async () => {
+  const long = "She asked us not to share this one. ".repeat(13).trim();
+  mockListReports.mockImplementation(() =>
+    listed([
+      report({ reason: "OTHER", note: long }),
+      report({ reason: "OTHER", note: "Please take it down" }),
+      report(),
+    ]),
+  );
+  await renderWithClient(<ReportCheckScreen />);
+
+  expect(await screen.findByLabelText(`Note, ${long}`)).toHaveTextContent(long);
+  expect(screen.getByLabelText("Note, Please take it down")).toBeOnTheScreen();
+  expect(screen.getAllByText("Notes", { includeHiddenElements: true })).toHaveLength(1);
+  expect(screen.getByText(long).props.numberOfLines).toBeUndefined();
+});
+
 describe("keeping a photo that someone else reported meanwhile", () => {
   const first = report({ reason: "SPAM", createdAt: "2026-10-30T10:00:00.000Z" });
   const second = report({ reason: "SPAM", note: "He sent it to everyone", createdAt: "2026-10-30T11:00:00.000Z" });

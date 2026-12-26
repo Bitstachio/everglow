@@ -18,19 +18,42 @@ import { RemovePersonDialog } from "@/features/events/components/remove-person-d
 import { useReportCheckScreen } from "../hooks/use-report-check-screen";
 
 /**
- * A label and its value on a ruled line. A reporter's note is their own words, so it stays in plain type.
- * The label keeps to one line, and the value is never cut: with large text it moves under the label.
+ * A label and its short value on a ruled line. The label keeps to one line, level with the value's first,
+ * and the value is never cut: with large text it moves under the label.
  */
-const Fact = ({ label, value, words = false }: { label: string; value: string; words?: boolean }) => (
-  <View className="min-h-11 flex-row flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-2.5">
+const Fact = ({ label, value }: { label: string; value: string }) => (
+  <View className="min-h-11 flex-row flex-wrap content-center items-baseline gap-x-3 gap-y-1 border-b border-line py-2.5">
     <EdgePrint className="shrink-0">{label}</EdgePrint>
-    {words ? (
-      <Text className="shrink grow basis-44 text-right font-sans text-body text-text">{value}</Text>
-    ) : (
-      <EdgePrint tone="text" className="shrink grow basis-44 text-right">
-        {value}
-      </EdgePrint>
-    )}
+    <EdgePrint tone="text" className="shrink grow basis-44 text-right">
+      {value}
+    </EdgePrint>
+  </View>
+);
+
+type NotesProps = {
+  /** Drawn once above the notes: "Note", or "Notes" for several. */
+  heading: string;
+  /** Read out before each note. */
+  label: string;
+  notes: string[];
+};
+
+/** What reporters wrote, in plain type and in full, each on its own ruled line under one label. */
+const Notes = ({ heading, label, notes }: NotesProps) => (
+  <View className="pt-2.5">
+    <EdgePrint accessibilityElementsHidden importantForAccessibility="no">
+      {heading}
+    </EdgePrint>
+    {notes.map((note, index) => (
+      <View
+        key={index}
+        accessible
+        accessibilityLabel={`${label}, ${note}`}
+        className={`border-b border-line pb-2.5 ${index === 0 ? "pt-1" : "pt-2.5"}`}
+      >
+        <Text className="font-sans text-body text-text">{note}</Text>
+      </View>
+    ))}
   </View>
 );
 
@@ -114,9 +137,13 @@ const ReportCheckScreen = () => {
             label={screen.kind === "frame" ? t("decide.addedBy") : t("decide.person")}
             value={screen.addedByValue}
           />
-          {screen.notes.map((note, index) => (
-            <Fact key={index} words label={t("decide.note")} value={note} />
-          ))}
+          {screen.notes.length ? (
+            <Notes
+              heading={t("decide.notes", { count: screen.notes.length })}
+              label={t("decide.note")}
+              notes={screen.notes}
+            />
+          ) : null}
           {screen.keepNote ? <Text className="mt-4 font-sans text-body text-text-2">{screen.keepNote}</Text> : null}
         </View>
       )}
