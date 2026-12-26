@@ -38,23 +38,19 @@ export const inviteNotFound = (token: string): NotFoundException =>
     RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "invitation token hash", inviteTokenHash(token)),
   );
 
-/** The token in `/join?code=<token>`, on any host and with or without a scheme. */
-const LINK_CODE = /\/(?:join|invite)\/?\?(?:[^#]*&)?code=([^&#]+)/i;
+/** Every token is a `randomUUID()`, and always has been. */
+const TOKEN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
-/** The token in whatever was pasted: a bare token, an invite link, or an older link with the token as its last segment. */
+/** An invite link anywhere in a text: `/join?code=<token>`, or the older `/join/<token>` and `/invite/<token>`, on any host. */
+const LINK_IN_TEXT = new RegExp(`/(?:join|invite)(?:/|/?\\?(?:[^#\\s]*&)?code=)(${TOKEN})`, "i");
+
+/**
+ * The token in whatever was pasted: an invite link, a message with one in it,
+ * or the token alone. Text without an invite comes back as it is, and no event
+ * is found for it. The app reads invites by the same rule
+ * (`mobile/features/events/lib/invite.ts`); both are tested with the same list.
+ */
 export const extractInvitationToken = (input: string): string => {
   const trimmed = input.trim();
-  const code = LINK_CODE.exec(trimmed)?.[1];
-  if (code) return code;
-
-  if (!trimmed.includes("/")) {
-    return trimmed;
-  }
-
-  try {
-    const segment = new URL(trimmed).pathname.split("/").filter(Boolean).at(-1);
-    return segment ?? trimmed;
-  } catch {
-    return trimmed.split("/").filter(Boolean).at(-1) ?? trimmed;
-  }
+  return LINK_IN_TEXT.exec(trimmed)?.[1] ?? trimmed;
 };
