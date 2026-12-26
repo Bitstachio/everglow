@@ -137,8 +137,10 @@ These are platform references, not claims about another app's internals.
 The screen stays on while photos upload, are picked and copied into the app,
 save to the phone or are prepared for sharing (`lib/keep-screen-on.ts`): a
 locked phone pauses the app, and only the PUTs already started go on. It can
-turn off again when the work ends, fails or is stopped, and while photos wait
-for a connection or for Retry. iOS downloads iCloud photos before the picker
+turn off again when the work ends, fails or is stopped, while photos wait for
+Retry, and in all of this work while the phone is offline: iOS keeps a started
+PUT waiting for the connection instead of failing it. Once back online, the
+work holds the screen again. iOS downloads iCloud photos before the picker
 answers, so there it also stays on while the picker is open.
 
 ## Failures and cancellation
