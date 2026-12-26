@@ -38,6 +38,11 @@ beforeEach(() => {
   mockSignup.mockReset().mockResolvedValue(undefined);
 });
 
+test("the header is the shared bar", async () => {
+  await renderWelcome();
+  expect(screen.getByTestId("top-bar-start")).toHaveTextContent("Everglow");
+});
+
 test("pitches the app and creates an account through sign-up", async () => {
   await renderWelcome();
   expect(screen.getByRole("header", { name: "Everyone’s photos.\nOne event for the night." })).toBeOnTheScreen();

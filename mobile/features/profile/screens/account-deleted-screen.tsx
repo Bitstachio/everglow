@@ -4,7 +4,7 @@ import { FilmGrain } from "@/components/ui/film-grain";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { Stamp } from "@/components/ui/stamp";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { useAccountDeletedScreen } from "../hooks/use-account-deleted-screen";
 
 /**
@@ -17,7 +17,11 @@ const AccountDeletedScreen = () => {
 
   return (
     <SafeAreaView className="flex-1 bg-ground">
-      <View className="flex-1 items-center justify-center gap-4 px-10">
+      <ScrollView
+        testID="account-deleted-scroll"
+        className="flex-1"
+        contentContainerClassName="flex-grow items-center justify-center gap-4 px-10 py-6"
+      >
         <Stamp title={t("deleted.stamp")} subtitle={t("deleted.stampSub")} tone="pencil" className="mb-5" />
         <Display className="text-center" dim={t("deleted.titleDim")}>
           {t("deleted.title")}
@@ -26,8 +30,8 @@ const AccountDeletedScreen = () => {
         {showAppleNote ? (
           <Text className="text-center font-sans text-body text-text-2">{t("deleted.apple")}</Text>
         ) : null}
-      </View>
-      <View className="px-5 pb-1">
+      </ScrollView>
+      <View className="px-5 pb-footer">
         <Button title={t("deleted.start")} variant="secondary" onPress={onStart} />
       </View>
       <FilmGrain />

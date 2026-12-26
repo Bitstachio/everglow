@@ -12,13 +12,14 @@ import type { GalleryPhoto } from "../../lib/event-page";
 import { GalleryDeleteDialog } from "../gallery-delete-dialog";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { GalleryProgress, GalleryUnsaved } from "../gallery-controls";
+import { BlockOwnerSheet } from "./block-owner-sheet";
 import { PhotoMenu, photoMenuHasActions } from "./photo-menu";
 import { PhotoPager } from "./photo-pager";
+import { photoOwnerName } from "../../lib/photo-options";
 import { formatEventMoment } from "../../lib/event-clock";
 import { usePhotoViewer } from "./use-photo-viewer";
 import { ViewerThumbnail } from "./viewer-thumbnail";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
-import { BlockDialog } from "@/features/moderation/components/block-dialog";
 import type { RenewPhoto } from "./use-viewer-photo";
 import type { PhotoResponseDto } from "../../types";
 
@@ -70,6 +71,8 @@ export const PhotoViewer = (props: Props) => {
   const { width } = useWindowDimensions();
   const stripStep = Math.floor(width / 5);
   const showMore = photoMenuHasActions({ canDelete: props.canDelete, onReport, onBlock });
+  // A menu of one row is one tap too many: with nothing but Delete in it, Delete takes its place.
+  const onlyDelete = showMore && !onReport && !onBlock;
   const index = frames.findIndex((item) => item.photo.id === frame?.photo.id);
   const moveTo = (page: number) => {
     const target = frames[page];
@@ -100,8 +103,7 @@ export const PhotoViewer = (props: Props) => {
     onLoadMore: props.onLoadMore,
   });
   const uploader = frame?.uploader;
-  const name =
-    uploader?.name ?? frame?.by ?? (frame?.deleted ? t("photo.deletedAccount") : t("gallery.unknownUploader"));
+  const name = photoOwnerName(t, frame);
   const time = frame ? formatEventMoment({ timezone: props.timeZone }, frame.photo.createdAt) : "";
   // Access changes clear the viewer immediately; ordinary closes retain its
   // contents until the native fade completes and invokes onDismiss.
@@ -223,7 +225,7 @@ export const PhotoViewer = (props: Props) => {
                 )}
               />
             </View>
-            <View className="flex-row items-center justify-between px-4 pb-2 pt-4">
+            <View className="flex-row items-center justify-between px-3 pb-footer pt-4">
               <Button
                 title={t("common:actions.save")}
                 accessibilityLabel={t("viewer.save")}
@@ -242,11 +244,11 @@ export const PhotoViewer = (props: Props) => {
               />
               {showMore ? (
                 <Button
-                  title={t("viewer.moreAction")}
-                  accessibilityLabel={t("gallery.more")}
+                  title={onlyDelete ? t("viewer.deleteAction") : t("viewer.moreAction")}
+                  accessibilityLabel={onlyDelete ? t("viewer.deleteOwn") : t("gallery.more")}
                   variant="ghost"
                   fullWidth={false}
-                  onPress={openMenu}
+                  onPress={onlyDelete ? props.onDelete : openMenu}
                   disabled={busy}
                 />
               ) : null}
@@ -254,7 +256,7 @@ export const PhotoViewer = (props: Props) => {
           </Animated.View>
         </View>
       </GestureHandlerRootView>
-      {showMore ? (
+      {showMore && !onlyDelete ? (
         <BottomSheet
           testID="photo-menu-dialog"
           visible={menuVisible && !!frame}
@@ -288,24 +290,7 @@ export const PhotoViewer = (props: Props) => {
           />
         ) : null}
       </BottomSheet>
-      <BottomSheet
-        testID="viewer-block-dialog"
-        visible={props.blocking !== null}
-        onClose={props.onCancelBlock}
-        kind="confirm"
-        accessibilityLabel={t("report:block.title")}
-        dismissible={!props.blocking?.busy}
-      >
-        {props.blocking ? (
-          <BlockDialog
-            name={props.blocking.name}
-            busy={props.blocking.busy}
-            error={props.blocking.error}
-            onConfirm={props.onConfirmBlock}
-            onCancel={props.onCancelBlock}
-          />
-        ) : null}
-      </BottomSheet>
+      <BlockOwnerSheet blocking={props.blocking} onCancel={props.onCancelBlock} onConfirm={props.onConfirmBlock} />
     </Modal>
   );
 };

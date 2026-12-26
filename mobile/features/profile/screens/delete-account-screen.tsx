@@ -22,6 +22,7 @@ const DeleteAccountScreen = () => {
   const { t } = useTranslation(["you", "common"]);
   const {
     photos,
+    unsentCount,
     rolls,
     showEvents,
     eventsFailure,
@@ -37,7 +38,7 @@ const DeleteAccountScreen = () => {
     <SafeAreaView className="flex-1 bg-ground">
       <TopBar
         title={t("delete.edge")}
-        left={<BackButton accessibilityLabel={t("common:actions.back")} onPress={onBack} />}
+        left={<BackButton accessibilityLabel={t("common:actions.back")} onPress={onBack} disabled={isDeleting} />}
       />
       <ScrollView className="flex-1" contentContainerClassName="px-5 pb-6 pt-4">
         <Display dim={t("delete.titleDim")}>{t("delete.title")}</Display>
@@ -60,6 +61,9 @@ const DeleteAccountScreen = () => {
               disabled={isDeleting}
             />
           </View>
+          {unsentCount ? (
+            <Text className="mt-3 font-sans text-body text-text-2">{t("unsent.delete", { count: unsentCount })}</Text>
+          ) : null}
         </View>
 
         {showEvents ? (
@@ -92,7 +96,7 @@ const DeleteAccountScreen = () => {
         <Text className="mt-9.5 font-sans text-body text-text-2">{t("delete.kept")}</Text>
       </ScrollView>
 
-      <View className="gap-2.5 px-5 pb-1 pt-3">
+      <View className="gap-2.5 px-5 pb-footer pt-3">
         <Button
           title={t("delete.confirm")}
           variant="danger"
@@ -100,7 +104,7 @@ const DeleteAccountScreen = () => {
           disabled={!photos}
           isLoading={isDeleting}
         />
-        <EdgePrint className="self-center">{photos ? t("delete.note") : t("delete.choose")}</EdgePrint>
+        <EdgePrint className="self-center text-center">{photos ? t("delete.note") : t("delete.choose")}</EdgePrint>
       </View>
       <FilmGrain />
     </SafeAreaView>

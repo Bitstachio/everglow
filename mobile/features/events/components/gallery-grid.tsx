@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { FlatList, View, type RefreshControlProps } from "react-native";
 import type { GalleryPhoto } from "../lib/event-page";
+import type { PhotoOption, PhotoRights } from "../lib/photo-options";
 import type { UploadingPhoto } from "../lib/upload-queue-view";
 import { GalleryTile } from "./gallery-tile";
 import { UploadingTile } from "./uploading-tile";
@@ -25,11 +26,13 @@ const inBlocks = (items: GridItem[]) =>
 type TileProps = {
   eventId: string;
   selectedIds: Set<string>;
-  hidesMarkHints: boolean;
+  hidesSelectHints: boolean;
   /** The local file of a photo just added from this phone. */
   localFileFor: (photoId: string) => string | undefined;
+  rights: PhotoRights;
   onOpen: (frame: GalleryPhoto) => void;
   onSelect: (frame: GalleryPhoto) => void;
+  onOption: (option: PhotoOption, frame: GalleryPhoto) => void;
   onPreviewReady: (photoId: string) => void;
   onOpenUploads: () => void;
 };
@@ -55,9 +58,11 @@ const Block = ({ items, ...tile }: TileProps & { items: GridItem[] }) => (
           frame={item.frame}
           placeholderUri={tile.localFileFor(item.frame.photo.id)}
           selected={tile.selectedIds.has(item.frame.photo.id)}
-          hidesMarkHint={tile.hidesMarkHints}
+          hidesSelectHint={tile.hidesSelectHints}
           onOpen={tile.onOpen}
+          rights={tile.rights}
           onSelect={tile.onSelect}
+          onOption={tile.onOption}
           onPreviewReady={tile.onPreviewReady}
         />
       ) : (

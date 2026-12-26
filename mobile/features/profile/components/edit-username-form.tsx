@@ -27,7 +27,7 @@ export const EditUsernameForm = ({ username, view, error }: EditUsernameFormProp
           : null;
 
   return (
-    <View className="px-2">
+    <View>
       {/* Room for two lines (in points), so the text under it stays put. */}
       <View accessibilityLiveRegion="polite" className="flex-row items-start gap-2" style={{ minHeight: 28 }}>
         {problem ? (

@@ -91,6 +91,9 @@ const genericErrorFor = (statusCode: number): ClientError => {
   return { code, message: resolveApiErrorMessage(code) };
 };
 
+/** Path fit for logs: strips query strings (which can carry search text or names) and hashes invite tokens. */
+const logPathOf = (url: string): string => redactUrl(url.split("?", 1)[0]);
+
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
@@ -134,7 +137,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
           event: ALERT_EVENTS.REQUEST_UNHANDLED_ERROR,
           err: exception,
           statusCode,
-          path: redactUrl(path),
+          path: logPathOf(path),
           message: exception.message,
         },
         "Uncoded 5xx HttpException",
@@ -151,7 +154,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         {
           event: "request.body_rejected",
           method: ctx.getRequest<Request>().method,
-          path: redactUrl(path),
+          path: logPathOf(path),
           statusCode,
           errorCode: code,
           errorReason,
