@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
-import { fireEvent, screen, userEvent, waitFor, within } from "@testing-library/react-native";
+import { act, fireEvent, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { buildEvent, buildParticipant, buildPhoto } from "@/features/events/testing/fixtures";
 import type { ReportResponseDto } from "../types";
@@ -20,6 +20,8 @@ const mockParticipants = [
   buildParticipant({ userId: "u-organizer", name: "Sam Rivera", username: "sam" }),
   buildParticipant({ userId: "u-marcus", name: "Marcus Bell", username: "marcus", accessLevel: "PARTICIPANT" }),
 ];
+/** Answers with one photo and newly signed links. */
+const mockFindPhoto = jest.fn();
 // Newest first: photo-144 is the roll's 2nd frame.
 const mockPhotos = [
   buildPhoto({ id: "photo-144", addedById: "u-marcus" }),
@@ -28,6 +30,7 @@ const mockPhotos = [
 
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
 jest.mock("@/lib/api/generated", () => ({
+  photosControllerFindOne: (options: unknown) => mockFindPhoto(options),
   eventsControllerFindOne: () => Promise.resolve({ data: { data: mockEvent, meta: {} } }),
   eventsControllerGetParticipants: () => Promise.resolve({ data: { data: mockParticipants, meta: {} } }),
   photosControllerListPhotos: () =>
@@ -203,6 +206,41 @@ describe("the picture leaves room for why it was reported", () => {
     expect(await height()).toBeLessThan(alone);
   });
 
+  test("shows nothing until its height is known, so nothing on the page moves", async () => {
+    mockListReports.mockImplementation(() => listed([report({ reason: "SPAM" })]));
+    await renderWithClient(<ReportCheckScreen />);
+    const hidden = async () =>
+      String((await screen.findByTestId("report-check-body")).props.className ?? "").includes("opacity-0");
+    expect(await hidden()).toBe(true);
+
+    await lay(420, details);
+    expect(await hidden()).toBe(false);
+    expect(screen.getByRole("imagebutton").props.style.height).toBeLessThan(details.width);
+  });
+
+  test("doesn't use the page's height from before the buttons were there", async () => {
+    let answer: () => void = () => {};
+    const waiting = new Promise<void>((resolve) => (answer = resolve));
+    mockListReports.mockImplementation(async () => {
+      await waiting;
+      return listed([report({ reason: "SPAM" })]);
+    });
+    await renderWithClient(<ReportCheckScreen />);
+    await fireEvent(screen.getByTestId("report-check-page"), "layout", { nativeEvent: { layout: { height: 700 } } });
+    await act(async () => answer());
+
+    await fireEvent(await screen.findByTestId("report-check-details"), "layout", { nativeEvent: { layout: details } });
+    expect(screen.getByTestId("report-check-body").props.className).toContain("opacity-0");
+  });
+
+  test("a page without a picture has nothing to wait for", async () => {
+    mockParams.mockReturnValue({ id: "event-1", key: "frame:photo-deleted" });
+    mockListReports.mockImplementation(() => listed([report({ photoId: "photo-deleted", reason: "SPAM" })]));
+    await renderWithClient(<ReportCheckScreen />);
+
+    expect(String((await screen.findByTestId("report-check-body")).props.className ?? "")).not.toContain("opacity-0");
+  });
+
   test("square when there is room, for a person too", async () => {
     mockParams.mockReturnValue({ id: "event-1", key: "person:u-marcus" });
     mockListReports.mockImplementation(() => listed([report({ targetType: "MEMBER", photoId: null })]));
@@ -343,6 +381,55 @@ describe("a photo without copies (HEIC)", () => {
     const photo = await screen.findByTestId("report-check-photo", { includeHiddenElements: true });
     expect(photo.props.source).toEqual(original);
     expect(photo.props.blurRadius).toBe(40);
+  });
+});
+
+describe("a reported photo that doesn't load", () => {
+  const renewed = (n: number) => ({
+    data: { data: { ...mockPhotos[0], displayUrl: null, url: `https://photos.test/renewed-${n}` }, meta: {} },
+  });
+  const photo = () => screen.findByTestId("report-check-photo", { includeHiddenElements: true });
+  const failToLoad = async () => fireEvent(await photo(), "error", { nativeEvent: { error: "403" } });
+  /** The copy, the original, and the original with a renewed link. */
+  const failForGood = async () => {
+    await failToLoad();
+    await waitFor(async () => expect((await photo()).props.source[0].cacheKey).toBe("photo:photo-144:original"));
+    await failToLoad();
+    await waitFor(async () => expect((await photo()).props.source[0].uri).toBe("https://photos.test/renewed-1"));
+    await failToLoad();
+  };
+
+  beforeEach(() => {
+    let links = 0;
+    mockFindPhoto.mockImplementation(() => Promise.resolve(renewed(++links)));
+    mockListReports.mockImplementation(() => listed([report({ reason: "SPAM" })]));
+  });
+
+  test("says so instead of asking for a look, and a tap loads it with a new link", async () => {
+    await renderWithClient(<ReportCheckScreen />);
+    await failForGood();
+
+    expect(await screen.findByText("Didn’t load. Tap to try again.")).toBeOnTheScreen();
+    expect(screen.queryByText("Tap to look")).not.toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Remove the photo" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Keep it, it’s fine" })).toBeEnabled();
+
+    await userEvent
+      .setup()
+      .press(screen.getByRole("imagebutton", { name: "The reported photo didn’t load. Tap to try again." }));
+    expect((await photo()).props.source[0].uri).toBe("https://photos.test/renewed-2");
+    expect((await photo()).props.blurRadius).toBe(40);
+    expect(screen.getByText("Tap to look")).toBeOnTheScreen();
+  });
+
+  test("says so after a tap to look too, and stays in the clear once it loads", async () => {
+    await renderWithClient(<ReportCheckScreen />);
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("imagebutton", { name: "The reported photo, blurred. Tap to look." }));
+    await failForGood();
+
+    await user.press(await screen.findByText("Didn’t load. Tap to try again."));
+    expect((await photo()).props.blurRadius).toBe(0);
   });
 });
 
@@ -557,6 +644,18 @@ test.each([
     expect(mockResolve.mock.calls.map(([options]) => options.path.reportId)).toEqual([own[0].id]);
   },
 );
+
+test("a serious report still here is sent to Everglow, also when another one already is there", async () => {
+  mockListReports.mockImplementation(() =>
+    listed([report({ reason: "VIOLENCE" }), report({ reason: "SPAM", queue: "PLATFORM" })]),
+  );
+  await renderWithClient(<ReportCheckScreen />);
+
+  expect(await screen.findByRole("button", { name: "Send to Everglow" })).toBeOnTheScreen();
+  expect(screen.getByText(/^If you send it to Everglow/)).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: /^Close the report/ })).not.toBeOnTheScreen();
+  expect(screen.queryByText(/They decide that one/)).not.toBeOnTheScreen();
+});
 
 test("a person with ordinary reports can be kept", async () => {
   mockParams.mockReturnValue({ id: "event-1", key: "person:u-marcus" });

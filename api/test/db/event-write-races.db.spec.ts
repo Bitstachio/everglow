@@ -35,7 +35,7 @@ const HOUR_MS = 60 * 60 * 1000;
 /** The client with `change` run once, after the first findUnique on `model` has returned. */
 const changedAfterRead = (
   client: PrismaClient,
-  readModel: "Event" | "EventAccess" | "EventInvite",
+  readModel: "Event" | "EventAccess" | "EventBan" | "EventInvite",
   change: () => Promise<unknown>,
 ): unknown => {
   let changed = false;
@@ -189,6 +189,7 @@ describeDbSuite("event write races")("event write races against Postgres", () =>
   it.each([
     ["suspended", { suspendedAt: new Date() }, "EVENT_SUSPENDED"],
     ["put under review", { underReviewAt: new Date() }, "EVENT_UNDER_REVIEW"],
+    ["closed", { galleryClosesAt: new Date(Date.now() - 1000) }, "EVENT_GALLERY_CLOSED"],
   ])("lets nobody into an event that was %s first", async (_, data, code) => {
     const [hostId, joinerId] = [await newUser(), await newUser()];
     const eventId = await newEvent([hostId]);
@@ -200,6 +201,48 @@ describeDbSuite("event write races")("event write races against Postgres", () =>
     expect(await failureOf(late.joinByInvitationUrl(joinerId, `dbtest-${eventId}`))).toBe(code);
     expect(await a.eventAccess.count({ where: { eventId, userId: joinerId } })).toBe(0);
   });
+
+  it("lets nobody into an event they were banned from while their join was in flight", async () => {
+    const [hostId, joinerId] = [await newUser(), await newUser()];
+    const eventId = await newEvent([hostId]);
+    const late = serviceOn(
+      a,
+      changedAfterRead(a, "EventBan", () => b.eventBan.create({ data: { eventId, userId: joinerId } })),
+    );
+
+    expect(await failureOf(late.joinByInvitationUrl(joinerId, `dbtest-${eventId}`))).toBe("REMOVED_FROM_EVENT");
+    expect(await a.eventAccess.count({ where: { eventId, userId: joinerId } })).toBe(0);
+  });
+
+  it.each(["demote", "remove"] as const)(
+    "refuses to %s a member who became the last organizer while the request was in flight",
+    async (action) => {
+      const [hostId, targetId] = [await newUser(), await newUser()];
+      const eventId = await newEvent([hostId]);
+      await addMember(a, eventId, targetId, AccessLevel.PARTICIPANT);
+      const late = serviceOn(
+        a,
+        changedAfterRead(a, "EventAccess", async () => {
+          await b.eventAccess.update({
+            where: { userId_eventId: { userId: targetId, eventId } },
+            data: { accessLevel: AccessLevel.ORGANIZER },
+          });
+          await b.eventAccess.delete({ where: { userId_eventId: { userId: hostId, eventId } } });
+        }),
+      );
+
+      const attempt =
+        action === "demote"
+          ? late.updateUserAccessLevel(eventId, hostId, targetId, AccessLevel.VIEWER)
+          : late.removeUserFromEvent(eventId, hostId, targetId);
+
+      expect(await failureOf(attempt)).toBe("LAST_ORGANIZER");
+      const current = await a.eventAccess.findUniqueOrThrow({
+        where: { userId_eventId: { userId: targetId, eventId } },
+      });
+      expect(current.accessLevel).toBe(AccessLevel.ORGANIZER);
+    },
+  );
 
   it.each([AccessLevel.PARTICIPANT, AccessLevel.ORGANIZER])(
     "answers 404 to removing a %s from an event that was deleted first",
