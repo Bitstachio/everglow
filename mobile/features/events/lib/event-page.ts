@@ -139,6 +139,7 @@ export type PhotoNumbering = { photos: PhotoResponseDto[]; total: number };
  * oldest photo in both, since a number changes only when an older photo goes.
  */
 export const sameNumbersTotal = (before: PhotoNumbering, photos: PhotoResponseDto[]): number | null => {
+  if (before.photos === photos) return before.total;
   const places = new Map(before.photos.map((photo, index) => [photo.id, index]));
   for (let index = photos.length - 1; index >= 0; index -= 1) {
     const place = places.get(photos[index]!.id);

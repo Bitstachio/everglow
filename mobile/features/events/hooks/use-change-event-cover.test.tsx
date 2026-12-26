@@ -11,7 +11,6 @@ const renderCover = (eventId: string, hasCover: boolean) =>
 const mockSetCover = jest.fn();
 const mockRemoveCover = jest.fn();
 const mockPrepare = jest.fn();
-const mockRequestLibrary = jest.fn();
 const mockRequestCamera = jest.fn();
 const mockLaunchLibrary = jest.fn();
 const mockLaunchCamera = jest.fn();
@@ -24,7 +23,6 @@ jest.mock("../lib/cover-image", () => ({
   prepareCoverImage: (...args: unknown[]) => mockPrepare(...args),
 }));
 jest.mock("expo-image-picker", () => ({
-  requestMediaLibraryPermissionsAsync: () => mockRequestLibrary(),
   requestCameraPermissionsAsync: () => mockRequestCamera(),
   launchImageLibraryAsync: (...args: unknown[]) => mockLaunchLibrary(...args),
   launchCameraAsync: (...args: unknown[]) => mockLaunchCamera(...args),
@@ -63,7 +61,6 @@ const useFrame = async (hook: { current: ReturnType<typeof useChangeEventCover> 
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockRequestLibrary.mockResolvedValue({ granted: true });
   mockRequestCamera.mockResolvedValue({ granted: true });
   mockLaunchLibrary.mockResolvedValue({ canceled: false, assets: [heicAsset] });
   mockLaunchCamera.mockResolvedValue({ canceled: false, assets: [heicAsset] });
