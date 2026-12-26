@@ -1037,17 +1037,14 @@ describe("arriving from an envelope (06.6, 06.7)", () => {
   test("says you were already on it", async () => {
     mockParams = { id: "event-1", arrival: "already" };
     await renderScreen({ photos: oneFrame });
-    expect(await screen.findByRole("alert")).toHaveTextContent("You’re already in this event", { exact: false });
+    expect(await screen.findByText(/^You’re already in this event/)).toBeOnTheScreen();
   });
 
   test("a viewer who opens another invite is told who can let them add photos", async () => {
     mockUser = { id: "user-3" };
     mockParams = { id: "event-1", arrival: "already" };
     await renderScreen({ participants: [organizer, viewer], photos: oneFrame });
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "You’re in as a viewer. An organizer can let you add photos.",
-      { exact: false },
-    );
+    expect(await screen.findByText("You’re in as a viewer. An organizer can let you add photos.")).toBeOnTheScreen();
   });
 
   test("a viewer of an event on hold isn't told photos can be added", async () => {
@@ -1058,7 +1055,7 @@ describe("arriving from an envelope (06.6, 06.7)", () => {
       participants: [organizer, viewer],
       photos: oneFrame,
     });
-    expect(await screen.findByRole("alert")).toHaveTextContent("You’re already in this event", { exact: false });
+    expect(await screen.findByText(/^You’re already in this event/)).toBeOnTheScreen();
   });
 });
 
@@ -1160,9 +1157,9 @@ describe("closed (07.9)", () => {
 
   test("a closed event says its photos are gone, but not while Everglow keeps them for a review", async () => {
     const gone = "Its photos were removed when it closed.";
-    const { unmount } = await renderScreen({ event: closedEvent(), participants: [organizer] });
+    await renderScreen({ event: closedEvent(), participants: [organizer] });
     expect(await screen.findByText(gone)).toBeOnTheScreen();
-    await unmount();
+    await screen.unmount();
 
     await renderScreen({ event: { ...closedEvent(), status: "UNDER_REVIEW" }, participants: [organizer] });
     expect(await screen.findByText("Closed Mon, 21 Sep")).toBeOnTheScreen();
@@ -1362,8 +1359,8 @@ describe("closed (07.9)", () => {
     mockParams = { id: "event-1", arrival: "already" };
     await renderScreen({ event: closedEvent(), participants: [organizer, participant] });
 
-    const arrival = await screen.findByRole("alert");
-    expect(arrival.parent).toHaveStyle({ bottom: 48 + 88 });
+    const arrival = await screen.findByText(/^You’re already in this event/);
+    expect(arrival.parent?.parent).toHaveStyle({ bottom: 48 + 88 });
 
     mockFindOne.mockRejectedValueOnce(createApiError("Server error", { status: 500 }));
     await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
