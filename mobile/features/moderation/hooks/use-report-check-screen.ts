@@ -70,7 +70,7 @@ export const useReportCheckScreen = () => {
 
   const title =
     !group || isLoading
-      ? t("check.topNone")
+      ? t("check.top")
       : withEverglow
         ? kind === "frame"
           ? number
@@ -82,6 +82,9 @@ export const useReportCheckScreen = () => {
             ? t("decide.topPhoto", { number, count })
             : t("decide.topPhotoNoNumber", { count })
           : t("decide.topPerson", { name, count });
+
+  // Not in a list that has loaded, so there is nothing to keep. For a photo the API doesn't say why, so neither do we.
+  const isMissing = kind === "frame" ? !photo && !!photosQuery.data : !subject && !!participantsQuery.data;
 
   const addedAt = photo && eventQuery.data ? formatEventMoment(eventQuery.data, photo.createdAt) : null;
 
@@ -139,12 +142,14 @@ export const useReportCheckScreen = () => {
     revealed,
     photoShape,
     // With one report the count says nothing the title doesn't.
-    reasonValue: !group
-      ? ""
-      : count > 1
-        ? t("decide.reasonValue", { reason: t(`reasonLong.${group.reason}`), count: group.reasonCount })
-        : t(`reasonLong.${group.reason}`),
-    addedByValue: addedAt ? t("decide.addedByValue", { name, time: addedAt }) : name,
+    /** Every reason on the reports the API lists for organizers. */
+    reasons: (group?.reasons ?? []).map((item) =>
+      count > 1
+        ? t("decide.reasonValue", { reason: t(`reasonLong.${item.reason}`), count: item.count })
+        : t(`reasonLong.${item.reason}`),
+    ),
+    personName: name,
+    addedAt,
     notes: (group?.reports ?? []).map((report) => report.note).filter((note): note is string => !!note),
     removePersonLabel: t("decide.removePerson", { name: firstName }),
     /** Only a frame still on the roll can be removed. */
@@ -152,11 +157,15 @@ export const useReportCheckScreen = () => {
     canRemovePerson,
     error,
     pending: resolve.isPending ? resolve.variables?.action : undefined,
-    keepNote: keepGoesToEverglow
-      ? kind === "frame"
-        ? t("decide.keepSeverePhoto")
-        : t("decide.keepSeverePerson")
-      : null,
+    /** What the last button does: hand it to Everglow, keep what is there, or only close the report. */
+    keepLabel: keepGoesToEverglow
+      ? t("decide.sendToEverglow")
+      : isMissing
+        ? t("decide.closeReport", { count })
+        : kind === "frame"
+          ? t("decide.keepPhoto")
+          : t("decide.keepPerson"),
+    keepNote: keepGoesToEverglow ? (photo ? t("decide.everglowDecidesPhoto") : t("decide.everglowDecides")) : null,
     confirming,
     onReveal: () => setRevealed(true),
     onPhotoLoad: (width: number, height: number) => {
