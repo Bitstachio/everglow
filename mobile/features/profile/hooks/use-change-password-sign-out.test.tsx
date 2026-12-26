@@ -1,5 +1,5 @@
-// The real auth context, so the test sees what a dead session after a
-// password change leaves behind on the phone.
+// The real auth context and session check, so the test sees how a revoked
+// session is found after a password change, and what it leaves on the phone.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "@/context/auth-context";
 import { onAccountCleared } from "@/lib/account-cleared";
@@ -12,7 +12,7 @@ import { useChangePassword } from "./use-change-password";
 const mockReplace = jest.fn();
 const mockGetUserProfile = jest.fn();
 const mockClearLocalCredentials = jest.fn();
-const mockSessionStillValid = jest.fn();
+const mockRenew = jest.fn();
 const mockLogoutFromAuth0 = jest.fn();
 
 jest.mock("expo-router", () => ({
@@ -24,6 +24,17 @@ jest.mock("@/lib/api/axios-instance", () => ({
   setUnauthorizedHandler: jest.fn(),
   setSuspendedHandler: jest.fn(),
 }));
+// The stored access token is good for hours: only a forced renewal asks Auth0.
+jest.mock("react-native-auth0", () => ({
+  __esModule: true,
+  default: jest.fn().mockImplementation(() => ({
+    credentialsManager: {
+      hasValidCredentials: async () => true,
+      getCredentials: async (_scope?: string, _minTtl?: number, _parameters?: object, forceRefresh?: boolean) =>
+        forceRefresh ? mockRenew() : { accessToken: "stored" },
+    },
+  })),
+}));
 jest.mock("@/lib/auth0", () => ({
   isAuth0Configured: () => true,
   hasValidSession: async () => true,
@@ -33,7 +44,7 @@ jest.mock("@/lib/auth0", () => ({
   loginWithUniversalLogin: jest.fn(),
   logoutFromAuth0: () => mockLogoutFromAuth0(),
   openPasswordChangeTicket: async () => ({ type: "success" }),
-  sessionStillValid: () => mockSessionStillValid(),
+  sessionStillValid: jest.requireActual("@/lib/auth0").sessionStillValid,
 }));
 jest.mock("../api/mutations", () => ({
   useCreatePasswordChangeTicketMutation: () => ({
@@ -70,7 +81,7 @@ beforeEach(() => {
   mockGetUserProfile.mockResolvedValue({ id: "u1", isOnboarded: true });
   mockClearLocalCredentials.mockResolvedValue(undefined);
   mockLogoutFromAuth0.mockResolvedValue(undefined);
-  mockSessionStillValid.mockResolvedValue(true);
+  mockRenew.mockResolvedValue({ accessToken: "renewed" });
 });
 
 test("a password change that revokes the session clears the account like a 401", async () => {
@@ -79,7 +90,7 @@ test("a password change that revokes the session clears the account like a 401",
   try {
     const { result } = await renderSignedIn();
     queryClient.setQueryData(["events"], [{ id: "roll-1" }]);
-    mockSessionStillValid.mockResolvedValue(false);
+    mockRenew.mockRejectedValue(Object.assign(new Error("Refused"), { type: "RENEW_FAILED" }));
 
     await act(async () => result.current.password.handleChangePassword());
 
@@ -93,6 +104,17 @@ test("a password change that revokes the session clears the account like a 401",
   } finally {
     stop();
   }
+});
+
+test("losing the network as the password page closes signs nobody out", async () => {
+  const { result } = await renderSignedIn();
+  mockRenew.mockRejectedValue(Object.assign(new Error("Offline"), { type: "NO_NETWORK" }));
+
+  await act(async () => result.current.password.handleChangePassword());
+
+  expect(mockRenew).toHaveBeenCalledTimes(1);
+  expect(result.current.auth.isAuthenticated).toBe(true);
+  expect(mockReplace).not.toHaveBeenCalled();
 });
 
 test("a password change that keeps the session leaves the account signed in", async () => {
