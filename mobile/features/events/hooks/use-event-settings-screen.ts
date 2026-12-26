@@ -1,6 +1,6 @@
 import { useAuth } from "@/context/auth-context";
 import { useEventOpenReportsQuery } from "@/features/moderation/api/queries";
-import { groupOpenReports } from "@/features/moderation/lib/report-groups";
+import { groupOpenReports, toCheckCount } from "@/features/moderation/lib/report-groups";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useMyLimitsQuery } from "@/features/profile/api/queries";
 import { getErrorMessage } from "@/lib/api/errors";
@@ -104,20 +104,22 @@ export const useEventSettingsScreen = () => {
 
   // The API deletes an event only once it has closed (EVENT_STILL_ACTIVE), with no
   // open reports (EVENT_HAS_OPEN_REPORTS) and not under review (EVENT_UNDER_REVIEW).
-  // Delete says the first of those that holds instead of asking the API.
-  const openReports = groupOpenReports(reportsQuery.data ?? [], event?.usage.members ?? 0).reduce(
-    (count, group) => count + group.reports.length,
-    0,
-  );
+  // Delete says the first of those that holds instead of asking the API. Closing hands
+  // every open report to Everglow, so often there is nothing left to check here.
+  const openReports = groupOpenReports(reportsQuery.data ?? [], event?.usage.members ?? 0);
+  const toCheck = toCheckCount(openReports);
   const openDelete = () => {
     deleteEvent.reset();
     setDeleteVisible(true);
   };
   const deleteRow: { value?: string; disabled?: boolean; onPress?: () => void } = !isClosed
     ? { value: t("event:settings.deleteAfter"), disabled: true }
-    : openReports > 0
+    : openReports.length > 0
       ? {
-          value: t("event:settings.deleteReports", { count: openReports }),
+          value:
+            toCheck > 0
+              ? t("event:settings.deleteReports", { count: toCheck })
+              : t("event:settings.deleteWithEverglow"),
           onPress: () => {
             if (eventId) router.navigate({ pathname: "/events/[id]/reports", params: { id: eventId } });
           },

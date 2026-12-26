@@ -572,6 +572,18 @@ describe("a closed roll", () => {
     expect(screen.queryByTestId("delete-event-dialog")).toBeNull();
   });
 
+  test("with every open report at Everglow, Delete doesn't say there is something to check", async () => {
+    const withEverglow = { ...memberReport("r-1", "user-2"), queue: "PLATFORM" };
+    await renderScreen(closed(), [buildParticipant()], [withEverglow]);
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Delete the event, Reports with Everglow" }));
+    expect(mockNavigate).toHaveBeenCalledWith({ pathname: "/events/[id]/reports", params: { id: "event-1" } });
+
+    await screen.unmount();
+    await renderScreen(closed(), [buildParticipant()], [withEverglow, memberReport("r-2", "user-3")]);
+    expect(await screen.findByRole("button", { name: "Delete the event, 1 report to check" })).toBeOnTheScreen();
+  });
+
   test("under review, Delete is off and says why", async () => {
     await renderScreen({ ...closed(), status: "UNDER_REVIEW" });
     const row = await screen.findByLabelText("Delete the event, Under review");

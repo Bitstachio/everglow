@@ -134,6 +134,7 @@
     "deleteAfter": "After it closes",
     "deleteReports_one": "{{count}} report to check",
     "deleteReports_other": "{{count}} reports to check",
+    "deleteWithEverglow": "Reports with Everglow",
     "deleteUnderReview": "Under review",
     "deleteEvent": {
       "edge_one": "Closed {{date}} · {{count}} person",
@@ -213,7 +214,7 @@
     "bodyStays_one": "The event and its {{count}} person stay.",
     "bodyStays_other": "The event and its {{count}} people stay.",
     "undone": "Can’t be undone.",
-    "undoneSave": "Can’t be undone. Save the event first.",
+    "undoneSave": "Can’t be undone. To keep photos, save them on the event’s page first.",
     "confirm_one": "End and remove 1 photo",
     "confirm_other": "End and remove {{count}} photos",
     "confirmNone": "End now",
