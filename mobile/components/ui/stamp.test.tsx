@@ -25,3 +25,27 @@ test("a larger stamp scales its ring, and its word still fits inside", async () 
   expect(fontSize).toBeGreaterThan(20);
   expect(word.props.className).not.toContain("text-leader-label");
 });
+
+test("scales down a long title or subtitle on the default ring so nothing truncates", async () => {
+  await render(<Stamp title="Suspended" subtitle="No new guests" />);
+
+  const title = screen.getByText("Suspended", { includeHiddenElements: true });
+  expect(title.props.style?.fontSize * 0.7 * "Suspended".length).toBeLessThanOrEqual(96 * 0.75);
+  expect(title.props.className).not.toContain("text-leader-label");
+
+  const subtitle = screen.getByText("No new guests", { includeHiddenElements: true });
+  expect(subtitle.props.style?.fontSize * 0.6 * "No new guests".length).toBeLessThanOrEqual(96 * 0.75);
+  expect(subtitle.props.className).not.toContain("text-frame-label");
+});
+
+test("keeps short words at the default ring's standard type classes", async () => {
+  await render(<Stamp title="Closed" subtitle="Account" />);
+
+  const title = screen.getByText("Closed", { includeHiddenElements: true });
+  expect(title.props.style).toBeUndefined();
+  expect(title.props.className).toContain("text-leader-label");
+
+  const subtitle = screen.getByText("Account", { includeHiddenElements: true });
+  expect(subtitle.props.style).toBeUndefined();
+  expect(subtitle.props.className).toContain("text-frame-label");
+});

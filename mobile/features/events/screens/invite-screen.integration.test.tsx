@@ -365,3 +365,27 @@ test("the invite of an event ended before it opened has no end date, and speaks 
   // Once, in that line: not as the end on the paper, which would come before its start.
   expect(screen.getAllByText("Mon, 21 Sep")).toHaveLength(1);
 });
+
+test("a shut invite keeps its rotated stamp in flow with room around it and a full subtitle", async () => {
+  await renderScreen(
+    buildEvent({
+      title: "Lake weekend",
+      galleryState: "CLOSED",
+      galleryClosesAt: new Date(Date.UTC(2026, 8, 21, 12, 0)).toISOString(),
+      invites: [],
+    }),
+  );
+
+  const title = await screen.findByText("Closed", { includeHiddenElements: true });
+  const subtitle = screen.getByText("No new guests", { includeHiddenElements: true });
+  const stampRing = title.parent!;
+  const stampWrapper = stampRing.parent!;
+
+  // The stamp stays in normal flow so its wrapper holds the full rotated ring instead of clipping at a fixed height.
+  expect(stampRing.props.className).not.toContain("absolute");
+  expect(stampWrapper.props.className).not.toMatch(/\bh-\d+/);
+  expect(stampWrapper.props.className).toMatch(/\bpy-[34]\b/);
+
+  // Its subtitle fits inside the 96pt ring without truncating to an ellipsis.
+  expect(subtitle.props.style?.fontSize * 0.6 * "No new guests".length).toBeLessThanOrEqual(96 * 0.75);
+});
