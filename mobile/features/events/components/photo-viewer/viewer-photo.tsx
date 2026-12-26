@@ -23,6 +23,7 @@ export const ViewerPhoto = ({
   full,
   zoomedSize,
   fadeMs,
+  onAspect,
   onRetry,
 }: {
   frame: GalleryPhoto;
@@ -35,6 +36,8 @@ export const ViewerPhoto = ({
   zoomedSize: number | null;
   /** How long a sharper picture takes to fade in over the one under it. */
   fadeMs: number;
+  /** The photo has loaded: its width divided by its height. */
+  onAspect: (aspect: number) => void;
   onRetry: RenewPhoto;
 }) => {
   const { t } = useTranslation(["event", "common"]);
@@ -72,6 +75,9 @@ export const ViewerPhoto = ({
           allowDownscaling={!isCopy}
           className="h-full w-full"
           onProgress={onProgress}
+          onLoad={({ source: { width, height } }) => {
+            if (width > 0 && height > 0) onAspect(width / height);
+          }}
           onDisplay={onDisplay}
           onError={onError}
         />

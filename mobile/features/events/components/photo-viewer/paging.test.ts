@@ -8,6 +8,7 @@ import {
   doubleTapTranslate,
   dragOffset,
   dragPan,
+  fittedSize,
   focalTranslate,
   loadsPhoto,
   nearestIndex,
@@ -156,12 +157,29 @@ describe("zoom", () => {
   });
 
   test("a zoomed photo pans only as far as its edges, rubber-banding past them", () => {
-    expect(clampPan(500, width, 2)).toBe(200);
-    expect(clampPan(-500, width, 2)).toBe(-200);
-    expect(clampPan(30, width, 1)).toBe(0);
-    expect(dragPan(150, width, 2)).toBe(150);
-    expect(dragPan(260, width, 2)).toBe(200 + rubberBand(60, width));
-    expect(dragPan(-260, width, 2)).toBe(-200 - rubberBand(60, width));
+    expect(clampPan(500, width, width, 2)).toBe(200);
+    expect(clampPan(-500, width, width, 2)).toBe(-200);
+    expect(clampPan(30, width, width, 1)).toBe(0);
+    expect(dragPan(150, width, width, 2)).toBe(150);
+    expect(dragPan(260, width, width, 2)).toBe(200 + rubberBand(60, width));
+    expect(dragPan(-260, width, width, 2)).toBe(-200 - rubberBand(60, width));
+  });
+
+  test("a photo that doesn't fill the screen stops at its own edges, and stays centred while smaller", () => {
+    const [across, tall] = [390, 648];
+    const landscape = fittedSize(across, tall, 4 / 3);
+    expect(landscape).toEqual({ width: 390, height: 292.5 });
+    expect(clampPan(500, tall, landscape.height, 2.5)).toBeCloseTo(41.6, 1);
+    expect(clampPan(-500, across, landscape.width, 2.5)).toBe(-292.5);
+    expect(doubleTapTranslate(-120, tall, landscape.height, 2.5)).toBeCloseTo(41.6, 1);
+    // Zoomed to twice its size it is still less tall than the screen.
+    expect(clampPan(500, tall, landscape.height, 2)).toBe(0);
+    expect(dragPan(60, tall, landscape.height, 2)).toBe(rubberBand(60, tall));
+    const tallAndThin = fittedSize(across, tall, 1 / 4);
+    expect(tallAndThin).toEqual({ width: 162, height: 648 });
+    expect(clampPan(500, across, tallAndThin.width, 2)).toBe(0);
+    // Not loaded yet.
+    expect(fittedSize(across, tall, undefined)).toEqual({ width: 390, height: 648 });
   });
 
   test("the pinch's focal point stays under the fingers", () => {
@@ -174,9 +192,9 @@ describe("zoom", () => {
   });
 
   test("a double tap zooms towards the tapped point without showing an edge", () => {
-    expect(doubleTapTranslate(100, width, 2.5)).toBe(-150);
-    expect(doubleTapTranslate(-190, width, 2.5)).toBe(285);
-    expect(doubleTapTranslate(-400, width, 2.5)).toBe(300);
+    expect(doubleTapTranslate(100, width, width, 2.5)).toBe(-150);
+    expect(doubleTapTranslate(-190, width, width, 2.5)).toBe(285);
+    expect(doubleTapTranslate(-400, width, width, 2.5)).toBe(300);
   });
 });
 
