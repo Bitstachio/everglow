@@ -8,11 +8,13 @@
  */
 
 export const colorTokens = {
-  // Colours with no contact-sheet name: field and outline borders, and the
-  // leader's hover and pressed shades.
+  // Colours with no contact-sheet name: field and outline borders, the
+  // leader's hover and pressed shades, and what other controls turn while pressed.
   border: "#2E2E2E",
   leaderHover: "#FFFFFF",
   leaderPressed: "#D4D4D4",
+  pressed: "#2E2E2E",
+  paperPressed: "#D3CABD",
 
   // The contact sheet's own names (design system tokens).
   ground: "#0E0E0E",

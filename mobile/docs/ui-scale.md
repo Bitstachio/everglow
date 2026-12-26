@@ -326,7 +326,7 @@ Apple asks for 44pt minimum. Material asks for 48dp.
 | The shutter       | 78   | `size-19.5`  | The only other round control                                   |
 | List row          | 48+  | `min-h-12`   | Tappable row, not only the trailing icon                       |
 
-Disabled controls keep layout size and use `opacity-50`. A loading `Button` keeps its size too: the spinner replaces the label, and the button holds the size it had while idle. Every control changes while a finger is on it (an `active:` class). Inline `Pressable` text still needs a 44pt hit box: wrap to `min-h-11` or set `hitSlop`.
+Disabled controls keep layout size and use `opacity-50`. A loading `Button` keeps its size too: the spinner replaces the label, and the button holds the size it had while idle. Every control changes at once while a finger is on it (an `active:` class): an outlined button fills with `pressed` (`paper-pressed` on paper), and a row, a field or a picture dims. Inline `Pressable` text still needs a 44pt hit box: wrap to `min-h-11` or set `hitSlop`.
 
 ## Icons
 

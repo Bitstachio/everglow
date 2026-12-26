@@ -27,7 +27,7 @@ export const ReportRow = ({ title, edge, photo, person, blurred, onPress }: Repo
     accessibilityRole="button"
     accessibilityLabel={`${title}, ${edge}`}
     onPress={onPress}
-    className="min-h-23 flex-row items-center gap-3.5 border-b border-line py-3.5 active:bg-sheet"
+    className="min-h-23 flex-row items-center gap-3.5 border-b border-line py-3.5 active:opacity-60"
   >
     <View style={{ width: THUMB, height: THUMB }} className="overflow-hidden rounded-xs bg-frame-empty">
       {photo ? (

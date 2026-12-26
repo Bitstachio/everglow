@@ -26,7 +26,7 @@ export const UsernameSuggestions = ({ suggestions, onPick, pickLabel }: Username
             accessibilityLabel={pickLabel(username)}
             onPress={() => onPick(username)}
             hitSlop={{ top: 8, bottom: 8, left: 3, right: 3 }}
-            className="h-8.5 justify-center rounded-paper border border-outline-soft px-3 active:bg-sheet"
+            className="h-8.5 justify-center rounded-paper border border-outline-soft px-3 active:bg-pressed"
           >
             <Text className="font-mono text-text-button text-text">@{username}</Text>
           </Pressable>

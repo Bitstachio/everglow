@@ -49,7 +49,7 @@ export const IndexRow = ({
   const className = [
     "flex-row items-center justify-between gap-4 border-b border-line py-4.25",
     first ? "border-t-2 border-t-text" : "",
-    onPress ? "active:bg-sheet" : "",
+    onPress ? "active:opacity-60" : "",
     disabled ? "opacity-50" : "",
   ]
     .filter(Boolean)

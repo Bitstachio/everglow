@@ -19,3 +19,17 @@ test.each([
   expect(screen.getByRole("header", { name: title })).toBeOnTheScreen();
   expect(screen.getByText(body)).toBeOnTheScreen();
 });
+
+test("including your own photos reacts while pressed", async () => {
+  await renderWithI18n(
+    <SaveEventDialog
+      count={3}
+      ownCount={2}
+      includeMine={false}
+      onToggle={jest.fn()}
+      onCancel={jest.fn()}
+      onSave={jest.fn()}
+    />,
+  );
+  expect(screen.getByRole("checkbox")).toHaveProp("className", expect.stringContaining("active:"));
+});
