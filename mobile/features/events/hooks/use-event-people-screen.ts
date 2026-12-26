@@ -103,6 +103,7 @@ export const useEventPeopleScreen = () => {
     showInvite: isOrganizer && event?.galleryState !== "CLOSED",
     sheet: openSheet,
     person,
+    showsPhotoCount: event?.galleryState !== "CLOSED" && event?.status !== "SUSPENDED",
     draftAccess: draftAccess ?? person?.accessLevel ?? "PARTICIPANT",
     canChangeRole: canManagePerson,
     canRemovePerson: canManagePerson && person?.accessLevel !== "ORGANIZER",
