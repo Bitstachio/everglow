@@ -26,6 +26,16 @@ export type UsernameAvailabilityState = {
 /** Trim and lowercase. Does not validate format. */
 export const normalizeUsername = (raw: string): string => raw.trim().toLowerCase();
 
+/** "Maya Chen" as a username, "mayachen". Empty when too little of the name is left, such as in another alphabet. */
+export const usernameFromName = (name: string): string => {
+  const username = name
+    .normalize("NFD")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "")
+    .slice(0, USERNAME_MAX_LENGTH);
+  return username.length < USERNAME_MIN_LENGTH ? "" : username;
+};
+
 export const isUsernameFormatValid = (username: string): boolean =>
   username.length >= USERNAME_MIN_LENGTH && username.length <= USERNAME_MAX_LENGTH && USERNAME_PATTERN.test(username);
 
