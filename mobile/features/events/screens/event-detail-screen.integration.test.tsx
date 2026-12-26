@@ -4163,6 +4163,8 @@ describe("chapter 09 gallery", () => {
     const user = await selectMixed();
     await user.press(screen.getByRole("button", { name: "Share" }));
     await waitFor(() => expect(mockSharePhotos).toHaveBeenCalledTimes(1));
+    // It cleared what the share of an earlier test kept.
+    mockDeleteDownload.mockClear();
     const [{ urls }] = mockSharePhotos.mock.calls[0];
     expect(urls).toEqual([
       expect.stringMatching(/^file:\/\/cache\/everglow-share-mine-\d+\.jpg$/),
