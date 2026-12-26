@@ -75,7 +75,8 @@ test("asks for four at a time, and reads the event again once for all of them", 
     await told();
   });
   expect(mockRemove).toHaveBeenCalledTimes(10);
-  expect(invalidate).toHaveBeenCalledTimes(3);
+  // The photos, the event, its people and its reports, once each.
+  expect(invalidate).toHaveBeenCalledTimes(4);
 });
 
 test("takes the photos that went out of the lists and counts, and answers with the refused", async () => {

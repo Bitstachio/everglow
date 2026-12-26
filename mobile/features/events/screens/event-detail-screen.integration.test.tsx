@@ -13,6 +13,7 @@ import { buildEvent, buildParticipant, buildPhoto, deferred } from "../testing/f
 // Seed and inspect caches at the integration boundary.
 // eslint-disable-next-line no-restricted-imports
 import { eventsKeys } from "../api/keys";
+import { moderationKeys } from "@/features/moderation/api/keys";
 import { takeLeftEvent } from "../lib/left-event";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
 import UploadsScreen from "./uploads-screen";
@@ -289,6 +290,111 @@ const oneFrame = [buildPhoto({ createdAt: fromNow(-DAY) })];
  */
 const nativeDismissOf = (testID: string): (() => void) =>
   screen.getByTestId(testID, { includeHiddenElements: true }).props.onDismiss;
+
+describe("a report that waits for the organizer", () => {
+  const waiting = (overrides: object = {}) => ({
+    id: "report-1",
+    eventId: "event-1",
+    targetType: "PHOTO",
+    photoId: "photo-1",
+    reportedUserId: "user-2",
+    reason: "SPAM",
+    note: null,
+    status: "OPEN",
+    queue: "ORGANIZERS",
+    createdAt: "2026-09-20T12:00:00.000Z",
+    updatedAt: "2026-09-20T12:00:00.000Z",
+    ...overrides,
+  });
+  const dot = () => screen.queryByTestId("icon-button-dot", { includeHiddenElements: true });
+
+  test("puts a dot on the menu button, says it aloud, and says it in yellow inside", async () => {
+    mockReports = [waiting(), waiting({ id: "report-2", photoId: "photo-2" })];
+    await renderScreen({ participants: [organizer, participant], photos: oneFrame });
+
+    const button = await screen.findByRole("button", { name: "Event menu, 2 reports to check" });
+    expect(dot()).toBeOnTheScreen();
+    await userEvent.setup().press(button);
+
+    expect(screen.getByRole("button", { name: "Reports · 2 to check" })).toBeOnTheScreen();
+    expect(screen.getByText("2 to check")).toHaveProp("className", expect.stringContaining("text-attention"));
+  });
+
+  test("goes with a pull to refresh once someone else has handled it", async () => {
+    mockReports = [waiting()];
+    await renderScreen({ participants: [organizer, participant], photos: oneFrame });
+    await screen.findByRole("button", { name: "Event menu, 1 report to check" });
+
+    mockReports = [];
+    await act(async () => screen.getByTestId("event-detail-refresh").props.onRefresh());
+
+    expect(await screen.findByRole("button", { name: "Event menu" })).toBeOnTheScreen();
+    expect(dot()).toBeNull();
+  });
+
+  test("goes when the reported photo is deleted from the page", async () => {
+    mockReports = [waiting()];
+    mockRemovePhoto.mockImplementation(() => {
+      mockReports = [];
+      return Promise.resolve({ data: undefined });
+    });
+    await renderScreen({ participants: [organizer, participant], photos: oneFrame });
+    await screen.findByRole("button", { name: "Event menu, 1 report to check" });
+
+    const user = userEvent.setup();
+    await user.press(await screen.findByLabelText("Photo 1, by You"));
+    await user.press(screen.getAllByRole("button", { name: "More" })[0]);
+    const nativeDismiss = nativeDismissOf("photo-menu-dialog");
+    await user.press(screen.getByRole("button", { name: "Delete for everyone" }));
+    await act(async () => nativeDismiss());
+    await user.press(await screen.findByRole("button", { name: "Delete it" }));
+
+    await waitFor(() => expect(mockRemovePhoto).toHaveBeenCalled());
+    expect(await screen.findByRole("button", { name: "Event menu" })).toBeOnTheScreen();
+  });
+
+  test.each([
+    ["with Everglow", [waiting({ queue: "PLATFORM" })]],
+    ["already settled", [waiting({ status: "DISMISSED" })]],
+  ])("isn't there for one %s", async (_, reports) => {
+    mockReports = reports;
+    await renderScreen({ participants: [organizer, participant], photos: oneFrame });
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Event menu" }));
+
+    expect(await screen.findByRole("button", { name: "Reports" })).toBeOnTheScreen();
+    expect(dot()).toBeNull();
+  });
+
+  /**
+   * The report is on the phone from before, so the first picture of the menu button would already
+   * have the dot if nothing held it back: there is no request to wait for.
+   */
+  const clientWithReport = () => {
+    mockReports = [waiting()];
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    client.setQueryData(moderationKeys.reports("event-1", "OPEN"), [waiting()]);
+    return client;
+  };
+
+  test("never shows to a guest, whatever is kept from when they were an organizer", async () => {
+    mockUser = { id: "user-2" };
+    await renderScreen({ client: clientWithReport(), participants: [organizer, participant], photos: oneFrame });
+
+    expect(await screen.findByRole("button", { name: /^Event menu/ })).toHaveAccessibleName("Event menu");
+    expect(dot()).toBeNull();
+  });
+
+  test("never shows on a suspended event, whatever is kept from before", async () => {
+    await renderScreen({
+      client: clientWithReport(),
+      event: { ...openEvent(), status: "SUSPENDED" },
+      participants: [organizer, participant],
+    });
+
+    expect(await screen.findByRole("button", { name: /^Event menu/ })).toHaveAccessibleName("Event menu");
+    expect(dot()).toBeNull();
+  });
+});
 
 /** Save all, through the slip that asks whether to include the caller's own frames. */
 const saveAll = async (user: ReturnType<typeof userEvent.setup>, { includeMine = true } = {}) => {
@@ -1101,6 +1207,27 @@ describe("closed (07.9)", () => {
 
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/events/[id]/reports", params: { id: "event-1" } });
     expect(screen.queryByText("Delete the event?")).toBeNull();
+  });
+
+  test("a closed event's menu button has the dot too, and its Delete says the report in the accent", async () => {
+    mockReports = [reportAt("ORGANIZERS")];
+    await renderScreen({ event: closedEvent(), participants: [organizer, participant] });
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Event menu, 1 report to check" }));
+
+    const menu = within(screen.getByTestId("event-menu"));
+    expect(menu.getByText("1 to check")).toHaveProp("className", expect.stringContaining("text-attention"));
+    expect(menu.getByText("1 report to check")).toHaveProp("className", expect.stringContaining("text-attention"));
+    expect(menu.getByText("Delete the event")).toHaveProp("className", expect.not.stringContaining("text-pencil"));
+  });
+
+  test("reports with Everglow give no dot, and stay gray in the menu", async () => {
+    mockReports = [reportAt("PLATFORM")];
+    await renderScreen({ event: closedEvent(), participants: [organizer, participant] });
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Event menu" }));
+
+    const reason = await screen.findByText("Reports with Everglow");
+    expect(reason).toHaveProp("className", expect.not.stringContaining("text-attention"));
+    expect(screen.queryByTestId("icon-button-dot", { includeHiddenElements: true })).toBeNull();
   });
 
   test("under review, Delete in the menu is off and says why", async () => {

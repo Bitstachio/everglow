@@ -1,6 +1,5 @@
 import { useAuth } from "@/context/auth-context";
-import { useEventOpenReportsQuery } from "@/features/moderation/api/queries";
-import { groupOpenReports } from "@/features/moderation/lib/report-groups";
+import { useOrganizerReports } from "@/features/moderation/hooks/use-organizer-reports";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useMyLimitsQuery } from "@/features/profile/api/queries";
 import { getErrorMessage } from "@/lib/api/errors";
@@ -48,7 +47,7 @@ export const useEventSettingsScreen = () => {
   const role = event ? memberRole(event) : "viewer";
   const isOrganizer = role === "organizer";
   const isLoading = eventQuery.isLoading;
-  const reportsQuery = useEventOpenReportsQuery(eventId, isOrganizer && event?.status !== "SUSPENDED");
+  const reports = useOrganizerReports(event);
 
   const loadFailure = useLoadFailure(eventQuery, event !== null || isEventDeleted());
 
@@ -105,18 +104,17 @@ export const useEventSettingsScreen = () => {
 
   // The API deletes an event only once it has closed (EVENT_STILL_ACTIVE). Delete says
   // what it still waits for instead of asking the API.
-  const deleteWaits = event
-    ? deleteWaitsFor(event, groupOpenReports(reportsQuery.data ?? [], event.usage.members))
-    : null;
+  const deleteWaits = event ? deleteWaitsFor(event, reports.groups) : null;
   const openDelete = () => {
     deleteEvent.reset();
     setDeleteVisible(true);
   };
-  const deleteRow: { value?: string; disabled?: boolean; onPress?: () => void } = !isClosed
+  const deleteRow: { value?: string; needsYou?: boolean; disabled?: boolean; onPress?: () => void } = !isClosed
     ? { value: t("event:settings.deleteAfter"), disabled: true }
     : deleteWaits
       ? {
           value: deleteWaits.reason,
+          needsYou: deleteWaits.needsYou,
           disabled: !deleteWaits.opensReports,
           onPress: deleteWaits.opensReports
             ? () => {
