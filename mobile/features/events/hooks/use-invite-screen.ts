@@ -10,6 +10,7 @@ import { useRegenerateInviteMutation } from "../api/mutations";
 import { useEventQuery } from "../api/queries";
 import { formatEventDay } from "../lib/event-clock";
 import {
+  isFullOfPeople,
   closedOn,
   ENVELOPE_KINDS,
   inviteAccessLevel,
@@ -120,6 +121,8 @@ export const useInviteScreen = () => {
     edge: event ? t("edge", { title: event.title }) : null,
     invite,
     invitationUrl,
+    /** Said beside Share: the invite works, but lets no one in for now. */
+    full: event && isFullOfPeople(event) ? t("full", { count: event.usage.members }) : null,
     state,
     shut,
     kind,

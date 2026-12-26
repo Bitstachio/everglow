@@ -229,6 +229,7 @@
     "count": "<value>{{count}}</value> / <value>{{limit}}</value>",
     "countUnlimited": "<value>{{count}}</value>",
     "invite": "Invite",
+    "full": "The event is full. No one new can join until someone leaves or is removed.",
     "loadFailed": "Couldn’t open People",
     "you": "{{name}} (you)",
     "youMark": "you",
