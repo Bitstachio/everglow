@@ -1,4 +1,5 @@
 import { Display } from "@/components/ui/display";
+import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { IndexRow } from "@/components/ui/index-row";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
@@ -37,9 +38,7 @@ const UsageScreen = () => {
         ) : (
           <>
             <Display dim={usage?.dim}>{usage ? usage.lead : title}</Display>
-            <Text className="mt-8 font-sans text-label uppercase tracking-wide text-text-2">
-              {t("usageScreen.limitsEdge")}
-            </Text>
+            <EdgePrint className="mt-8">{t("usageScreen.limitsEdge")}</EdgePrint>
             <View className="mt-2">
               {rows.map((row, index) => (
                 <IndexRow key={row.id} first={index === 0} label={row.label} value={row.value} />

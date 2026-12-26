@@ -54,7 +54,7 @@ const OnboardingDetailsScreen = () => {
       <FormColumn
         contentClassName="px-5 pb-4 pt-6"
         footer={
-          <View className="px-5 pb-1 pt-3">
+          <View className="px-5 pb-footer pt-3">
             <Button
               title={t("username.continue")}
               forward

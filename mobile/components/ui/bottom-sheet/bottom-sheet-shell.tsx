@@ -21,6 +21,8 @@ type BottomSheetShellProps = {
   dismissible?: boolean;
 };
 
+const EMPTY_CONTENT: { children: ReactNode; header: ReactNode } = { children: null, header: null };
+
 export const BottomSheetShell = ({
   visible,
   onClose,
@@ -47,6 +49,17 @@ export const BottomSheetShell = ({
   useEffect(() => {
     visibleRef.current = visible;
   }, [visible]);
+
+  // Keep the last open header and body mounted through the exit animation so callers that
+  // clear children on close don't collapse the closing sheet to an empty stub.
+  const [retained, setRetained] = useState(() => (visible ? { children, header } : EMPTY_CONTENT));
+  if (visible && (!Object.is(retained.children, children) || !Object.is(retained.header, header))) {
+    setRetained({ children, header });
+  } else if (!visible && !presented && retained !== EMPTY_CONTENT) {
+    setRetained(EMPTY_CONTENT);
+  }
+  const shownHeader = visible ? header : retained.header;
+  const shownChildren = visible ? children : retained.children;
 
   // Content taller than the sheet may be scrolls, and then a drag on it can't also move the sheet.
   const [bodyHeight, setBodyHeight] = useState(0);
@@ -82,6 +95,8 @@ export const BottomSheetShell = ({
         keyboardVerticalOffset={-insets.bottom}
         className="flex-1 justify-end"
         pointerEvents={visible ? "auto" : "none"}
+        accessibilityElementsHidden={!visible}
+        importantForAccessibility={visible ? "auto" : "no-hide-descendants"}
       >
         <View className="absolute inset-0">
           <Animated.View style={{ flex: 1, opacity: shown }}>
@@ -119,7 +134,7 @@ export const BottomSheetShell = ({
               >
                 <View className="h-1 w-10 rounded-full bg-border" />
               </Pressable>
-              {header ? <View className="px-4 pb-3 pt-1">{header}</View> : null}
+              {shownHeader ? <View className="px-4 pb-3 pt-1">{shownHeader}</View> : null}
             </View>
             <ScrollView
               testID="sheet-body"
@@ -130,7 +145,7 @@ export const BottomSheetShell = ({
               onLayout={({ nativeEvent }) => setBodyHeight(nativeEvent.layout.height)}
               onContentSizeChange={(_, next) => setContentHeight(next)}
             >
-              {children}
+              {shownChildren}
             </ScrollView>
           </View>
         </Animated.View>
