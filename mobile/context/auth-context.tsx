@@ -6,7 +6,7 @@ import i18n from "@/i18n/instance";
 import { router } from "expo-router";
 import { authService, OnboardingData, User } from "@/lib/auth";
 import { setSuspendedHandler, setUnauthorizedHandler } from "@/lib/api/axios-instance";
-import { isConnectionError } from "@/lib/api/errors";
+import { isConnectionError, isSignInCheckError } from "@/lib/api/errors";
 import { runAccountCleared, type AccountClearedReason } from "@/lib/account-cleared";
 import { runBeforeSignOut, type SignOutReason } from "@/lib/before-sign-out";
 import { clearImageCaches } from "@/lib/image-cache";
@@ -79,6 +79,14 @@ export const PROFILE_RELOAD_INTERVAL_MS = 30_000;
 const opensWithoutAsking = ({ identity, profile }: SessionSnapshot, signedIn: SignedInIdentity | undefined) =>
   profile.isOnboarded && !profile.suspendedAt && (!signedIn || identity?.sub === signedIn.sub);
 
+/** A step to repeat, and whether it failed because the login couldn't be checked. */
+type PendingStep = { run: () => Promise<User | null>; signInCheckFailed: boolean };
+
+const pendingAfter = (run: PendingStep["run"], error: unknown): PendingStep => ({
+  run,
+  signInCheckFailed: isSignInCheckError(error),
+});
+
 /**
  * Where signing out lands: the welcome, or Deleted (14.12) after deleting the
  * account, with `apple=1` for a Sign in with Apple account.
@@ -92,7 +100,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [isInitialized, setIsInitialized] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The step that couldn't reach Everglow (01.7), repeated by Try again.
-  const [pendingStep, setPendingStep] = useState<(() => Promise<User | null>) | null>(null);
+  const [pendingStep, setPendingStep] = useState<PendingStep | null>(null);
   const [isRetrying, setIsRetrying] = useState(false);
   // The profile came from this phone, which is how a launch opens without
   // waiting; it's loaded again behind the screen, as soon as Everglow answers.
@@ -266,7 +274,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
     const identityAnswer = getSignedInIdentity();
     const knownSoon = await resolveWithin(identityAnswer, IDENTITY_WAIT_MS);
-    // Null is Auth0 refusing, or out of reach, with the token due for renewal: ask Everglow first.
+    // Null is Auth0 refusing the renewal: ask Everglow first.
     if (knownSoon !== null) {
       const saved = readSessionSnapshot({ sub: knownSoon?.sub });
       if (saved && opensWithoutAsking(saved, knownSoon)) {
@@ -275,14 +283,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       }
     }
     const signedIn = await identityAnswer;
-    setIdentity(signedIn);
+    setIdentity(signedIn ?? null);
     try {
-      return await refreshProfile();
+      const profile = await refreshProfile();
+      // The renewal that failed for the identity went through for the profile.
+      if (profile && signedIn === undefined) setIdentity((await getSignedInIdentity()) ?? null);
+      return profile;
     } catch (err) {
       // Offline, Auth0 may not say who is signed in; the session on this phone
       // is still theirs, and so is what it saved.
       const saved = isConnectionError(err) ? readSessionSnapshot({ sub: signedIn?.sub }) : null;
-      const profile = saved && openSavedSession(saved, signedIn);
+      const profile = saved && openSavedSession(saved, signedIn ?? null);
       if (!profile) throw err;
       return profile;
     }
@@ -295,7 +306,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       } catch (err) {
         if (isConnectionError(err)) {
           // Keep the session; the person can retry once they're back online.
-          setPendingStep(() => loadSession);
+          setPendingStep(pendingAfter(loadSession, err));
         } else {
           console.error("Auth bootstrap error:", err);
           setUser(null);
@@ -314,8 +325,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     clearAccount("sessionExpired");
     try {
       routeForUser(await loadSession());
-    } catch {
-      setPendingStep(() => loadSession);
+    } catch (err) {
+      setPendingStep(pendingAfter(loadSession, err));
     }
   }, [clearAccount, routeForUser, loadSession]);
 
@@ -374,17 +385,24 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     if (!pendingStep) return;
     setIsRetrying(true);
     try {
-      const profile = await pendingStep();
+      const profile = await pendingStep.run();
       // Still signed in, but Everglow answered with an error: stay, so it can be tried again.
       if (!profile && !sessionEndedRef.current && (await hasValidSession())) return;
       setPendingStep(null);
       if (profile) routeForUser(profile);
     } catch (err) {
-      if (!isConnectionError(err)) setPendingStep(null);
+      setPendingStep(isConnectionError(err) ? pendingAfter(pendingStep.run, err) : null);
     } finally {
       setIsRetrying(false);
     }
   }, [pendingStep, routeForUser]);
+
+  // The way out when the login can't be checked again and again. Ends like a 401,
+  // so unfinished uploads wait for the same person, unlike after signing out.
+  const signInAgain = useCallback(() => {
+    setPendingStep(null);
+    void handleSessionExpired();
+  }, [handleSessionExpired]);
 
   const authenticate = useCallback(
     async (options?: { signup?: boolean }) => {
@@ -409,7 +427,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           profile = await refreshProfile();
         } catch (err) {
           if (isConnectionError(err)) {
-            setPendingStep(() => refreshProfile);
+            setPendingStep(pendingAfter(refreshProfile, err));
             return;
           }
           throw err;
@@ -507,7 +525,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       <LaunchCurtain ready={isInitialized} />
       {pendingStep ? (
         <View className="absolute inset-0">
-          <CantConnectScreen onRetry={() => void retryConnection()} isRetrying={isRetrying} />
+          <CantConnectScreen
+            onRetry={() => void retryConnection()}
+            isRetrying={isRetrying}
+            onSignIn={pendingStep.signInCheckFailed ? signInAgain : undefined}
+          />
         </View>
       ) : null}
     </AuthContext.Provider>
