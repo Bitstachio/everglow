@@ -38,6 +38,7 @@ jest.mock("@/lib/api/generated", () => ({
 }));
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: mockUser }) }));
 jest.mock("expo-router", () => ({
+  router: { dismissTo: jest.fn() },
   useRouter: () => ({ back: mockBack, navigate: mockNavigate, dismissAll: mockDismissAll, replace: mockReplace }),
   useLocalSearchParams: () => ({ id: mockEventId }),
   useNavigation: () => ({ isFocused: () => mockInFront }),
@@ -120,6 +121,22 @@ beforeEach(() => {
 afterEach(() => {
   jest.restoreAllMocks();
   clients.splice(0).forEach((client) => client.clear());
+});
+
+test("there is a way back while settings load", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  clients.push(client);
+  mockFindOne.mockReturnValue(new Promise(() => {}));
+  mockGetParticipants.mockReturnValue(new Promise(() => {}));
+  await render(
+    <QueryClientProvider client={client}>
+      <EventSettingsScreen />
+    </QueryClientProvider>,
+  );
+
+  expect(screen.getByTestId("screen-state-loading")).toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
+  expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
 test("settings that fail to load say so in place and retry", async () => {
@@ -716,4 +733,21 @@ test("two quick taps delete the event once", async () => {
   await pressTwice(screen.getAllByRole("button", { name: /^Delete/ }).at(-1)!);
   await waitFor(() => expect(mockRemove).toHaveBeenCalled());
   expect(mockRemove).toHaveBeenCalledTimes(1);
+});
+
+test("an event they're not in any more says so, without a Try again that can't help", async () => {
+  mockFindOne.mockRejectedValue(createApiError("Forbidden", { status: 403 }));
+  mockGetParticipants.mockRejectedValue(createApiError("Forbidden", { status: 403 }));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  clients.push(client);
+  mockLimits.mockResolvedValue(limits());
+  await render(
+    <QueryClientProvider client={client}>
+      <EventSettingsScreen />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole("header", { name: "You can’t open this event" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Back to your events" })).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
 });

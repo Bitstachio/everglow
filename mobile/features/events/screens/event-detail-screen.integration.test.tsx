@@ -1,4 +1,4 @@
-import { mockSharePhotos } from "../testing/native-mocks";
+import { mockSafeAreaInsets, mockSharePhotos } from "../testing/native-mocks";
 // The integration harness supplies the real data provider and observes native services.
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider, focusManager, onlineManager } from "@tanstack/react-query";
@@ -28,6 +28,7 @@ const mockLeave = jest.fn();
 const mockDeactivate = jest.fn();
 const mockRemoveEvent = jest.fn();
 const mockDismissAll = jest.fn();
+const mockDismissTo = jest.fn();
 const mockRemoveParticipant = jest.fn();
 const mockCreateUploadUrls = jest.fn();
 const mockConfirmUploads = jest.fn();
@@ -80,7 +81,7 @@ jest.mock("@/lib/api/generated", () => ({
 jest.mock("@/hooks/use-reduce-motion", () => ({ useReduceMotion: () => true }));
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: mockUser }) }));
 jest.mock("expo-router", () => ({
-  router: { setParams: jest.fn() },
+  router: { setParams: jest.fn(), dismissTo: (...args: unknown[]) => mockDismissTo(...args) },
   useRouter: () => ({
     back: mockBack,
     replace: mockReplace,
@@ -406,6 +407,7 @@ const saveAll = async (user: ReturnType<typeof userEvent.setup>, { includeMine =
 };
 
 beforeEach(() => {
+  mockSafeAreaInsets.mockReset();
   mockUser = { id: "user-1" };
   mockReports = [];
   mockAwake.clear();
@@ -1323,6 +1325,33 @@ describe("closed (07.9)", () => {
 
     expect(mockPush).toHaveBeenCalledWith("/events/event-1/people");
   });
+
+  test("places the arrival note and notice above the Leave button and bottom safe area without overlapping", async () => {
+    mockSafeAreaInsets.mockReturnValue({ top: 0, bottom: 48, left: 0, right: 0 });
+    mockParams = { id: "event-1", arrival: "already" };
+    await renderScreen({ event: closedEvent(), participants: [organizer, participant] });
+
+    const arrival = await screen.findByRole("alert");
+    expect(arrival.parent).toHaveStyle({ bottom: 48 + 88 });
+
+    mockFindOne.mockRejectedValueOnce(createApiError("Server error", { status: 500 }));
+    await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
+
+    const noticeText = await screen.findByText("Couldn’t refresh. Pull to try again.");
+    expect(noticeText.parent?.parent).toHaveStyle({ bottom: 48 + 88 + 64 });
+  });
+
+  test("places a lone notice on a closed event above the Leave button and bottom safe area", async () => {
+    mockSafeAreaInsets.mockReturnValue({ top: 0, bottom: 48, left: 0, right: 0 });
+    await renderScreen({ event: closedEvent(), participants: [organizer, participant] });
+    await screen.findByText("Closed Mon, 21 Sep");
+
+    mockFindOne.mockRejectedValueOnce(createApiError("Server error", { status: 500 }));
+    await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
+
+    const noticeText = await screen.findByText("Couldn’t refresh. Pull to try again.");
+    expect(noticeText.parent?.parent).toHaveStyle({ bottom: 48 + 88 });
+  });
 });
 
 describe("held by Everglow (07.10, 07.11)", () => {
@@ -1420,17 +1449,33 @@ describe("adding photos (08)", () => {
     expect(options).toMatchObject({ allowsMultipleSelection: true, mediaTypes: ["images"] });
   });
 
-  test("shows developing until the picker hands the photos over, and clears it on cancel", async () => {
+  test("says it is getting the photos until the picker hands the photos over, and clears it on cancel", async () => {
     const picked = deferred<unknown>();
     mockLaunchLibrary.mockReturnValue(picked.promise);
     await renderScreen();
     await screen.findByText("Weekend meetup");
     await userEvent.setup().press(screen.getByRole("button", { name: "Add photos" }));
 
-    expect(await screen.findByText("Uploading…")).toBeOnTheScreen();
+    expect(await screen.findByText("Getting photos…")).toBeOnTheScreen();
+    expect(screen.queryByText(/Uploading/)).not.toBeOnTheScreen();
     picked.resolve({ canceled: true, assets: null });
 
     expect(await screen.findByRole("button", { name: "Add photos" })).toBeEnabled();
+    expect(mockCreateUploadUrls).not.toHaveBeenCalled();
+  });
+
+  test("says why photos the phone couldn't hand over weren't added", async () => {
+    mockLaunchLibrary.mockRejectedValue(new Error("Failed to read picked image"));
+    await renderScreen();
+    await screen.findByText("Weekend meetup");
+    await userEvent.setup().press(screen.getByRole("button", { name: "Add photos" }));
+
+    expect(
+      await screen.findByText(
+        "Couldn’t open what you picked. If it’s only in iCloud, check your connection and try again.",
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Add photos" })).toBeEnabled();
     expect(mockCreateUploadUrls).not.toHaveBeenCalled();
   });
 
@@ -2914,7 +2959,7 @@ describe("opening an event Home already lists", () => {
     mockGetParticipants.mockRejectedValue(refused);
     await openFromHome();
 
-    expect(await screen.findByRole("header", { name: "Couldn’t load this event" })).toBeOnTheScreen();
+    expect(await screen.findByRole("header", { name: "You can’t open this event" })).toBeOnTheScreen();
     expect(screen.queryByText("Weekend meetup")).not.toBeOnTheScreen();
   });
 });
@@ -2976,9 +3021,12 @@ test.each([403, 404])("an event that answers %i says so after one request", asyn
     </QueryClientProvider>,
   );
 
-  expect(await screen.findByRole("header", { name: "Couldn’t load this event" })).toBeOnTheScreen();
+  expect(await screen.findByRole("header", { name: "You can’t open this event" })).toBeOnTheScreen();
   expect(screen.queryByText("Weekend meetup")).not.toBeOnTheScreen();
   expect(mockFindOne).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Back to your events" }));
+  expect(mockDismissTo).toHaveBeenCalledWith("/events");
 });
 
 test.each([403, 404])("a refresh the server answers with %i takes the event off the page", async (status) => {
@@ -2990,7 +3038,7 @@ test.each([403, 404])("a refresh the server answers with %i takes the event off 
   mockGetParticipants.mockRejectedValue(refused);
   await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
 
-  expect(await screen.findByRole("header", { name: "Couldn’t load this event" })).toBeOnTheScreen();
+  expect(await screen.findByRole("header", { name: "You can’t open this event" })).toBeOnTheScreen();
   expect(screen.queryByText("Weekend meetup")).not.toBeOnTheScreen();
 });
 
@@ -3684,6 +3732,8 @@ describe("chapter 09 gallery", () => {
     mockListPhotos
       .mockResolvedValueOnce({ data: { data: { items: mixed, nextCursor: "later" } } })
       .mockRejectedValueOnce(new Error("offline"));
+    // A short word, under 44 points wide without the space around it.
+    expect(screen.getByRole("button", { name: "All" }).props.hitSlop).toEqual({ top: 3, bottom: 3, left: 8 });
     await user.press(screen.getByRole("button", { name: "All" }));
     expect(await screen.findByText("Couldn’t load the photos. Try again.")).toBeOnTheScreen();
     expect(screen.getByText("2 marked · 1 yours")).toBeOnTheScreen();

@@ -6,6 +6,7 @@ import { FilmGrain } from "@/components/ui/film-grain";
 import { FilterButton } from "@/components/ui/filter-button";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
+import { TopBar } from "@/components/ui/top-bar";
 import { useTranslation } from "react-i18next";
 import { memo, type ReactNode } from "react";
 import { Pressable, RefreshControl, View } from "react-native";
@@ -23,6 +24,9 @@ const LEAVE_FADE = FadeOut.duration(LEAVE_MOTION.fadeMs).easing(Easing.out(Easin
 const CLOSE_UP = LinearTransition.duration(LEAVE_MOTION.slideMs)
   .delay(LEAVE_MOTION.slideDelayMs)
   .easing(Easing.out(Easing.cubic));
+
+/** The picture is 35. This makes 45 high and 59 wide, and ends just above the Filter button's own touch area. */
+const PROFILE_HIT_SLOP = { top: 8, bottom: 2, left: 12, right: 12 };
 
 /** One row of the list: an event, or the heading above the closed ones. */
 type HomeRow = { key: string; event: Event } | { key: "closed-heading"; event?: undefined };
@@ -146,21 +150,24 @@ const EventsScreen = () => {
     <SafeAreaView className="flex-1 bg-ground">
       {/* Behind everything, so the event cards and their covers stay clear. */}
       <FilmGrain />
-      <View className="h-11 flex-row items-center justify-between px-5">
-        <Wordmark />
-        <Pressable
-          testID="events-profile-button"
-          accessibilityRole="button"
-          accessibilityLabel={t("header.labCard")}
-          onPress={onOpenCard}
-        >
-          <Avatar {...profileAvatar} size="header" />
-        </Pressable>
-      </View>
+      <TopBar
+        left={<Wordmark />}
+        right={
+          <Pressable
+            testID="events-profile-button"
+            accessibilityRole="button"
+            accessibilityLabel={t("header.labCard")}
+            hitSlop={PROFILE_HIT_SLOP}
+            onPress={onOpenCard}
+          >
+            <Avatar {...profileAvatar} size="header" />
+          </Pressable>
+        }
+      />
 
       {/* With nothing saved, the offline state below says it instead. */}
       {isOffline && !loadFailure ? (
-        <View className="mx-5 mb-3 mt-2.5 flex-row items-center justify-between border-b border-t border-outline-soft py-2">
+        <View className="mx-5 mb-3 mt-2.5 flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-t border-outline-soft py-2">
           <EdgePrint tone="text">{t("offline.edge")}</EdgePrint>
           <EdgePrint>{t("offline.note")}</EdgePrint>
         </View>
@@ -194,7 +201,7 @@ const EventsScreen = () => {
             />
           ) : (
             <ListRow moving={moving}>
-              <View className="mx-5 mb-1.5 mt-7.75 flex-row items-center justify-between border-t-2 border-text pt-2.5">
+              <View className="mx-5 mb-1.5 mt-7.75 flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t-2 border-text pt-2.5">
                 <EdgePrint tone="text">{t("closed.heading", { count: groups.closed.length })}</EdgePrint>
                 {groups.closed.every(neverOpened) ? null : <EdgePrint>{t("closed.note")}</EdgePrint>}
               </View>
@@ -211,7 +218,7 @@ const EventsScreen = () => {
         refreshControl={<RefreshControl testID="home-refresh" refreshing={isRefreshing} onRefresh={onRefresh} />}
       />
 
-      <View className="gap-3 px-5 pb-1">
+      <View className="gap-3 px-5 pb-footer">
         {showFirstRun ? (
           <>
             <Button testID="home-new-event" title={t("firstRun.startEvent")} onPress={onNewEvent} />

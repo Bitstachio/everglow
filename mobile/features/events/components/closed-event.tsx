@@ -61,7 +61,7 @@ export const ClosedEvent = ({
         contentContainerClassName="pb-8"
         refreshControl={<RefreshControl testID="event-detail-refresh" refreshing={refreshing} onRefresh={onRefresh} />}
       >
-        <View className="gap-2.5 px-5 pt-6">
+        <View className="gap-2.5 px-5 pt-4">
           <Display className="text-text-2">{event.title}</Display>
           {description ? <Text className="font-sans text-body text-text">{description}</Text> : null}
           <EdgePrint>
@@ -83,7 +83,7 @@ export const ClosedEvent = ({
         </View>
       </ScrollView>
       {onLeave ? (
-        <View className="px-5 pb-1 pt-3">
+        <View className="px-5 pb-footer pt-3">
           <Button testID="closed-event-leave" title={t("menuSheet.leave")} variant="secondary" onPress={onLeave} />
         </View>
       ) : null}
