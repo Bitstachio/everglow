@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 import { useLeaveEventMutation } from "../api/mutations";
 import { useDeleteEvent } from "./use-delete-event";
 import { useEventParticipantsQuery, useEventQuery, useListedEvent } from "../api/queries";
+import { deleteWaitsFor } from "../lib/delete-event";
 import { closedOn, inviteState } from "../lib/invite-status";
 import { asksAboutPhotos, leaveMenuState } from "../lib/leave-event";
 import { handOverLeftEvent } from "../lib/left-event";
@@ -472,9 +473,8 @@ export const useEventDetailScreen = () => {
   // suspended roll is read-only (EVENT_SUSPENDED), so it has no Reports row.
   const canReviewReports = role === "organizer" && event?.status !== "SUSPENDED";
   const reportsQuery = useEventOpenReportsQuery(eventId, canReviewReports && !leavingEventPreview);
-  const reportsToCheck = canReviewReports
-    ? toCheckCount(groupOpenReports(reportsQuery.data ?? [], event?.usage.members ?? 0))
-    : 0;
+  const openReports = canReviewReports ? groupOpenReports(reportsQuery.data ?? [], event?.usage.members ?? 0) : [];
+  const reportsToCheck = toCheckCount(openReports);
 
   const openFrame = gallery.openFrame;
   const ownsOpenFrame = !!openFrame && !!user && openFrame.photo.addedById === user.id;
@@ -606,6 +606,7 @@ export const useEventDetailScreen = () => {
     // Only an organizer's closed roll can be deleted; Leave is separate (see leaveMenuState).
     canDeleteEvent: role === "organizer" && event?.galleryState === "CLOSED" && event.status !== "SUSPENDED",
     canLeave: leaveState !== "hidden",
+    deleteWaits: event ? deleteWaitsFor(event, openReports) : null,
     onDeleteEvent: () => {
       deleteEvent.reset();
       setSheet("deleteEvent");
