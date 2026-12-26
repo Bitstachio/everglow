@@ -4,10 +4,10 @@ import "../testing/native-mocks";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createApiError } from "@/lib/api/errors";
 import { renderWithI18n } from "@/testing/render";
-import { act, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
 // Observe the native alert boundary without replacing screen hooks.
 // eslint-disable-next-line no-restricted-imports
-import { Alert, type AlertButton } from "react-native";
+import { Alert, ScrollView, TextInput, type AlertButton } from "react-native";
 import NewEventScreen from "./new-event-screen";
 // Seed the limits cache at the integration boundary.
 import { profileKeys } from "@/features/profile/api/keys";
@@ -374,12 +374,58 @@ test("keeps the roll and says so when it didn't load", async () => {
   await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
   await user.press(screen.getByRole("button", { name: "Create the event" }));
 
-  expect(screen.getByLabelText("Event name")).toHaveProp("editable", false);
+  expect(screen.getByLabelText("Event name").props.editable).not.toBe(false);
   pending.reject(new Error("Network unavailable"));
 
   expect(await screen.findByText("The event didn’t open. Try again.")).toBeOnTheScreen();
   expect(screen.getByLabelText("Event name")).toHaveDisplayValue("Nadia turns 30");
   expect(mockReplace).not.toHaveBeenCalled();
+});
+
+test("disables close and duration options while creating, and ignores edits without closing the keyboard", async () => {
+  mockCreate.mockReturnValueOnce(deferred<unknown>().promise);
+  await renderScreen();
+  const user = userEvent.setup();
+  const nameField = screen.getByLabelText("Event name");
+  const descriptionField = screen.getByLabelText("Description, optional");
+
+  await user.paste(nameField, "Nadia turns 30");
+  await user.paste(descriptionField, "Weekend in Lisbon");
+  await user.press(screen.getByRole("button", { name: "Create the event" }));
+
+  const closeButton = screen.getByRole("button", { name: "Close" });
+  expect(closeButton).toBeDisabled();
+  await user.press(closeButton);
+  expect(mockBack).not.toHaveBeenCalled();
+
+  for (const option of screen.getAllByRole("radio")) {
+    expect(option).toBeDisabled();
+  }
+  await user.press(screen.getByRole("radio", { name: "A week, 7 days" }));
+  expect(screen.getByRole("radio", { name: "Two weeks, 14 days" })).toBeChecked();
+  expect(screen.getByRole("radio", { name: "A week, 7 days" })).not.toBeChecked();
+
+  expect(nameField.props.editable).not.toBe(false);
+  expect(descriptionField.props.editable).not.toBe(false);
+  await user.type(nameField, "!");
+  await user.type(descriptionField, "!");
+  expect(nameField).toHaveDisplayValue("Nadia turns 30");
+  expect(descriptionField).toHaveDisplayValue("Weekend in Lisbon");
+});
+
+test("scrolls a covered description field into view when the keyboard shrinks the form", async () => {
+  const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo").mockImplementation(() => {});
+  jest.spyOn(TextInput.State, "currentlyFocusedInput").mockReturnValue({
+    measureLayout: (_content: unknown, report: (...box: number[]) => void) => report(0, 420, 350, 40),
+  } as unknown as ReturnType<typeof TextInput.State.currentlyFocusedInput>);
+
+  await renderScreen();
+  const descriptionField = screen.getByLabelText("Description, optional");
+  await fireEvent(descriptionField, "layout", {
+    nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 300 } },
+  });
+
+  expect(scrollTo).toHaveBeenCalledWith({ y: 420 + 40 + 16 - 300 });
 });
 
 test("waits for the film, and offers to try again if it can't be had", async () => {

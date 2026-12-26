@@ -8,6 +8,7 @@ type GuestLineProps = Pick<
   "value" | "onChangeText" | "onBlur" | "onSubmitEditing" | "editable" | "placeholder" | "accessibilityLabel"
 > & {
   label: string;
+  saving?: boolean;
 };
 
 /** Optional description on a ruled line that stays dim until something is written. */

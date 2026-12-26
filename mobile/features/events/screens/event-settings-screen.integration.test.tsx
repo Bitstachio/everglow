@@ -716,6 +716,9 @@ test("two quick taps save the duration once", async () => {
   await pressTwice(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
   expect(mockUpdate).toHaveBeenCalledTimes(1);
+  for (const option of screen.getAllByRole("radio")) {
+    expect(option).toBeDisabled();
+  }
 });
 
 test("two quick taps delete the event once", async () => {
