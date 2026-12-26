@@ -80,7 +80,7 @@ test("switches to the viewer envelope and its own link", async () => {
 test("a roll that never closes has no pick-up date", async () => {
   mockEvent = { data: buildEvent({ galleryClosesAt: null }) };
   const { result } = await render();
-  expect(result.current.invite?.pickUpBy).toBe("It stays open");
+  expect(result.current.invite?.pickUpBy).toBe("No end date");
 });
 
 test("sends anyone but an organizer back to the roll", async () => {
