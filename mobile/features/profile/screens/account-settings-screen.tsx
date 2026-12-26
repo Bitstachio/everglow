@@ -135,7 +135,7 @@ const AccountSettingsScreen = () => {
             <IndexRow label={t("index.privacy")} onPress={onOpenPrivacy} />
             <IndexRow label={t("index.childSafety")} onPress={onOpenChildSafety} />
             <IndexRow action label={t("index.signOut")} onPress={onSignOut} />
-            <IndexRow muted label={t("index.delete")} onPress={onDeleteAccount} />
+            <IndexRow danger label={t("index.delete")} onPress={onDeleteAccount} />
           </View>
         )}
       </FormColumn>
