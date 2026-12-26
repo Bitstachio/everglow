@@ -343,8 +343,9 @@ describe("a report that waits for the organizer", () => {
     const user = userEvent.setup();
     await user.press(await screen.findByLabelText("Photo 1, by You"));
     await user.press(screen.getAllByRole("button", { name: "More" })[0]);
+    const nativeDismiss = nativeDismissOf("photo-menu-dialog");
     await user.press(screen.getByRole("button", { name: "Delete for everyone" }));
-    await act(async () => screen.getByTestId("photo-menu-dialog", { includeHiddenElements: true }).props.onDismiss());
+    await act(async () => nativeDismiss());
     await user.press(await screen.findByRole("button", { name: "Delete it" }));
 
     await waitFor(() => expect(mockRemovePhoto).toHaveBeenCalled());
