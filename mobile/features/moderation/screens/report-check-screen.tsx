@@ -5,16 +5,15 @@ import { Display } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { Monochrome } from "@/components/ui/monochrome";
-import { RetryingPhoto } from "@/components/ui/retrying-photo";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
 import { Spinner } from "@/components/ui/spinner";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { GalleryDeleteDialog } from "@/features/events/components/gallery-delete-dialog";
-import { originalCacheKey, photoPreview } from "@/features/events/lib/photo-preview";
 import { RemovePersonDialog } from "@/features/events/components/remove-person-dialog";
+import { ReportPhoto } from "../components/report-photo";
 import { PAGE_TOP, PICTURE_GAP, usePictureHeight } from "../hooks/use-picture-height";
 import { useReportCheckScreen } from "../hooks/use-report-check-screen";
 
@@ -72,31 +71,7 @@ const ReportCheckScreen = () => {
           <EdgePrint>{t("everglow.hidden")}</EdgePrint>
         </View>
       ) : !screen.photo ? null : (
-        <Pressable
-          accessibilityRole="imagebutton"
-          accessibilityLabel={screen.revealed ? t("decide.lookedLabel") : t("decide.lookLabel")}
-          disabled={screen.revealed}
-          onPress={screen.onReveal}
-          className="overflow-hidden bg-frame-empty active:opacity-80"
-          // Once tapped it is the whole photo, in its own shape.
-          style={screen.revealed && screen.photoShape ? { aspectRatio: screen.photoShape } : pictureSize}
-        >
-          <RetryingPhoto
-            {...(screen.revealed
-              ? { uri: screen.photo.url, cacheKey: originalCacheKey(screen.photo.id) }
-              : photoPreview(screen.photo))}
-            testID="report-check-photo"
-            className="h-full w-full"
-            contentFit="cover"
-            blurRadius={screen.revealed ? 0 : 40}
-            onLoad={({ source }) => screen.onPhotoLoad(source.width, source.height)}
-          />
-          {screen.revealed ? null : (
-            <View pointerEvents="none" className="absolute inset-0 items-center justify-center">
-              <EdgePrint tone="text">{t("decide.tapToLook")}</EdgePrint>
-            </View>
-          )}
-        </Pressable>
+        <ReportPhoto photo={screen.photo} revealed={screen.revealed} onReveal={screen.onReveal} size={pictureSize} />
       )
     ) : !screen.subject ? null : (
       <View testID="report-check-picture" className="overflow-hidden bg-frame-empty" style={pictureSize}>

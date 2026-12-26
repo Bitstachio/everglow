@@ -20,6 +20,8 @@ const mockParticipants = [
   buildParticipant({ userId: "u-organizer", name: "Sam Rivera", username: "sam" }),
   buildParticipant({ userId: "u-marcus", name: "Marcus Bell", username: "marcus", accessLevel: "PARTICIPANT" }),
 ];
+/** Answers with one photo and newly signed links. */
+const mockFindPhoto = jest.fn();
 // Newest first: photo-144 is the roll's 2nd frame.
 const mockPhotos = [
   buildPhoto({ id: "photo-144", addedById: "u-marcus" }),
@@ -28,6 +30,7 @@ const mockPhotos = [
 
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
 jest.mock("@/lib/api/generated", () => ({
+  photosControllerFindOne: (options: unknown) => mockFindPhoto(options),
   eventsControllerFindOne: () => Promise.resolve({ data: { data: mockEvent, meta: {} } }),
   eventsControllerGetParticipants: () => Promise.resolve({ data: { data: mockParticipants, meta: {} } }),
   photosControllerListPhotos: () =>
@@ -343,6 +346,55 @@ describe("a photo without copies (HEIC)", () => {
     const photo = await screen.findByTestId("report-check-photo", { includeHiddenElements: true });
     expect(photo.props.source).toEqual(original);
     expect(photo.props.blurRadius).toBe(40);
+  });
+});
+
+describe("a reported photo that doesn't load", () => {
+  const renewed = (n: number) => ({
+    data: { data: { ...mockPhotos[0], displayUrl: null, url: `https://photos.test/renewed-${n}` }, meta: {} },
+  });
+  const photo = () => screen.findByTestId("report-check-photo", { includeHiddenElements: true });
+  const failToLoad = async () => fireEvent(await photo(), "error", { nativeEvent: { error: "403" } });
+  /** The copy, the original, and the original with a renewed link. */
+  const failForGood = async () => {
+    await failToLoad();
+    await waitFor(async () => expect((await photo()).props.source[0].cacheKey).toBe("photo:photo-144:original"));
+    await failToLoad();
+    await waitFor(async () => expect((await photo()).props.source[0].uri).toBe("https://photos.test/renewed-1"));
+    await failToLoad();
+  };
+
+  beforeEach(() => {
+    let links = 0;
+    mockFindPhoto.mockImplementation(() => Promise.resolve(renewed(++links)));
+    mockListReports.mockImplementation(() => listed([report({ reason: "SPAM" })]));
+  });
+
+  test("says so instead of asking for a look, and a tap loads it with a new link", async () => {
+    await renderWithClient(<ReportCheckScreen />);
+    await failForGood();
+
+    expect(await screen.findByText("Didn’t load. Tap to try again.")).toBeOnTheScreen();
+    expect(screen.queryByText("Tap to look")).not.toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Remove the photo" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Keep it, it’s fine" })).toBeEnabled();
+
+    await userEvent
+      .setup()
+      .press(screen.getByRole("imagebutton", { name: "The reported photo didn’t load. Tap to try again." }));
+    expect((await photo()).props.source[0].uri).toBe("https://photos.test/renewed-2");
+    expect((await photo()).props.blurRadius).toBe(40);
+    expect(screen.getByText("Tap to look")).toBeOnTheScreen();
+  });
+
+  test("says so after a tap to look too, and stays in the clear once it loads", async () => {
+    await renderWithClient(<ReportCheckScreen />);
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("imagebutton", { name: "The reported photo, blurred. Tap to look." }));
+    await failForGood();
+
+    await user.press(await screen.findByText("Didn’t load. Tap to try again."));
+    expect((await photo()).props.blurRadius).toBe(0);
   });
 });
 
