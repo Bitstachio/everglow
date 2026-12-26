@@ -27,6 +27,7 @@ const mockLeave = jest.fn();
 const mockDeactivate = jest.fn();
 const mockRemoveEvent = jest.fn();
 const mockDismissAll = jest.fn();
+const mockDismissTo = jest.fn();
 const mockRemoveParticipant = jest.fn();
 const mockCreateUploadUrls = jest.fn();
 const mockConfirmUploads = jest.fn();
@@ -77,7 +78,7 @@ jest.mock("@/lib/api/generated", () => ({
 jest.mock("@/hooks/use-reduce-motion", () => ({ useReduceMotion: () => true }));
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: mockUser }) }));
 jest.mock("expo-router", () => ({
-  router: { setParams: jest.fn() },
+  router: { setParams: jest.fn(), dismissTo: (...args: unknown[]) => mockDismissTo(...args) },
   useRouter: () => ({
     back: mockBack,
     replace: mockReplace,
@@ -2765,7 +2766,7 @@ describe("opening an event Home already lists", () => {
     mockGetParticipants.mockRejectedValue(refused);
     await openFromHome();
 
-    expect(await screen.findByRole("header", { name: "Couldn’t load this event" })).toBeOnTheScreen();
+    expect(await screen.findByRole("header", { name: "You can’t open this event" })).toBeOnTheScreen();
     expect(screen.queryByText("Weekend meetup")).not.toBeOnTheScreen();
   });
 });
@@ -2827,9 +2828,12 @@ test.each([403, 404])("an event that answers %i says so after one request", asyn
     </QueryClientProvider>,
   );
 
-  expect(await screen.findByRole("header", { name: "Couldn’t load this event" })).toBeOnTheScreen();
+  expect(await screen.findByRole("header", { name: "You can’t open this event" })).toBeOnTheScreen();
   expect(screen.queryByText("Weekend meetup")).not.toBeOnTheScreen();
   expect(mockFindOne).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Back to your events" }));
+  expect(mockDismissTo).toHaveBeenCalledWith("/events");
 });
 
 test.each([403, 404])("a refresh the server answers with %i takes the event off the page", async (status) => {
@@ -2841,7 +2845,7 @@ test.each([403, 404])("a refresh the server answers with %i takes the event off 
   mockGetParticipants.mockRejectedValue(refused);
   await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
 
-  expect(await screen.findByRole("header", { name: "Couldn’t load this event" })).toBeOnTheScreen();
+  expect(await screen.findByRole("header", { name: "You can’t open this event" })).toBeOnTheScreen();
   expect(screen.queryByText("Weekend meetup")).not.toBeOnTheScreen();
 });
 

@@ -23,14 +23,15 @@ type LoadError = {
   edge?: string;
   /** No connection: says "You're offline" instead of the title and message. */
   offline?: boolean;
-  onRetry: () => void;
+  /** Leave out when trying again can't help. */
+  onRetry?: () => void;
   /** Defaults to `common:actions.retry`. */
   retryLabel?: string;
   /** A retry is on its way. */
   retrying?: boolean;
 };
 
-type ScreenStateProps = (Loading | LoadError) & {
+export type ScreenStateProps = (Loading | LoadError) & {
   /** Inside a screen that draws its own chrome, instead of filling the screen. */
   inline?: boolean;
   /** Full-screen only: a back button in the top bar, so a slow or failed screen is never a dead end. */
@@ -95,14 +96,14 @@ export const ScreenState = (props: ScreenStateProps) => {
     ? i18n.t("loadState.offlineEdge", { ns: "common" })
     : (props.edge ?? i18n.t("loadState.failedEdge", { ns: "common" }));
   const message = props.offline ? i18n.t("loadState.offlineBody", { ns: "common" }) : props.message;
-  const retry = (
+  const retry = props.onRetry ? (
     <Button
       title={props.retryLabel ?? i18n.t("actions.retry", { ns: "common" })}
       variant={props.inline ? "secondary" : "primary"}
       isLoading={props.retrying}
       onPress={props.onRetry}
     />
-  );
+  ) : null;
 
   if (props.inline) {
     return (
@@ -132,7 +133,7 @@ export const ScreenState = (props: ScreenStateProps) => {
           </Text>
         </View>
       </View>
-      <View className="px-5 pb-2">{retry}</View>
+      {retry ? <View className="px-5 pb-2">{retry}</View> : null}
       <FilmGrain />
     </SafeAreaView>
   );

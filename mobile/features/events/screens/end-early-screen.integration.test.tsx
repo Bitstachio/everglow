@@ -25,6 +25,7 @@ jest.mock("@/lib/api/generated", () => ({
 }));
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: mockUser }) }));
 jest.mock("expo-router", () => ({
+  router: { dismissTo: jest.fn() },
   useRouter: () => ({ back: mockBack }),
   useLocalSearchParams: () => ({ id: "event-1" }),
   useNavigation: () => ({ isFocused: () => true }),
@@ -222,4 +223,12 @@ test("two quick taps end the event once", async () => {
   await pressTwice(await screen.findByRole("button", { name: "End and remove 148 photos" }));
   await waitFor(() => expect(mockDeactivate).toHaveBeenCalled());
   expect(mockDeactivate).toHaveBeenCalledTimes(1);
+});
+
+test("an event they're not in any more says so, without a Try again that can't help", async () => {
+  await renderFailing(createApiError("Forbidden", { status: 403 }));
+
+  expect(await screen.findByRole("header", { name: "You can’t open this event" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Back to your events" })).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
 });

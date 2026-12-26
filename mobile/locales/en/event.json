@@ -294,6 +294,12 @@
     "cut": "Event ended early",
     "removed": "{{name}} is off the event."
   },
+  "gone": {
+    "edge": "Not available",
+    "title": "You can’t open this event",
+    "body": "It was deleted, or you’re not in it.",
+    "back": "Back to your events"
+  },
   "loadFailed": "Couldn’t load this event",
   "refresh": {
     "failed": "Couldn’t refresh. Pull to try again.",

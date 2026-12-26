@@ -135,6 +135,7 @@ Drawing chapter: _The roll_.
 | ROLL-14 | P2  | Long roll                                    | Roll with 100+ photos                                       | Later pages load as you reach the end; scrolling stays smooth                                                                    | Not run                                                       |
 | ROLL-15 | P2  | Participant sends no organizer-only requests | Open a roll as a participant who created it, watch API logs | No `reports` request, no `ORGANIZER_ONLY`                                                                                        | **Fail [EV-223](https://linear.app/mehrshadfb/issue/EV-223)** |
 | ROLL-16 | P3  | Almost full                                  | Roll at 90% of storage, as organizer and as participant     | Organizer sees a line on the roll; participant doesn't                                                                           | Not run                                                       |
+| ROLL-17 | P2  | An event you're not in, or a deleted one     | Open it from an old notification, or from a stale Home      | "You can't open this event", with Back to your events and no Try again; Home no longer lists it                                  | Not run                                                       |
 
 ## UP · Add photos
 

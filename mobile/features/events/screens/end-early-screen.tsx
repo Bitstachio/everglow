@@ -5,6 +5,7 @@ import { ScreenState } from "@/components/ui/screen-state";
 import { CloseButton, TopBar } from "@/components/ui/top-bar";
 import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { eventLoadFailed } from "../lib/event-load-failed";
 import { useEndEarlyScreen } from "../hooks/use-end-early-screen";
 
 /** End early: what goes and what stays, before an organizer closes the event for everyone. */
@@ -18,14 +19,14 @@ const EndEarlyScreen = () => {
       <View className="flex-1 bg-ground" style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
         {screen.loadFailure ? (
           <ScreenState
-            state="error"
-            title={screen.loadFailedTitle}
-            message={screen.loadFailure.message}
-            offline={screen.loadFailure.offline}
-            onRetry={screen.onRetryLoad}
-            retrying={screen.retryingLoad}
+            {...eventLoadFailed({
+              failure: screen.loadFailure,
+              title: screen.loadFailedTitle,
+              onRetry: screen.onRetryLoad,
+              retrying: screen.retryingLoad,
+              onBack: screen.onClose,
+            })}
             closes
-            onBack={screen.onClose}
           />
         ) : (
           <ScreenState state="loading" closes onBack={screen.onClose} />
