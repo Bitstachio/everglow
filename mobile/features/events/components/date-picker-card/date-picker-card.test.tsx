@@ -26,6 +26,7 @@ const renderDialog = async ({
   day = new Date(2026, 10, 7),
   latest = new Date(2027, 0, 31),
   days = null as number | null,
+  isSetting = false,
 } = {}) => {
   const onSet = jest.fn();
   const onPick = jest.fn();
@@ -38,6 +39,7 @@ const renderDialog = async ({
       onPick={onPick}
       setLabel={(name) => `Set ${name}`}
       onSet={onSet}
+      isSetting={isSetting}
     />,
   );
   const strip = screen.getByTestId("date-picker-months");
@@ -161,4 +163,15 @@ test("hands over the tapped day only when it is set", async () => {
 
   await fireEvent.press(screen.getByRole("button", { name: "Set Tue, 10 Nov" }));
   expect(onSet).toHaveBeenCalledWith(new Date(2026, 10, 10));
+});
+
+test("locks days, month stepping, and paging while saving", async () => {
+  const { strip, onPick } = await renderDialog({ day: new Date(2026, 11, 5), isSetting: true });
+
+  expect(screen.getByRole("button", { name: "Previous month" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Next month" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Tue, 15 Dec" })).toBeDisabled();
+  expect(strip).toHaveProp("scrollEnabled", false);
+  await fireEvent.press(screen.getByRole("button", { name: "Tue, 15 Dec" }));
+  expect(onPick).not.toHaveBeenCalled();
 });

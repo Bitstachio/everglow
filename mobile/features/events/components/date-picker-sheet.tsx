@@ -14,7 +14,13 @@ export const DatePickerSheet = ({ visible, onClose, ...card }: DatePickerSheetPr
   }
 
   return (
-    <BottomSheet visible={visible} onClose={onClose} kind="confirm" accessibilityLabel={card.edge}>
+    <BottomSheet
+      visible={visible}
+      onClose={onClose}
+      kind="confirm"
+      accessibilityLabel={card.edge}
+      dismissible={!card.isSetting}
+    >
       <DatePickerCard key={opening} {...card} />
     </BottomSheet>
   );

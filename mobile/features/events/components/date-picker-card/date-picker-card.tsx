@@ -53,18 +53,19 @@ const StepButton = ({ icon, label, onPress }: { icon: Icon; label: string; onPre
 
 const BlankCell = () => <View testID="date-picker-blank" className="h-9.5 w-1/7" />;
 
-type DayCellProps = { time: number; state: CalendarDayState; onPick: (time: number) => void };
+type DayCellProps = { time: number; state: CalendarDayState; locked?: boolean; onPick: (time: number) => void };
 
 /** One day. Memoized on plain values, so a tap redraws only the days whose look changes. */
-const DayCell = memo(({ time, state, onPick }: DayCellProps) => {
+const DayCell = memo(({ time, state, locked = false, onPick }: DayCellProps) => {
   const date = new Date(time);
   const name = formatDate(date);
-  const disabled = state === "unavailable";
+  const unavailable = state === "unavailable";
+  const disabled = unavailable || locked;
   const classes = DAY_CLASSES[state];
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={disabled ? i18n.t("when.unavailable", { ns: "create", day: name }) : name}
+      accessibilityLabel={unavailable ? i18n.t("when.unavailable", { ns: "create", day: name }) : name}
       accessibilityState={{ selected: state === "selected", disabled }}
       disabled={disabled}
       onPress={() => onPick(time)}
@@ -76,16 +77,25 @@ const DayCell = memo(({ time, state, onPick }: DayCellProps) => {
 });
 DayCell.displayName = "DayCell";
 
-type MonthGridProps = CalendarOptions & { month: Date; width: number; onPick: (time: number) => void };
+type MonthGridProps = CalendarOptions & {
+  month: Date;
+  width: number;
+  locked?: boolean;
+  onPick: (time: number) => void;
+};
 
 // Each month spans the sheet edge to edge with the sheet's own margins inside,
 // so its days line up under the weekdays and months part with a gap as they pass.
-const MonthGrid = ({ month, width, onPick, ...options }: MonthGridProps) => {
+const MonthGrid = ({ month, width, locked = false, onPick, ...options }: MonthGridProps) => {
   const days = calendarMonth(month, options);
   return (
     <View style={{ width }} className="flex-row flex-wrap gap-y-1.5 px-5">
       {days.map(({ key, date, state }) =>
-        date ? <DayCell key={key} time={date.getTime()} state={state} onPick={onPick} /> : <BlankCell key={key} />,
+        date ? (
+          <DayCell key={key} time={date.getTime()} state={state} locked={locked} onPick={onPick} />
+        ) : (
+          <BlankCell key={key} />
+        ),
       )}
       {Array.from({ length: CELLS - days.length }, (_, i) => (
         <BlankCell key={`pad-${i}`} />
@@ -128,8 +138,8 @@ export const DatePickerCard = ({
       <View className="mb-3 mt-0.5 flex-row items-center justify-between">
         <Display variant="slip">{formatMonth(month)}</Display>
         <View className="flex-row gap-3">
-          <StepButton icon={CaretLeft} label={t("when.previousMonth")} onPress={onPrevious} />
-          <StepButton icon={CaretRight} label={t("when.nextMonth")} onPress={onNext} />
+          <StepButton icon={CaretLeft} label={t("when.previousMonth")} onPress={isSetting ? undefined : onPrevious} />
+          <StepButton icon={CaretRight} label={t("when.nextMonth")} onPress={isSetting ? undefined : onNext} />
         </View>
       </View>
 
@@ -144,6 +154,7 @@ export const DatePickerCard = ({
         testID="date-picker-months"
         horizontal
         pagingEnabled
+        scrollEnabled={!isSetting}
         showsHorizontalScrollIndicator={false}
         scrollEventThrottle={16}
         className="-mx-5 mt-1.5"
@@ -155,6 +166,7 @@ export const DatePickerCard = ({
               key={index}
               month={shown}
               width={pageWidth}
+              locked={isSetting}
               selected={picked}
               window={window}
               earliest={firstDay}

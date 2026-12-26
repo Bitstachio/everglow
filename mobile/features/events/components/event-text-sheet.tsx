@@ -35,7 +35,14 @@ export const EventTextSheet = ({
   onSave,
   ...edit
 }: EventTextSheetProps) => (
-  <BottomSheet testID={testID} visible={visible} onClose={onClose} kind="task" title={title}>
+  <BottomSheet
+    testID={testID}
+    visible={visible}
+    onClose={onClose}
+    kind="task"
+    title={title}
+    dismissible={!edit.isSubmitting}
+  >
     <Controller
       control={control}
       name="text"
