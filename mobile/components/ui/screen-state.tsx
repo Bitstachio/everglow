@@ -133,7 +133,7 @@ export const ScreenState = (props: ScreenStateProps) => {
           </Text>
         </View>
       </View>
-      {retry ? <View className="px-5 pb-2">{retry}</View> : null}
+      {retry ? <View className="px-5 pb-footer">{retry}</View> : null}
       <FilmGrain />
     </SafeAreaView>
   );

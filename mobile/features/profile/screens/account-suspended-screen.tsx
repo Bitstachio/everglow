@@ -42,7 +42,7 @@ const AccountSuspendedScreen = () => {
           <IndexRow label={t("suspended.contact")} value={contactEmail} preserveCase onPress={onContactUs} />
         </View>
       </ScrollView>
-      <View className="gap-2.5 px-5 pb-1">
+      <View className="gap-2.5 px-5 pb-footer">
         <Button title={t("suspended.signOut")} variant="secondary" onPress={onSignOut} isLoading={isSigningOut} />
         <Button
           title={t("suspended.delete")}

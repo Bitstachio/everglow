@@ -60,11 +60,11 @@ const UploadsScreen = () => {
 
       {summary.inFlight > 0 ? (
         // A small text button: it cancels without asking.
-        <View className="px-3 pb-2">
+        <View className="px-3 pb-footer">
           <Button variant="ghost" fullWidth={false} title={t("queue.cancelRest")} onPress={screen.onCancelRest} />
         </View>
       ) : summary.retryable > 0 ? (
-        <View className="px-5 pb-1 pt-3">
+        <View className="px-5 pb-footer pt-3">
           <Button title={t("queue.retry")} onPress={screen.onRetry} />
         </View>
       ) : null}

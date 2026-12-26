@@ -15,7 +15,7 @@ Slick, dense, content-first. Think Instagram and WhatsApp, not a marketing landi
 - Funnel, IBM Plex Mono and Nanum Pen for all text (see [Typeface](#typeface)), on a dark-only film palette ([Theme](./theme.md)).
 - Same tokens on iOS and Android. Native chrome (stack headers, tab bars, keyboards) stays platform-native.
 - Tight grouping, open sectioning: related items sit 8-12px apart; separate sections sit 24px apart.
-- 16px page gutters. Full-width primary buttons. Soft rounding (16px on controls), not pills on every block and not sharp 4px rectangles.
+- One page gutter, `px-5` (17.5pt on the phone). Full-width primary buttons. Soft rounding (16px on controls), not pills on every block and not sharp 4px rectangles.
 - Page-level submit, save, and completion actions sit in a **pinned footer** (thumb zone), not under the last field. That matches Instagram/WhatsApp create flows and the product's form screens.
 
 ## Non-negotiables
@@ -40,8 +40,8 @@ All space, padding, and control sizes snap to **4px**. 8px is the default rhythm
 | 1     | 4   | `1`        | Hairline stack: input to error, icon optical inset         |
 | 2     | 8   | `2`        | Label to input, icon to label, chip gap                    |
 | 3     | 12  | `3`        | Inside a compact card, filter row padding, stacked buttons |
-| 4     | 16  | `4`        | **Default.** Screen gutter, field-to-field, card padding   |
-| 5     | 20  | `5`        | Slightly roomy card or sheet inset (use sparingly)         |
+| 4     | 16  | `4`        | **Default.** Field-to-field, card padding                  |
+| 5     | 20  | `5`        | Screen gutter; elsewhere a slightly roomy card             |
 | 6     | 24  | `6`        | Section gap, sheet block gap, title to first field         |
 | 8     | 32  | `8`        | Major break, empty-state padding                           |
 | 10    | 40  | `10`       | Rare: hero offset on auth / onboarding                     |
@@ -50,7 +50,7 @@ All space, padding, and control sizes snap to **4px**. 8px is the default rhythm
 
 Do not use `0.5` (2px) except to optically center a 1px border or an icon that otherwise looks off. Do not use 7, 9, 11, 13, 14 for padding, margin, or gap. `h-11` (44) is allowed as the minimum tap-target height.
 
-Until semantic spacing names are registered in `app/global.css`, write the numeric classes (`px-4`, `gap-6`). The [token registration](#token-registration-follow-up) section is the follow-up mapping.
+`pb-footer` is registered in `app/global.css`. Until the other spacing names are, write the numeric classes (`px-5`, `gap-6`). The [token registration](#token-registration-follow-up) section is the follow-up mapping.
 
 ## Spacing recipes
 
@@ -60,7 +60,7 @@ These are the values to reach for. If a recipe does not match, pick the nearest 
 
 ```
 Safe area (system)
-  px-4          16  horizontal gutter
+  px-5          20  horizontal gutter
   pt-4          16  below a native stack header
   pt-6          24  when the screen has no header (in-content H1)
   gap-6         24  between page sections
@@ -111,11 +111,11 @@ On **sheets**, the actions follow the last field with `gap-6`.
 
 ### Lists and rows
 
-WhatsApp-style rows, Instagram-style feed cards: dense vertically, 16px from the screen edge.
+WhatsApp-style rows, Instagram-style feed cards: dense vertically, on the page gutter.
 
 | Element                      | Value              | Class                               |
 | ---------------------------- | ------------------ | ----------------------------------- |
-| Row horizontal inset         | 16                 | `px-4`                              |
+| Row horizontal inset         | 20                 | `px-5`                              |
 | Row vertical padding         | 12                 | `py-3`                              |
 | Min row height (text only)   | 48                 | `min-h-12`                          |
 | Min row height (with avatar) | 56                 | `min-h-14`                          |
@@ -161,27 +161,29 @@ Default for Save, Create, Join, Share, Done, and other **page-level** submits. C
 ```
 ┌─────────────────────────┐
 │  Native header          │
-│  px-4 pt-4              │
+│  px-5 pt-4              │
 │  Fields / hero          │  ← ScrollView flex-1, content at top
 │                         │
 │                         │  ← leftover space (not a spacer component)
 ├─────────────────────────┤  ← optional border-t only if content scrolls under
-│  px-4 pt-3              │
+│  px-5 pt-3              │
 │  [ Primary, h-12 ]      │
 │  gap-3                  │
 │  [ Secondary, h-12 ]    │
-│  pb-4 + bottom inset    │
+│  pb-footer + safe area  │
 └─────────────────────────┘
 ```
 
-| Element                     | Value          | Class                                                                    |
-| --------------------------- | -------------- | ------------------------------------------------------------------------ |
-| Footer horizontal inset     | 16             | `px-4`                                                                   |
-| Footer top padding          | 12             | `pt-3`                                                                   |
-| Footer bottom padding       | 16 + safe area | `pb-4` plus bottom inset (home indicator). Do not guess `pb-8` / `pb-10` |
-| Button height / radius      | 48 / 16        | `h-12 rounded-2xl`, full width                                           |
-| Stacked footer buttons      | 12             | `gap-3`                                                                  |
-| Scroll content above footer | 24             | `pb-6` on the scroll content (breathing room, not a fake footer)         |
+| Element                     | Value         | Class                                                                |
+| --------------------------- | ------------- | -------------------------------------------------------------------- |
+| Footer horizontal inset     | 20            | `px-5`                                                               |
+| Footer top padding          | 12            | `pt-3`                                                               |
+| Footer bottom padding       | 7 + safe area | `pb-footer` on every page. Never a number of its own, such as `pb-1` |
+| Button height / radius      | 48 / 16       | `h-12 rounded-2xl`, full width                                       |
+| Stacked footer buttons      | 12            | `gap-3`                                                              |
+| Scroll content above footer | 24            | `pb-6` on the scroll content (breathing room, not a fake footer)     |
+
+`pb-footer` comes from `--spacing-footer` in `app/global.css`, exactly 7pt. It goes on top of the safe area, so on a phone without a home bar the button ends 7 above the edge of the screen, and with the keyboard open 7 above the keyboard. `SafeAreaView` adds the safe area; a full-screen modal adds `insets.bottom` itself.
 
 Layout structure: a `flex-1` column. The scroll view is `flex-1`. The footer is a sibling **below** the scroll view, not `absolute`/`fixed` over the content. That way fields never hide under the button and you do not have to compute footer height.
 
@@ -383,7 +385,7 @@ Copy from this list unless a primitive already wraps the choice.
 
 **Width helpers:** `w-full` `w-8` `w-9` `w-10` `w-12` · `flex-1` for shared rows
 
-**Default screen shell:** `flex-1 bg-ground` with `px-4` on the body and on the footer separately
+**Default screen shell:** `flex-1 bg-ground` with `px-5` on the body and on the footer separately
 
 **Default form screen:** scroll `flex-1` + pinned footer sibling (see [Pinned bottom actions](#pinned-bottom-actions))
 
@@ -391,10 +393,10 @@ Copy from this list unless a primitive already wraps the choice.
 
 | Don't                                                   | Do instead                                                                                           |
 | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `p-5` on every screen because it "looks airy"           | `px-4` gutter; add air with `gap-6` between sections                                                 |
+| `p-6` on every screen because it "looks airy"           | `px-5` gutter; add air with `gap-6` between sections                                                 |
 | Save/Create in the scroll view under the last field     | Pinned footer sibling; leftover space is flex, not `mt-auto` on a lone button inside the scroll view |
 | `absolute bottom-0` footer over scrolling fields        | Column: `ScrollView` `flex-1`, then footer                                                           |
-| Footer `pb-10` to clear the home indicator              | `pb-4` plus the system bottom inset                                                                  |
+| Footer `pb-10` to clear the home indicator              | `pb-footer` plus the system bottom inset                                                             |
 | Footer Cancel plus header Back                          | Header Back only                                                                                     |
 | `gap-2` between form fields (too tight)                 | `gap-4` between fields; `gap-2` only for label to input                                              |
 | Extra `mb-2` on a label the field already spaces        | Let the shared field own internal rhythm                                                             |
@@ -414,7 +416,7 @@ Screen with a native header, a filter row, and a list:
 
 ```tsx
 <View className="flex-1 bg-ground">
-  <View className="px-4 pt-4 gap-6">
+  <View className="px-5 pt-4 gap-6">
     <View className="flex-row flex-wrap items-center gap-2">{/* chips */}</View>
     <View className="gap-3">{/* cards */}</View>
   </View>
@@ -429,7 +431,7 @@ Form screen with pinned Save (keyboard-avoiding column):
   <FormColumn
     contentClassName="px-5 pb-4 pt-4"
     footer={
-      <View className="px-5 pb-1 pt-3">
+      <View className="px-5 pb-footer pt-3">
         <Button title="Save" onPress={onSubmit} isLoading={isSubmitting} />
       </View>
     }
@@ -485,7 +487,7 @@ When we register tokens in `app/global.css` `@theme`, use these names so semanti
   --text-3xl: 30px;
   --text-3xl--line-height: 36px;
 
-  --spacing-gutter: 16px;
+  --spacing-gutter: 17.5px;
   --spacing-section: 24px;
   --spacing-field: 16px;
   --spacing-label: 8px;
@@ -499,9 +501,9 @@ If a JS consumer needs a px number (icon `size`, `hitSlop`, a third-party prop),
 
 ## Review checklist
 
-- [ ] Screen uses `px-4` gutters and safe-area insets, not guessed top padding
+- [ ] Screen uses `px-5` gutters and safe-area insets, not guessed top padding
 - [ ] Page-level Save/Create/Done is a pinned footer sibling, not mid-scroll under the last field
-- [ ] Footer uses `pt-3 pb-4` plus bottom inset; no shadow; `border-t` only if content scrolls into it
+- [ ] Footer uses `pt-3 pb-footer` plus bottom inset; no shadow; `border-t` only if content scrolls into it
 - [ ] Form fields are `gap-4` apart; label/error spacing is inside the shared field
 - [ ] Primary buttons and inputs are `h-12` and `rounded-2xl`
 - [ ] Type is one of the seven roles; no arbitrary font sizes

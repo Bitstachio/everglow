@@ -53,7 +53,7 @@ const EndEarlyScreen = () => {
         </View>
       </ScrollView>
 
-      <View className="gap-2.5 px-5 pb-2.5 pt-3">
+      <View className="gap-2.5 px-5 pb-footer pt-3">
         {screen.error ? (
           <Text accessibilityRole="alert" className="font-sans text-body text-pencil">
             {screen.error}

@@ -88,7 +88,7 @@ const JoinScanScreen = () => {
           ) : null}
         </View>
 
-        <View className="bg-viewer px-5 pb-1 pt-5.5">
+        <View className="bg-viewer px-5 pb-footer pt-5.5">
           <Display variant="slip">{t("scan.title")}</Display>
           <Button
             title={t("scan.pasteInstead")}

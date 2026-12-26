@@ -75,7 +75,7 @@ const NewEventScreen = () => {
               <EventCard key={event.id} event={event} showUntil onPress={() => onOpenEvent(event)} />
             ))}
           </EventLimitReached>
-          <View className="px-5 pb-1 pt-3">
+          <View className="px-5 pb-footer pt-3">
             <Button testID="new-event-full-back" title={t("full.back")} onPress={onBackToEvents} />
           </View>
         </>
@@ -162,7 +162,7 @@ const NewEventScreen = () => {
             />
           </ScrollView>
 
-          <View className="gap-2.5 px-5 pb-1 pt-3">
+          <View className="gap-2.5 px-5 pb-footer pt-3">
             {error ? (
               <Text accessibilityRole="alert" className="font-sans text-body text-pencil">
                 {error}

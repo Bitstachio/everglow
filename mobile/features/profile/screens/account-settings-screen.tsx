@@ -84,7 +84,7 @@ const AccountSettingsScreen = () => {
         contentClassName="px-5 pb-8 pt-4"
         footer={
           edit.editing === "username" && !edit.opensOn ? (
-            <View className="px-5 pb-1 pt-3">
+            <View className="px-5 pb-footer pt-3">
               <ChangeUsernameButton
                 username={edit.username}
                 isDirty={edit.usernameForm.formState.isDirty}
