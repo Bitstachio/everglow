@@ -179,7 +179,7 @@ answers, so there it also stays on while the picker is open.
   failures offer Retry inside the tray. Closed/full/rejected files keep their
   reason and removal controls instead of offering a retry that cannot succeed.
 - Each recoverable failure has its own Retry action alongside the tray's bulk
-  Retry. Every failed row can be removed without deleting a server photo.
+  Retry, the page's main button. Every failed row can be removed without deleting a server photo.
   A picked photo whose size cannot be read stays as an unavailable-file row,
   including after restart; it never mints a slot or blocks other picked files.
 - Connection failures stay on the sheet with Retry. While online, retry after

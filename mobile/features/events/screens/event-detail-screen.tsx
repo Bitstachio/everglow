@@ -229,6 +229,7 @@ const EventDetailScreen = () => {
                 title={t("common:actions.cancel")}
                 fullWidth={false}
                 variant="ghost"
+                className="-ml-2"
                 onPress={screen.onCancelSelection}
                 disabled={!!screen.busy}
               />
@@ -238,6 +239,9 @@ const EventDetailScreen = () => {
                 title={t("gallery.all")}
                 fullWidth={false}
                 variant="ghost"
+                className="-mr-2"
+                // The word is short: this keeps 44 points for a finger, up and down as in every text button.
+                hitSlop={{ top: 3, bottom: 3, left: 8 }}
                 onPress={screen.onSelectAll}
                 disabled={!!screen.busy}
               />
@@ -245,7 +249,7 @@ const EventDetailScreen = () => {
           />
         </View>
       ) : (
-        <View className="absolute left-0 right-0 flex-row justify-between px-5" style={{ top: insets.top + 8 }}>
+        <View className="absolute left-0 right-0 flex-row justify-between px-5" style={{ top: insets.top + 7 }}>
           <CoverButton>
             <BackButton accessibilityLabel={t("common:actions.back")} onPress={screen.onBack} />
           </CoverButton>

@@ -80,6 +80,22 @@ test("says what goes now and what stays", async () => {
   expect(screen.getByRole("button", { name: "Keep open" })).toBeOnTheScreen();
 });
 
+test("while it loads it can be closed, with the X it has afterwards", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  clients.push(client);
+  mockFindOne.mockReturnValue(new Promise(() => {}));
+  mockGetParticipants.mockReturnValue(new Promise(() => {}));
+  await render(
+    <QueryClientProvider client={client}>
+      <EndEarlyScreen />
+    </QueryClientProvider>,
+  );
+
+  expect(screen.getByTestId("screen-state-loading")).toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Close" }));
+  expect(mockBack).toHaveBeenCalledTimes(1);
+});
+
 test("cuts through the deactivate call, refreshes the roll and goes back to it", async () => {
   const client = await renderScreen();
   mockDeactivate.mockResolvedValue({ data: { data: openEvent({ galleryState: "CLOSED" }) } });
@@ -193,11 +209,11 @@ test("an event that fails to load says so in place and retries, instead of going
   expect(mockBack).not.toHaveBeenCalled();
 });
 
-test("offline, it says you're offline, and Back leaves", async () => {
+test("offline, it says you're offline, and the X leaves", async () => {
   await renderFailing(createConnectionError(new Error("Network request failed")));
 
   expect(await screen.findByRole("header", { name: "You’re offline" })).toBeOnTheScreen();
-  await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
+  await userEvent.setup().press(screen.getByRole("button", { name: "Close" }));
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
 

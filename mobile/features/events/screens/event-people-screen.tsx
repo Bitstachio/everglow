@@ -50,7 +50,7 @@ const EventPeopleScreen = () => {
     );
   }
 
-  if (screen.isLoading) return <ScreenState state="loading" />;
+  if (screen.isLoading) return <ScreenState state="loading" onBack={screen.onBack} />;
 
   const shared = {
     testID: "people-person-sheet",
