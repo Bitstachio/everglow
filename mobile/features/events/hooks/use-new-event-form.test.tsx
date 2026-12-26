@@ -64,8 +64,30 @@ const Probe = ({
 };
 
 beforeEach(() => {
+  // A new form starts on today's date, so the day must not change during a test.
+  jest.useFakeTimers({
+    now: new Date("2026-10-19T12:00:00Z"),
+    doNotFake: [
+      "hrtime",
+      "nextTick",
+      "performance",
+      "queueMicrotask",
+      "requestAnimationFrame",
+      "cancelAnimationFrame",
+      "requestIdleCallback",
+      "cancelIdleCallback",
+      "setImmediate",
+      "clearImmediate",
+      "setInterval",
+      "clearInterval",
+      "setTimeout",
+      "clearTimeout",
+    ],
+  });
   mockCreate.mockReset().mockResolvedValue(buildEvent({ id: "roll-1" }));
 });
+
+afterEach(() => jest.useRealTimers());
 
 test("creates the roll with the trimmed name, the calendar day and the plan's default film", async () => {
   const onCreated = jest.fn();
