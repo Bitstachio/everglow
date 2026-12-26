@@ -16,7 +16,7 @@ jest.mock("expo-router", () => ({
 }));
 let mockSub = "auth0|user-1";
 const mockUseProfileCard = jest.fn((_options?: unknown) => ({
-  card: { title: "Profile · joined Oct 2026", fields: [], accessibilityLabel: "" },
+  card: { title: "Joined Oct 2026", fields: [], accessibilityLabel: "" },
 }));
 const mockStartName = jest.fn();
 const mockStartUsername = jest.fn();

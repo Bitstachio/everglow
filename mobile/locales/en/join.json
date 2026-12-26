@@ -43,9 +43,9 @@
     "already": "You’re already in this event"
   },
   "notes": {
-    "title": "Want a note when photos land?",
-    "body": "A note when the event opens, and the day before photos are removed.",
-    "turnOn": "Turn on notes"
+    "title": "Want a reminder before photos are removed?",
+    "body": "We also tell you when an event opens.",
+    "turnOn": "Turn on notifications"
   },
   "refused": {
     "edgeUnnamed": "Invite",
