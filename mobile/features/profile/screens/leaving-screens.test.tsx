@@ -1,5 +1,5 @@
 import { renderWithI18n } from "@/testing/render";
-import { screen, userEvent } from "@testing-library/react-native";
+import { fireEvent, screen, userEvent, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { Linking } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -9,7 +9,7 @@ import DeleteAccountScreen from "./delete-account-screen";
 
 const mockReplace = jest.fn();
 const mockNavigate = jest.fn();
-let mockParams: { apple?: string } = {};
+let mockParams: { photos?: string; apple?: string } = {};
 jest.mock("expo-router", () => ({
   router: { replace: (href: unknown) => mockReplace(href), navigate: (href: unknown) => mockNavigate(href) },
   useLocalSearchParams: () => mockParams,
@@ -40,6 +40,7 @@ const mockDeleteScreen = {
   onChoosePhotos: jest.fn(),
   onRetryEvents: jest.fn(),
   onDelete: jest.fn(),
+  ask: { visible: false, body: "What goes.", onConfirm: jest.fn(), onClose: jest.fn() },
   onBack: jest.fn(),
 };
 jest.mock("../hooks/use-delete-account-screen", () => ({ useDeleteAccountScreen: () => mockDeleteScreen }));
@@ -64,6 +65,7 @@ beforeEach(() => {
   mockDeleteScreen.showEvents = true;
   mockDeleteScreen.eventsFailure = null;
   mockDeleteScreen.isDeleting = false;
+  mockDeleteScreen.ask.visible = false;
 });
 
 describe("14.11 Delete account", () => {
@@ -76,7 +78,7 @@ describe("14.11 Delete account", () => {
     expect(mockDeleteScreen.onChoosePhotos).toHaveBeenCalledWith("DELETE");
   });
 
-  test("once chosen, it says it can't be undone and deletes", async () => {
+  test("once chosen, it says it can't be undone, and asks", async () => {
     mockDeleteScreen.photos = "KEEP";
     await renderScreen(<DeleteAccountScreen />);
     expect(screen.getByRole("radio", { name: /^Leave them/ })).toBeChecked();
@@ -87,9 +89,40 @@ describe("14.11 Delete account", () => {
 
   test("says what happens to each roll you started", async () => {
     await renderScreen(<DeleteAccountScreen />);
-    expect(screen.getByLabelText("Nadia turns 30, Stays with the people on it")).toBeOnTheScreen();
-    expect(screen.getByLabelText("Picnic, just me, Deleted · no one else on it")).toBeOnTheScreen();
-    expect(screen.getByLabelText("On hold, Kept while Everglow reviews it")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Nadia turns 30. Stays. Its longest-standing member takes over.")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Picnic, just me. Deleted with its photos. No one else is in it.")).toBeOnTheScreen();
+    expect(screen.getByLabelText("On hold. Kept while Everglow reviews it.")).toBeOnTheScreen();
+  });
+
+  test("shows an event's whole name, however long", async () => {
+    await renderScreen(<DeleteAccountScreen />);
+    expect(screen.getByText("Nadia turns 30").props.numberOfLines).toBeUndefined();
+  });
+
+  test("the question deletes, or keeps the account", async () => {
+    mockDeleteScreen.photos = "KEEP";
+    mockDeleteScreen.ask.visible = true;
+    await renderScreen(<DeleteAccountScreen />);
+    const sheet = within(screen.getByTestId("delete-account-dialog"));
+    expect(sheet.getByRole("header", { name: "Delete your account?" })).toBeOnTheScreen();
+    expect(sheet.getByText("What goes.")).toBeOnTheScreen();
+    const user = userEvent.setup();
+    await user.press(sheet.getByRole("button", { name: "Keep my account" }));
+    expect(mockDeleteScreen.ask.onClose).toHaveBeenCalledTimes(1);
+    expect(mockDeleteScreen.ask.onConfirm).not.toHaveBeenCalled();
+    await user.press(sheet.getByRole("button", { name: "Delete my account" }));
+    expect(mockDeleteScreen.ask.onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  test("nothing in the question can be pressed while the account is being deleted", async () => {
+    mockDeleteScreen.photos = "KEEP";
+    mockDeleteScreen.isDeleting = true;
+    mockDeleteScreen.ask.visible = true;
+    await renderScreen(<DeleteAccountScreen />);
+    for (const button of within(screen.getByTestId("delete-account-dialog")).getAllByRole("button"))
+      await fireEvent.press(button);
+    expect(mockDeleteScreen.ask.onClose).not.toHaveBeenCalled();
+    expect(mockDeleteScreen.ask.onConfirm).not.toHaveBeenCalled();
   });
 
   test("says when the rolls couldn't load, and tries again", async () => {
@@ -97,7 +130,9 @@ describe("14.11 Delete account", () => {
     await renderScreen(<DeleteAccountScreen />);
     expect(screen.getByText("Didn’t load")).toBeOnTheScreen();
     expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
-    expect(screen.queryByLabelText("Nadia turns 30, Stays with the people on it")).not.toBeOnTheScreen();
+    expect(
+      screen.queryByLabelText("Nadia turns 30. Stays. Its longest-standing member takes over."),
+    ).not.toBeOnTheScreen();
     await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
     expect(mockDeleteScreen.onRetryEvents).toHaveBeenCalledTimes(1);
   });
@@ -166,6 +201,21 @@ test("14.12 Deleted goes back to the start", async () => {
   expect(screen.queryByText(/Sign in with Apple/)).not.toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "Back to the start" }));
   expect(mockReplace).toHaveBeenCalledWith("/login");
+});
+
+test.each([
+  ["KEEP", "Any photos you left in events stay until each event closes, without your name."],
+  ["DELETE", "The photos you added were removed for everyone."],
+])("Deleted says what happened to the photos with %s", async (photos, sentence) => {
+  mockParams = { photos };
+  await renderScreen(<AccountDeletedScreen />);
+  expect(screen.getByText(sentence)).toBeOnTheScreen();
+});
+
+test("Deleted says nothing about the photos when the choice isn't known", async () => {
+  mockParams = {};
+  await renderScreen(<AccountDeletedScreen />);
+  expect(screen.queryByText(/photos/)).not.toBeOnTheScreen();
 });
 
 test("14.12 Deleted tells an Apple account where to remove Everglow from its Apple ID", async () => {

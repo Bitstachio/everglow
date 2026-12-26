@@ -1,8 +1,9 @@
+import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
+import { DialogCard } from "@/components/ui/dialog-card";
 import { Display } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
-import { IndexRow } from "@/components/ui/index-row";
 import { OptionRow } from "@/components/ui/option-row";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
@@ -31,6 +32,7 @@ const DeleteAccountScreen = () => {
     onChoosePhotos,
     onRetryEvents,
     onDelete,
+    ask,
     onBack,
   } = useDeleteAccountScreen();
 
@@ -68,8 +70,7 @@ const DeleteAccountScreen = () => {
 
         {showEvents ? (
           <View className="mt-9.5">
-            <EdgePrint className="mb-1">{t("delete.eventsEdge")}</EdgePrint>
-            <Text className="mb-3 font-sans text-body text-text-2">{t("delete.eventsBody")}</Text>
+            <EdgePrint>{t("delete.eventsEdge")}</EdgePrint>
             {eventsFailure ? (
               <ScreenState
                 inline
@@ -80,15 +81,21 @@ const DeleteAccountScreen = () => {
                 retrying={retryingEvents}
               />
             ) : (
-              rolls.map((roll, index) => (
-                <IndexRow
-                  key={roll.id}
-                  first={index === 0}
-                  truncate="label"
-                  label={roll.title}
-                  value={t(EVENT_OUTCOME_LABELS[roll.fate])}
-                />
-              ))
+              rolls.map((roll) => {
+                const outcome = t(EVENT_OUTCOME_LABELS[roll.fate]);
+                return (
+                  <View
+                    key={roll.id}
+                    accessible
+                    accessibilityLabel={`${roll.title}. ${outcome}`}
+                    className="gap-0.5 border-t border-sprocket py-3.5"
+                  >
+                    {/* In full: it's how the person knows which event this is. */}
+                    <Text className="font-sans-semibold text-name text-text">{roll.title}</Text>
+                    <Text className="font-sans text-body text-text-2">{outcome}</Text>
+                  </View>
+                );
+              })
             )}
           </View>
         ) : null}
@@ -107,6 +114,26 @@ const DeleteAccountScreen = () => {
         <EdgePrint className="self-center text-center">{photos ? t("delete.note") : t("delete.choose")}</EdgePrint>
       </View>
       <FilmGrain />
+
+      <BottomSheet
+        testID="delete-account-dialog"
+        visible={ask.visible}
+        onClose={ask.onClose}
+        kind="confirm"
+        accessibilityLabel={t("delete.ask.title")}
+        dismissible={!isDeleting}
+      >
+        <DialogCard title={t("delete.ask.title")} body={ask.body}>
+          <Button
+            testID="delete-account-confirm"
+            title={t("delete.confirm")}
+            variant="danger"
+            onPress={ask.onConfirm}
+            isLoading={isDeleting}
+          />
+          <Button title={t("delete.ask.cancel")} variant="secondary" onPress={ask.onClose} disabled={isDeleting} />
+        </DialogCard>
+      </BottomSheet>
     </SafeAreaView>
   );
 };

@@ -35,6 +35,10 @@ export const useDeleteAccountScreen = () => {
   // pressed again while Auth0 clears the session.
   const [isDeleting, setIsDeleting] = useState(false);
   const deleting = useRef(false);
+  const [asking, setAsking] = useState(false);
+  // Every choice sent so far. The API finishes a deletion with the choice it
+  // started with, so after two different ones it isn't known which it was.
+  const sent = useRef(new Set<DeleteAccountPhotoPolicy>());
 
   const eventsFailure = useLoadFailure(preview, !!preview.data);
   const rolls = (preview.data?.events ?? []).map((event) => ({
@@ -43,22 +47,52 @@ export const useDeleteAccountScreen = () => {
     fate: event.outcome,
   }));
 
-  // Apple keeps Everglow listed under the Apple ID when the token couldn't
-  // be revoked; the last screen says where to remove it.
-  const leave = () =>
-    logout(identity?.sub.startsWith("apple|") ? "/account-deleted?apple=1" : "/account-deleted", "accountDeleted");
+  // The rows may still show the other choice's answer while this one's loads.
+  const deletedRolls =
+    preview.data && !preview.isPlaceholderData ? rolls.filter((roll) => roll.fate === "DELETED") : null;
+  const [onlyDeleted] = deletedRolls ?? [];
+  const askBody = [
+    photos === "DELETE" ? t("delete.ask.remove") : t("delete.ask.keep"),
+    deletedRolls === null
+      ? t("delete.ask.eventsUnknown")
+      : deletedRolls.length === 1 && onlyDeleted
+        ? t("delete.ask.event", { title: onlyDeleted.title })
+        : deletedRolls.length > 1
+          ? t("delete.ask.events", { count: deletedRolls.length })
+          : null,
+    t("delete.ask.final"),
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  // The last screen says what happened to the photos. Apple keeps Everglow
+  // listed under the Apple ID when the token couldn't be revoked; it says there
+  // where to remove it.
+  const leave = () => {
+    setAsking(false);
+    const [choice] = sent.current;
+    const params = [
+      sent.current.size === 1 ? `photos=${choice}` : null,
+      identity?.sub.startsWith("apple|") ? "apple=1" : null,
+    ].filter(Boolean);
+    return logout(params.length > 0 ? `/account-deleted?${params.join("&")}` : "/account-deleted", "accountDeleted");
+  };
 
   const onDelete = async () => {
     if (!photos || deleting.current) return;
     deleting.current = true;
     setIsDeleting(true);
+    sent.current.add(photos);
     try {
       await deleteProfile.mutateAsync(photos);
     } catch (error) {
       const code = getErrorCode(error);
       // The background job is finishing it; the auth context has already
       // cleared this phone and says so on the welcome.
-      if (code === "ACCOUNT_DELETION_IN_PROGRESS") return;
+      if (code === "ACCOUNT_DELETION_IN_PROGRESS") {
+        setAsking(false);
+        return;
+      }
       const status = isApiError(error) ? error.status : undefined;
       // An earlier tap went through, and its answer was lost.
       if (code === "ACCOUNT_DELETED") {
@@ -68,6 +102,7 @@ export const useDeleteAccountScreen = () => {
       if (status === 401) {
         // The session ended and the account may still be there. The auth context
         // signs this phone out; without a word, that could pass for a deletion.
+        setAsking(false);
         Alert.alert(t("delete.unconfirmedTitle"), t("delete.unconfirmedBody"));
         return;
       }
@@ -98,7 +133,18 @@ export const useDeleteAccountScreen = () => {
     isDeleting,
     onChoosePhotos: setPhotos,
     onRetryEvents: () => void preview.refetch(),
-    onDelete: () => void onDelete(),
+    /** Asks once more: nothing is sent before `ask.onConfirm`. */
+    onDelete: () => {
+      if (photos && !deleting.current) setAsking(true);
+    },
+    ask: {
+      visible: asking,
+      body: askBody,
+      onConfirm: () => void onDelete(),
+      onClose: () => {
+        if (!deleting.current) setAsking(false);
+      },
+    },
     onBack: () =>
       router.canGoBack() ? router.back() : router.replace(isSuspended ? "/account-suspended" : "/account-settings"),
   };

@@ -18,7 +18,7 @@ jest.mock("../api/mutations", () => ({
 const preview = (id: string, title: string, outcome: string) => ({ eventId: id, title, outcome });
 const mockPreviewQuery = jest.fn();
 const mockRefetch = jest.fn();
-let mockPreview: { data?: { events: unknown[] }; isError: boolean } = { isError: false };
+let mockPreview: { data?: { events: unknown[] }; isError: boolean; isPlaceholderData?: boolean } = { isError: false };
 jest.mock("../api/queries", () => ({
   useDeletionPreviewQuery: (photos: string) => {
     mockPreviewQuery(photos);
@@ -100,7 +100,7 @@ test("a suspended account sees its rolls too, and goes back to its own screen", 
 
 test("nothing is deleted until a photos choice is made", async () => {
   const { result } = await render();
-  await act(() => result.current.onDelete());
+  await act(() => result.current.ask.onConfirm());
   expect(mockDelete).not.toHaveBeenCalled();
 });
 
@@ -108,10 +108,10 @@ test.each(["KEEP", "DELETE"] as const)("deletes with %s, then signs out onto Del
   const { result } = await render();
   await act(() => result.current.onChoosePhotos(choice));
   await act(async () => {
-    result.current.onDelete();
+    result.current.ask.onConfirm();
   });
   expect(mockDelete).toHaveBeenCalledWith(choice);
-  expect(mockLogout).toHaveBeenCalledWith("/account-deleted", "accountDeleted");
+  expect(mockLogout).toHaveBeenCalledWith(`/account-deleted?photos=${choice}`, "accountDeleted");
 });
 
 test("an Apple account lands on Deleted told where to remove Everglow from its Apple ID", async () => {
@@ -119,9 +119,9 @@ test("an Apple account lands on Deleted told where to remove Everglow from its A
   const { result } = await render();
   await act(() => result.current.onChoosePhotos("KEEP"));
   await act(async () => {
-    result.current.onDelete();
+    result.current.ask.onConfirm();
   });
-  expect(mockLogout).toHaveBeenCalledWith("/account-deleted?apple=1", "accountDeleted");
+  expect(mockLogout).toHaveBeenCalledWith("/account-deleted?photos=KEEP&apple=1", "accountDeleted");
 });
 
 test("deletion being unavailable says nothing was deleted, and the button works again", async () => {
@@ -131,7 +131,7 @@ test("deletion being unavailable says nothing was deleted, and the button works 
   const { result } = await render();
   await act(() => result.current.onChoosePhotos("KEEP"));
   await act(async () => {
-    result.current.onDelete();
+    result.current.ask.onConfirm();
   });
   expect(alert).toHaveBeenCalledWith(
     "Can’t delete your account right now",
@@ -146,7 +146,7 @@ test("a deletion that started and failed says Try again finishes it", async () =
   const { result } = await render();
   await act(() => result.current.onChoosePhotos("DELETE"));
   await act(async () => {
-    result.current.onDelete();
+    result.current.ask.onConfirm();
   });
   expect(alert).toHaveBeenCalledWith(
     "Couldn’t delete your account",
@@ -161,7 +161,7 @@ test("a deletion the background job is finishing leaves the sign-out to the auth
   const { result } = await render();
   await act(() => result.current.onChoosePhotos("KEEP"));
   await act(async () => {
-    result.current.onDelete();
+    result.current.ask.onConfirm();
   });
   expect(alert).not.toHaveBeenCalled();
   expect(mockLogout).not.toHaveBeenCalled();
@@ -180,18 +180,18 @@ test.each([
   if (firstAnswer) {
     mockDelete.mockRejectedValueOnce(firstAnswer);
     await act(async () => {
-      result.current.onDelete();
+      result.current.ask.onConfirm();
     });
   }
   alert.mockClear();
 
   mockDelete.mockRejectedValueOnce(refusedWith("ACCOUNT_DELETED"));
   await act(async () => {
-    result.current.onDelete();
+    result.current.ask.onConfirm();
   });
   expect(alert).not.toHaveBeenCalled();
   expect(mockLogout).toHaveBeenCalledTimes(1);
-  expect(mockLogout).toHaveBeenCalledWith("/account-deleted", "accountDeleted");
+  expect(mockLogout).toHaveBeenCalledWith("/account-deleted?photos=KEEP", "accountDeleted");
 });
 
 // The account may still be there: saying "deleted" could be false, and saying nothing could pass for it.
@@ -205,14 +205,14 @@ test.each([
   if (firstAnswer) {
     mockDelete.mockRejectedValueOnce(firstAnswer);
     await act(async () => {
-      result.current.onDelete();
+      result.current.ask.onConfirm();
     });
   }
   alert.mockClear();
 
   mockDelete.mockRejectedValueOnce(refusedWith("UNAUTHORIZED"));
   await act(async () => {
-    result.current.onDelete();
+    result.current.ask.onConfirm();
   });
   expect(mockLogout).not.toHaveBeenCalled();
   expect(alert).toHaveBeenCalledTimes(1);
@@ -227,14 +227,14 @@ test("a failed delete says so, stays signed in and can be tried again", async ()
   const { result } = await render();
   await act(() => result.current.onChoosePhotos("KEEP"));
   await act(async () => {
-    result.current.onDelete();
+    result.current.ask.onConfirm();
   });
   expect(alert).toHaveBeenCalledWith("Couldn’t delete your account", undefined);
   expect(mockLogout).not.toHaveBeenCalled();
   expect(result.current.isDeleting).toBe(false);
 
   await act(async () => {
-    result.current.onDelete();
+    result.current.ask.onConfirm();
   });
   expect(mockDelete).toHaveBeenCalledTimes(2);
   expect(mockLogout).toHaveBeenCalledTimes(1);
@@ -246,8 +246,8 @@ test("a second tap while deleting is ignored", async () => {
   const { result } = await render();
   await act(() => result.current.onChoosePhotos("DELETE"));
   await act(async () => {
-    result.current.onDelete();
-    result.current.onDelete();
+    result.current.ask.onConfirm();
+    result.current.ask.onConfirm();
   });
   expect(mockDelete).toHaveBeenCalledTimes(1);
   await act(async () => finish());
@@ -258,13 +258,13 @@ test("stays deleting while Auth0 clears the session, so the leader can't be pres
   const { result } = await render();
   await act(() => result.current.onChoosePhotos("KEEP"));
   await act(async () => {
-    result.current.onDelete();
+    result.current.ask.onConfirm();
   });
   expect(mockLogout).toHaveBeenCalledTimes(1);
   expect(result.current.isDeleting).toBe(true);
 
   await act(async () => {
-    result.current.onDelete();
+    result.current.ask.onConfirm();
   });
   expect(mockDelete).toHaveBeenCalledTimes(1);
 });
@@ -274,10 +274,99 @@ test("still says a delete failed after the screen was left, so it can't pass for
   mockDelete.mockReturnValueOnce(new Promise((_resolve, reject) => (fail = reject)));
   const { result, unmount } = await render();
   await act(() => result.current.onChoosePhotos("KEEP"));
-  await act(() => result.current.onDelete());
+  await act(() => result.current.ask.onConfirm());
   await unmount();
 
   await act(async () => fail(toApiError({ request: {} })));
 
   expect(alert).toHaveBeenCalledWith("Couldn’t delete your account", undefined);
+});
+
+describe("the question before it", () => {
+  const ask = async (choice: "KEEP" | "DELETE" = "KEEP") => {
+    const { result } = await render();
+    await act(() => result.current.onChoosePhotos(choice));
+    await act(() => result.current.onDelete());
+    return result;
+  };
+
+  test("opens with a choice made, and neither that nor closing it sends anything", async () => {
+    const { result } = await render();
+    await act(() => result.current.onDelete());
+    expect(result.current.ask.visible).toBe(false);
+
+    await act(() => result.current.onChoosePhotos("KEEP"));
+    await act(() => result.current.onDelete());
+    expect(result.current.ask.visible).toBe(true);
+    await act(() => result.current.ask.onClose());
+    expect(result.current.ask.visible).toBe(false);
+    expect(result.current.photos).toBe("KEEP");
+    expect(mockDelete).not.toHaveBeenCalled();
+    expect(mockLogout).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["KEEP", "The photos you added stay in their events until each one closes, without your name."],
+    ["DELETE", "Every photo you added is removed for everyone."],
+  ] as const)("says what happens to the photos with %s", async (choice, photos) => {
+    mockPreview = { isError: false, data: { events: [preview("e1", "Nadia turns 30", "HANDED_OVER")] } };
+    expect((await ask(choice)).current.ask.body).toBe(`${photos} This can’t be undone.`);
+  });
+
+  test.each([
+    ["one", { events: [preview("e2", "Picnic, just me", "DELETED")] }, "Picnic, just me is deleted with its photos."],
+    [
+      "more",
+      { events: [preview("a", "A", "DELETED"), preview("b", "B", "HANDED_OVER"), preview("c", "C", "DELETED")] },
+      "2 events are deleted with their photos.",
+    ],
+    ["not known", undefined, "Events with no one else in them are deleted with their photos."],
+  ])("names what goes with it: %s", async (_case, data, sentence) => {
+    mockPreview = { isError: !data, data };
+    expect((await ask()).current.ask.body).toContain(sentence);
+  });
+
+  test("doesn't count events from the other choice's answer", async () => {
+    mockPreview = { ...mockPreview, isPlaceholderData: true };
+    expect((await ask("DELETE")).current.ask.body).toContain("Events with no one else in them are deleted");
+  });
+
+  test("stays open while the account is being deleted, whatever is pressed", async () => {
+    let finish!: () => void;
+    mockDelete.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    const result = await ask();
+    await act(async () => result.current.ask.onConfirm());
+    await act(() => result.current.ask.onClose());
+    expect(result.current.ask.visible).toBe(true);
+    await act(async () => finish());
+    // Gone before the page it stands on is.
+    expect(result.current.ask.visible).toBe(false);
+  });
+
+  test("stays after a failure, to try again", async () => {
+    mockDelete.mockRejectedValueOnce(failedPartWay());
+    const result = await ask();
+    await act(async () => result.current.ask.onConfirm());
+    expect(result.current.ask.visible).toBe(true);
+    await act(async () => result.current.ask.onConfirm());
+    expect(mockDelete.mock.calls).toEqual([["KEEP"], ["KEEP"]]);
+    expect(mockLogout).toHaveBeenCalledTimes(1);
+  });
+
+  test.each(["UNAUTHORIZED", "ACCOUNT_DELETION_IN_PROGRESS"])("closes when the session ends (%s)", async (code) => {
+    mockDelete.mockRejectedValueOnce(refusedWith(code));
+    const result = await ask();
+    await act(async () => result.current.ask.onConfirm());
+    expect(result.current.ask.visible).toBe(false);
+  });
+});
+
+test("after two different choices the last page isn't told one: the first may be the one used", async () => {
+  mockDelete.mockRejectedValueOnce(failedPartWay());
+  const { result } = await render();
+  await act(() => result.current.onChoosePhotos("DELETE"));
+  await act(async () => result.current.ask.onConfirm());
+  await act(() => result.current.onChoosePhotos("KEEP"));
+  await act(async () => result.current.ask.onConfirm());
+  expect(mockLogout).toHaveBeenCalledWith("/account-deleted", "accountDeleted");
 });
