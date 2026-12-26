@@ -283,6 +283,53 @@ test("a blank name stays in the sheet and says why", async () => {
 
   expect(await screen.findByText("Give the event a name")).toBeOnTheScreen();
   expect(mockUpdate).not.toHaveBeenCalled();
+
+  await user.paste(screen.getByLabelText("Event name"), "Weekend picnic");
+  await user.press(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
+});
+
+test("a second Return while the name is being saved doesn't open the field again", async () => {
+  await renderScreen(buildEvent({ galleryState: "UPCOMING" }));
+  const saving = deferred<unknown>();
+  mockUpdate.mockReturnValue(saving.promise);
+  const user = userEvent.setup();
+
+  await user.press(await screen.findByRole("button", { name: "Name, Weekend meetup" }));
+  const field = await screen.findByLabelText("Event name");
+  await user.paste(field, "Weekend picnic");
+  // Not `fireEvent`: it would wait for the save to end.
+  const pressReturn = () => act(async () => void field.props.onSubmitEditing());
+  await pressReturn();
+  await pressReturn();
+
+  // What is typed now would be gone when the sheet closes, so the field doesn't take it.
+  await user.paste(field, "Typed too late");
+  expect(field).toHaveDisplayValue("Weekend picnic");
+  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+
+  await act(async () => saving.resolve({ data: { data: buildEvent({ title: "Weekend picnic" }) } }));
+  await waitFor(() => expect(screen.queryByLabelText("Event name")).toBeNull());
+  expect(mockUpdate).toHaveBeenCalledTimes(1);
+});
+
+test("a description that couldn't be saved keeps its line breaks, and they are saved the next time", async () => {
+  await renderScreen(buildEvent({ galleryState: "UPCOMING" }));
+  mockUpdate.mockRejectedValueOnce(new Error("offline"));
+  const user = userEvent.setup();
+
+  await user.press(await screen.findByRole("button", { name: "Description, An afternoon with friends" }));
+  await user.paste(await screen.findByLabelText("Description, optional"), "Upstairs\nBring a jacket\n");
+  await user.press(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText("Couldn’t update the description. Try again.")).toBeOnTheScreen();
+  expect(screen.getByLabelText("Description, optional")).toHaveDisplayValue("Upstairs\nBring a jacket\n");
+
+  await user.press(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(mockUpdate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ body: { description: "Upstairs\nBring a jacket" } }),
+    ),
+  );
 });
 
 test("closing the sheet drops the draft", async () => {
