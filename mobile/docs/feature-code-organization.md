@@ -327,3 +327,8 @@ means" on a suspended event open the website's page in the in-app browser
 (`expo-web-browser`) through `openLegalPage` in `lib/website.ts`. That file
 holds the website's base URL (`WEBSITE_URL`) and the path of each page. The
 site serves English only, so links use `/en` whatever the app's language.
+
+Contact us on the account screen and the address on the suspended screen start
+an email through `useContactUs`. The addresses are in `CONTACT_EMAILS` in the
+same file and match `landing/src/lib/contacts.ts`. A phone without a mail app
+gets the address copied.
