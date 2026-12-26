@@ -1,4 +1,4 @@
-import { mockSharePhotos } from "../testing/native-mocks";
+import { mockSafeAreaInsets, mockSharePhotos } from "../testing/native-mocks";
 // The integration harness supplies the real data provider and observes native services.
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider, focusManager, onlineManager } from "@tanstack/react-query";
@@ -298,6 +298,7 @@ const saveAll = async (user: ReturnType<typeof userEvent.setup>, { includeMine =
 };
 
 beforeEach(() => {
+  mockSafeAreaInsets.mockReset();
   mockUser = { id: "user-1" };
   mockAwake.clear();
   mockParams = { id: "event-1" };
@@ -1157,6 +1158,33 @@ describe("closed (07.9)", () => {
     await user.press(screen.getByRole("button", { name: "People" }));
 
     expect(mockPush).toHaveBeenCalledWith("/events/event-1/people");
+  });
+
+  test("places the arrival note and notice above the Leave button and bottom safe area without overlapping", async () => {
+    mockSafeAreaInsets.mockReturnValue({ top: 0, bottom: 48, left: 0, right: 0 });
+    mockParams = { id: "event-1", arrival: "already" };
+    await renderScreen({ event: closedEvent(), participants: [organizer, participant] });
+
+    const arrival = await screen.findByRole("alert");
+    expect(arrival.parent).toHaveStyle({ bottom: 48 + 88 });
+
+    mockFindOne.mockRejectedValueOnce(createApiError("Server error", { status: 500 }));
+    await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
+
+    const noticeText = await screen.findByText("Couldn’t refresh. Pull to try again.");
+    expect(noticeText.parent?.parent).toHaveStyle({ bottom: 48 + 88 + 64 });
+  });
+
+  test("places a lone notice on a closed event above the Leave button and bottom safe area", async () => {
+    mockSafeAreaInsets.mockReturnValue({ top: 0, bottom: 48, left: 0, right: 0 });
+    await renderScreen({ event: closedEvent(), participants: [organizer, participant] });
+    await screen.findByText("Closed Mon, 21 Sep");
+
+    mockFindOne.mockRejectedValueOnce(createApiError("Server error", { status: 500 }));
+    await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
+
+    const noticeText = await screen.findByText("Couldn’t refresh. Pull to try again.");
+    expect(noticeText.parent?.parent).toHaveStyle({ bottom: 48 + 88 });
   });
 });
 
