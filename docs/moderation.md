@@ -569,7 +569,7 @@ An organizer removes a member either with `DELETE /events/:eventId/participants/
 
    | `photos`         | Effect                                                                                                                                                                                       |
    | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-   | `KEEP` (default) | They stay in the event, still credited to the member, until the gallery closes ([photos-architecture.md](./photos-architecture.md) §9)                                                       |
+   | `KEEP` (default) | They stay until the gallery closes ([photos-architecture.md](./photos-architecture.md) §9). The API still credits the member; the app shows no name for someone who left                     |
    | `DELETE`         | Every photo they uploaded to the event is deleted. Reported ones keep their evidence and their reports follow §3, and the objects are purged after the commit (`event.member.photos_purged`) |
 
    It is a query parameter on the participant route (`?photos=DELETE`) and a body field on `PATCH /reports/:reportId`, where it is only valid with `REMOVE_MEMBER` (400 otherwise).
