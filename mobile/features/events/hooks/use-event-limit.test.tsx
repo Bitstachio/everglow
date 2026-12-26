@@ -4,9 +4,10 @@ import { buildEvent } from "../testing/fixtures";
 import type { Event, UserLimitsResponseDto } from "../types";
 import { useEventLimit } from "./use-event-limit";
 
-let mockEvents: Event[] = [];
+let mockEvents: Event[] | undefined = [];
+let mockFetching = false;
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: { id: "user-1" } }) }));
-jest.mock("../api/queries", () => ({ useEventsQuery: () => ({ data: mockEvents }) }));
+jest.mock("../api/queries", () => ({ useEventsQuery: () => ({ data: mockEvents, isFetching: mockFetching }) }));
 
 const party = buildEvent({
   id: "party",
@@ -37,11 +38,12 @@ const limits = (overrides: Partial<UserLimitsResponseDto> = {}): UserLimitsRespo
   ...overrides,
 });
 
-const run = (data: UserLimitsResponseDto | undefined, hitLimit = false) =>
-  renderHook(() => useEventLimit(data, hitLimit), { wrapper: I18nProvider });
+const run = (data: UserLimitsResponseDto | undefined, hitLimit = false, isReading = false) =>
+  renderHook(() => useEventLimit(data, { hitLimit, isReading }), { wrapper: I18nProvider });
 
 beforeEach(() => {
   mockEvents = [party, wedding, joined];
+  mockFetching = false;
 });
 
 test("has nothing to say while there is room, or no limit", async () => {
@@ -90,4 +92,25 @@ test("reads the numbers from the plan, never from the app", async () => {
 test("believes a refused create over limits read earlier", async () => {
   const { result } = await run(limits({ usage: { activeEvents: 1 } }), true);
   expect(result.current?.edge).toBe("Free plan · 1 of 2 running");
+});
+
+test("says how many events you are no longer in still count", async () => {
+  expect((await run(limits())).result.current?.left).toBeNull();
+
+  mockEvents = [party, joined];
+  expect((await run(limits())).result.current?.left).toBe(
+    "One event you’re no longer in still counts until it closes.",
+  );
+  mockEvents = [joined];
+  expect((await run(limits())).result.current?.left).toBe("2 events you’re no longer in still count until they close.");
+});
+
+test("counts no left events until both the list and the limits are read", async () => {
+  mockEvents = [joined];
+  expect((await run(limits(), false, true)).result.current?.left).toBeNull();
+  mockFetching = true;
+  expect((await run(limits())).result.current?.left).toBeNull();
+  mockFetching = false;
+  mockEvents = undefined;
+  expect((await run(limits())).result.current?.left).toBeNull();
 });

@@ -9,7 +9,7 @@ type EventLimitReachedProps = {
   /** "Limit reached." */
   title: string;
   /** What the plan runs, and which event frees a spot and when. */
-  body: ReactNode;
+  body: string;
   /** An event card for each event in use. */
   children: ReactNode;
 };
