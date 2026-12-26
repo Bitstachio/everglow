@@ -63,7 +63,16 @@ export const ClosedEvent = ({
       <ScrollView
         className="flex-1"
         contentContainerClassName="pb-8"
-        refreshControl={<RefreshControl testID="event-detail-refresh" refreshing={refreshing} onRefresh={onRefresh} />}
+        refreshControl={
+          <RefreshControl
+            testID="event-detail-refresh"
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colorTokens.text}
+            colors={[colorTokens.text]}
+            progressBackgroundColor={colorTokens.sheet}
+          />
+        }
       >
         <View className="gap-2.5 px-5 pt-4">
           <Display className="text-text-2">{event.title}</Display>

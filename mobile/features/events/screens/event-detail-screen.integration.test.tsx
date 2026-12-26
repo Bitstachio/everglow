@@ -19,6 +19,7 @@ import UploadsScreen from "./uploads-screen";
 import { addToQueue, activateUploadQueues, getQueue, OFFLINE_QUEUE_LIMIT } from "../lib/upload-queue";
 import { runAccountCleared } from "@/lib/account-cleared";
 import { makeQueryClient } from "@/lib/query/client";
+import { colorTokens } from "@/theme/tokens";
 
 const mockFindOne = jest.fn();
 const mockListPhotos = jest.fn();
@@ -2881,6 +2882,17 @@ test("pull-to-refresh reloads the roll", async () => {
   await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
   pending.resolve({ data: { data: openEvent({ title: "Refreshed meetup" }) } });
   expect(await screen.findByText("Refreshed meetup")).toBeOnTheScreen();
+});
+
+test.each([
+  ["open", openEvent()],
+  ["closed", openEvent({ galleryState: "CLOSED" })],
+])("styles the %s event pull-to-refresh spinner for the dark theme", async (_state, event) => {
+  await renderScreen({ event });
+  const refresh = await screen.findByTestId("event-detail-refresh");
+  expect(refresh).toHaveProp("tintColor", colorTokens.text);
+  expect(refresh).toHaveProp("colors", [colorTokens.text]);
+  expect(refresh).toHaveProp("progressBackgroundColor", colorTokens.sheet);
 });
 
 test("the focused tray keeps uploaded rows through refresh, then navigation starts a fresh visit", async () => {

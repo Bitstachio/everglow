@@ -6,6 +6,7 @@ import { FilmGrain } from "@/components/ui/film-grain";
 import { FilterButton } from "@/components/ui/filter-button";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
+import { colorTokens } from "@/theme/tokens";
 import { useTranslation } from "react-i18next";
 import { memo, type ReactNode } from "react";
 import { Pressable, RefreshControl, View } from "react-native";
@@ -208,7 +209,16 @@ const EventsScreen = () => {
         itemLayoutAnimation={moving ? CLOSE_UP : undefined}
         initialNumToRender={8}
         windowSize={5}
-        refreshControl={<RefreshControl testID="home-refresh" refreshing={isRefreshing} onRefresh={onRefresh} />}
+        refreshControl={
+          <RefreshControl
+            testID="home-refresh"
+            refreshing={isRefreshing}
+            onRefresh={onRefresh}
+            tintColor={colorTokens.text}
+            colors={[colorTokens.text]}
+            progressBackgroundColor={colorTokens.sheet}
+          />
+        }
       />
 
       <View className="gap-3 px-5 pb-1">

@@ -7,9 +7,19 @@ import { createApiError, createConnectionError } from "@/lib/api/errors";
 import { screen, userEvent, waitFor } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { buildEvent, buildParticipant, buildPhoto } from "@/features/events/testing/fixtures";
+import { colorTokens } from "@/theme/tokens";
 import type { ReportResponseDto } from "../types";
 import ReportCheckScreen from "./report-check-screen";
 import ReportsScreen from "./reports-screen";
+
+// React Native's default mock discards props; retain the native event boundary.
+jest.mock("react-native/Libraries/Components/RefreshControl/RefreshControl", () => {
+  const { View } = jest.requireActual("react-native");
+  return {
+    __esModule: true,
+    default: (props: import("react-native").RefreshControlProps) => <View testID="reports-refresh" {...props} />,
+  };
+});
 
 const mockParams = jest.fn();
 const mockRouter = { back: jest.fn(), canGoBack: () => true, replace: jest.fn(), navigate: jest.fn() };
@@ -457,4 +467,15 @@ test("two quick taps decide once", async () => {
   await pressTwice(await screen.findByRole("button", { name: "Keep it, it’s fine" }));
   await waitFor(() => expect(mockResolve).toHaveBeenCalled());
   expect(mockResolve).toHaveBeenCalledTimes(1);
+});
+
+test("styles the reports pull-to-refresh spinner for the dark theme", async () => {
+  mockParams.mockReturnValue({ id: "event-1" });
+  mockListReports.mockImplementation(() => listed([]));
+  await renderWithClient(<ReportsScreen />);
+
+  const refresh = await screen.findByTestId("reports-refresh");
+  expect(refresh).toHaveProp("tintColor", colorTokens.text);
+  expect(refresh).toHaveProp("colors", [colorTokens.text]);
+  expect(refresh).toHaveProp("progressBackgroundColor", colorTokens.sheet);
 });
