@@ -955,6 +955,11 @@ describe("closed (07.9)", () => {
     expect(screen.queryByText(/^Event ended early/)).toBeNull();
   });
 
+  test("a closed event still shows its description", async () => {
+    await renderScreen({ event: { ...closedEvent(), description: "Cake at eight." }, participants: [organizer] });
+    expect(await screen.findByText("Cake at eight.")).toBeOnTheScreen();
+  });
+
   test("a closed roll's sole organizer alone gets Delete and no Leave", async () => {
     await renderScreen({ event: closedEvent(), participants: [organizer] });
     await userEvent.setup().press(await screen.findByRole("button", { name: "Event menu" }));

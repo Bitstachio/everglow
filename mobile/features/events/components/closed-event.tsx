@@ -1,6 +1,6 @@
 import { DotsThree } from "phosphor-react-native";
 import { useTranslation } from "react-i18next";
-import { RefreshControl, ScrollView, View } from "react-native";
+import { RefreshControl, ScrollView, Text, View } from "react-native";
 import { AppIcon } from "@/components/ui/app-icon";
 import { Display } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
@@ -35,6 +35,7 @@ export const ClosedEvent = ({
 }: ClosedEventProps) => {
   const { t } = useTranslation(["event", "common"]);
   const removedOn = closedOn(event);
+  const description = event.description?.trim();
   const range = formatEventRange(event, event.galleryOpensAt, removedOn);
   return (
     <>
@@ -54,6 +55,7 @@ export const ClosedEvent = ({
       >
         <View className="gap-2.5 px-5 pt-6">
           <Display className="text-text-2">{event.title}</Display>
+          {description ? <Text className="font-sans text-body text-text">{description}</Text> : null}
           <EdgePrint>{event.deactivatedAt ? t("closed.edgeCut", { range }) : t("closed.edge", { range })}</EdgePrint>
         </View>
         <View className="mt-8 px-5">
