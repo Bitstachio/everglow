@@ -2,6 +2,7 @@ import { Button } from "@/components/ui/button";
 import { Display, Wordmark } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
+import { IndexRow } from "@/components/ui/index-row";
 import { ProfileCard } from "@/components/ui/profile-card";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { TopBar } from "@/components/ui/top-bar";
@@ -16,7 +17,7 @@ import { useAccountSuspendedScreen } from "../hooks/use-account-suspended-screen
  */
 const AccountSuspendedScreen = () => {
   const { t } = useTranslation("you");
-  const { card, isSigningOut, onSignOut, onDeleteAccount } = useAccountSuspendedScreen();
+  const { card, contactEmail, isSigningOut, onContactUs, onSignOut, onDeleteAccount } = useAccountSuspendedScreen();
 
   return (
     <SafeAreaView className="flex-1 bg-ground">
@@ -31,6 +32,10 @@ const AccountSuspendedScreen = () => {
             {t("suspended.title")}
           </Display>
           <Text className="mt-3 font-sans text-body text-text-2">{t("suspended.body")}</Text>
+        </View>
+        <View className="mt-9.5">
+          <Text className="mb-1 font-sans text-body text-text-2">{t("suspended.contactBody")}</Text>
+          <IndexRow label={t("suspended.contact")} value={contactEmail} preserveCase onPress={onContactUs} />
         </View>
       </ScrollView>
       <View className="gap-2.5 px-5 pb-1">

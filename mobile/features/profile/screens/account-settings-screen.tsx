@@ -41,6 +41,8 @@ const AccountSettingsScreen = () => {
     onOpenTerms,
     onOpenPrivacy,
     onOpenChildSafety,
+    contactEmail,
+    onContactUs,
     onSignOut,
     onCloseSignOut,
     onConfirmSignOut,
@@ -140,6 +142,7 @@ const AccountSettingsScreen = () => {
             <IndexGroup title={t("index.groups.about")}>
               <IndexRow label={t("index.terms")} onPress={onOpenTerms} />
               <IndexRow label={t("index.privacy")} onPress={onOpenPrivacy} />
+              <IndexRow label={t("index.contact")} value={contactEmail} preserveCase onPress={onContactUs} />
             </IndexGroup>
             <IndexGroup>
               <IndexRow action label={t("index.signOut")} onPress={onSignOut} />

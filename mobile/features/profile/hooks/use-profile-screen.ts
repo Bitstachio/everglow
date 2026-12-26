@@ -1,11 +1,12 @@
 import { useAuth } from "@/context/auth-context";
 import { socialProvider } from "@/lib/auth0-identity";
-import { openLegalPage } from "@/lib/website";
+import { CONTACT_EMAILS, openLegalPage } from "@/lib/website";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { useBlocksQuery, useMyLimitsQuery } from "../api/queries";
 import { useChangePassword } from "./use-change-password";
+import { useContactUs } from "./use-contact-us";
 import { useProfileCard } from "./use-profile-card";
 import { useProfileCardEdit } from "./use-profile-card-edit";
 
@@ -19,6 +20,7 @@ export const useProfileScreen = () => {
     onEditUsername: edit.editing ? undefined : edit.startUsername,
   });
   const { canChangePassword, isChangingPassword, handleChangePassword } = useChangePassword();
+  const contactUs = useContactUs();
   const [signOutVisible, setSignOutVisible] = useState(false);
   const { data: blocks } = useBlocksQuery();
   // A suspended account can only read itself; the API refuses its limits.
@@ -53,6 +55,8 @@ export const useProfileScreen = () => {
     onOpenTerms: () => void openLegalPage("terms"),
     onOpenPrivacy: () => void openLegalPage("privacy"),
     onOpenChildSafety: () => void openLegalPage("childSafety"),
+    contactEmail: CONTACT_EMAILS.hello,
+    onContactUs: () => void contactUs(CONTACT_EMAILS.hello),
     onSignOut: () => setSignOutVisible(true),
     onCloseSignOut: () => setSignOutVisible(false),
     onConfirmSignOut: () => {
