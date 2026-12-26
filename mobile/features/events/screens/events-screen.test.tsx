@@ -5,6 +5,8 @@ import { buildEvent } from "../testing/fixtures";
 import type { useEventsScreen } from "../hooks/use-events-screen";
 import EventsScreen from "./events-screen";
 
+// The cards read the upload queue; nothing uploads here.
+jest.mock("../api/upload-event-photos", () => ({ uploadEventPhotos: jest.fn() }));
 const mockCards: string[] = [];
 jest.mock("../components/event-card", () => {
   const { EventCard } = jest.requireActual<typeof import("../components/event-card")>("../components/event-card");
