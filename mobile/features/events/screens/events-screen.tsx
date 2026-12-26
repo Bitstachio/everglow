@@ -150,6 +150,8 @@ const EventsScreen = () => {
           accessibilityRole="button"
           accessibilityLabel={t("header.labCard")}
           onPress={onOpenCard}
+          hitSlop={4}
+          className="active:opacity-60"
         >
           <Avatar {...profileAvatar} size="header" />
         </Pressable>

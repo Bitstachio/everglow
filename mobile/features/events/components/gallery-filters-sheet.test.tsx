@@ -79,6 +79,17 @@ test("sets both ends of the range from the calendar, then applies them", async (
   expect(onApply).toHaveBeenCalledWith({ addedByIds: [], uploadedFrom: "2026-11-05", uploadedTo: "2026-11-09" });
 });
 
+test("the date fields and the days react while pressed", async () => {
+  const reacts = expect.stringContaining("active:");
+  const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+  await renderWithI18n(<Filters />);
+
+  expect(from()).toHaveProp("className", reacts);
+  expect(to()).toHaveProp("className", reacts);
+  await user.press(from());
+  expect(screen.getByRole("button", { name: "Thu, 5 Nov" })).toHaveProp("className", reacts);
+});
+
 test("only the days from the gallery's opening to today can be picked", async () => {
   const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
   await renderWithI18n(<Filters />);

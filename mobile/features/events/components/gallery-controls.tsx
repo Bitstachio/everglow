@@ -121,7 +121,7 @@ export const SaveEventDialog = ({
           accessibilityState={{ checked: includeMine }}
           accessibilityLabel={t("gallery.includeMine", { count: ownCount })}
           onPress={onToggle}
-          className="min-h-12 flex-row items-center gap-3 py-3"
+          className="min-h-12 flex-row items-center gap-3 py-3 active:opacity-60"
         >
           <View className="h-6 w-6 items-center justify-center border border-text">
             <EdgePrint>{includeMine ? "✓" : ""}</EdgePrint>

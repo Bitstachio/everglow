@@ -68,7 +68,7 @@ const DayCell = memo(({ time, state, onPick }: DayCellProps) => {
       accessibilityState={{ selected: state === "selected", disabled }}
       disabled={disabled}
       onPress={() => onPick(time)}
-      className={`h-9.5 w-1/7 items-center justify-center ${classes.cell}`.trim()}
+      className={`h-9.5 w-1/7 items-center justify-center active:opacity-60 ${classes.cell}`.trim()}
     >
       <Text className={`font-mono text-body ${classes.text}`}>{date.getDate()}</Text>
     </Pressable>
