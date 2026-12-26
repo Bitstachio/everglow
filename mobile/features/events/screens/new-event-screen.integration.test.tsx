@@ -197,6 +197,13 @@ test("names the roll, sets when it happens and the film, then opens it", async (
   await waitFor(() => expect(mockLimits).toHaveBeenCalledTimes(2));
 });
 
+test("a long name wraps while it is typed, and Return still goes on to the description", async () => {
+  await renderScreen();
+  const field = screen.getByLabelText("Event name");
+  expect(field).toHaveProp("multiline", true);
+  expect(field).toHaveProp("submitBehavior", "submit");
+});
+
 const whenField = (day: string) => screen.findByRole("button", { name: `When it starts: ${day}. Change` });
 const calendar = () => screen.queryByTestId("date-picker-months", { includeHiddenElements: true });
 
