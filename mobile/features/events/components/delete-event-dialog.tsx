@@ -6,7 +6,6 @@ import { Text } from "react-native";
 type DeleteEventDialogProps = {
   edge: string;
   body: string;
-  confirmLabel: string;
   /** Why the API refused, such as open reports or a review; the slip stays so it can be read. */
   error: string | null;
   isDeleting: boolean;
@@ -15,15 +14,7 @@ type DeleteEventDialogProps = {
 };
 
 /** Delete a closed roll for everyone: what goes, then Delete or Keep it. */
-export const DeleteEventDialog = ({
-  edge,
-  body,
-  confirmLabel,
-  error,
-  isDeleting,
-  onConfirm,
-  onKeep,
-}: DeleteEventDialogProps) => {
+export const DeleteEventDialog = ({ edge, body, error, isDeleting, onConfirm, onKeep }: DeleteEventDialogProps) => {
   const { t } = useTranslation("event");
 
   return (
@@ -35,7 +26,7 @@ export const DeleteEventDialog = ({
       ) : null}
       <Button
         testID="delete-event-confirm"
-        title={confirmLabel}
+        title={t("settings.deleteEvent.confirm")}
         variant="danger"
         onPress={onConfirm}
         isLoading={isDeleting}

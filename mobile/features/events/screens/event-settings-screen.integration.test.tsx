@@ -4,7 +4,7 @@ import "../testing/native-mocks";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 // eslint-disable-next-line no-restricted-imports
-import { Alert } from "react-native";
+import { Alert, Dimensions } from "react-native";
 import EventSettingsScreen from "./event-settings-screen";
 import { calendarDateString } from "../lib/new-event";
 import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
@@ -255,6 +255,9 @@ test("name opens in a sheet over settings and saves there", async () => {
   await user.press(await screen.findByRole("button", { name: "Name, Weekend meetup" }));
   const field = await screen.findByLabelText("Event name");
   expect(field).toHaveDisplayValue("Weekend meetup");
+  // A long name wraps, but stays one line of text: Return saves it.
+  expect(field).toHaveProp("multiline", true);
+  expect(field).toHaveProp("submitBehavior", "submit");
   expect(screen.getByText("Event settings", { includeHiddenElements: true })).toBeOnTheScreen();
   expect(mockNavigate).not.toHaveBeenCalled();
 
@@ -280,6 +283,68 @@ test("a blank name stays in the sheet and says why", async () => {
 
   expect(await screen.findByText("Give the event a name")).toBeOnTheScreen();
   expect(mockUpdate).not.toHaveBeenCalled();
+
+  await user.paste(screen.getByLabelText("Event name"), "Weekend picnic");
+  await user.press(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
+});
+
+test("a second Return while the name is being saved doesn't open the field again", async () => {
+  await renderScreen(buildEvent({ galleryState: "UPCOMING" }));
+  const saving = deferred<unknown>();
+  mockUpdate.mockReturnValue(saving.promise);
+  const user = userEvent.setup();
+
+  await user.press(await screen.findByRole("button", { name: "Name, Weekend meetup" }));
+  const field = await screen.findByLabelText("Event name");
+  await user.paste(field, "Weekend picnic");
+  // Not `fireEvent`: it would wait for the save to end.
+  const pressReturn = () => act(async () => void field.props.onSubmitEditing());
+  await pressReturn();
+  await pressReturn();
+
+  // What is typed now would be gone when the sheet closes, so the field doesn't take it.
+  await user.paste(field, "Typed too late");
+  expect(field).toHaveDisplayValue("Weekend picnic");
+  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+
+  await act(async () => saving.resolve({ data: { data: buildEvent({ title: "Weekend picnic" }) } }));
+  await waitFor(() => expect(screen.queryByLabelText("Event name")).toBeNull());
+  expect(mockUpdate).toHaveBeenCalledTimes(1);
+});
+
+test("on a short phone the description grows less, so Save stays above the keyboard", async () => {
+  const usual = Dimensions.get("window");
+  await renderScreen(buildEvent({ galleryState: "UPCOMING" }));
+  await userEvent.setup().press(await screen.findByRole("button", { name: "Description, An afternoon with friends" }));
+  const tallest = async (height: number) => {
+    await act(async () => Dimensions.set({ window: { ...usual, fontScale: 1, height } }));
+    return screen.getByLabelText("Description, optional").props.style.maxHeight;
+  };
+  try {
+    expect(await tallest(640)).toBeLessThan(await tallest(844));
+  } finally {
+    await act(async () => Dimensions.set({ window: usual }));
+  }
+});
+
+test("a description that couldn't be saved keeps its line breaks, and they are saved the next time", async () => {
+  await renderScreen(buildEvent({ galleryState: "UPCOMING" }));
+  mockUpdate.mockRejectedValueOnce(new Error("offline"));
+  const user = userEvent.setup();
+
+  await user.press(await screen.findByRole("button", { name: "Description, An afternoon with friends" }));
+  await user.paste(await screen.findByLabelText("Description, optional"), "Upstairs\nBring a jacket\n");
+  await user.press(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText("Couldn’t update the description. Try again.")).toBeOnTheScreen();
+  expect(screen.getByLabelText("Description, optional")).toHaveDisplayValue("Upstairs\nBring a jacket\n");
+
+  await user.press(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(mockUpdate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ body: { description: "Upstairs\nBring a jacket" } }),
+    ),
+  );
 });
 
 test("closing the sheet drops the draft", async () => {
@@ -304,6 +369,9 @@ test("a note saved blank is removed", async () => {
 
   await user.press(await screen.findByRole("button", { name: "Description, An afternoon with friends" }));
   expect(await screen.findByText("Leave it blank to remove it.")).toBeOnTheScreen();
+  // It can hold several sentences, so the field grows with them and takes line breaks.
+  expect(screen.getByLabelText("Description, optional")).toHaveProp("multiline", true);
+  expect(screen.getByLabelText("Description, optional")).toHaveProp("submitBehavior", "newline");
   await user.clear(screen.getByLabelText("Description, optional"));
   await user.press(screen.getByRole("button", { name: "Save" }));
 
@@ -671,7 +739,7 @@ describe("a closed roll", () => {
     // the sheet leaves the tree when its close animation ends, so take the
     // callback while the slip is open rather than racing that animation.
     const { onDismiss } = screen.getByTestId("delete-event-dialog").props as { onDismiss: () => void };
-    await user.press(screen.getByRole("button", { name: "Delete Lake weekend" }));
+    await user.press(screen.getByTestId("delete-event-confirm"));
 
     await waitFor(() => expect(mockRemove).toHaveBeenCalled());
     // Home only once the slip has gone: a dismissal while it is still open does nothing.
@@ -691,7 +759,7 @@ describe("a closed roll", () => {
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Delete the event" }));
     const { onDismiss } = (await screen.findByTestId("delete-event-dialog")).props as { onDismiss: () => void };
-    await user.press(screen.getByRole("button", { name: "Delete Lake weekend" }));
+    await user.press(screen.getByTestId("delete-event-confirm"));
     await waitFor(() => expect(mockRemove).toHaveBeenCalledTimes(1));
 
     mockInFront = false;
@@ -708,7 +776,7 @@ describe("a closed roll", () => {
     await renderScreen(closed());
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Delete the event" }));
-    await user.press(await screen.findByRole("button", { name: "Delete Lake weekend" }));
+    await user.press(await screen.findByTestId("delete-event-confirm"));
 
     expect(await screen.findByText(/reports waiting for a decision/)).toBeOnTheScreen();
     expect(mockReplace).not.toHaveBeenCalled();
