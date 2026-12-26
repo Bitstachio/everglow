@@ -1,4 +1,5 @@
 import { ArrowMark } from "@/components/ui/arrow-mark";
+import { MaxTextScale } from "@/constants/text-scale";
 import { colorTokens } from "@/theme/tokens";
 import { type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -33,10 +34,16 @@ export const PaperField = ({ label, value, lead = false }: { label: string; valu
   <View
     className={`border-b border-paper-rule pb-1 pt-2.5 ${lead ? "flex-col gap-0.5" : "flex-row items-baseline gap-3"}`}
   >
-    <Text className={`font-mono text-edge-print uppercase text-paper-ink-2 ${lead ? "" : "w-28"}`.trim()}>{label}</Text>
+    <Text
+      maxFontSizeMultiplier={MaxTextScale.bar}
+      className={`font-mono text-edge-print uppercase text-paper-ink-2 ${lead ? "" : "w-28"}`.trim()}
+    >
+      {label}
+    </Text>
     <Text
       className={`font-hand text-ink-blue ${lead ? "text-filled-in-name" : "flex-1 text-filled-in"}`}
       numberOfLines={lead ? 2 : 1}
+      maxFontSizeMultiplier={lead ? MaxTextScale.bigName : MaxTextScale.bar}
     >
       {value ?? " "}
     </Text>

@@ -1,3 +1,4 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import { type ReactNode } from "react";
 import { Text, type TextProps } from "react-native";
 
@@ -50,14 +51,11 @@ export const Display = ({
   </Text>
 );
 
-/** Large text stops here for the name: the header has a fixed height, and what stands beside it must stay on the screen. */
-const WORDMARK_MAX_SCALE = 1.4;
-
 /** The name alone, in the header. No mark beside it. `paper` prints it in ink. */
 export const Wordmark = ({ tone = "ground" }: Pick<DisplayProps, "tone">) => (
   <Text
     accessibilityRole="header"
-    maxFontSizeMultiplier={WORDMARK_MAX_SCALE}
+    maxFontSizeMultiplier={MaxTextScale.bar}
     className={`font-display text-wordmark ${TONE_CLASSES[tone].title}`}
   >
     Everglow
