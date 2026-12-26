@@ -302,7 +302,9 @@ describe("Refusals", () => {
     mockPreview.mockImplementation(() => refused(404, "NOT_FOUND"));
     await renderScreen();
 
-    expect(await screen.findByText("This invite doesn’t open. Ask whoever sent it for a new one.")).toBeOnTheScreen();
+    expect(
+      await screen.findByText("This invite doesn’t open. Try again later, or ask whoever sent it for a new one."),
+    ).toBeOnTheScreen();
     expect(stampText("Not valid")).toBeOnTheScreen();
     expect(screen.getByRole("header", { name: "Invite" })).toBeOnTheScreen();
     // Nothing is filled in on an invite that doesn't open.
@@ -585,7 +587,9 @@ describe("Not signed in yet", () => {
     mockRouter.canGoBack.mockReturnValue(false);
     await renderScreen();
 
-    expect(await screen.findByText("This invite doesn’t open. Ask whoever sent it for a new one.")).toBeOnTheScreen();
+    expect(
+      await screen.findByText("This invite doesn’t open. Try again later, or ask whoever sent it for a new one."),
+    ).toBeOnTheScreen();
     expect(stampText("Not valid")).toBeOnTheScreen();
     expect(mockPublicInvite).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("button", { name: "Create an account" })).not.toBeOnTheScreen();
