@@ -10,6 +10,8 @@ type BlockDialogProps = {
   /** Who organizes the event this opens in: an organizer still sees everyone's photos there. */
   youOrganize: boolean;
   theyOrganize: boolean;
+  /** The event is closed or suspended: nobody sees photos there, organizers included. */
+  photosGone: boolean;
   busy: boolean;
   /** Why the last attempt failed, so Block can be tried again. */
   error?: string | null;
@@ -17,7 +19,12 @@ type BlockDialogProps = {
   onCancel: () => void;
 };
 
-const titleKey = (youOrganize: boolean, theyOrganize: boolean) => {
+const titleKey = ({
+  youOrganize,
+  theyOrganize,
+  photosGone,
+}: Pick<BlockDialogProps, "youOrganize" | "theyOrganize" | "photosGone">) => {
+  if (photosGone) return "block.title";
   if (youOrganize) return theyOrganize ? "block.titleBothOrganize" : "block.titleYouOrganize";
   return theyOrganize ? "block.titleTheyOrganize" : "block.title";
 };
@@ -30,6 +37,7 @@ export const BlockDialog = ({
   name,
   youOrganize,
   theyOrganize,
+  photosGone,
   busy,
   error,
   onConfirm,
@@ -38,7 +46,11 @@ export const BlockDialog = ({
   const { t } = useTranslation(["report", "common"]);
   const first = firstName(name) || name;
   return (
-    <DialogCard edge={t("block.edge", { name })} title={t(titleKey(youOrganize, theyOrganize))} body={t("block.body")}>
+    <DialogCard
+      edge={t("block.edge", { name })}
+      title={t(titleKey({ youOrganize, theyOrganize, photosGone }))}
+      body={t("block.body")}
+    >
       {error ? (
         <Text accessibilityRole="alert" className="font-sans text-body text-pencil">
           {error}

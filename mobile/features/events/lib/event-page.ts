@@ -40,6 +40,10 @@ export const eventStatus = (event: Pick<EventResponseDto, "status" | "gallerySta
   return event.galleryState === "UPCOMING" ? "upcoming" : "open";
 };
 
+/** Nobody sees the event's photos, organizers included. An upcoming event isn't gone: its photos are still to come. */
+export const photosGone = (event: Pick<EventResponseDto, "status" | "galleryState">): boolean =>
+  event.galleryState === "CLOSED" || event.status === "SUSPENDED";
+
 export const eventStage = (
   event: Pick<EventResponseDto, "status" | "galleryState">,
   frameCount: number,

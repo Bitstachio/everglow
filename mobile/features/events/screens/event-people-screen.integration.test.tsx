@@ -147,6 +147,24 @@ test.each([
 });
 
 test.each([
+  { state: "a closed event", event: { galleryState: "CLOSED" }, title: "You won’t see each other’s photos." },
+  { state: "a suspended event", event: { status: "SUSPENDED" }, title: "You won’t see each other’s photos." },
+  {
+    state: "an upcoming event",
+    event: { galleryState: "UPCOMING" },
+    title: "You’ll still see each other’s photos here.",
+  },
+] as const)("blocking another organizer says what is true in $state", async ({ event, title }) => {
+  mockFindOne.mockResolvedValue({ data: { data: buildEvent({ accessLevel: "ORGANIZER", ...event }) } });
+  mockGetParticipants.mockResolvedValue({ data: { data: [organizer, { ...grace, accessLevel: "ORGANIZER" }] } });
+  await renderScreen();
+  const user = userEvent.setup();
+  await user.press(await screen.findByRole("button", { name: /Grace Hopper/ }));
+  await user.press(await screen.findByRole("button", { name: "Block" }));
+  expect(screen.getByRole("header", { name: title })).toBeOnTheScreen();
+});
+
+test.each([
   { label: "blocking", action: /^Block/ },
   { label: "removing", action: /^Remove/ },
 ])("cancelling $label closes the sheet instead of returning to the person menu", async ({ action }) => {

@@ -30,6 +30,7 @@ import {
   hasOpened,
   memberRole,
   eventStage,
+  photosGone,
   galleryPhotos,
   sameNumbersTotal,
   type EventSheet,
@@ -568,6 +569,7 @@ export const useEventDetailScreen = () => {
           name: blockTarget.name,
           youOrganize: role === "organizer",
           theyOrganize: blockTarget.theyOrganize,
+          photosGone: event !== null && photosGone(event),
           busy: blockMutation.isPending,
           error: blockError,
         }

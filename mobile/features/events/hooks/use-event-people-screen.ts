@@ -11,7 +11,7 @@ import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
 import { useRemoveEventParticipantMutation, useUpdateParticipantAccessMutation } from "../api/mutations";
 import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
-import { memberRole } from "../lib/event-page";
+import { memberRole, photosGone } from "../lib/event-page";
 import { inviteState, isFullOfPeople } from "../lib/invite-status";
 import type { AccessLevel, EventParticipantResponseDto, MemberPhotos } from "../types";
 
@@ -107,10 +107,7 @@ export const useEventPeopleScreen = () => {
     sheet: openSheet,
     person,
     // An organizer still sees the photos of someone they blocked.
-    showsPhotoCount:
-      event?.galleryState !== "CLOSED" &&
-      event?.status !== "SUSPENDED" &&
-      (role === "organizer" || !person?.isBlockedByCaller),
+    showsPhotoCount: !(event && photosGone(event)) && (role === "organizer" || !person?.isBlockedByCaller),
     draftAccess: draftAccess ?? person?.accessLevel ?? "PARTICIPANT",
     canChangeRole: canManagePerson,
     canRemovePerson: canManagePerson && person?.accessLevel !== "ORGANIZER",
@@ -122,6 +119,7 @@ export const useEventPeopleScreen = () => {
             name: person.name || t("event:people.unknown"),
             youOrganize: isOrganizer,
             theyOrganize: person.accessLevel === "ORGANIZER",
+            photosGone: event !== null && photosGone(event),
             busy: blockMutation.isPending,
             error: blockError,
           }
