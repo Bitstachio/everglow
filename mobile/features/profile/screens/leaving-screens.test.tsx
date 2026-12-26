@@ -127,6 +127,21 @@ describe("14.11 Delete account", () => {
     expect(screen.getByRole("button", { name: "Delete my account" })).toBeDisabled();
     expect(screen.getByRole("radio", { name: /^Leave them/ })).toBeDisabled();
   });
+
+  test("centers wrapped footer notes under the delete button", async () => {
+    await renderScreen(<DeleteAccountScreen />);
+    expect(screen.getByText("Choose what happens to your photos first")).toHaveProp(
+      "className",
+      expect.stringContaining("text-center"),
+    );
+
+    mockDeleteScreen.photos = "KEEP";
+    await renderScreen(<DeleteAccountScreen />);
+    expect(screen.getByText("Can’t be undone · sign-in is removed too")).toHaveProp(
+      "className",
+      expect.stringContaining("text-center"),
+    );
+  });
 });
 
 test("14.12 Deleted goes back to the start", async () => {
@@ -146,6 +161,16 @@ test("14.12 Deleted tells an Apple account where to remove Everglow from its App
       "Signed in with Apple? In Settings, open your Apple ID, then Sign in with Apple, and remove Everglow if it’s still there.",
     ),
   ).toBeOnTheScreen();
+});
+
+test("deleted confirmation scrolls its body above the pinned start button", async () => {
+  mockParams = { apple: "1" };
+  await renderScreen(<AccountDeletedScreen />);
+  const scroll = screen.getByTestId("account-deleted-scroll");
+  expect(scroll).toHaveProp("className", expect.stringContaining("flex-1"));
+  expect(scroll).toHaveProp("contentContainerClassName", expect.stringContaining("flex-grow"));
+  expect(scroll).toHaveProp("contentContainerClassName", expect.stringContaining("justify-center"));
+  expect(screen.getByRole("button", { name: "Back to the start" })).toBeOnTheScreen();
 });
 
 describe("14.13 Suspended account", () => {

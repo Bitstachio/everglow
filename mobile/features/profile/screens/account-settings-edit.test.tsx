@@ -281,3 +281,41 @@ test("a locked username stays on the card and explains when it opens", async () 
   expect(screen.getByText(/again on Tue, 15 Jun 2027/)).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: /Change to/ })).not.toBeOnTheScreen();
 });
+
+test("back and Android back stay locked while a username change is saving, so a failure still shows", async () => {
+  type Handler = Parameters<typeof BackHandler.addEventListener>[1];
+  const handlers = new Set<Handler>();
+  jest.spyOn(BackHandler, "addEventListener").mockImplementation((_event, handler) => {
+    handlers.add(handler);
+    return { remove: () => handlers.delete(handler) };
+  });
+  let failSave: (error: unknown) => void = () => undefined;
+  mockSave.mockReturnValue(new Promise<void>((_resolve, reject) => (failSave = reject)));
+
+  const actor = userEvent.setup();
+  await renderScreen();
+  await actor.press(screen.getByRole("button", { name: "Edit username" }));
+  const field = screen.getByLabelText("Username");
+  await actor.type(field, ".l");
+  await actor.press(screen.getByRole("button", { name: "Change to @ada.l" }));
+
+  await waitFor(() => expect(screen.getByRole("button", { name: "Change to @ada.l" })).toBeDisabled());
+
+  await actor.press(screen.getByRole("button", { name: "Back" }));
+  expect(screen.getByRole("header", { name: "Username" })).toBeOnTheScreen();
+  expect(field).toHaveDisplayValue("ada.l");
+
+  const results: (boolean | null | undefined)[] = [];
+  await act(async () => {
+    handlers.forEach((handler) => results.push(handler({} as Parameters<Handler>[0])));
+  });
+  expect(results).toEqual([true]);
+  expect(screen.getByRole("header", { name: "Username" })).toBeOnTheScreen();
+  expect(field).toHaveDisplayValue("ada.l");
+
+  await act(async () => failSave(createApiError("Server error", { status: 500 })));
+  expect(await screen.findByText("Something went wrong. Try again.")).toBeOnTheScreen();
+
+  await actor.press(screen.getByRole("button", { name: "Back" }));
+  expect(screen.getByRole("header", { name: "You" })).toBeOnTheScreen();
+});

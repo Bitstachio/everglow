@@ -1,7 +1,8 @@
 import "@/testing/photo-cropper-mock";
 import { renderWithI18n } from "@/testing/render";
-import { screen, userEvent } from "@testing-library/react-native";
+import { act, screen, userEvent } from "@testing-library/react-native";
 import type { ReactNode } from "react";
+import { BackHandler } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import AccountSettingsScreen from "./account-settings-screen";
 
@@ -45,12 +46,28 @@ const mockScreen = {
   isChangingPassword: false,
   signOutVisible: false,
   edit: {
-    editing: null,
+    editing: null as "username" | null,
+    opensOn: null as string | null,
+    displayName: "Ada Lovelace",
     cancel: jest.fn(),
     nameVisible: false,
     nameForm: { control: {}, formState: { isDirty: false, isSubmitting: false, errors: {} } },
     onSaveName: jest.fn(),
     cancelName: jest.fn(),
+    usernameForm: { control: {}, formState: { isDirty: false, isSubmitting: false, errors: {} } },
+    username: "ada",
+    usernameView: { kind: "idle" as const },
+    onLeaveUsername: jest.fn(),
+    usernameSaveError: undefined as string | undefined,
+    onSaveUsername: jest.fn(),
+    availability: {
+      status: "idle" as const,
+      username: "ada",
+      reason: null,
+      message: null,
+      canSubmit: false,
+      suggestions: [],
+    },
     hasAvatar: false,
     isUpdatingAvatar: false,
     onChangePhoto: jest.fn(),
@@ -94,6 +111,8 @@ beforeEach(() => {
   mockScreen.user = { id: "user-1" };
   mockScreen.isChangingPassword = false;
   mockScreen.signOutVisible = false;
+  mockScreen.edit.editing = null;
+  mockScreen.edit.usernameForm.formState.isSubmitting = false;
   mockScreen.edit.avatarCrop.photo = null;
 });
 
@@ -175,4 +194,26 @@ test("the sign-out slip names the account and says nothing is lost", async () =>
   expect(mockScreen.onConfirmSignOut).toHaveBeenCalledTimes(1);
   await user.press(screen.getByRole("button", { name: "Cancel" }));
   expect(mockScreen.onCloseSignOut).toHaveBeenCalledTimes(1);
+});
+
+test("back button and Android back do not cancel while username edit is submitting", async () => {
+  type Handler = Parameters<typeof BackHandler.addEventListener>[1];
+  const handlers = new Set<Handler>();
+  jest.spyOn(BackHandler, "addEventListener").mockImplementation((_event, handler) => {
+    handlers.add(handler);
+    return { remove: () => handlers.delete(handler) };
+  });
+
+  mockScreen.edit.editing = "username";
+  mockScreen.edit.usernameForm.formState.isSubmitting = true;
+  await renderScreen();
+
+  await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
+  const results: (boolean | null | undefined)[] = [];
+  await act(async () => {
+    handlers.forEach((handler) => results.push(handler({} as Parameters<Handler>[0])));
+  });
+
+  expect(results).toEqual([true]);
+  expect(mockScreen.edit.cancel).not.toHaveBeenCalled();
 });
