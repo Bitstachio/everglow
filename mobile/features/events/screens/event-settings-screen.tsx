@@ -75,7 +75,9 @@ const EventSettingsScreen = () => {
             onPress={screen.onOpenNote}
           />
           <IndexRow label={t("event:settings.when")} value={screen.whenValue} onPress={screen.onOpenWhen} />
-          <IndexRow label={t("event:settings.duration")} value={screen.filmValue} onPress={screen.onOpenFilm} />
+          {screen.filmValue ? (
+            <IndexRow label={t("event:settings.duration")} value={screen.filmValue} onPress={screen.onOpenFilm} />
+          ) : null}
           <IndexRow label={t("event:settings.storage")} value={screen.storageValue} />
           <IndexRow label={t("event:settings.invites")} value={screen.invitesValue} />
         </View>
