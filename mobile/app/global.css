@@ -46,6 +46,9 @@
   --color-paper-flap: #e2dbd0;
   /* The leader pressed (React Native has no hover). */
   --color-leader-pressed: #d4d4d4;
+  /* A control without its own fill while pressed, on the ground or a sheet, and on paper. */
+  --color-pressed: #2e2e2e;
+  --color-paper-pressed: #d3cabd;
 
   /*
    * One family per weight: custom fonts can't be bolded with fontWeight on

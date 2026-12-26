@@ -40,14 +40,14 @@ type ButtonProps = Omit<PressableProps, "children" | "style"> & {
 const VARIANT_CLASSES: Record<ButtonTone, Record<ButtonVariant, string>> = {
   ground: {
     primary: "min-h-14.5 rounded-leader bg-leader px-5 active:bg-leader-pressed",
-    secondary: "min-h-14.5 rounded-leader border border-outline bg-transparent px-5 active:bg-sheet",
-    danger: "min-h-14.5 rounded-leader border-2 border-text bg-transparent px-5 active:bg-sheet",
+    secondary: "min-h-14.5 rounded-leader border border-outline bg-transparent px-5 active:bg-pressed",
+    danger: "min-h-14.5 rounded-leader border-2 border-text bg-transparent px-5 active:bg-pressed",
     ghost: "min-h-11 bg-transparent px-2 active:opacity-60",
   },
   paper: {
     primary: "min-h-14.5 rounded-leader bg-paper-ink px-5 active:opacity-80",
-    secondary: "min-h-14.5 rounded-leader border border-paper-ink-2 bg-transparent px-5 active:bg-paper-flap",
-    danger: "min-h-14.5 rounded-leader border-2 border-paper-ink bg-transparent px-5 active:bg-paper-flap",
+    secondary: "min-h-14.5 rounded-leader border border-paper-ink-2 bg-transparent px-5 active:bg-paper-pressed",
+    danger: "min-h-14.5 rounded-leader border-2 border-paper-ink bg-transparent px-5 active:bg-paper-pressed",
     ghost: "min-h-11 bg-transparent px-2 active:opacity-60",
   },
 };

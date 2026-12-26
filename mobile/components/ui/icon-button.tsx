@@ -12,10 +12,10 @@ type IconButtonProps = Omit<PressableProps, "children"> & {
 };
 
 const TONE_CLASSES: Record<IconButtonTone, string> = {
-  // Soft white ring and dark sheet flash on the contact-sheet ground.
-  ground: "border-outline-soft active:bg-sheet",
-  // Paper-ink hairline and a slightly deeper paper flash on the invite.
-  paper: "border-paper-rule active:bg-paper-flap",
+  // Soft white ring, and a lighter fill while pressed, on the ground.
+  ground: "border-outline-soft active:bg-pressed",
+  // Paper-ink hairline, and a deeper paper while pressed, on the invite.
+  paper: "border-paper-rule active:bg-paper-pressed",
 };
 
 /**

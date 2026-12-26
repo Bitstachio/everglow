@@ -29,7 +29,7 @@ export const FilterButton = ({
     hitSlop={8}
     onPress={onPress}
     className={[
-      "h-9 flex-row items-center gap-1.5 rounded-paper border px-3 active:bg-sheet",
+      "h-9 flex-row items-center gap-1.5 rounded-paper border px-3 active:bg-pressed",
       active ? "border-text" : "border-outline-soft",
     ].join(" ")}
   >
