@@ -9,6 +9,7 @@ import { calendarDayIn } from "@/lib/time-zone";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useWindowDimensions } from "react-native";
 import { useUpdateEventMutation } from "../api/mutations";
 import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
 import { deleteWaitsFor } from "../lib/delete-event";
@@ -29,6 +30,7 @@ const ENVELOPE_COUNT_KEYS = [
 
 /** Roll settings for upcoming and open galleries. */
 export const useEventSettingsScreen = () => {
+  const { height: windowHeight } = useWindowDimensions();
   const { t } = useTranslation(["event", "create", "common"]);
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -309,7 +311,8 @@ export const useEventSettingsScreen = () => {
       ...textSheetProps("description", noteForm),
       testID: "edit-note-sheet",
       title: t("event:settings.editNote.title"),
-      maxLines: 5,
+      // On a short phone the keyboard leaves room for fewer lines above Save.
+      maxLines: windowHeight < 700 ? 3 : 5,
       lineBreaks: true,
       hint: t("event:settings.editNote.hint"),
       placeholder: t("event:settings.editNote.placeholder"),

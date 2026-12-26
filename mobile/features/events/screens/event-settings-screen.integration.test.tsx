@@ -4,7 +4,7 @@ import "../testing/native-mocks";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 // eslint-disable-next-line no-restricted-imports
-import { Alert } from "react-native";
+import { Alert, Dimensions } from "react-native";
 import EventSettingsScreen from "./event-settings-screen";
 import { calendarDateString } from "../lib/new-event";
 import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
@@ -311,6 +311,21 @@ test("a second Return while the name is being saved doesn't open the field again
   await act(async () => saving.resolve({ data: { data: buildEvent({ title: "Weekend picnic" }) } }));
   await waitFor(() => expect(screen.queryByLabelText("Event name")).toBeNull());
   expect(mockUpdate).toHaveBeenCalledTimes(1);
+});
+
+test("on a short phone the description grows less, so Save stays above the keyboard", async () => {
+  const usual = Dimensions.get("window");
+  await renderScreen(buildEvent({ galleryState: "UPCOMING" }));
+  await userEvent.setup().press(await screen.findByRole("button", { name: "Description, An afternoon with friends" }));
+  const tallest = async (height: number) => {
+    await act(async () => Dimensions.set({ window: { ...usual, fontScale: 1, height } }));
+    return screen.getByLabelText("Description, optional").props.style.maxHeight;
+  };
+  try {
+    expect(await tallest(640)).toBeLessThan(await tallest(844));
+  } finally {
+    await act(async () => Dimensions.set({ window: usual }));
+  }
 });
 
 test("a description that couldn't be saved keeps its line breaks, and they are saved the next time", async () => {
