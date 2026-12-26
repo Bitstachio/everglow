@@ -1,0 +1,149 @@
+# Offer the same commit staging just deployed to production.
+#
+# Starts only after "Deploy API to staging" succeeds on main. The job waits
+# for the api-production reviewer, then migrates, deploys, and checks that
+# the API answers. Set AWS_ROLE_ARN and AWS_REGION on api-production after
+# the production deploy role exists (infra/README.md).
+#
+# Stay on that role, for the same reason as the staging workflow: Copilot
+# assumes everglow-production-EnvManagerRole itself.
+name: Deploy API to production
+
+on:
+  workflow_run:
+    workflows: ["Deploy API to staging"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    name: Deploy
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    # One production deploy at a time. Finish the one in flight. On the job, not
+    # the workflow: a run skipped after a failed staging deploy must not take the
+    # place of a good one that is waiting.
+    concurrency:
+      group: deploy-api-production
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: api-production
+      url: https://api.everglow.social
+    steps:
+      - name: Check deploy settings
+        env:
+          AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+        run: |
+          test -n "$AWS_ROLE_ARN" || { echo "Set AWS_ROLE_ARN on the api-production environment (infra README)."; exit 1; }
+          test -n "$AWS_REGION" || { echo "Set AWS_REGION on the api-production environment (infra README)."; exit 1; }
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11.25.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: api/pnpm-lock.yaml
+
+      - name: Install API dependencies
+        working-directory: api
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Copilot
+        env:
+          COPILOT_VERSION: v1.34.1
+          # Of the Linux amd64 binary in that release. Change both together.
+          COPILOT_SHA256: 620117da1445bceffecc51d7e73d1798938c4b68a242dc4eadd056aa48467a65
+        run: |
+          set -euo pipefail
+          file="$RUNNER_TEMP/copilot"
+          curl -fsSL -o "$file" \
+            "https://github.com/aws/copilot-cli/releases/download/${COPILOT_VERSION}/copilot-linux-amd64-${COPILOT_VERSION}"
+          echo "$COPILOT_SHA256  $file" | sha256sum --check --strict
+          sudo install -m 0755 "$file" /usr/local/bin/copilot
+          copilot version
+
+      - name: Assume the GitHub deploy role
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: github-actions-api-production
+          role-skip-session-tagging: true
+
+      - name: Read the production database URL
+        id: database-url
+        run: |
+          value=$(aws ssm get-parameter \
+            --name /copilot/everglow/production/secrets/DATABASE_URL \
+            --with-decryption \
+            --query Parameter.Value \
+            --output text)
+          echo "::add-mask::$value"
+          delim="dburl_$(uuidgen | tr -d '-')"
+          echo "url<<${delim}" >> "$GITHUB_OUTPUT"
+          echo "$value" >> "$GITHUB_OUTPUT"
+          echo "$delim" >> "$GITHUB_OUTPUT"
+
+      - name: Apply database migrations
+        working-directory: api
+        env:
+          DATABASE_URL: ${{ steps.database-url.outputs.url }}
+        run: |
+          set -euo pipefail
+
+          db="$DATABASE_URL"
+
+          # Neon "-pooler" hosts can keep connections around and make advisory-lock
+          # acquisition flaky. Use the direct host for migrations when possible.
+          if [[ "$db" == *"-pooler."* ]]; then
+            db="${db//-pooler./.}"
+            echo "::add-mask::$db"
+            export DATABASE_URL="$db"
+            echo "Using direct Neon host (no pooler) for migrations."
+          fi
+
+          for i in 1 2 3 4 5; do
+            echo "Prisma migrate deploy (attempt $i/5)"
+            if pnpm exec prisma migrate deploy; then
+              exit 0
+            fi
+            if [[ "$i" == "5" ]]; then
+              exit 1
+            fi
+            sleep $((i * 5))
+          done
+
+      - name: Deploy the API
+        working-directory: api
+        env:
+          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          copilot svc deploy \
+            --app everglow \
+            --name api \
+            --env production \
+            --tag "$DEPLOY_SHA"
+
+      - name: Check production answers
+        run: |
+          for _ in 1 2 3 4 5 6; do
+            if curl -fsS --max-time 10 https://api.everglow.social/api/v2; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Production did not answer /api/v2."
+          exit 1
