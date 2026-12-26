@@ -24,11 +24,19 @@ export const PaperHead = ({ title, number }: { title: string; number?: string })
   </View>
 );
 
-/** A printed label with a value filled in by hand, on a ruled line. */
-export const PaperField = ({ label, value }: { label: string; value?: ReactNode }) => (
-  <View className="flex-row items-baseline gap-3 border-b border-paper-rule pb-1 pt-2.5">
-    <Text className="w-19 font-mono text-edge-print uppercase text-paper-ink-2">{label}</Text>
-    <Text className="flex-1 font-hand text-filled-in text-ink-blue" numberOfLines={1}>
+/**
+ * A printed label with a value filled in by hand, on a ruled line. With `lead`
+ * it's what the paper is about: large, under its label, on up to two lines.
+ */
+export const PaperField = ({ label, value, lead = false }: { label: string; value?: ReactNode; lead?: boolean }) => (
+  <View
+    className={`border-b border-paper-rule pb-1 pt-2.5 ${lead ? "flex-col gap-0.5" : "flex-row items-baseline gap-3"}`}
+  >
+    <Text className={`font-mono text-edge-print uppercase text-paper-ink-2 ${lead ? "" : "w-28"}`.trim()}>{label}</Text>
+    <Text
+      className={`font-hand text-ink-blue ${lead ? "text-filled-in-name" : "flex-1 text-filled-in"}`}
+      numberOfLines={lead ? 2 : 1}
+    >
       {value ?? " "}
     </Text>
   </View>
@@ -41,7 +49,7 @@ export const PaperBox = ({ checked }: { checked: boolean }) => (
 
 /**
  * An action printed on the paper, in the same mono type as the labels, in
- * ink. For the one thing a paper lets you do, such as the invite's Share link.
+ * ink. For an action that belongs to the paper itself, such as the invite's Reset.
  * Like `Button`, it marks only an action that goes somewhere.
  */
 export const PaperButton = ({
@@ -57,7 +65,7 @@ export const PaperButton = ({
   forward?: boolean;
   onPress: () => void;
   disabled?: boolean;
-  /** A secondary action under the main one, such as Reset under Share: in the paper's second ink. */
+  /** A rarely used action, such as Reset under the invite's QR code: in the paper's second ink. */
   quiet?: boolean;
   accessibilityLabel?: string;
 }) => (

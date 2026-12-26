@@ -13,7 +13,7 @@ type EventMenuProps = {
   canCut: boolean;
   /** Delete once it has closed, in Cut's place. */
   canDelete?: boolean;
-  /** Last organizer alone: Leave is hidden (End or Delete instead). */
+  /** Hidden for a last organizer alone (End or Delete instead), and on a closed event, whose page has the button. */
   canLeave?: boolean;
   /** Reports to check, for an organizer who can review them; left out hides the row. */
   reports?: { toCheck: number; onOpen: () => void };
@@ -80,7 +80,7 @@ export const EventMenu = ({
     <View testID="event-menu">
       <MenuAction first label={t("menuSheet.people")} icon={Users} onPress={onOpenPeopleList} />
       <MenuAction label={t("report:menu.reportEvent")} icon={Flag} onPress={onReportEvent} />
-      <MenuAction label={t("menuSheet.leave")} icon={SignOut} onPress={onLeave} />
+      {canLeave ? <MenuAction label={t("menuSheet.leave")} icon={SignOut} onPress={onLeave} /> : null}
     </View>
   );
 };

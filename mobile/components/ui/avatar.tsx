@@ -5,7 +5,7 @@ import { Image } from "expo-image";
 import { Ghost } from "phosphor-react-native";
 import { Text, View } from "react-native";
 
-type AvatarSize = "caption" | "md" | "header" | "lg" | "fill";
+type AvatarSize = "caption" | "face" | "md" | "header" | "lg" | "fill";
 
 type AvatarProps = {
   userId: string;
@@ -15,20 +15,22 @@ type AvatarProps = {
   size?: AvatarSize;
 };
 
-// Caption portraits and the header are round; larger portraits are paper prints.
+// Caption portraits, faces in a row and the header are round; larger portraits are paper prints.
+// A face in a row lies on near-black, so it is lighter than the rest: letters alone don't read as people.
 const SIZE_CLASSES: Record<AvatarSize, { container: string; text: string }> = {
-  caption: { container: "size-4 rounded-full border border-edge", text: "text-frame-label" },
-  md: { container: "h-10 w-10 rounded-paper", text: "text-base" },
-  header: { container: "size-10 rounded-full", text: "text-lg" },
-  lg: { container: "h-20 w-20 rounded-paper", text: "text-3xl" },
+  caption: { container: "size-4 rounded-full border border-edge bg-frame-empty", text: "text-frame-label" },
+  face: { container: "size-7 rounded-full bg-border", text: "text-xs" },
+  md: { container: "h-10 w-10 rounded-paper bg-frame-empty", text: "text-base" },
+  header: { container: "size-10 rounded-full bg-frame-empty", text: "text-lg" },
+  lg: { container: "h-20 w-20 rounded-paper bg-frame-empty", text: "text-3xl" },
   /** As large as its parent, square-cornered: a print such as a report's subject. */
-  fill: { container: "h-full w-full", text: "text-5xl" },
+  fill: { container: "h-full w-full bg-frame-empty", text: "text-5xl" },
 };
 
 const FILL = { width: "100%", height: "100%" } as const;
 
 // The ghost fills a little over half the portrait at every size.
-const GHOST_PX: Record<AvatarSize, number> = { caption: 10, md: 22, header: 22, lg: 44, fill: 64 };
+const GHOST_PX: Record<AvatarSize, number> = { caption: 10, face: 16, md: 22, header: 22, lg: 44, fill: 64 };
 
 export const getInitial = (name: string | null | undefined): string => name?.trim().charAt(0).toUpperCase() || "E";
 
@@ -51,7 +53,7 @@ export const Avatar = ({ userId, name, uri, size = "md" }: AvatarProps) => {
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      className={`${classes.container} items-center justify-center overflow-hidden bg-frame-empty`}
+      className={`${classes.container} items-center justify-center overflow-hidden`}
     >
       {link && cacheKey ? (
         <Image
@@ -79,7 +81,7 @@ export const DeletedAvatar = ({ size = "md" }: { size?: AvatarSize }) => (
     testID="deleted-avatar"
     accessibilityElementsHidden
     importantForAccessibility="no-hide-descendants"
-    className={`${SIZE_CLASSES[size].container} items-center justify-center overflow-hidden bg-frame-empty`}
+    className={`${SIZE_CLASSES[size].container} items-center justify-center overflow-hidden`}
   >
     <AppIcon icon={Ghost} size={GHOST_PX[size]} color={colorTokens.text2} />
   </View>

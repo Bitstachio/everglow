@@ -334,8 +334,8 @@ const isInEvent = (result: ConfirmPhotoResultDto | undefined): result is Confirm
 
 /**
  * Uploads event photos in batches of PHOTO_UPLOAD_BATCH_SIZE, one batch after
- * another (`docs/uploads.md`): mint the batch, PUT each file, confirm the ones
- * that landed. Every file ends with one `uploaded`, `inEvent` or `failed` update. A file
+ * another (`docs/uploads.md`): mint the batch, PUT each file, and confirm files
+ * as they land, so each is in the event without waiting for the rest. Every file ends with one `uploaded`, `inEvent` or `failed` update. A file
  * that fails its PUT or confirm is reported and the rest go on; a mint that
  * fails after its retries stops the upload, since every later batch would be
  * refused the same way (a full or closed gallery).
@@ -367,7 +367,38 @@ const uploadFreshEventPhotos = async (
     }
     onMinted?.(slots.slice(0, batch.length).map((slot, offset) => ({ index: start + offset, photoId: slot.photoId })));
 
+    // Sent, and not confirmed yet.
     const landed = new Map<string, number>();
+    let confirming = false;
+    let confirmError: unknown = null;
+    // One request at a time: what lands during it goes with the next.
+    const confirmLanded = async () => {
+      if (confirming) return;
+      confirming = true;
+      while (landed.size > 0 && !requestSignal?.aborted) {
+        const group = new Map(landed);
+        landed.clear();
+        try {
+          const { results, cantAdd } = await confirmSlots(eventId, [...group.keys()], requestSignal);
+          const verdicts = new Map(results.map((result) => [result.photoId, result]));
+          for (const [photoId, index] of group) {
+            const verdict = verdicts.get(photoId);
+            if (verdict?.status === "READY") {
+              uploaded += 1;
+              onFile?.(index, { kind: "uploaded", photoId });
+            } else if (isInEvent(verdict)) onFile?.(index, { kind: "inEvent", photoId: verdict.existingPhotoId });
+            else onFile?.(index, { kind: "failed", reason: cantAdd.has(photoId) ? "cantAdd" : "refused" });
+          }
+          confirmError = null;
+        } catch (error) {
+          for (const index of group.values()) onFile?.(index, { kind: "failed", reason: failureFor(error) });
+          confirmError = error;
+        }
+      }
+      confirming = false;
+    };
+
+    const confirms: Promise<void>[] = [];
     await runPooled(
       batch.map((file, offset) => async () => {
         const index = start + offset;
@@ -383,31 +414,22 @@ const uploadFreshEventPhotos = async (
         try {
           onFile?.(index, { kind: "sending", bytesSent: 0 });
           await put(file, slot, { onBytes: (bytesSent) => onFile?.(index, { kind: "sending", bytesSent }), signal });
-          landed.set(slot.photoId, index);
         } catch (error) {
           onFile?.(index, { kind: "failed", reason: signal?.aborted ? "cancelled" : failureFor(error) });
+          return;
         }
+        landed.set(slot.photoId, index);
+        // Not waited for here, so the next file starts at once.
+        confirms.push(confirmLanded());
       }),
       PUT_CONCURRENCY,
     );
+    await Promise.all(confirms);
 
-    if (landed.size > 0 && !requestSignal?.aborted) {
-      try {
-        const { results, cantAdd } = await confirmSlots(eventId, [...landed.keys()], requestSignal);
-        const verdicts = new Map(results.map((result) => [result.photoId, result]));
-        for (const [photoId, index] of landed) {
-          const verdict = verdicts.get(photoId);
-          if (verdict?.status === "READY") {
-            uploaded += 1;
-            onFile?.(index, { kind: "uploaded", photoId });
-          } else if (isInEvent(verdict)) onFile?.(index, { kind: "inEvent", photoId: verdict.existingPhotoId });
-          else onFile?.(index, { kind: "failed", reason: cantAdd.has(photoId) ? "cantAdd" : "refused" });
-        }
-      } catch (error) {
-        for (const index of landed.values()) onFile?.(index, { kind: "failed", reason: failureFor(error) });
-        failFrom(start + batch.length, failureFor(error));
-        return { total, uploaded, error };
-      }
+    // The last confirm got no answer or a refusal, so the next batch would too.
+    if (confirmError !== null) {
+      failFrom(start + batch.length, failureFor(confirmError));
+      return { total, uploaded, error: confirmError };
     }
   }
 
