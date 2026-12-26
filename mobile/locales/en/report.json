@@ -155,6 +155,8 @@
     "closeReport_other": "Close the reports",
     "everglowDecidesPhoto": "If you send it to Everglow, their safety team decides. The photo stays hidden until then.",
     "everglowDecides": "If you send it to Everglow, their safety team decides.",
+    "someWithEverglow_one": "{{count}} report is with Everglow. They decide that one.",
+    "someWithEverglow_other": "{{count}} reports are with Everglow. They decide those.",
     "failed": "Didn’t go through. Try again.",
     "gone": "Already handled."
   },

@@ -125,6 +125,10 @@ export const useReportCheckScreen = () => {
   // instead (docs/moderation.md §3), so say so before the organizer taps it.
   const keepGoesToEverglow = (group?.decidable ?? []).some((report) => SEVERE_REASONS.includes(report.reason));
 
+  // Reports move to Everglow one by one, so some can be there while newer ones are still the organizers'.
+  // Their decision closes only their own, and the photo or person isn't "fine" yet.
+  const othersWithEverglow = count - (group?.decidable.length ?? 0);
+
   // An organizer can't be removed by another organizer's report decision, nor can you remove yourself.
   const canRemovePerson = !!subject && subject.accessLevel !== "ORGANIZER" && subject.userId !== user?.id;
 
@@ -157,15 +161,22 @@ export const useReportCheckScreen = () => {
     canRemovePerson,
     error,
     pending: resolve.isPending ? resolve.variables?.action : undefined,
-    /** What the last button does: hand it to Everglow, keep what is there, or only close the report. */
+    /** What the last button does: hand it to Everglow, keep what is there, or only close the organizers' reports. */
     keepLabel: keepGoesToEverglow
       ? t("decide.sendToEverglow")
-      : isMissing
-        ? t("decide.closeReport", { count })
+      : isMissing || othersWithEverglow
+        ? t("decide.closeReport", { count: group?.decidable.length ?? 0 })
         : kind === "frame"
           ? t("decide.keepPhoto")
           : t("decide.keepPerson"),
-    keepNote: keepGoesToEverglow ? (photo ? t("decide.everglowDecidesPhoto") : t("decide.everglowDecides")) : null,
+    /** What Everglow decides, whatever the organizer picks. */
+    everglowNote: keepGoesToEverglow
+      ? photo
+        ? t("decide.everglowDecidesPhoto")
+        : t("decide.everglowDecides")
+      : othersWithEverglow
+        ? t("decide.someWithEverglow", { count: othersWithEverglow })
+        : null,
     confirming,
     onReveal: () => setRevealed(true),
     onPhotoLoad: (width: number, height: number) => {

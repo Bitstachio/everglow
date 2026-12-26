@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
-import { fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { fireEvent, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { buildEvent, buildParticipant, buildPhoto } from "@/features/events/testing/fixtures";
 import type { ReportResponseDto } from "../types";
@@ -185,7 +185,7 @@ describe("the picture leaves room for why it was reported", () => {
   };
   const details = { width: 325, height: 77 };
 
-  test("lower than square on a small phone, and lower still with a note or the line about Everglow", async () => {
+  test("lower than square on a small phone, and lower still with a note", async () => {
     mockListReports.mockImplementation(() => listed([report({ reason: "SPAM" })]));
     await renderWithClient(<ReportCheckScreen />);
     const height = async () => {
@@ -199,11 +199,6 @@ describe("the picture leaves room for why it was reported", () => {
     await screen.unmount();
 
     mockListReports.mockImplementation(() => listed([report({ reason: "OTHER", note: "Please take it down" })]));
-    await renderWithClient(<ReportCheckScreen />);
-    expect(await height()).toBeLessThan(alone);
-    await screen.unmount();
-
-    mockListReports.mockImplementation(() => listed([report({ reason: "VIOLENCE" })]));
     await renderWithClient(<ReportCheckScreen />);
     expect(await height()).toBeLessThan(alone);
   });
@@ -533,6 +528,44 @@ test("a serious report is sent to Everglow, not kept", async () => {
     screen.getByText("If you send it to Everglow, their safety team decides. The photo stays hidden until then."),
   ).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Keep it, it’s fine" })).not.toBeOnTheScreen();
+});
+
+test("the line about Everglow stays above the buttons instead of scrolling away", async () => {
+  mockListReports.mockImplementation(() => listed([report({ reason: "VIOLENCE" })]));
+  await renderWithClient(<ReportCheckScreen />);
+
+  expect(await screen.findByText(/^If you send it to Everglow/)).toBeOnTheScreen();
+  expect(within(screen.getByTestId("report-check-page")).queryByText(/^If you send it/)).not.toBeOnTheScreen();
+});
+
+test.each([
+  { theirs: 1, ours: 1, button: "Close the report", line: "1 report is with Everglow. They decide that one." },
+  { theirs: 2, ours: 1, button: "Close the report", line: "2 reports are with Everglow. They decide those." },
+  { theirs: 1, ours: 2, button: "Close the reports", line: "1 report is with Everglow. They decide that one." },
+])(
+  "with $theirs already at Everglow and $ours here, only ours can be closed",
+  async ({ theirs, ours, button, line }) => {
+    const own = Array.from({ length: ours }, () => report({ reason: "SPAM" }));
+    const moved = Array.from({ length: theirs }, () => report({ reason: "SPAM", queue: "PLATFORM" }));
+    mockListReports.mockImplementation(() => listed([...own, ...moved]));
+    await renderWithClient(<ReportCheckScreen />);
+
+    expect(await screen.findByText(line)).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Keep it, it’s fine" })).not.toBeOnTheScreen();
+    await userEvent.setup().press(screen.getByRole("button", { name: button }));
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+    expect(mockResolve.mock.calls.map(([options]) => options.path.reportId)).toEqual([own[0].id]);
+  },
+);
+
+test("a person with ordinary reports can be kept", async () => {
+  mockParams.mockReturnValue({ id: "event-1", key: "person:u-marcus" });
+  mockListReports.mockImplementation(() => listed([report({ targetType: "MEMBER", photoId: null, reason: "SPAM" })]));
+  await renderWithClient(<ReportCheckScreen />);
+
+  await userEvent.setup().press(await screen.findByRole("button", { name: "Keep them, it’s fine" }));
+  await waitFor(() => expect(mockResolve).toHaveBeenCalled());
+  expect(mockResolve.mock.calls[0][0].body.action).toBe("DISMISS");
 });
 
 test("10.9 Keep on an ordinary report has no note", async () => {

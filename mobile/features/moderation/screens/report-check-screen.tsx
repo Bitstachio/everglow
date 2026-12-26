@@ -62,7 +62,7 @@ const Notes = ({ heading, label, notes }: NotesProps) => (
 const ReportCheckScreen = () => {
   const { t } = useTranslation(["report", "common", "event"]);
   const screen = useReportCheckScreen();
-  const picture = usePictureHeight(!screen.withEverglow && (screen.notes.length > 0 || !!screen.keepNote));
+  const picture = usePictureHeight(!screen.withEverglow && screen.notes.length > 0);
   const pictureSize = picture.height ? { height: picture.height } : { aspectRatio: 1 };
 
   const print =
@@ -158,7 +158,6 @@ const ReportCheckScreen = () => {
               notes={screen.notes}
             />
           ) : null}
-          {screen.keepNote ? <Text className="mt-4 font-sans text-body text-text-2">{screen.keepNote}</Text> : null}
         </View>
       )}
     </>
@@ -170,6 +169,8 @@ const ReportCheckScreen = () => {
       <Button title={t("everglow.ok")} variant="secondary" onPress={screen.onBack} />
     ) : screen.isLoading || screen.loadFailure ? null : (
       <>
+        {/* Here and not on the page, so it is in view whenever the buttons are. */}
+        {screen.everglowNote ? <Text className="font-sans text-body text-text-2">{screen.everglowNote}</Text> : null}
         {screen.error ? (
           <Text accessibilityRole="alert" className="font-sans text-body text-pencil">
             {screen.error}
