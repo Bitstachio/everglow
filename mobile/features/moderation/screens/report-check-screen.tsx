@@ -97,7 +97,7 @@ const ReportCheckScreen = () => {
     <Text className="font-sans text-body text-text-2">{t("decide.gone")}</Text>
   ) : (
     <>
-      <View className="px-5">{print}</View>
+      {print}
       {screen.withEverglow ? (
         <View className="mt-6 gap-3">
           <Display variant="slip" dim={t("everglow.titleDim")}>
