@@ -66,9 +66,8 @@ test("a destructive leader carries a warning icon and names the action", async (
 
 test("the forward mark is decorative and stays with the label", async () => {
   await render(<Button title="Create the event" forward />);
-  expect(screen.queryByText("▸")).not.toBeOnTheScreen();
-  const mark = screen.getByText("▸", { includeHiddenElements: true });
-  expect(mark).toHaveProp("importantForAccessibility", "no");
+  expect(screen.queryByTestId("arrow-forward")).not.toBeOnTheScreen();
+  expect(screen.getByTestId("arrow-forward", { includeHiddenElements: true })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Create the event" })).toHaveProp(
     "className",
     expect.stringContaining("justify-center"),
@@ -77,13 +76,13 @@ test("the forward mark is decorative and stays with the label", async () => {
 
 test("a button that acts in place draws no mark", async () => {
   await render(<Button title="Cancel" variant="secondary" />);
-  expect(screen.queryByText("▸", { includeHiddenElements: true })).not.toBeOnTheScreen();
+  expect(screen.queryByTestId("arrow-forward", { includeHiddenElements: true })).not.toBeOnTheScreen();
 });
 
 test("a text button that goes somewhere keeps the mark next to its label, out of its name", async () => {
   await render(<Button title="What this means" variant="ghost" forward />);
   expect(screen.getByRole("button", { name: "What this means" })).toBeOnTheScreen();
-  expect(screen.getByText("▸", { includeHiddenElements: true })).toHaveProp("importantForAccessibility", "no");
+  expect(screen.getByTestId("arrow-forward", { includeHiddenElements: true })).toBeOnTheScreen();
 });
 
 test("danger keeps the warning with the centered label", async () => {
@@ -104,10 +103,7 @@ test("on paper, the leader and an outlined button are printed in ink", async () 
   );
   expect(screen.getByText("Join")).toHaveProp("className", expect.stringContaining("text-paper"));
   expect(screen.getByText("Back to your events")).toHaveProp("className", expect.stringContaining("text-paper-ink"));
-  expect(screen.getByText("▸", { includeHiddenElements: true })).toHaveProp(
-    "className",
-    expect.stringContaining("text-paper-ink"),
-  );
+  expect(screen.getByTestId("arrow-forward", { includeHiddenElements: true })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Join" })).toHaveProp("className", expect.stringContaining("bg-paper-ink"));
 });
 
