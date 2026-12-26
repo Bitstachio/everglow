@@ -3428,44 +3428,8 @@ describe("a still grid", () => {
 });
 
 describe("a photo's actions for a screen reader", () => {
-  const SAVE = ["Save to Photos", "Share", "Select"];
   const choose = async (name: string) =>
     fireEvent(await screen.findByLabelText(/^Photo 1/), "accessibilityAction", { nativeEvent: { actionName: name } });
-
-  test.each([
-    { who: "an organizer", me: "user-1", by: "user-1", rows: ["Delete for everyone"] },
-    {
-      who: "an organizer",
-      me: "user-1",
-      by: "user-2",
-      rows: ["Report this photo", "Block Grace", "Delete Grace Hopper’s photo"],
-    },
-    {
-      who: "an organizer who blocked them",
-      me: "user-1",
-      by: "user-2",
-      blocked: true,
-      rows: ["Report this photo", "Delete Grace Hopper’s photo"],
-    },
-    { who: "an organizer", me: "user-1", by: null, rows: ["Report this photo", "Delete this photo"] },
-    { who: "a participant", me: "user-2", by: "user-2", rows: ["Delete for everyone"] },
-    { who: "a participant", me: "user-2", by: "user-1", rows: ["Report this photo", "Block Ada"] },
-    { who: "a participant", me: "user-2", by: "someone-who-left", rows: ["Report this photo"] },
-    { who: "a viewer", me: "user-3", by: "user-1", rows: ["Report this photo", "Block Ada"] },
-    { who: "an organizer", me: "user-1", by: "user-1", onHold: true, rows: [] },
-    { who: "an organizer", me: "user-1", by: "user-2", onHold: true, rows: ["Report this photo", "Block Grace"] },
-  ])("$who ($me) on a photo by $by gets $rows", async ({ me, by, blocked = false, onHold = false, rows }) => {
-    mockUser = { id: me };
-    await renderScreen({
-      event: openEvent(onHold ? { status: "UNDER_REVIEW" } : {}),
-      participants: [organizer, { ...participant, isBlockedByCaller: blocked }, viewer],
-      photos: [buildPhoto({ addedById: by })],
-    });
-    const tile = await screen.findByLabelText(/^Photo 1/);
-    await waitFor(() =>
-      expect(tile.props.accessibilityActions.map(({ label }: { label: string }) => label)).toEqual([...SAVE, ...rows]),
-    );
-  });
 
   const theirs = {
     participants: [organizer, participant],
@@ -3503,8 +3467,93 @@ describe("a photo's actions for a screen reader", () => {
   });
 });
 
+describe("what a photo offers", () => {
+  const others = {
+    "a participant's": buildParticipant({ userId: "pat", name: "Pat Moss", accessLevel: "PARTICIPANT" }),
+    "another organizer's": buildParticipant({ userId: "olga", name: "Olga Berg", accessLevel: "ORGANIZER" }),
+    "someone's who left": null,
+    "someone's who was removed": null,
+    "a deleted account's": null,
+    "someone's I blocked": buildParticipant({
+      userId: "bo",
+      name: "Bo Lind",
+      accessLevel: "PARTICIPANT",
+      isBlockedByCaller: true,
+    }),
+  };
+  const roles = { viewer, participant, organizer };
+  const cases = (Object.keys(roles) as (keyof typeof roles)[]).flatMap((role) =>
+    (["my own", ...Object.keys(others)] as ("my own" | keyof typeof others)[]).flatMap((whose) =>
+      (["open", "on hold"] as const).map((event) => ({ role, whose, event })),
+    ),
+  );
+
+  /** The rule, written out apart from the app's own. */
+  const allowed = ({ role, whose, event }: (typeof cases)[number]) => {
+    const mine = whose === "my own";
+    const owner = mine ? null : others[whose];
+    const rows: string[] = [];
+    if (!mine) rows.push("Report this photo");
+    if (owner && whose !== "someone's I blocked") rows.push(`Block ${owner.name.split(" ")[0]}`);
+    if (event === "open" && (mine || role === "organizer"))
+      rows.push(
+        mine
+          ? "Delete for everyone"
+          : whose === "a deleted account's"
+            ? "Delete this photo"
+            : `Delete ${owner?.name ?? "Unknown photographer"}’s photo`,
+      );
+    return rows;
+  };
+
+  test.each(cases)("$whose photo to $role, event $event: held, open and to a screen reader", async (row) => {
+    const { role, whose, event } = row;
+    const me = roles[role];
+    mockUser = { id: me.userId };
+    const addedById = {
+      "my own": me.userId,
+      "a participant's": "pat",
+      "another organizer's": "olga",
+      // Out of the event, either way: only their id is left.
+      "someone's who left": "left",
+      "someone's who was removed": "removed",
+      "a deleted account's": null,
+      "someone's I blocked": "bo",
+    }[whose];
+    await renderScreen({
+      event: openEvent(event === "on hold" ? { status: "UNDER_REVIEW" } : {}),
+      participants: [me, ...Object.values(others).filter((other) => other !== null)],
+      photos: [buildPhoto({ addedById })],
+    });
+    const rows = allowed(row);
+    const everything = ["Save to Photos", "Share", "Select", ...rows];
+
+    const tile = await screen.findByLabelText(/^Photo 1/);
+    await waitFor(() =>
+      expect(tile.props.accessibilityActions.map(({ label }: { label: string }) => label)).toEqual(everything),
+    );
+
+    await fireEvent(tile, "longPress");
+    const labels = (within_: ReturnType<typeof within>) =>
+      within_
+        .getAllByRole("button")
+        .map((button) => button.props.accessibilityLabel)
+        .filter((label) => label !== "Dismiss" && label !== "Close");
+    expect(labels(within(screen.getByTestId("hold-preview")))).toEqual(everything);
+
+    // The open photo has Save and Share on its bar, and the rest under More; Delete alone takes More's place.
+    await fireEvent.press(screen.getByRole("imagebutton", { name: /^Photo by/ }));
+    const viewer = within(screen.getByTestId("photo-viewer-dialog"));
+    expect(viewer.getByRole("button", { name: "Save to Photos" })).toBeOnTheScreen();
+    const more = viewer.queryByRole("button", { name: "More" });
+    if (more) await fireEvent.press(more);
+    const menu = screen.queryByTestId("photo-menu-dialog");
+    const alone = viewer.queryByRole("button", { name: "Delete for everyone" });
+    expect(more && menu ? labels(within(menu)) : alone ? ["Delete for everyone"] : []).toEqual(rows);
+  });
+});
+
 describe("holding a photo", () => {
-  const SAVE = ["Save to Photos", "Share", "Select"];
   const preview = () => screen.queryByTestId("hold-preview");
   const options = () =>
     within(screen.getByTestId("hold-preview"))
@@ -3523,41 +3572,6 @@ describe("holding a photo", () => {
     await user.longPress(await screen.findByLabelText(/^Photo 1/));
     return { user, client };
   };
-
-  test.each([
-    { who: "an organizer", me: "user-1", by: "user-1", rows: ["Delete for everyone"] },
-    {
-      who: "an organizer",
-      me: "user-1",
-      by: "user-2",
-      rows: ["Report this photo", "Block Grace", "Delete Grace Hopper’s photo"],
-    },
-    {
-      who: "an organizer who blocked them",
-      me: "user-1",
-      by: "user-2",
-      blocked: true,
-      rows: ["Report this photo", "Delete Grace Hopper’s photo"],
-    },
-    { who: "an organizer", me: "user-1", by: null, rows: ["Report this photo", "Delete this photo"] },
-    { who: "a participant", me: "user-2", by: "user-2", rows: ["Delete for everyone"] },
-    { who: "a participant", me: "user-2", by: "user-1", rows: ["Report this photo", "Block Ada"] },
-    { who: "a participant", me: "user-2", by: "someone-who-left", rows: ["Report this photo"] },
-    { who: "a viewer", me: "user-3", by: "user-1", rows: ["Report this photo", "Block Ada"] },
-    { who: "an organizer", me: "user-1", by: "user-1", onHold: true, rows: [] },
-    { who: "an organizer", me: "user-1", by: "user-2", onHold: true, rows: ["Report this photo", "Block Grace"] },
-  ])("$who ($me) on a photo by $by gets $rows", async ({ me, by, blocked = false, onHold = false, rows }) => {
-    mockUser = { id: me };
-    await holdFirst({
-      event: openEvent(onHold ? { status: "UNDER_REVIEW" } : {}),
-      participants: [organizer, { ...participant, isBlockedByCaller: blocked }, viewer],
-      photos: [buildPhoto({ addedById: by })],
-    });
-    expect(options()).toEqual([...SAVE, ...rows]);
-    // Without a hold, a screen reader has the same ones on the photo.
-    const tile = screen.getByTestId("gallery-photo", { includeHiddenElements: true });
-    expect(tile.props.accessibilityActions.map(({ label }: { label: string }) => label)).toEqual([...SAVE, ...rows]);
-  });
 
   test("lifts with one knock and renders no tile, neither then nor when it closes", async () => {
     const photos = Array.from({ length: 9 }, (_, index) => buildPhoto({ id: `photo-${index}` }));
@@ -3793,6 +3807,77 @@ describe("holding a photo", () => {
     expect(handled).toBe(true);
     await gone();
     add.mockRestore();
+  });
+
+  describe("when something changes meanwhile", () => {
+    const seed = {
+      participants: [organizer, participant, viewer],
+      photos: [buildPhoto({ id: "theirs", addedById: "user-2" })],
+    };
+    const change = async (client: QueryClient, event: Parameters<typeof openEvent>[0]) => {
+      mockDetailResponses({ ...seed, event: openEvent({ photoCount: 1, ...event }) });
+      await act(async () => {
+        await client.invalidateQueries();
+      });
+    };
+    const DELETE = "Delete Grace Hopper’s photo";
+
+    test.each([
+      ["no longer an organizer", { accessLevel: "PARTICIPANT" as const }],
+      ["the event goes on hold", { accessLevel: "ORGANIZER" as const, status: "UNDER_REVIEW" as const }],
+    ])("%s: the preview stays, without Delete", async (_case, event) => {
+      const { client } = await holdFirst();
+      expect(options()).toContain(DELETE);
+      await change(client, event);
+      await waitFor(() => expect(options()).not.toContain(DELETE));
+      expect(options()).toEqual(["Save to Photos", "Share", "Select", "Report this photo", "Block Grace"]);
+    });
+
+    test("the event closes: the preview goes, and nothing can be done with the photo", async () => {
+      const { client } = await holdFirst();
+      await change(client, {
+        accessLevel: "ORGANIZER",
+        galleryState: "CLOSED",
+        galleryClosesAt: fromNow(-DAY),
+      });
+      await gone();
+      expect(screen.queryByTestId("photo-viewer-dialog")).not.toBeOnTheScreen();
+    });
+
+    test("removed from the event: the preview goes", async () => {
+      const { client } = await holdFirst();
+      const refusal = createApiError("Forbidden", { status: 403 });
+      mockFindOne.mockRejectedValue(refusal);
+      mockListPhotos.mockRejectedValue(refusal);
+      mockGetParticipants.mockRejectedValue(refusal);
+      await act(async () => {
+        await client.invalidateQueries();
+      });
+      await gone();
+    });
+
+    test.each([
+      ["no longer an organizer", { accessLevel: "PARTICIPANT" as const }, "Only organizers can do that."],
+      [
+        "the event goes on hold",
+        { accessLevel: "ORGANIZER" as const, status: "UNDER_REVIEW" as const },
+        "This event is on hold while Everglow reviews it. No one can join or add photos until then.",
+      ],
+    ])("%s while Delete asks: it deletes nothing, and says why", async (_case, event, why) => {
+      const { client } = await holdFirst();
+      await fireEvent.press(option(DELETE));
+      await screen.findByRole("button", { name: "Delete it" });
+      await change(client, event);
+      const offered = () =>
+        screen
+          .getByLabelText(/^Photo 1/, { includeHiddenElements: true })
+          .props.accessibilityActions.map(({ label }: { label: string }) => label);
+      await waitFor(() => expect(offered()).not.toContain(DELETE));
+      await fireEvent.press(screen.getByRole("button", { name: "Delete it" }));
+      expect(await screen.findByText(why)).toBeOnTheScreen();
+      expect(mockRemovePhoto).not.toHaveBeenCalled();
+      expect(screen.queryByRole("button", { name: "Delete it" })).not.toBeOnTheScreen();
+    });
   });
 
   test("goes with the photo when someone deletes it meanwhile", async () => {

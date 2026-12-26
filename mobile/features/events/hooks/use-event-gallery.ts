@@ -4,6 +4,7 @@ import { onAccountCleared } from "@/lib/account-cleared";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Share from "react-native-share";
+import { messageForApiErrorCode } from "@/lib/api/error-messages";
 import { getErrorMessage } from "@/lib/api/errors";
 import { lift, tick } from "@/lib/haptics";
 import { keepScreenOn } from "@/lib/keep-screen-on";
@@ -367,7 +368,12 @@ export const useEventGallery = ({
   const confirmDelete = async () => {
     const targets = deleteTargets?.filter(deletable) ?? [];
     setDeleteTargets(null);
-    if (!targets.length) return;
+    if (!targets.length) {
+      // Allowed when it was asked, and not any more: someone changed their role, or the event went on hold.
+      const why = messageForApiErrorCode(canDelete ? "ORGANIZER_ONLY" : "EVENT_UNDER_REVIEW");
+      if (deleteTargets?.length && why) showNotice(why);
+      return;
+    }
     const scopeAbort = scopeRef.current;
     const wereMarked = marked !== null;
     unmark(targets.map((photo) => photo.id));

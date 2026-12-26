@@ -193,7 +193,8 @@ The shared ring generator fits the entire stroke inside its bounds, including
 wide text rings. Geometry tests exercise 10,000 variants across eight sizes.
 Guests can delete only their own selected photos; hosts can delete any.
 Under-review rolls cannot delete. The photo behind a delete question is always the
-one it deletes: opening another photo ends the question. Confirmation
+one it deletes: opening another photo ends the question. If deleting isn't allowed any
+more when it is answered, nothing is deleted and a notice says why. Confirmation
 names the number that will actually be removed for everyone. The photos leave
 the page, its counts and the selection at the tap. The server is then asked
 for each of them through the existing endpoint, four at a time, and the event
