@@ -1,4 +1,11 @@
-import { getAccessToken, isTokenRenewalOffline, logoutFromAuth0, sessionStillValid } from "./auth0";
+import {
+  getAccessToken,
+  getSignedInIdentity,
+  hasValidSession,
+  isTokenRenewalOffline,
+  logoutFromAuth0,
+  sessionStillValid,
+} from "./auth0";
 
 const mockSteps: string[] = [];
 const mockGetCredentials = jest.fn();
@@ -27,6 +34,38 @@ jest.mock("@react-native-community/netinfo", () => ({
   default: { fetch: () => mockNetInfoFetch() },
 }));
 
+type LibraryError = new (error: { name: string; message: string; code: string }) => Error;
+const { CredentialsManagerError } = jest.requireActual<{ CredentialsManagerError: LibraryError }>(
+  "react-native-auth0/lib/commonjs/core/models/CredentialsManagerError",
+);
+
+/** The library's own error for a code its iOS or Android side rejects with, so its mapping is tested too. */
+const nativeError = (code: string) => new CredentialsManagerError({ name: code, message: code, code });
+
+/** The login is over: Auth0 refused the refresh token, or there is none. */
+const SESSION_OVER = [
+  ["iOS, a refused refresh token", "invalid_grant"],
+  ["Android, a refused refresh token", "RENEW_FAILED"],
+  ["no refresh token", "NO_REFRESH_TOKEN"],
+  ["no credentials", "NO_CREDENTIALS"],
+  ["a session past its limit", "SESSION_EXPIRED"],
+];
+
+/** Nothing is known about the login. */
+const NO_ANSWER = [
+  ["iOS, a server error", "server_error"],
+  ["iOS, Auth0 unavailable", "temporarily_unavailable"],
+  ["iOS, too many requests", "too_many_requests"],
+  ["iOS, a timeout, no network or an error page", "a0.sdk.internal_error.plain"],
+  ["iOS, an empty answer", "a0.sdk.internal_error.empty"],
+  ["iOS, an unknown error", "a0.sdk.internal_error.unknown"],
+  ["Android, a server error or too many requests", "API_ERROR"],
+  ["Android, a timeout or no network", "NO_NETWORK"],
+  ["Android, anything else", "CREDENTIAL_MANAGER_ERROR"],
+  ["renewed credentials that can't be saved", "STORE_FAILED"],
+  ["a code the library doesn't know", "something_new"],
+];
+
 const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
 
 beforeEach(() => {
@@ -41,8 +80,6 @@ beforeEach(() => {
 });
 
 describe("getAccessToken", () => {
-  const renewFailed = () => Object.assign(new Error("Renew failed"), { code: "renewFailed" });
-
   test("returns the stored token", async () => {
     await expect(getAccessToken()).resolves.toBe("access");
   });
@@ -53,19 +90,44 @@ describe("getAccessToken", () => {
     expect(mockGetCredentials).not.toHaveBeenCalled();
   });
 
-  test("a renewal that fails offline throws, so nothing goes out without a token", async () => {
-    mockGetCredentials.mockRejectedValue(renewFailed());
-    mockNetInfoFetch.mockResolvedValue({ isConnected: false, isInternetReachable: false });
-
-    const error = await getAccessToken().catch((caught: unknown) => caught);
-
-    expect(isTokenRenewalOffline(error)).toBe(true);
-  });
-
-  test("a renewal Auth0 refuses while online leaves the request to the API, as before", async () => {
-    mockGetCredentials.mockRejectedValue(renewFailed());
+  test.each(SESSION_OVER)("%s leaves the request to the API, whose 401 ends the session", async (_what, code) => {
+    mockGetCredentials.mockRejectedValue(nativeError(code));
     await expect(getAccessToken()).resolves.toBeNull();
   });
+
+  test.each(NO_ANSWER)("%s throws, so nothing goes out without a token", async (_what, code) => {
+    mockGetCredentials.mockRejectedValue(nativeError(code));
+
+    const online = await getAccessToken().catch((caught: unknown) => caught);
+    expect(online).toBeInstanceOf(Error);
+    expect(isTokenRenewalOffline(online)).toBe(false);
+
+    mockNetInfoFetch.mockResolvedValue({ isConnected: false, isInternetReachable: false });
+    const offline = await getAccessToken().catch((caught: unknown) => caught);
+    expect(isTokenRenewalOffline(offline)).toBe(true);
+  });
+
+  test("a phone that can't say whether credentials are stored throws too", async () => {
+    mockHasValidCredentials.mockRejectedValue(new Error("Storage"));
+    await expect(getAccessToken()).rejects.toThrow("The session can't be renewed right now");
+  });
+});
+
+describe("getSignedInIdentity", () => {
+  test.each(SESSION_OVER)("%s is nobody", async (_what, code) => {
+    mockGetCredentials.mockRejectedValue(nativeError(code));
+    await expect(getSignedInIdentity()).resolves.toBeNull();
+  });
+
+  test.each(NO_ANSWER)("%s is not known", async (_what, code) => {
+    mockGetCredentials.mockRejectedValue(nativeError(code));
+    await expect(getSignedInIdentity()).resolves.toBeUndefined();
+  });
+});
+
+test("a phone that can't say whether credentials are stored keeps the session", async () => {
+  mockHasValidCredentials.mockRejectedValue(new Error("Storage"));
+  await expect(hasValidSession()).resolves.toBe(true);
 });
 
 test("signing out revokes the refresh token at Auth0 before forgetting it on the phone", async () => {
@@ -114,8 +176,8 @@ describe("sessionStillValid", () => {
       return { accessToken: "access" };
     });
 
-  test("a refresh token Auth0 refuses ends the session while the access token still works", async () => {
-    renewalAnswers(Object.assign(new Error("Unknown or invalid refresh token."), { type: "RENEW_FAILED" }));
+  test.each(SESSION_OVER)("%s ends the session while the access token still works", async (_what, code) => {
+    renewalAnswers(nativeError(code));
     await expect(getAccessToken()).resolves.toBe("access");
     await expect(sessionStillValid()).resolves.toBe(false);
   });
@@ -125,8 +187,8 @@ describe("sessionStillValid", () => {
     await expect(sessionStillValid()).resolves.toBe(true);
   });
 
-  test.each(["NO_NETWORK", "API_ERROR", "UNKNOWN_ERROR"])("%s says nothing, so the session stays", async (type) => {
-    renewalAnswers(Object.assign(new Error("No answer"), { type }));
+  test.each(NO_ANSWER)("%s says nothing, so the session stays", async (_what, code) => {
+    renewalAnswers(nativeError(code));
     await expect(sessionStillValid()).resolves.toBe(true);
   });
 
