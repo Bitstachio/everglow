@@ -14,6 +14,11 @@ const canBlur = () => Platform.OS !== "android" || Platform.Version >= 31;
  * three quarters of it: 45%, so the photo stands out and nothing else needs to.
  */
 const STRENGTH = 60;
+/**
+ * Never 0, which no one can tell from this: the blur's Android view crashes when
+ * it is set up with a radius of 0 (expo-blur 57, `configureBlurView`).
+ */
+const LEAST = 1;
 const TINT = "systemChromeMaterialDark";
 
 const FILL = { position: "absolute", left: 0, right: 0, top: 0, bottom: 0 } as const;
@@ -43,7 +48,7 @@ export const BlurredPage = ({
  */
 export const PageBlur = ({ page, amount }: { page: RefObject<View | null>; amount: SharedValue<number> }) => {
   const blurs = !useReduceTransparency() && canBlur();
-  const blur = useAnimatedProps(() => ({ intensity: STRENGTH * amount.value }));
+  const blur = useAnimatedProps(() => ({ intensity: Math.max(LEAST, STRENGTH * amount.value) }));
   const dim = useAnimatedStyle(() => ({ opacity: amount.value }));
 
   return blurs ? (
@@ -51,7 +56,7 @@ export const PageBlur = ({ page, amount }: { page: RefObject<View | null>; amoun
       testID="page-blur"
       pointerEvents="none"
       tint={TINT}
-      intensity={0}
+      intensity={LEAST}
       animatedProps={blur}
       blurTarget={page}
       blurMethod="dimezisBlurViewSdk31Plus"

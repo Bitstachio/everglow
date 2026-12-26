@@ -9,7 +9,7 @@ jest.mock("@/hooks/use-reduce-transparency", () => ({ useReduceTransparency: () 
 jest.mock("react-native-worklets", () => jest.requireActual("react-native-worklets/src/mock"));
 
 const page = createRef<View>();
-const Behind = () => <PageBlur page={page} amount={useSharedValue(1)} />;
+const Behind = ({ amount = 1 }) => <PageBlur page={page} amount={useSharedValue(amount)} />;
 
 afterEach(() => {
   mockReduceTransparency = false;
@@ -29,4 +29,13 @@ test.each([
   const [shown, missing] = blurs ? ["page-blur", "page-dim"] : ["page-dim", "page-blur"];
   expect(screen.getByTestId(shown)).toBeOnTheScreen();
   expect(screen.queryByTestId(missing)).not.toBeOnTheScreen();
+});
+
+test("the blur is never set to 0, neither before it starts nor once it has ended", async () => {
+  await render(<Behind amount={0} />);
+  const drawn = screen.getByTestId("page-blur");
+  // What the view is made with, and what the animation sets.
+  const [view] = drawn.children as (typeof drawn)[];
+  expect(view.props.intensity).toBeGreaterThan(0);
+  expect(drawn.props.jestAnimatedProps.value.intensity).toBeGreaterThan(0);
 });
