@@ -1,4 +1,5 @@
 import "../testing/native-mocks";
+import { colorTokens } from "@/theme/tokens";
 import { renderWithI18n } from "@/testing/render";
 import { screen, userEvent } from "@testing-library/react-native";
 import { useState } from "react";
@@ -150,3 +151,22 @@ test.each([
     expect(screen.getByRole("button", { name: `${after}, can’t be picked` })).toBeDisabled();
   },
 );
+
+test("tints both upload-date calendar icons with a real color token for native SVG", async () => {
+  await renderWithI18n(<Filters />);
+
+  const icons = screen.getAllByTestId("phosphor-CalendarBlank");
+  expect(icons).toHaveLength(2);
+  for (const icon of icons) {
+    expect(icon).toHaveProp("color", colorTokens.text2);
+  }
+});
+
+test("enables nested scrolling for the Added by uploader list inside the sheet", async () => {
+  const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+  await renderWithI18n(<Filters />);
+
+  await user.press(screen.getByRole("button", { name: /Added by/ }));
+
+  expect(screen.getByTestId("gallery-filters-uploaders")).toHaveProp("nestedScrollEnabled", true);
+});
