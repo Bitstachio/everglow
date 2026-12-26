@@ -48,6 +48,12 @@ const reasonOf = (exception: unknown): string => {
     const code = errorCodeOf(exception);
     const { logMessage }: Partial<ApiErrorDefinition> = code ? API_ERROR_REGISTRY[code] : {};
     reason = Array.isArray(fieldErrors) ? fieldErrors.map(String).join("; ") : (logMessage ?? exception.message);
+    if (exception.getStatus() === Number(HttpStatus.NOT_FOUND)) {
+      reason = reason.replace(
+        /^(Cannot \S+ )([\s\S]+)$/,
+        (_match, prefix: string, url: string) => `${prefix}${redactUrl(url)}`,
+      );
+    }
   } else if (exception instanceof Error) {
     reason = `${exception.name}: ${exception.message}`;
   } else {
@@ -90,9 +96,6 @@ const genericErrorFor = (statusCode: number): ClientError => {
   const code = genericCodeForStatus(statusCode);
   return { code, message: resolveApiErrorMessage(code) };
 };
-
-/** Path fit for logs: strips query strings (which can carry search text or names) and hashes invite tokens. */
-const logPathOf = (url: string): string => redactUrl(url.split("?", 1)[0]);
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -137,7 +140,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
           event: ALERT_EVENTS.REQUEST_UNHANDLED_ERROR,
           err: exception,
           statusCode,
-          path: logPathOf(path),
+          path: redactUrl(path),
           message: exception.message,
         },
         "Uncoded 5xx HttpException",
@@ -154,7 +157,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         {
           event: "request.body_rejected",
           method: ctx.getRequest<Request>().method,
-          path: logPathOf(path),
+          path: redactUrl(path),
           statusCode,
           errorCode: code,
           errorReason,
