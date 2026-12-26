@@ -1,3 +1,4 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import { renderWithI18n } from "@/testing/render";
 import { renderInSheet } from "@/testing/render-in-sheet";
 import { screen, userEvent } from "@testing-library/react-native";
@@ -15,7 +16,7 @@ test("names whose role it is in edge print; the sheet carries the title", async 
     />,
   );
 
-  expect(screen.getByText("Leila Haddad · @leila.h")).toBeOnTheScreen();
+  expect(screen.getByText("Leila Haddad · @leila.h")).toHaveProp("maxFontSizeMultiplier", MaxTextScale.dialogEdge);
   expect(screen.queryByRole("header")).not.toBeOnTheScreen();
 });
 

@@ -1,3 +1,4 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import { renderInSheet } from "@/testing/render-in-sheet";
 import { render, screen } from "@testing-library/react-native";
 import { Text } from "react-native";
@@ -24,4 +25,10 @@ test("in a sheet, the actions stay in view and the words scroll", async () => {
   expect(footer.getByText("Delete")).toBeOnTheScreen();
   expect(body.getByText("This can’t be undone.")).toBeOnTheScreen();
   expect(body.queryByText("Delete")).toBeNull();
+});
+
+test("the small line stays small with large text, and the question grows with it", async () => {
+  await render(<DialogCard edge="Leave Sofia & Jonas’ wedding" title="What about your photos?" actions={null} />);
+  expect(screen.getByText("Leave Sofia & Jonas’ wedding")).toHaveProp("maxFontSizeMultiplier", MaxTextScale.dialogEdge);
+  expect(screen.getByRole("header")).not.toHaveProp("maxFontSizeMultiplier", expect.any(Number));
 });

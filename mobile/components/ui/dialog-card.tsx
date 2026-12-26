@@ -1,3 +1,4 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import { type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { SheetFooter } from "./bottom-sheet/sheet-footer";
@@ -23,7 +24,7 @@ type DialogCardProps = {
  */
 export const DialogCard = ({ edge, title, titleMaxScale, body, children, actions }: DialogCardProps) => (
   <View className={`gap-2 ${actions ? "pb-0.5" : ""}`}>
-    {edge ? <EdgePrint>{edge}</EdgePrint> : null}
+    {edge ? <EdgePrint maxFontSizeMultiplier={MaxTextScale.dialogEdge}>{edge}</EdgePrint> : null}
     <Text
       accessibilityRole="header"
       maxFontSizeMultiplier={titleMaxScale}

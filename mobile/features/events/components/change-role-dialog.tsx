@@ -1,3 +1,4 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import { SheetFooter } from "@/components/ui/bottom-sheet/sheet-footer";
 import { Button } from "@/components/ui/button";
 import { EdgePrint } from "@/components/ui/edge-print";
@@ -46,7 +47,7 @@ export const ChangeRoleDialog = ({
 
   return (
     <View className="gap-2">
-      <EdgePrint>{t("role.edge", { name, username })}</EdgePrint>
+      <EdgePrint maxFontSizeMultiplier={MaxTextScale.dialogEdge}>{t("role.edge", { name, username })}</EdgePrint>
       <View accessibilityRole="radiogroup" className="mb-0.5">
         {ROLES.map((accessLevel) => (
           <OptionRow
