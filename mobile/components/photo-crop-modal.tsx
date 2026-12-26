@@ -73,8 +73,8 @@ export const PhotoCropModal = ({ photo, shape, isSaving = false, onCancel, onUse
           className="flex-1"
           style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}
         >
-          <View className="min-h-14 flex-row items-center justify-between px-3 py-1.5">
-            <View>
+          <View className="min-h-14 flex-row items-center justify-between gap-2 px-3 py-1.5">
+            <View className="flex-1 flex-row items-center justify-start">
               <Button
                 title={t("actions.cancel")}
                 variant="ghost"
@@ -83,8 +83,8 @@ export const PhotoCropModal = ({ photo, shape, isSaving = false, onCancel, onUse
                 disabled={isSaving}
               />
             </View>
-            <EdgePrint>{t("picker.cropTitle")}</EdgePrint>
-            <View>
+            <EdgePrint className="shrink text-center">{t("picker.cropTitle")}</EdgePrint>
+            <View className="flex-1 flex-row items-center justify-end">
               <Button
                 title={t("picker.cropUse")}
                 variant="ghost"

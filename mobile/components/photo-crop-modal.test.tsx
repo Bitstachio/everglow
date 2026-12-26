@@ -67,3 +67,14 @@ test("uses a minimum height with vertical padding for the top header bar", async
   expect(headerBar).toHaveProp("className", expect.stringMatching(/(^| )py-1\.5( |$)/));
   expect(headerBar).not.toHaveProp("className", expect.stringMatching(/(^| )h-/));
 });
+
+test("balances the cancel and use action slots so the crop title stays centered", async () => {
+  setScreenWidth(390);
+  await renderWithI18n(<PhotoCropModal photo={photo} shape="round" onCancel={jest.fn()} onUse={jest.fn()} />);
+  const cancelSlot = screen.getByRole("button", { name: "Cancel" }).parent;
+  const useSlot = screen.getByRole("button", { name: "Use" }).parent;
+  expect(cancelSlot).toHaveProp("className", expect.stringMatching(/(^| )flex-1( |$)/));
+  expect(cancelSlot).toHaveProp("className", expect.stringMatching(/(^| )justify-start( |$)/));
+  expect(useSlot).toHaveProp("className", expect.stringMatching(/(^| )flex-1( |$)/));
+  expect(useSlot).toHaveProp("className", expect.stringMatching(/(^| )justify-end( |$)/));
+});
