@@ -1,6 +1,6 @@
 import "../testing/native-mocks";
 import { renderWithI18n } from "@/testing/render";
-import { screen, userEvent } from "@testing-library/react-native";
+import { act, screen, userEvent } from "@testing-library/react-native";
 import { useState } from "react";
 import { clampGalleryUploadedRange, DEFAULT_GALLERY_FILTERS, type GalleryFilters } from "../lib/gallery-filters";
 import { GalleryFiltersSheet } from "./gallery-filters-sheet";
@@ -11,12 +11,14 @@ const onApply = jest.fn();
 
 /** Holds the draft as the event page does. */
 const Filters = ({
+  visible = true,
   from = null,
   to = null,
   galleryOpensAt = new Date(2026, 10, 3, 18).toISOString(),
   // The phone's own zone unless a test puts the event elsewhere.
   timezone = Intl.DateTimeFormat().resolvedOptions().timeZone,
 }: {
+  visible?: boolean;
   from?: string | null;
   to?: string | null;
   galleryOpensAt?: string;
@@ -29,7 +31,7 @@ const Filters = ({
   });
   return (
     <GalleryFiltersSheet
-      visible
+      visible={visible}
       draft={draft}
       participants={[]}
       galleryOpensAt={galleryOpensAt}
@@ -148,5 +150,46 @@ test.each([
     expect(screen.getByRole("button", { name: first })).toBeEnabled();
     expect(screen.getByRole("button", { name: last })).toBeEnabled();
     expect(screen.getByRole("button", { name: `${after}, can’t be picked` })).toBeDisabled();
+  },
+);
+
+test.each([
+  {
+    name: "Added by",
+    openNested: () => screen.getByRole("button", { name: /Added by/ }),
+    sheetTestId: "gallery-filters-added-by-sheet",
+    header: "Added by",
+  },
+  {
+    name: "Uploaded from",
+    openNested: from,
+    sheetTestId: "gallery-filters-day-sheet",
+    header: "Uploaded from",
+  },
+])(
+  "closing from the $name panel keeps it rendered while sliding down and resets to root on reopen",
+  async ({ openNested, sheetTestId, header }) => {
+    jest.useFakeTimers({ now: new Date(2026, 10, 20, 12) });
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    const { rerender } = await renderWithI18n(<Filters visible />);
+
+    await user.press(openNested());
+    expect(screen.getByTestId(sheetTestId)).toBeOnTheScreen();
+    expect(screen.getByRole("header", { name: header })).toBeOnTheScreen();
+
+    await rerender(<Filters visible={false} />);
+    expect(screen.getByTestId(sheetTestId)).toBeOnTheScreen();
+    expect(screen.getByRole("header", { name: header })).toBeOnTheScreen();
+    expect(screen.queryByTestId("gallery-filters-sheet")).not.toBeOnTheScreen();
+
+    await act(async () => {
+      jest.advanceTimersByTime(300);
+    });
+    expect(screen.queryByRole("header", { name: header })).not.toBeOnTheScreen();
+
+    await rerender(<Filters visible />);
+    expect(screen.getByTestId("gallery-filters-sheet")).toBeOnTheScreen();
+    expect(screen.getByRole("header", { name: "Filter photos" })).toBeOnTheScreen();
+    expect(screen.queryByRole("header", { name: header })).not.toBeOnTheScreen();
   },
 );
