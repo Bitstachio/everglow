@@ -54,7 +54,7 @@ export const PersonRow = ({
     </>
   );
 
-  // You (or any inert row): not a button, no press wash — contrast with people you can open.
+  // You (or any inert row): not a button, so it never dims — contrast with people you can open.
   if (disabled || onPress == null) {
     return (
       <View accessibilityLabel={label} className={rowClass}>
@@ -67,7 +67,7 @@ export const PersonRow = ({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      className={`${rowClass} active:bg-sheet`}
+      className={`${rowClass} active:opacity-60`}
       onPress={onPress}
       {...props}
     >
