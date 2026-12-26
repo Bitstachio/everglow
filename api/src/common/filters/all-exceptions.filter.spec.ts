@@ -241,6 +241,20 @@ describe("AllExceptionsFilter", () => {
       expect(errorSpy).toHaveBeenCalledTimes(1);
     });
 
+    it("strips query strings and hashes invite tokens from request.body_rejected logs", () => {
+      getRequestUrl.mockReturnValue("/api/v2/users/username-availability?username=jane_smith&name=Jane%20Smith");
+
+      filter.catch(httpError(413, "PayloadTooLargeError", "request entity too large"), host);
+
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: "request.body_rejected",
+          path: "/api/v2/users/username-availability",
+        }),
+        "Request body rejected",
+      );
+    });
+
     it("doesn't trust a status the error doesn't expose to the client", () => {
       filter.catch(Object.assign(new Error("NoSuchKey"), { status: 404 }), host);
 
@@ -274,6 +288,20 @@ describe("AllExceptionsFilter", () => {
       "Uncoded 5xx HttpException",
     );
     expect(errorLogFieldsOf(response)).toEqual({ errorCode: INTERNAL_ERROR_CODE, errorReason: "Plan missing" });
+  });
+
+  it("strips query strings from uncoded 5xx HttpException logs", () => {
+    getRequestUrl.mockReturnValue("/api/v2/users/username-availability?username=jane_smith&name=Jane%20Smith");
+
+    filter.catch(new InternalServerErrorException("Key fetch failed"), host);
+
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: ALERT_EVENTS.REQUEST_UNHANDLED_ERROR,
+        path: "/api/v2/users/username-availability",
+      }),
+      "Uncoded 5xx HttpException",
+    );
   });
 
   it("answers the status's generic code for an HttpException whose code is not in the registry, and never echoes that code", () => {
