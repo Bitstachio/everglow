@@ -24,10 +24,12 @@ test("fills the envelope in with the roll", async () => {
   expect(screen.getByText("QR")).toBeOnTheScreen();
 });
 
-test("leaves From off when no one filled it in", async () => {
-  await renderWithI18n(<EventInvite {...roll} admits="participant" />);
+test("leaves From and Photos until off when no one filled them in", async () => {
+  await renderWithI18n(<EventInvite {...roll} pickUpBy={undefined} />);
 
+  expect(screen.getByText("Date")).toBeOnTheScreen();
   expect(screen.queryByText("From")).not.toBeOnTheScreen();
+  expect(screen.queryByText("Photos until")).not.toBeOnTheScreen();
 });
 
 test.each(["participant", "viewer"] as const)("an open %s envelope prints nothing by its code", async (admits) => {

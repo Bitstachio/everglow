@@ -11,11 +11,11 @@ type EventInviteProps = {
   from?: string;
   /** When the roll is, formatted: "Sat, 7 Nov". */
   startsAt?: string;
-  /** When the gallery ends, formatted: "Sat, 14 Nov". */
+  /** When the gallery ends, formatted: "Sat, 14 Nov". Left out, its row is too: a signed-out guest isn't told. */
   pickUpBy?: string;
   /** Which box is ticked: the participant or the viewer invite. The boxes show only with `onSelect`. */
   admits?: "participant" | "viewer";
-  /** Sealed until the invitee signs in: its back, with the flap shut and nothing written on it (06.3). */
+  /** Sealed while a signed-out guest's invite loads, or can't: its back, with the flap shut and nothing written on it (06.3). */
   sealed?: boolean;
   /** The QR code, at the bottom right. */
   code?: ReactNode;
@@ -65,7 +65,7 @@ export const EventInvite = ({
         { label: t("paper.name"), value: title, lead: leadName },
         ...(from ? [{ label: t("paper.from"), value: from }] : []),
         { label: t("paper.date"), value: startsAt },
-        { label: t("paper.pickUp"), value: pickUpBy },
+        ...(pickUpBy !== undefined ? [{ label: t("paper.pickUp"), value: pickUpBy }] : []),
       ]}
       options={
         onSelect && [
