@@ -63,6 +63,9 @@ test("lists the people you blocked, with a stand-in for one with no profile", as
   expect(screen.getByText("@leila.h")).toBeOnTheScreen();
   expect(screen.getByText("No profile")).toBeOnTheScreen();
   expect(screen.getByRole("header", { name: "Blocked · 2" })).toBeOnTheScreen();
+  expect(
+    screen.getByText(/In an event one of you organizes, the organizer still sees the other’s\.$/),
+  ).toBeOnTheScreen();
 });
 
 test("unblocking takes the row away at once and asks the API", async () => {

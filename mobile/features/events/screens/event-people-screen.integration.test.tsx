@@ -92,6 +92,20 @@ test("making someone an organizer is one sheet: pick Organizer, read its warning
   expect(screen.queryByRole("header", { name: "Make them an organizer?" })).not.toBeOnTheScreen();
 });
 
+test("blocking says that an organizer still sees the other's photos, not that both still do", async () => {
+  await renderScreen();
+  const user = userEvent.setup();
+  await user.press(await screen.findByRole("button", { name: /Grace Hopper/ }));
+  await user.press(await screen.findByRole("button", { name: "Block" }));
+
+  expect(screen.getByRole("header", { name: "You won’t see each other’s photos." })).toBeOnTheScreen();
+  expect(
+    screen.getByText(
+      "They aren’t told. In an event one of you organizes, the organizer still sees the other’s photos.",
+    ),
+  ).toBeOnTheScreen();
+});
+
 test("a role change refused because you're no longer an organizer takes the organizer's actions away", async () => {
   await renderScreen();
   const user = userEvent.setup();
