@@ -102,7 +102,7 @@ const InviteScreen = () => {
         </ScrollView>
       )}
       {invite && invitationUrl ? (
-        <View className="gap-3 px-5 pb-1 pt-2">
+        <View className="gap-3 px-5 pb-footer pt-2">
           {full ? <Text className="font-sans text-body text-paper-ink">{full}</Text> : null}
           <Button tone="paper" title={t("share.cta")} onPress={() => void onShare()} />
         </View>

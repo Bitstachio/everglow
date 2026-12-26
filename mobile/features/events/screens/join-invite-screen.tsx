@@ -145,7 +145,7 @@ const JoinInviteScreen = () => {
             <Text className="mt-2 font-sans text-body text-paper-ink-2">{t("sealed.body")}</Text>
           </View>
         </View>
-        <View className="gap-2.5 px-5 pb-1">
+        <View className="gap-2.5 px-5 pb-footer">
           <Button
             tone="paper"
             title={t("sealed.createAccount")}
@@ -218,7 +218,7 @@ const JoinInviteScreen = () => {
         ) : null}
       </View>
 
-      <View className="gap-2.5 px-5 pb-1">
+      <View className="gap-2.5 px-5 pb-footer">
         {refusal === "ORGANIZER_BLOCKED_BY_CALLER" ? (
           <>
             <Button

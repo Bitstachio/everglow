@@ -92,7 +92,7 @@ const DeleteAccountScreen = () => {
         <Text className="mt-9.5 font-sans text-body text-text-2">{t("delete.kept")}</Text>
       </ScrollView>
 
-      <View className="gap-2.5 px-5 pb-1 pt-3">
+      <View className="gap-2.5 px-5 pb-footer pt-3">
         <Button
           title={t("delete.confirm")}
           variant="danger"

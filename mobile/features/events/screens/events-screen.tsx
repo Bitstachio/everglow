@@ -211,7 +211,7 @@ const EventsScreen = () => {
         refreshControl={<RefreshControl testID="home-refresh" refreshing={isRefreshing} onRefresh={onRefresh} />}
       />
 
-      <View className="gap-3 px-5 pb-1">
+      <View className="gap-3 px-5 pb-footer">
         {showFirstRun ? (
           <>
             <Button testID="home-new-event" title={t("firstRun.startEvent")} onPress={onNewEvent} />

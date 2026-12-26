@@ -59,7 +59,7 @@ const UploadsScreen = () => {
       />
 
       {summary.inFlight > 0 || summary.retryable > 0 ? (
-        <View className="flex-row items-center px-3 pb-2">
+        <View className="flex-row items-center px-3 pb-footer">
           {summary.inFlight > 0 ? (
             <Button variant="ghost" fullWidth={false} title={t("queue.cancelRest")} onPress={screen.onCancelRest} />
           ) : (

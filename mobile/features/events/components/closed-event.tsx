@@ -87,7 +87,7 @@ export const ClosedEvent = ({
         </View>
       </ScrollView>
       {onLeave ? (
-        <View className="px-5 pb-1 pt-3">
+        <View className="px-5 pb-footer pt-3">
           <Button testID="closed-event-leave" title={t("menuSheet.leave")} variant="secondary" onPress={onLeave} />
         </View>
       ) : null}
