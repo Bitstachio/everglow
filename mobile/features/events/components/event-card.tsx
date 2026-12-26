@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { describeTime } from "../lib/describe-time";
 import { formatEventDay } from "../lib/event-clock";
+import { eventStatus, type EventStatus } from "../lib/event-page";
 import type { EventResponseDto } from "../types";
 import { getEventCoverCacheKey } from "./event-cover";
 import { ROLE_KEY } from "../lib/role-labels";
@@ -28,33 +29,27 @@ type EventCardProps = {
   showUntil?: boolean;
 };
 
-type GalleryState = EventResponseDto["galleryState"];
-
 // The ground colour, fading in over the photo so the text stays readable.
 const SCRIM = ["#0E0E0E59", "#0E0E0EE6"] as const;
 
 const Gradient = styled(LinearGradient, { className: "style" });
 
-const STATUS_KEYS: Record<GalleryState, "upcoming" | "open" | "closed"> = {
-  UPCOMING: "upcoming",
-  OPEN: "open",
-  CLOSED: "closed",
-};
-
 // Open is the one tag filled in: it's the state people act on.
-const STATUS_CLASSES: Record<GalleryState, { box: string; text: string }> = {
-  UPCOMING: { box: "border border-outline-soft", text: "text-text" },
-  OPEN: { box: "bg-leader", text: "text-on-leader" },
-  CLOSED: { box: "border border-outline-soft", text: "text-text-2" },
+const STATUS_CLASSES: Record<EventStatus, { box: string; text: string }> = {
+  upcoming: { box: "border border-outline-soft", text: "text-text" },
+  open: { box: "bg-leader", text: "text-on-leader" },
+  closed: { box: "border border-outline-soft", text: "text-text-2" },
+  underReview: { box: "border border-outline-soft", text: "text-text" },
+  suspended: { box: "border border-outline-soft", text: "text-text" },
 };
 
-const StatusTag = ({ state }: { state: GalleryState }) => {
+const StatusTag = ({ status }: { status: EventStatus }) => {
   const { t } = useTranslation(["home", "common"]);
-  const classes = STATUS_CLASSES[state];
+  const classes = STATUS_CLASSES[status];
   return (
     <View className={`self-start rounded-frame px-2 py-1 ${classes.box}`}>
       <Text className={`font-mono-semibold text-edge-print uppercase ${classes.text}`}>
-        {t(`event.status.${STATUS_KEYS[state]}`)}
+        {t(`event.status.${status}`)}
       </Text>
     </View>
   );
@@ -99,6 +94,8 @@ export const EventCard = ({ event, onPress, now: clock, savedAt = null, showUnti
   const now = clock ?? new Date();
   const { t } = useTranslation(["home", "common"]);
   const closed = event.galleryState === "CLOSED";
+  const status = eventStatus(event);
+  const held = status === "underReview" || status === "suspended";
 
   const timeText = describeTime(t, event, now);
   const untilText = event.galleryClosesAt
@@ -108,7 +105,7 @@ export const EventCard = ({ event, onPress, now: clock, savedAt = null, showUnti
   // Offline the timing would be stale, so the card says when it was loaded instead.
   const timingLine = savedAt ? t("offline.asOf", { time: savedAt }) : (untilLine ?? timeText);
   const counts = [
-    event.galleryState === "OPEN" ? t("event.photos", { count: event.photoCount }) : null,
+    event.galleryState === "OPEN" && status !== "suspended" ? t("event.photos", { count: event.photoCount }) : null,
     t("event.members", { count: event.usage.members }),
   ]
     .filter(Boolean)
@@ -124,7 +121,10 @@ export const EventCard = ({ event, onPress, now: clock, savedAt = null, showUnti
     <Pressable
       testID="event-card"
       accessibilityRole="button"
-      accessibilityLabel={t("event.label", { title: event.title, status: timingLine })}
+      accessibilityLabel={t("event.label", {
+        title: event.title,
+        status: held ? `${t(`event.status.${status}`)}, ${timingLine}` : timingLine,
+      })}
       onPress={onPress}
       className="mx-5 overflow-hidden rounded-paper border border-line bg-sheet active:opacity-80"
       accessibilityValue={notUploadedLine ? { text: notUploadedLine } : undefined}
@@ -135,7 +135,7 @@ export const EventCard = ({ event, onPress, now: clock, savedAt = null, showUnti
           <Display variant="roll" numberOfLines={1} className={`min-w-0 flex-1 ${closed ? "text-text-2" : ""}`}>
             {event.title}
           </Display>
-          <StatusTag state={event.galleryState} />
+          <StatusTag status={status} />
         </View>
         <EdgePrint>{t(ROLE_KEY[event.accessLevel])}</EdgePrint>
         <View className="gap-1">
