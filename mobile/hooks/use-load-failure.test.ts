@@ -1,6 +1,6 @@
 import { createApiError, createConnectionError } from "@/lib/api/errors";
 import { onlineManager } from "@tanstack/react-query";
-import { renderHook } from "@testing-library/react-native";
+import { act, renderHook } from "@testing-library/react-native";
 import { useLoadFailure } from "./use-load-failure";
 
 const loaded = { isPending: false, isError: false, error: null, fetchStatus: "idle" as const };
@@ -17,12 +17,12 @@ test("nothing failed while loading or loaded", async () => {
 
 test("an API error is a failure with its message", async () => {
   const { result } = await renderHook(() => useLoadFailure(failed(createApiError("x", { status: 500 }))));
-  expect(result.current).toEqual({ offline: false, message: "Something went wrong. Try again." });
+  expect(result.current).toEqual({ refused: false, offline: false, message: "Something went wrong. Try again." });
 });
 
 test("an error that isn't from the API shows the generic message", async () => {
   const { result } = await renderHook(() => useLoadFailure(failed(new Error("x"))));
-  expect(result.current).toEqual({ offline: false, message: "Something went wrong. Try again." });
+  expect(result.current).toEqual({ refused: false, offline: false, message: "Something went wrong. Try again." });
 });
 
 test("no connection, or a gateway saying the API is down, is offline", async () => {
@@ -30,6 +30,13 @@ test("no connection, or a gateway saying the API is down, is offline", async () 
   expect(noNetwork.result.current?.offline).toBe(true);
   const down = await renderHook(() => useLoadFailure(failed(createApiError("x", { status: 503 }))));
   expect(down.result.current?.offline).toBe(true);
+});
+
+test.each([403, 404])("a %i is refused, whatever the network does since", async (status) => {
+  const { result } = await renderHook(() => useLoadFailure(failed(createApiError("x", { status }))));
+  expect(result.current).toMatchObject({ refused: true, offline: false });
+  await act(async () => onlineManager.setOnline(false));
+  expect(result.current).toMatchObject({ refused: true, offline: false });
 });
 
 test("a first load paused for the network is offline instead of loading forever", async () => {
@@ -53,7 +60,7 @@ test("with several queries, the first that failed decides", async () => {
   const { result } = await renderHook(() =>
     useLoadFailure([loaded, failed(createApiError("x", { status: 500 })), failed(createConnectionError(null))]),
   );
-  expect(result.current).toEqual({ offline: false, message: "Something went wrong. Try again." });
+  expect(result.current).toEqual({ refused: false, offline: false, message: "Something went wrong. Try again." });
   const paused = await renderHook(() =>
     useLoadFailure([loaded, { ...loaded, isPending: true, fetchStatus: "paused" }]),
   );
