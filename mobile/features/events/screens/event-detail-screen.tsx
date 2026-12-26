@@ -357,6 +357,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
         organizer={organizerName(event, screen.participants)}
         menu={{
           canDelete: screen.canDeleteEvent,
+          deleteWaits: screen.deleteWaits,
           canLeave: screen.canLeave && screen.stage !== "closed",
           reports: screen.canReviewReports
             ? { toCheck: screen.reportsToCheck, onOpen: screen.onOpenReports }

@@ -50,6 +50,8 @@ const mockVisits = new Map<string, string>();
 let mockUser: { id: string } | null = { id: "user-1" };
 let mockParams: { id: string | string[]; arrival?: string; place?: string; reported?: string } = { id: "event-1" };
 let mockUploadsFocused = true;
+/** The event's open reports. */
+let mockReports: object[] = [];
 /** False while another screen covers this one. */
 let mockInFront = true;
 
@@ -71,7 +73,7 @@ jest.mock("@/lib/api/generated", () => ({
   photosControllerConfirmUploads: (...args: unknown[]) => mockConfirmUploads(...args),
   photosControllerRemove: (...args: unknown[]) => mockRemovePhoto(...args),
   photosControllerFindOne: (...args: unknown[]) => mockFindPhoto(...args),
-  reportsControllerListReports: () => Promise.resolve({ data: { data: { items: [], nextCursor: null } } }),
+  reportsControllerListReports: () => Promise.resolve({ data: { data: { items: mockReports, nextCursor: null } } }),
   blocksControllerBlock: (...args: unknown[]) => mockBlock(...args),
   blocksControllerUnblock: (...args: unknown[]) => mockUnblock(...args),
 }));
@@ -301,6 +303,7 @@ const saveAll = async (user: ReturnType<typeof userEvent.setup>, { includeMine =
 beforeEach(() => {
   mockSafeAreaInsets.mockReset();
   mockUser = { id: "user-1" };
+  mockReports = [];
   mockAwake.clear();
   mockParams = { id: "event-1" };
   mockReadPushPermission.mockReset().mockResolvedValue("granted");
@@ -1070,6 +1073,41 @@ describe("closed (07.9)", () => {
     expect(menu.queryByRole("button", { name: "Delete the event" })).not.toBeOnTheScreen();
     expect(menu.queryByRole("button", { name: "Leave the event" })).not.toBeOnTheScreen();
     expect(screen.getByTestId("closed-event-leave", { includeHiddenElements: true })).toBeOnTheScreen();
+  });
+
+  const reportAt = (queue: string, id = "report-1") => ({
+    id,
+    eventId: "event-1",
+    targetType: "MEMBER",
+    photoId: null,
+    reportedUserId: id,
+    reason: "HARASSMENT",
+    note: null,
+    status: "OPEN",
+    queue,
+    createdAt: "2026-09-20T12:00:00.000Z",
+    updatedAt: "2026-09-20T12:00:00.000Z",
+  });
+
+  test.each([
+    ["reports are with Everglow", [reportAt("PLATFORM")], "Reports with Everglow"],
+    ["one is still to check", [reportAt("PLATFORM"), reportAt("ORGANIZERS", "report-2")], "1 report to check"],
+  ])("while %s, Delete in the menu says so and opens them", async (_, reports, reason) => {
+    mockReports = reports;
+    await renderScreen({ event: closedEvent(), participants: [organizer, participant] });
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Event menu" }));
+    await user.press(await screen.findByRole("button", { name: `Delete the event, ${reason}` }));
+
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/events/[id]/reports", params: { id: "event-1" } });
+    expect(screen.queryByText("Delete the event?")).toBeNull();
+  });
+
+  test("under review, Delete in the menu is off and says why", async () => {
+    await renderScreen({ event: { ...closedEvent(), status: "UNDER_REVIEW" }, participants: [organizer, participant] });
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Event menu" }));
+
+    expect(screen.getByRole("button", { name: "Delete the event, Under review" })).toBeDisabled();
   });
 
   test("Delete from the menu opens the delete slip, deletes and goes Home once it has gone", async () => {
