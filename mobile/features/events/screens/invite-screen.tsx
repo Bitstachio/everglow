@@ -67,10 +67,10 @@ const InviteScreen = () => {
           <View className="min-h-80 flex-1 opacity-55">
             <EventInvite {...invite} />
           </View>
-          <View className="h-26">
-            <Stamp title={shut.stamp} subtitle={shut.stampLine} className="absolute right-14.5 top-2" />
+          <View className="items-end py-3 pr-16">
+            <Stamp title={shut.stamp} subtitle={shut.stampLine} />
           </View>
-          <Text className="mt-8 px-5 font-sans text-body text-paper-ink-2">
+          <Text className="mt-6 px-5 font-sans text-body text-paper-ink-2">
             <Trans
               t={t}
               i18nKey={shut.body}
