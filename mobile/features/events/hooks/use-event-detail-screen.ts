@@ -51,8 +51,7 @@ import { eventStorageLeftBytes } from "../utils";
 import { useAddPhotos } from "./use-add-photos";
 import { useArrivalNote } from "./use-arrival-note";
 import { useBlockMutation } from "@/features/moderation/api/mutations";
-import { useEventOpenReportsQuery } from "@/features/moderation/api/queries";
-import { groupOpenReports, toCheckCount } from "@/features/moderation/lib/report-groups";
+import { useOrganizerReports } from "@/features/moderation/hooks/use-organizer-reports";
 
 /** What the roll's page shows, read from its three queries. */
 type EventOnScreen = {
@@ -130,6 +129,7 @@ export const useEventDetailScreen = () => {
     event?.timezone,
   );
   const participantsQuery = useEventParticipantsQuery(eventId, !leavingEventPreview);
+  const reports = useOrganizerReports(event, { enabled: !leavingEventPreview });
 
   const leaveEventMutation = useLeaveEventMutation();
   const whenInFront = useWhenInFront();
@@ -256,6 +256,7 @@ export const useEventDetailScreen = () => {
     const [refreshed] = await Promise.all([
       eventQuery.refetch(),
       participantsQuery.refetch(),
+      reports.refresh(),
       ...(hasPhotos ? [photosQuery.refetch()] : []),
     ]);
     askAgainForBlankImages();
@@ -469,13 +470,6 @@ export const useEventDetailScreen = () => {
     setBlockError(null);
   };
 
-  // 12.1: organizers see how many reports wait for them in the roll's menu. A
-  // suspended roll is read-only (EVENT_SUSPENDED), so it has no Reports row.
-  const canReviewReports = role === "organizer" && event?.status !== "SUSPENDED";
-  const reportsQuery = useEventOpenReportsQuery(eventId, canReviewReports && !leavingEventPreview);
-  const openReports = canReviewReports ? groupOpenReports(reportsQuery.data ?? [], event?.usage.members ?? 0) : [];
-  const reportsToCheck = toCheckCount(openReports);
-
   const openFrame = gallery.openFrame;
   const ownsOpenFrame = !!openFrame && !!user && openFrame.photo.addedById === user.id;
   // Only someone still on the event can be blocked from their frame: a leaver
@@ -606,14 +600,14 @@ export const useEventDetailScreen = () => {
     // Only an organizer's closed roll can be deleted; Leave is separate (see leaveMenuState).
     canDeleteEvent: role === "organizer" && event?.galleryState === "CLOSED" && event.status !== "SUSPENDED",
     canLeave: leaveState !== "hidden",
-    deleteWaits: event ? deleteWaitsFor(event, openReports) : null,
+    deleteWaits: event ? deleteWaitsFor(event, reports.groups) : null,
     onDeleteEvent: () => {
       deleteEvent.reset();
       setSheet("deleteEvent");
     },
     deleteEventDialog: deleteEvent.slip,
-    canReviewReports,
-    reportsToCheck,
+    canReviewReports: reports.canReview,
+    reportsToCheck: reports.toCheck,
     onOpenReports: () => {
       closeSheet();
       if (eventId) router.navigate({ pathname: "/events/[id]/reports", params: { id: eventId } });

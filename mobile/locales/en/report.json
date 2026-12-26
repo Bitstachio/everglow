@@ -84,7 +84,7 @@
     "reportEvent": "Report this event",
     "remove": "Remove from the event",
     "reports": "Reports",
-    "reportsToCheck": "Reports · {{count}} to check"
+    "toCheck": "{{count}} to check"
   },
   "person": {
     "username": "@{{username}}",

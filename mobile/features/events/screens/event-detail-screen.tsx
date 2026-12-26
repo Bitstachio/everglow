@@ -1,18 +1,14 @@
 import { GalleryProgress, GallerySelectionBar, GalleryUnsaved, SaveEventDialog } from "../components/gallery-controls";
 import { GalleryDeleteDialog } from "../components/gallery-delete-dialog";
-import { AppIcon } from "@/components/ui/app-icon";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { FilmGrain } from "@/components/ui/film-grain";
-import { IconButton } from "@/components/ui/icon-button";
 import { Notice } from "@/components/ui/notice";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
 import { Spinner } from "@/components/ui/spinner";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { useScreenReader } from "@/hooks/use-screen-reader";
-import { colorTokens } from "@/theme/tokens";
-import { DotsThree } from "phosphor-react-native";
 import { useDeferredValue, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { RefreshControl, Text, View } from "react-native";
@@ -25,6 +21,7 @@ import { GalleryGrid, type GridItem } from "../components/gallery-grid";
 import { GalleryWaiting } from "../components/gallery-waiting";
 import { ClosedEvent } from "../components/closed-event";
 import { EventDialog } from "../components/event-dialog";
+import { EventMenuButton } from "../components/event-menu-button";
 import { EventPageFooter } from "../components/event-page-footer";
 import { EventPageHeader } from "../components/event-page-header";
 import { EventUploadStatus } from "../components/event-upload-status";
@@ -82,6 +79,7 @@ const EventDetailScreen = () => {
           event={event}
           people={screen.participants}
           closedJustNow={screen.closedJustNow}
+          reportsToCheck={screen.reportsToCheck}
           refreshing={screen.refreshing}
           onRefresh={screen.onRefresh}
           onBack={screen.onBack}
@@ -268,9 +266,7 @@ const EventDetailScreen = () => {
             <BackButton accessibilityLabel={t("common:actions.back")} onPress={screen.onBack} />
           </CoverButton>
           <CoverButton>
-            <IconButton testID="event-menu-button" accessibilityLabel={t("menu")} onPress={screen.onOpenMenu}>
-              <AppIcon icon={DotsThree} size="sm" color={colorTokens.text} />
-            </IconButton>
+            <EventMenuButton toCheck={screen.reportsToCheck} onPress={screen.onOpenMenu} />
           </CoverButton>
         </View>
       )}

@@ -14,7 +14,7 @@ type EventMenuProps = {
   /** Delete once it has closed, in Cut's place. */
   canDelete?: boolean;
   /** Why it can't be deleted yet: the row says so, and opens the reports when they are what it waits for. */
-  deleteWaits?: { reason: string; opensReports: boolean } | null;
+  deleteWaits?: { reason: string; opensReports: boolean; needsYou: boolean } | null;
   /** Hidden for a last organizer alone (End or Delete instead), and on a closed event, whose page has the button. */
   canLeave?: boolean;
   /** Reports to check, for an organizer who can review them; left out hides the row. */
@@ -53,7 +53,8 @@ export const EventMenu = ({
     const rows: (ComponentProps<typeof MenuAction> | false)[] = [
       !peopleOnScreen && { label: t("menuSheet.people"), icon: Users, onPress: onOpenPeopleList },
       reports != null && {
-        label: reports.toCheck ? t("report:menu.reportsToCheck", { count: reports.toCheck }) : t("report:menu.reports"),
+        label: t("report:menu.reports"),
+        toDo: reports.toCheck ? t("report:menu.toCheck", { count: reports.toCheck }) : undefined,
         icon: Flag,
         onPress: reports.onOpen,
       },
@@ -65,6 +66,7 @@ export const EventMenu = ({
           label: t("menuSheet.delete"),
           icon: Trash,
           reason: deleteWaits?.reason,
+          reasonNeedsYou: deleteWaits?.needsYou,
           disabled: deleteWaits !== null && !deleteWaits.opensReports,
           onPress: deleteWaits?.opensReports && reports ? reports.onOpen : onDelete,
         },
