@@ -1,4 +1,5 @@
 import "../testing/native-mocks";
+import { colorTokens } from "@/theme/tokens";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { DEFAULT_HOME_EVENTS_FILTERS } from "../lib/home-events-filters";
 import { buildEvent } from "../testing/fixtures";
@@ -97,4 +98,13 @@ test("the event being left can't be opened, and the others can", async () => {
   expect(mockOpen).not.toHaveBeenCalled();
   await fireEvent.press(screen.getByRole("button", { name: /Next week/ }));
   expect(mockOpen).toHaveBeenCalledWith(nextWeek);
+});
+
+test("styles the pull-to-refresh spinner for the dark theme", async () => {
+  mockScreen = home();
+  await render(<EventsScreen />);
+  const refresh = screen.getByTestId("home-refresh");
+  expect(refresh).toHaveProp("tintColor", colorTokens.text);
+  expect(refresh).toHaveProp("colors", [colorTokens.text]);
+  expect(refresh).toHaveProp("progressBackgroundColor", colorTokens.sheet);
 });
