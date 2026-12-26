@@ -208,6 +208,8 @@ reference is the chapter 09 flow in the linked Everglow design artifact.
 
 The chapter 09 viewer uses a compact mono name and 24-hour timestamp without an
 avatar, a five-frame thumbnail strip, and Save / Share / More text actions.
+More reads Report, Block, Delete. On your own photo it would hold only Delete,
+so Delete stands in its place; it asks first, like the row does.
 That strip scrolls the whole gallery and each frame is a control. Landscape
 originals stay uncropped with letterboxing. The frame menu uses a thumbnail
 summary and trailing action icons; its delete label distinguishes the caller’s
