@@ -57,6 +57,7 @@ Drawing chapter: _Home_.
 | HOME-08 | P2  | Frames on the strip      | An open roll with photos                                | Its first frames show thumbnails                                                                                                                              | **Fail [EV-222](https://linear.app/mehrshadfb/issue/EV-222)**: blank, unnumbered frames when thumbnails are missing |
 | HOME-09 | P2  | Offline with saved rolls | Load Home, then lose the connection without relaunching | "No connection · Showing what's saved", "as of hh:mm", New event waits ("Back online to start a roll")                                                        | Not run: needs a network toggle on a device                                                                         |
 | HOME-10 | P3  | Pull to refresh          | Pull down on Home                                       | Rolls reload; new or removed rolls appear                                                                                                                     | Not run                                                                                                             |
+| HOME-11 | P2  | Filter the events        | Funnel, choose Open, Apply; then funnel, Reset, Apply   | Filled funnel, white outline and "On", with only open events; then an outlined funnel, no word, and all are back                                              | Not run                                                                                                             |
 
 ## NEW · Start a roll
 
