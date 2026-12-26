@@ -24,7 +24,9 @@ quality, format and aspect ratio, and leave without their location. The server p
   and the bytes to write over it.
 - `features/events/lib/upload-queue-storage.ts`: private retained files and
   validated versioned snapshots; keep the preceding snapshot if a write is
-  interrupted. Byte progress does not rewrite snapshots.
+  interrupted. Byte progress does not rewrite snapshots. A saved photo is
+  found by its name in the account's folder, not by its saved path, which iOS
+  can change with an app update.
 - `features/events/providers/upload-queue-provider.tsx`: authenticated-account
   restoration independent of any event screen. Auth clears the queue through
   the shared account-cleared registry, without importing feature code, and
