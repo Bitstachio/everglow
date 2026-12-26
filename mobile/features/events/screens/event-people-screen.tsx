@@ -13,6 +13,7 @@ import { BlockDialog } from "@/features/moderation/components/block-dialog";
 import { colorTokens } from "@/theme/tokens";
 import { Trans, useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { UserPlus } from "phosphor-react-native";
 import { ChangeRoleDialog } from "../components/change-role-dialog";
 import { ROLE_KEY } from "../lib/role-labels";
@@ -25,6 +26,7 @@ import { useEventPeopleScreen } from "../hooks/use-event-people-screen";
 /** People on this event. Tap someone else for their actions; your own row stays still. */
 const EventPeopleScreen = () => {
   const { t } = useTranslation(["event", "common", "report"]);
+  const insets = useSafeAreaInsets();
   const screen = useEventPeopleScreen();
   // Read on its own: calling `screen.onOpenPerson` would tie every row to the whole hook result,
   // and redraw them all each time a sheet opens or a role is picked.
@@ -179,7 +181,7 @@ const EventPeopleScreen = () => {
         </BottomSheet>
       )}
 
-      {screen.notice ? <Notice message={screen.notice} className="bottom-8" /> : null}
+      {screen.notice ? <Notice message={screen.notice} style={{ bottom: insets.bottom + 24 }} /> : null}
       <FilmGrain />
     </SafeAreaView>
   );

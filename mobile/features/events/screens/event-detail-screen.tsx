@@ -37,6 +37,9 @@ import { uploadsNeedAttention } from "../lib/upload-queue-view";
 
 // Room under the sheet so the last row clears the shutter.
 const FOOT_SPACE = 190;
+// Clearance above the Leave button on a closed event, and extra lift when stacked over an arrival note.
+const CLOSED_NOTE_BOTTOM = 88;
+const CLOSED_NOTE_STACK_OFFSET = 64;
 
 /** A round button over the cover, darkened so it reads on any photo. */
 const CoverButton = ({ children }: { children: ReactNode }) => (
@@ -86,14 +89,25 @@ const EventDetailScreen = () => {
           onOpenPeople={screen.onOpenPeople}
           onLeave={screen.canLeave ? screen.onLeave : undefined}
         />
-        {/* Both notes sit over the Leave button. */}
+        {/* Both notes sit over the Leave button, above the bottom safe area. */}
         {screen.arrivalNote ? (
-          <View pointerEvents="none" className="absolute bottom-28 left-5 right-5">
+          <View
+            pointerEvents="none"
+            className="absolute left-5 right-5"
+            style={{ bottom: insets.bottom + CLOSED_NOTE_BOTTOM }}
+          >
             <ArrivalNote label={screen.arrivalNote} />
           </View>
         ) : null}
         {/* A failed Leave, or someone who was taken off the roll. */}
-        {screen.notice ? <Notice message={screen.notice} className="bottom-28" /> : null}
+        {screen.notice ? (
+          <Notice
+            message={screen.notice}
+            style={{
+              bottom: insets.bottom + CLOSED_NOTE_BOTTOM + (screen.arrivalNote ? CLOSED_NOTE_STACK_OFFSET : 0),
+            }}
+          />
+        ) : null}
         <Sheets screen={screen} />
         <NotesAsk {...screen.notesAsk} />
         <FilmGrain />

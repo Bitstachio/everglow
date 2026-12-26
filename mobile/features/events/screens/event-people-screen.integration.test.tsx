@@ -1,4 +1,4 @@
-import "../testing/native-mocks";
+import { mockSafeAreaInsets } from "../testing/native-mocks";
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, userEvent, waitFor, within } from "@testing-library/react-native";
@@ -45,6 +45,7 @@ const grace = buildParticipant({
 const clients: QueryClient[] = [];
 
 beforeEach(() => {
+  mockSafeAreaInsets.mockReset();
   mockFindOne.mockReset();
   mockGetParticipants.mockReset();
   mockUpdateAccess.mockReset();
@@ -202,6 +203,19 @@ test.each([
 
   expect(await screen.findByText(says)).toBeOnTheScreen();
   expect(Alert.alert).not.toHaveBeenCalled();
+});
+
+test("places the notice above the bottom safe area inset", async () => {
+  mockSafeAreaInsets.mockReturnValue({ top: 0, bottom: 48, left: 0, right: 0 });
+  mockBlock.mockReset().mockResolvedValue({ data: {} });
+  await renderScreen();
+  const user = userEvent.setup();
+  await user.press(await screen.findByRole("button", { name: /Grace Hopper/ }));
+  await user.press(await screen.findByRole("button", { name: /^Block/ }));
+  await user.press(screen.getAllByRole("button", { name: /^Block/ }).at(-1)!);
+
+  const noticeText = await screen.findByText("Grace Hopper is blocked");
+  expect(noticeText.parent?.parent).toHaveStyle({ bottom: 48 + 24 });
 });
 
 test("an organizer can Invite while the gallery is open", async () => {
