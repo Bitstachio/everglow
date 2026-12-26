@@ -298,11 +298,12 @@ reconciliation and cleanup details are in [Photo uploads](./photo-uploads.md).
 
 Chapter 06. Home's scanner button and "Join with an envelope" open `/join`
 (`join-scan-screen.tsx`, 06.1): the camera reads QR codes, and Paste a link
-(06.2) offers a link found on the clipboard. Either one replaces the scanner
-with `/join/[token]` (`join-invite-screen.tsx`), so going back lands on
-Home. Tokens are read the way the API reads them (`extractInvitationToken` in
-`lib/invite.ts`: a bare token, the `code` of a link on any domain, or the last
-path segment of an older link).
+(06.2) offers the invite found on the clipboard, alone or in a message. Either
+one replaces the scanner with `/join/[token]` (`join-invite-screen.tsx`), so
+going back lands on Home. Tokens are read the way the API reads them
+(`extractInvitationToken` in `lib/invite.ts`): every token is a UUID, alone or
+in a `/join` or `/invite` link on any domain, with any text around it. Without
+one, the scanner and the sheet stay open and say there is no invite.
 
 The envelope reads `GET /events/invites/:token/preview`. It shows the roll and
 joins it (06.4, 06.5); a member goes straight to the roll (06.7), and a join

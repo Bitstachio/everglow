@@ -1,6 +1,6 @@
 # Icons
 
-UI icons go through `AppIcon`. The contact-sheet design uses **Phosphor** (`phosphor-react-native`, MIT), regular weight. Use custom `.svg` files in `assets/icons/` for anything Phosphor does not have.
+UI icons go through `AppIcon`. The contact-sheet design uses **Phosphor** (`phosphor-react-native`, MIT), regular weight, and `weight="fill"` for something that is on. Use custom `.svg` files in `assets/icons/` for anything Phosphor does not have.
 
 ## How it works
 

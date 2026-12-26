@@ -137,8 +137,10 @@ Select beside Filter, a long press, or a photo's Select accessibility action sta
 sheet keep their layout and scroll position while the top and bottom controls
 switch to selection actions. The people link is inactive during selection.
 Select shows for everyone who sees photos, since each of them can be saved and
-shared; it is off while a filter's photos load or a save runs. Large text moves
-Select and Filter under the title. People read "selected", never "marked".
+shared; it is off while a filter's photos load or a save runs. Select and Filter
+are icons, so they stay beside the title when text is larger. While a filter is
+on, the funnel is filled and says "On": without a word, photos would seem to be
+missing. People read "selected", never "marked".
 Saving, sharing and deleting end it the same way (`unmark()` in
 `use-event-gallery.ts`): a photo is deselected when the action is done with
 it, and selection ends with the last one. What didn't save, what the server
@@ -211,6 +213,8 @@ reference is the chapter 09 flow in the linked Everglow design artifact.
 
 The chapter 09 viewer uses a compact mono name and 24-hour timestamp without an
 avatar, a five-frame thumbnail strip, and Save / Share / More text actions.
+More reads Report, Block, Delete. On your own photo it would hold only Delete,
+so Delete stands in its place; it asks first, like the row does.
 That strip scrolls the whole gallery and each frame is a control. Landscape
 originals stay uncropped with letterboxing. The frame menu uses a thumbnail
 summary and trailing action icons; its delete label distinguishes the caller’s

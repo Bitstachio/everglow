@@ -8,6 +8,7 @@ import { Display, Wordmark } from "@/components/ui/display";
 import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
 import { DurationOption } from "@/components/ui/duration-option";
 import { FilmGrain } from "@/components/ui/film-grain";
+import { FilterButton } from "@/components/ui/filter-button";
 import { PhotoCounter } from "@/components/ui/photo-counter";
 import { GreasePencil } from "@/components/ui/grease-pencil";
 import { IconButton } from "@/components/ui/icon-button";
@@ -26,7 +27,7 @@ import { colorTokens } from "@/theme/tokens";
 import { OnboardingDraftProvider } from "@/features/profile/onboarding-draft";
 import OnboardingDetailsScreen from "@/features/profile/screens/onboarding-details-screen";
 import { Redirect, useLocalSearchParams } from "expo-router";
-import { CaretLeft, DotsThree, QrCode } from "phosphor-react-native";
+import { CaretLeft, CheckCircle, DotsThree, QrCode } from "phosphor-react-native";
 import { type ReactNode } from "react";
 import { ScrollView, Text, View } from "react-native";
 
@@ -144,6 +145,13 @@ const DesignKitScreen = () => {
             <IconButton dot accessibilityLabel="More, 1 to check">
               <AppIcon icon={DotsThree} size="sm" color={text} />
             </IconButton>
+          </View>
+          <View className="flex-row items-center gap-2">
+            <IconButton shape="box" accessibilityLabel="Select">
+              <AppIcon icon={CheckCircle} size="xs" color={text} />
+            </IconButton>
+            <FilterButton iconOnly label="On" accessibilityLabel="Filter" onPress={() => {}} />
+            <FilterButton iconOnly active label="On" accessibilityLabel="Filter" onPress={() => {}} />
           </View>
         </Section>
 

@@ -17,7 +17,7 @@ export const photoMenuHasActions = ({
 
 /**
  * Overflow actions for the open photo. Save and Share stay on the viewer bar;
- * someone else's frame can be reported, and its owner blocked. Put it in a
+ * someone else's frame can be reported, and its owner blocked. Delete is last. Put it in a
  * `BottomSheet` with `kind="action"`.
  */
 export const PhotoMenu = ({
@@ -42,9 +42,18 @@ export const PhotoMenu = ({
   const { t } = useTranslation(["event", "report"]);
   return (
     <View>
+      {onReport ? <MenuAction first label={t("report:menu.reportPhoto")} icon={Flag} onPress={onReport} /> : null}
+      {onBlock ? (
+        <MenuAction
+          first={!onReport}
+          label={t("report:menu.block", { name: firstName(name) })}
+          icon={Prohibit}
+          onPress={onBlock}
+        />
+      ) : null}
       {canDelete ? (
         <MenuAction
-          first
+          first={!onReport && !onBlock}
           label={
             isOwn
               ? t("viewer.deleteOwn")
@@ -54,18 +63,6 @@ export const PhotoMenu = ({
           }
           icon={Trash}
           onPress={onDelete}
-        />
-      ) : null}
-      {onReport ? (
-        <MenuAction first={!canDelete} label={t("report:menu.reportPhoto")} icon={Flag} onPress={onReport} />
-      ) : null}
-      {onBlock ? (
-        <MenuAction
-          first={!canDelete && !onReport}
-          muted
-          label={t("report:menu.block", { name: firstName(name) })}
-          icon={Prohibit}
-          onPress={onBlock}
         />
       ) : null}
     </View>
