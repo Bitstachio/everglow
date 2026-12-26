@@ -12,7 +12,7 @@ export const ArrivalNote = ({ label }: { label: string }) => (
     accessibilityLabel={label}
     accessibilityRole="alert"
     accessibilityLiveRegion="polite"
-    className="h-13 flex-row items-center justify-between rounded-leader bg-leader px-4"
+    className="min-h-13 flex-row items-center justify-between gap-3 rounded-leader bg-leader px-4 py-2"
   >
     <Text className="flex-1 font-mono-semibold text-text-button uppercase text-on-leader">{label}</Text>
     <Text importantForAccessibility="no" accessibilityElementsHidden className="font-mono-semibold text-on-leader">
