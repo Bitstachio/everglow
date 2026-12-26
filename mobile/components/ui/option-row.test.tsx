@@ -39,3 +39,11 @@ test("dims and announces disabled when disabled", async () => {
   fireEvent.press(row);
   expect(onPress).not.toHaveBeenCalled();
 });
+
+test("the mark grows its place with the text, so it stays on the title's first line", async () => {
+  await render(<OptionRow title="Leave them" description="They stay." selected={false} onPress={jest.fn()} />);
+  const line = screen.getByText("\u200b", { includeHiddenElements: true });
+  // No fixed height or switched-off scaling: the phone's text size reaches it like the title.
+  expect(line).not.toHaveProp("allowFontScaling", false);
+  expect(screen.queryByText("\u200b")).not.toBeOnTheScreen();
+});
