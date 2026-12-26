@@ -49,17 +49,22 @@ const AccountSettingsScreen = () => {
     onDeleteAccount,
   } = useProfileScreen();
   const { editing, cancel } = edit;
+  const isUsernameSubmitting = editing === "username" && edit.usernameForm.formState.isSubmitting;
+  const handleCancel = useCallback(() => {
+    if (isUsernameSubmitting) return;
+    cancel();
+  }, [isUsernameSubmitting, cancel]);
 
   // Only while this screen is in front: a screen opened over it gets its own back.
   useFocusEffect(
     useCallback(() => {
       if (!editing) return;
       const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-        cancel();
+        handleCancel();
         return true;
       });
       return () => subscription.remove();
-    }, [editing, cancel]),
+    }, [editing, handleCancel]),
   );
 
   if (isLoading || !user) return <ScreenState state="loading" />;
@@ -72,7 +77,11 @@ const AccountSettingsScreen = () => {
         title={title}
         left={
           edit.editing === "username" ? (
-            <BackButton accessibilityLabel={t("common:actions.back")} onPress={edit.cancel} />
+            <BackButton
+              accessibilityLabel={t("common:actions.back")}
+              onPress={handleCancel}
+              disabled={isUsernameSubmitting}
+            />
           ) : (
             <BackButton testID="account-settings-back" accessibilityLabel={t("common:actions.back")} onPress={onBack} />
           )

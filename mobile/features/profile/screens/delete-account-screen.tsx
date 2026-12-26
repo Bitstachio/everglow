@@ -100,7 +100,7 @@ const DeleteAccountScreen = () => {
           disabled={!photos}
           isLoading={isDeleting}
         />
-        <EdgePrint className="self-center">{photos ? t("delete.note") : t("delete.choose")}</EdgePrint>
+        <EdgePrint className="self-center text-center">{photos ? t("delete.note") : t("delete.choose")}</EdgePrint>
       </View>
       <FilmGrain />
     </SafeAreaView>
