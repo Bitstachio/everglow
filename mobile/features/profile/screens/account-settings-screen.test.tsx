@@ -44,6 +44,7 @@ const mockScreen = {
   isLoading: false,
   isChangingPassword: false,
   signOutVisible: false,
+  signOutBody: "Your events and photos stay. Sign in again any time.",
   edit: {
     editing: null,
     cancel: jest.fn(),

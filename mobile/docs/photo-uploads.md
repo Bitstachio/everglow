@@ -204,7 +204,8 @@ answers, so there it also stays on while the picker is open.
   described in the shared protocol; a lost mint response has the same limit.
 - Sign-out and account deletion abort upload and API work, remove private local
   queue storage and reject callbacks from the previous run. The next account
-  cannot inherit it.
+  cannot inherit it. The sign-out slip, Delete account and the suspended screen
+  say how many photos that drops (`useUnsentPhotoCount`).
 - An expired session aborts the same work in memory but keeps the account's
   queue and files on disk, scoped to it. When the same account signs back in,
   its unfinished photos return as interrupted with Retry.

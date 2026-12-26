@@ -139,6 +139,7 @@ const EventPeopleScreen = () => {
             <PersonMenu
               person={screen.person}
               roleLabel={t(ROLE_KEY[screen.person.accessLevel])}
+              showsPhotoCount={screen.showsPhotoCount}
               onChangeRole={screen.canChangeRole ? screen.onChangeRole : undefined}
               onReport={screen.onReportPerson}
               onBlock={screen.onBlockPerson}
