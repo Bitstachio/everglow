@@ -51,6 +51,12 @@ let mockConnectionListener: ((state: { isConnected: boolean; isInternetReachable
 jest.mock("../api/upload-event-photos", () => ({
   uploadEventPhotos: (...args: Parameters<Upload>) => mockUpload(...args),
 }));
+// What keeps the screen on right now.
+const mockAwake = new Set<string>();
+jest.mock("expo-keep-awake", () => ({
+  activateKeepAwakeAsync: async (tag: string) => void mockAwake.add(tag),
+  deactivateKeepAwake: async (tag: string) => void mockAwake.delete(tag),
+}));
 const mockFetchConnection = jest.fn();
 jest.mock("@react-native-community/netinfo", () => ({
   addEventListener: (listener: (state: { isConnected: boolean }) => void) => {
@@ -93,6 +99,33 @@ beforeEach(() => {
   mockFetchConnection.mockReset().mockResolvedValue({ isConnected: true, isInternetReachable: true });
   // Every test starts online; the connection state is the module's, like the phone's.
   mockConnectionListener?.({ isConnected: true });
+});
+
+test.each([
+  ["uploaded", { kind: "uploaded" as const, photoId: "p" }],
+  ["not uploaded", { kind: "failed" as const, reason: "refused" as const }],
+  // Waits a moment before its next try, or for Retry.
+  ["dropped", { kind: "failed" as const, reason: "connection" as const }],
+])("the screen stays on until the photos are %s", async (_name, outcome) => {
+  let finish = () => {};
+  mockUpload.mockImplementationOnce(async (_eventId, _files, { onFile }) => {
+    await new Promise<void>((resolve) => (finish = resolve));
+    onFile(0, outcome);
+  });
+  addToQueue("event-1", [item("a")], settle);
+  await flush();
+  expect(mockAwake.size).toBe(1);
+  finish();
+  await flush();
+  expect(mockAwake.size).toBe(0);
+});
+
+test("photos waiting for a connection let the screen turn off", async () => {
+  mockConnectionListener?.({ isConnected: false });
+  addToQueue("event-1", [item("a")], settle);
+  await flush();
+  expect(getQueue("event-1").items[0]?.status).toEqual({ kind: "waiting" });
+  expect(mockAwake.size).toBe(0);
 });
 
 test("sends what can go, refreshes the roll, then drops the developed photos", async () => {
