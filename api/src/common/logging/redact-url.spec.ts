@@ -14,6 +14,11 @@ describe("redactUrl", () => {
     expect(redactUrl(`/api/v2/events/invites/${token}/public`)).toBe(`/api/v2/events/invites/sha256:${hash}/public`);
   });
 
+  it("redacts mixed-case invite paths that Express still routes", () => {
+    expect(redactUrl(`/api/v2/Events/Invites/${token}/Public`)).toBe(`/api/v2/Events/Invites/sha256:${hash}/Public`);
+    expect(redactUrl(`/api/v2/events/INVITES/${token}/PREVIEW`)).toBe(`/api/v2/events/INVITES/sha256:${hash}/PREVIEW`);
+  });
+
   it("keeps the query string", () => {
     expect(redactUrl(`/api/v2/events/invites/${token}/preview?x=1`)).toBe(
       `/api/v2/events/invites/sha256:${hash}/preview?x=1`,
