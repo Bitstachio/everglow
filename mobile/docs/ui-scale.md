@@ -119,6 +119,7 @@ WhatsApp-style rows, Instagram-style feed cards: dense vertically, 16px from the
 | Row vertical padding         | 12                 | `py-3`                              |
 | Min row height (text only)   | 48                 | `min-h-12`                          |
 | Min row height (with avatar) | 56                 | `min-h-14`                          |
+| Face in a row                | 28, 10 overlap     | `EventFaces`                        |
 | Avatar to text               | 12                 | `gap-3`                             |
 | Title to subtitle            | 4                  | `gap-1`                             |
 | Row to row                   | 0 + divider, or 12 | `border-b border-border` or `gap-3` |
@@ -254,6 +255,7 @@ Registered in `app/global.css` as `--text-*`, with line height and letter spacin
 | `text-note`           | 28   | 26   | 0        | hand          | Pencil notes, at most one per screen            |
 | `text-seal`           | 54   | 54   | 0        | hand          | The words that seal an invite                   |
 | `text-filled-in`      | 30   | 26   | 0        | hand          | Details written on paper                        |
+| `text-filled-in-name` | 40   | 40   | 0        | hand          | The event's name on an invite a guest opens     |
 | `text-filled-in-card` | 25   | 24   | 0        | hand          | Details on the lab card                         |
 | `text-input-name`     | 40   | none | -1.4     | display       | The name field in onboarding                    |
 | `text-input-handle`   | 28   | none | -0.8     | display       | The username field in onboarding                |
@@ -281,7 +283,7 @@ The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet;
 | Any action                  | `Button` (the leader)                                                      |
 | A title or action on paper  | `Display`, `Wordmark` or `Button` with `tone="paper"`, printed in ink      |
 | A top-bar icon              | `IconButton` around an `AppIcon`                                           |
-| The ground's grain          | `FilmGrain`, last child of a full-screen container                         |
+| The ground's grain          | `FilmGrain`, last child of a full-screen container (before event cards)    |
 | A photo in the gallery      | `PhotoTile`, three to a row; `selected` circles it, `isNew` ticks it       |
 | Adding photos               | `AddPhotosButton`                                                          |
 | The gallery opening         | `PhotoCounter`                                                             |

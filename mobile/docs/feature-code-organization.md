@@ -222,11 +222,16 @@ retry. The email action continues to use the existing profile modal.
 Every place that asks for a photo (the profile photo in onboarding and in
 account settings, the new event's cover and the cover in event settings) uses
 `usePickPhoto` (`hooks/use-pick-photo.ts`) for the take / choose menu, the
-permission request (a refusal names the camera or Photos and offers Open
-Settings) and the system picker, and frames the photo in
+camera's permission and the system picker, and frames the photo in
 `PhotoCropModal` (`components/photo-crop-modal.tsx`): a round window for the
 profile photo, a 16:9 one for a cover. The system picker never crops; iOS's
 editor only crops square.
+
+Choosing from Photos never asks for access: the system's picker runs outside
+the app and hands over only what the person picks. The camera and saving to
+Photos do need permission, and both show a refusal with `useAccessAlert`
+(`hooks/use-access-alert.ts`), which names what is off and offers Open
+Settings.
 
 `useChangeAvatar` owns the account settings flow: pick or take a photo, frame
 it in the round crop, then `prepareAvatarImage` hands it to the shared
@@ -302,9 +307,11 @@ empty. When a join is refused because the roll changed since it
 opened, the preview is fetched again and shows the new state. "Unblock and
 join" lifts the caller's own block on the organizer, then joins.
 
-`/join/[token]` is open signed out: it shows a sealed envelope (06.3), since
-the preview needs an account. "Sign in to open it" keeps the token in
-`lib/pending-invite.ts` (memory only, for the session); the auth context
+`/join/[token]` is open signed out. The preview needs an account, so it reads
+`GET /events/invites/:token/public` instead, the invite web page's address, and
+shows the event's name, host and day, or that it has closed. It stays a sealed
+envelope (06.3) while that loads and when it fails. "Create an account" and
+"Sign in" both keep the token in `lib/pending-invite.ts` (memory only, for the session); the auth context
 lands on the envelope after sign-in, or after onboarding's last step for a
 new account. Links in the app's own scheme (`everglowmobile://join/<token>`
 or `…/invite/<token>`) reach the envelope through `app/+native-intent.tsx`.
