@@ -113,9 +113,7 @@ const JoinInviteScreen = () => {
   if (status === "signedOut") {
     return (
       <PaperScreen>
-        <View className="h-11 flex-row items-center px-5">
-          <Wordmark tone="paper" />
-        </View>
+        <TopBar tone="paper" left={<Wordmark tone="paper" />} />
         <View className="flex-1">
           {publicInvite ? (
             <EventInvite

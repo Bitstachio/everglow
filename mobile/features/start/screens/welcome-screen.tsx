@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Display, Wordmark } from "@/components/ui/display";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
+import { TopBar } from "@/components/ui/top-bar";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
@@ -26,8 +27,8 @@ const WelcomeScreen = () => {
 
   return (
     <SafeAreaView className="flex-1 bg-ground">
-      <View className="z-10 h-11 flex-row items-center px-5">
-        <Wordmark />
+      <View className="z-10">
+        <TopBar left={<Wordmark />} />
       </View>
 
       <WelcomePhotos />
