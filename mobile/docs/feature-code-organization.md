@@ -307,7 +307,7 @@ one, the scanner and the sheet stay open and say there is no invite.
 
 The envelope reads `GET /events/invites/:token/preview`. It shows the roll and
 joins it (06.4, 06.5); a member goes straight to the roll (06.7), and a join
-lands on it with a note saying which member they are (06.6, `ArrivalNote`).
+lands on it with a note saying they are in (06.6, `useArrivalNote`).
 Every other preview state, and a 404, is a returned envelope saying why
 (06.8–06.13). The preview doesn't name a suspended event, so its paper stays
 empty. When a join is refused because the roll changed since it

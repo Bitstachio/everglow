@@ -142,6 +142,7 @@ const JoinInviteScreen = () => {
                 {t("sealed.title")}
               </Display>
             )}
+            <Text className="mt-2 font-sans text-body text-paper-ink">{t("sealed.what")}</Text>
             <Text className="mt-2 font-sans text-body text-paper-ink-2">{t("sealed.body")}</Text>
           </View>
         </View>
