@@ -59,7 +59,7 @@
     },
     "notValid": {
       "stamp": "Not valid",
-      "body": "This invite doesn’t open. Ask whoever sent it for a new one."
+      "body": "This invite doesn’t open. Try again later, or ask whoever sent it for a new one."
     },
     "removed": {
       "stamp": "Removed",

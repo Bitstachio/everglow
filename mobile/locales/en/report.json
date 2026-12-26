@@ -18,8 +18,9 @@
     "anonymous": "Anonymous",
     "everglow": "Goes straight to Everglow",
     "footer": {
-      "photo": "The organizers see what was reported, never who reported it. You stop seeing this photo right away.",
-      "person": "The organizers see what was reported, never who reported it.",
+      "organizers": "The organizers see what was reported, never who reported it.",
+      "everglow": "This report goes to Everglow. {{name}} won’t see it, and the organizers never see who reported it.",
+      "photoHidden": "You stop seeing this photo right away.",
       "event": "Reports about an event go to Everglow. The organizers are not told who reported it."
     },
     "notePlaceholder": "What happened",
@@ -83,7 +84,7 @@
     "reportEvent": "Report this event",
     "remove": "Remove from the event",
     "reports": "Reports",
-    "reportsToCheck": "Reports · {{count}} to check"
+    "toCheck": "{{count}} to check"
   },
   "person": {
     "username": "@{{username}}",

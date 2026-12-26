@@ -69,8 +69,9 @@ export const ProfileCardPanel = ({
         accessibilityLabel={card.accessibilityLabel}
       />
 
+      {/* The card sits a hair inside the page's edge; the text under it sits on it. */}
       {editing === "username" && usernameLocked ? (
-        <View className="mt-8 px-2">
+        <View className="-mx-0.5 mt-8">
           <Display variant="slip" dim={t("username.laterTitleDim", { date: opensOn ?? "" })}>
             {t("username.laterTitle")}
           </Display>
@@ -79,7 +80,7 @@ export const ProfileCardPanel = ({
       ) : null}
 
       {editing === "username" && !usernameLocked ? (
-        <View className="mt-8">
+        <View className="-mx-0.5 mt-8">
           <EditUsernameForm username={username} view={usernameView} error={saveError} />
         </View>
       ) : null}
