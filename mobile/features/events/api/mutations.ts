@@ -90,7 +90,9 @@ export const useJoinEventMutation = () => {
     },
     onSuccess: async (event, body) => {
       // The invite's preview no longer holds: the caller is in the event now.
-      queryClient.removeQueries({ queryKey: eventsKeys.invitePreview(extractInvitationToken(body.invitationUrl)) });
+      queryClient.removeQueries({
+        queryKey: eventsKeys.invitePreview(extractInvitationToken(body.invitationUrl) ?? body.invitationUrl),
+      });
       // The event opens from this answer at once and loads again behind it. It also replaces the
       // event's refusal, if they were removed from it before.
       await showSaved<EventResponseDto>(queryClient, eventsKeys.detail(event.id), () => event);
