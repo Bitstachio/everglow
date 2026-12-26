@@ -490,7 +490,7 @@ describe("When it can't open", () => {
       await press("Back");
       expect(mockRouter.back).toHaveBeenCalled();
     } finally {
-      onlineManager.setOnline(true);
+      await act(async () => onlineManager.setOnline(true));
     }
   });
 });

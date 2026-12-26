@@ -282,7 +282,9 @@ test("keeps the saved rolls on screen when the connection drops", async () => {
 });
 
 describe("opened offline from the rolls saved on the phone", () => {
-  afterEach(() => onlineManager.setOnline(true));
+  afterEach(async () => {
+    await act(async () => onlineManager.setOnline(true));
+  });
 
   /** Home's events as the last launch with a network saved them, a day ago. */
   const savedClient = (events: ReturnType<typeof buildEvent>[]) => {
