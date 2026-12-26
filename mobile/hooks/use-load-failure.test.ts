@@ -1,4 +1,4 @@
-import { createApiError, createConnectionError } from "@/lib/api/errors";
+import { createApiError, createConnectionError, createSignInCheckError } from "@/lib/api/errors";
 import { onlineManager } from "@tanstack/react-query";
 import { renderHook } from "@testing-library/react-native";
 import { useLoadFailure } from "./use-load-failure";
@@ -30,6 +30,11 @@ test("no connection, or a gateway saying the API is down, is offline", async () 
   expect(noNetwork.result.current?.offline).toBe(true);
   const down = await renderHook(() => useLoadFailure(failed(createApiError("x", { status: 503 }))));
   expect(down.result.current?.offline).toBe(true);
+});
+
+test("a login that can't be checked says so, not that the phone is offline", async () => {
+  const { result } = await renderHook(() => useLoadFailure(failed(createSignInCheckError(new Error("x")))));
+  expect(result.current).toEqual({ offline: false, message: expect.stringMatching(/check your sign-in/) });
 });
 
 test("a first load paused for the network is offline instead of loading forever", async () => {

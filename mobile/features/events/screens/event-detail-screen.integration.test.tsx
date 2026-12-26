@@ -14,7 +14,7 @@ import { buildEvent, buildParticipant, buildPhoto, deferred } from "../testing/f
 // eslint-disable-next-line no-restricted-imports
 import { eventsKeys } from "../api/keys";
 import { takeLeftEvent } from "../lib/left-event";
-import { createApiError, createConnectionError } from "@/lib/api/errors";
+import { createApiError, createConnectionError, createSignInCheckError } from "@/lib/api/errors";
 import UploadsScreen from "./uploads-screen";
 import { addToQueue, activateUploadQueues, getQueue, OFFLINE_QUEUE_LIMIT } from "../lib/upload-queue";
 import { runAccountCleared } from "@/lib/account-cleared";
@@ -1293,10 +1293,10 @@ describe("adding photos (08)", () => {
     const user = userEvent.setup();
     await user.press(screen.getByRole("button", { name: "Add photos" }));
 
-    expect(await screen.findByText("1 didn’t take · offline")).toBeOnTheScreen();
+    expect(await screen.findByText("1 didn’t take")).toBeOnTheScreen();
     expect(screen.getByLabelText("Photo 2, didn’t take")).toBeOnTheScreen();
     expect(screen.getByTestId("uploads-need-attention", { includeHiddenElements: true })).toBeOnTheScreen();
-    await user.press(screen.getByText("1 didn’t take · offline"));
+    await user.press(screen.getByText("1 didn’t take"));
     expect(mockPush).toHaveBeenCalledWith("/events/event-1/uploads");
     await screen.rerender(
       <QueryClientProvider client={client}>
@@ -2710,10 +2710,13 @@ test.each([403, 404])("a refresh the server answers with %i takes the event off 
   expect(screen.queryByText("Weekend meetup")).not.toBeOnTheScreen();
 });
 
-test("a refresh that fails keeps the roll on screen and says so", async () => {
+test.each([
+  ["a server error", createApiError("Server error", { status: 500 })],
+  ["a login that can't be checked", createSignInCheckError(new Error("Auth0 is busy"))],
+])("a refresh that fails with %s keeps the roll on screen and says so", async (_what, error) => {
   await renderScreen();
   await screen.findByText("Weekend meetup");
-  mockFindOne.mockRejectedValue(createApiError("Server error", { status: 500 }));
+  mockFindOne.mockRejectedValue(error);
   await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
   expect(await screen.findByText("Couldn’t refresh. Pull to try again.")).toBeOnTheScreen();
   expect(screen.getByText("Weekend meetup")).toBeOnTheScreen();

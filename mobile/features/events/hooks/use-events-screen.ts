@@ -1,6 +1,6 @@
 import { askAgainForBlankImages } from "@/components/ui/retrying-photo";
 import { useAuth } from "@/context/auth-context";
-import { getErrorMessage, isConnectionError } from "@/lib/api/errors";
+import { getErrorMessage, isOfflineError } from "@/lib/api/errors";
 import { formatSavedAt } from "@/lib/format-date";
 import { usePullRefresh } from "@/hooks/use-pull-refresh";
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
@@ -40,13 +40,13 @@ export const useEventsScreen = () => {
   // from memory or from the phone at launch. Offline the query
   // pauses rather than fails, so the network state counts on its own.
   const isOnline = useIsOnline();
-  const isOffline = !isOnline || (isError && isConnectionError(error));
+  const isOffline = !isOnline || (isError && isOfflineError(error));
   // With no list to show, a failed or offline load is Home's error state,
   // never "No events yet". Behind a saved list, offline keeps the list with
   // its banner, and any other failure is unexpected, so it is an alert.
   const hasSavedList = events.length > 0;
   const loadFailure = useLoadFailure(eventsQuery, hasSavedList);
-  const failed = isError && !isConnectionError(error);
+  const failed = isError && !isOfflineError(error);
   useEffect(() => {
     if (failed && hasSavedList) {
       Alert.alert(t("failedTitle"), getErrorMessage(error, t("common:actions.tryAgain")));

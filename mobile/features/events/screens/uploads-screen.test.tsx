@@ -5,6 +5,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import type { UploadItem } from "../lib/upload-queue";
 import UploadsScreen from "./uploads-screen";
 
+let mockOffline = false;
 const mockBack = jest.fn();
 const mockCancelRest = jest.fn();
 const mockRetry = jest.fn();
@@ -21,6 +22,7 @@ jest.mock("../hooks/use-uploads-screen", () => ({
     summary: jest
       .requireActual<typeof import("../lib/upload-queue-view")>("../lib/upload-queue-view")
       .summarizeQueue({ items: mockEntries, running: false, closed: null }),
+    offline: mockOffline,
     onBack: mockBack,
     onCancelRest: mockCancelRest,
     onRetry: mockRetry,
@@ -149,7 +151,7 @@ test("offers Retry for files that didn't take, not Cancel", async () => {
   await renderScreen();
 
   expect(title()).toHaveTextContent("1 needs attention.");
-  expect(screen.getByLabelText("IMG_2231, Didn’t take · offline")).toBeOnTheScreen();
+  expect(screen.getByLabelText("IMG_2231, Didn’t take")).toBeOnTheScreen();
   expect(screen.queryByRole("progressbar")).not.toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Cancel the rest" })).not.toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "Retry" }));
@@ -222,4 +224,15 @@ test("the header says the same two things while photos send next to ones with pr
   const cancel = screen.getByRole("button", { name: "Cancel the rest" });
   // Full strength: only the press wash dims it.
   expect(cancel.props.className).not.toMatch(/(^|\s)opacity-/);
+});
+
+test("a file that got no answer says offline only while the phone is", async () => {
+  mockEntries = [entry("IMG_2231", { kind: "failed", reason: "connection" })];
+  mockOffline = true;
+  try {
+    await renderScreen();
+    expect(screen.getByLabelText("IMG_2231, Didn’t take · offline")).toBeOnTheScreen();
+  } finally {
+    mockOffline = false;
+  }
 });

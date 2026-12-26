@@ -11,13 +11,15 @@ type CantConnectScreenProps = {
   /** Repeats the step that couldn't reach Everglow. */
   onRetry: () => void;
   isRetrying: boolean;
+  /** The login couldn't be checked, though the phone is online: says so, and offers to sign in again. */
+  onSignIn?: () => void;
 };
 
 /**
- * Can't connect: no network, or the API is down. Nothing is lost; Try again
- * repeats the last step.
+ * Can't connect: no network, the API is down, or the login can't be checked.
+ * Nothing is lost; Try again repeats the last step.
  */
-export const CantConnectScreen = ({ onRetry, isRetrying }: CantConnectScreenProps) => {
+export const CantConnectScreen = ({ onRetry, isRetrying, onSignIn }: CantConnectScreenProps) => {
   const { t } = useTranslation(["start", "common"]);
 
   return (
@@ -26,15 +28,18 @@ export const CantConnectScreen = ({ onRetry, isRetrying }: CantConnectScreenProp
       <TopBar />
       <View className="flex-1 justify-center pb-20">
         <View className="gap-3 px-5">
-          <EdgePrint>{t("connection.edge")}</EdgePrint>
+          <EdgePrint>{t(onSignIn ? "connection.signInEdge" : "connection.edge")}</EdgePrint>
           <Display dim={t("connection.titleDim")}>{t("connection.title")}</Display>
           <Text accessibilityRole="alert" className="font-sans text-body text-text-2">
-            {t("connection.body")}
+            {t(onSignIn ? "common:error.signInCheck" : "connection.body")}
           </Text>
         </View>
       </View>
-      <View className="px-5 pb-2">
+      <View className="gap-2 px-5 pb-2">
         <Button title={t("common:actions.retry")} onPress={onRetry} isLoading={isRetrying} />
+        {onSignIn ? (
+          <Button variant="ghost" title={t("connection.signIn")} onPress={onSignIn} disabled={isRetrying} />
+        ) : null}
       </View>
       <FilmGrain />
     </SafeAreaView>

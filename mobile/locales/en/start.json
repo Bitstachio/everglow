@@ -13,7 +13,9 @@
     "edge": "No connection",
     "title": "The lab is out",
     "titleDim": "of reach.",
-    "body": "Check your Wi-Fi or mobile data. If you’re connected, Everglow may be down for a moment."
+    "body": "Check your Wi-Fi or mobile data. If you’re connected, Everglow may be down for a moment.",
+    "signInEdge": "Sign-in",
+    "signIn": "Sign in again"
   },
   "signedOut": {
     "edge": "Signed out",
