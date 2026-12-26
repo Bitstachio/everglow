@@ -23,6 +23,13 @@ export const inviteState = (event: Pick<EventResponseDto, "galleryState" | "stat
   return "open";
 };
 
+/**
+ * No more people fit. The invites stay as they are and admit someone again once
+ * a place frees up; until then the API refuses a join (EVENT_MEMBER_LIMIT_REACHED).
+ */
+export const isFullOfPeople = (event: Pick<EventResponseDto, "limits" | "usage">): boolean =>
+  event.limits.members !== null && event.usage.members >= event.limits.members;
+
 /** When a closed roll's photos went: cut short by an organizer, or at the end of its window. */
 export const closedOn = (event: Pick<EventResponseDto, "deactivatedAt" | "galleryClosesAt" | "updatedAt">): string =>
   event.deactivatedAt ?? event.galleryClosesAt ?? event.updatedAt;

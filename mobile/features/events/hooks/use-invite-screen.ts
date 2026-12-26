@@ -15,6 +15,7 @@ import {
   inviteAccessLevel,
   inviteState,
   inviteUrl,
+  isFullOfPeople,
   type InviteKind,
 } from "../lib/invite-status";
 
@@ -117,6 +118,8 @@ export const useInviteScreen = () => {
     edge: event ? t("edge", { title: event.title }) : null,
     invite,
     invitationUrl,
+    /** Said beside Share: the invite works, but lets no one in for now. */
+    full: event && isFullOfPeople(event) ? t("full", { count: event.usage.members }) : null,
     state,
     shut,
     kind,
