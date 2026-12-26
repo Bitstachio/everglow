@@ -76,6 +76,10 @@ Set these as repository variables, like the waitlist's. All are optional:
 
 With neither store set, the page offers the waitlist instead.
 
+## Link previews
+
+Every page has a title, a description and a picture for chat apps and social networks. The pages of the site use `public/share-preview.png` through `src/lib/site-metadata.ts`; the invite page has its own. Neither picture names an event. `/` is a page of its own that sends people on to `/en`, because `redirect()` in a static export writes an error page without a title. Check a change in the files of `out/`, not only in `pnpm dev`.
+
 ## Waitlist (Resend + Cloudflare Worker)
 
 GitHub Pages is static, so the Resend API key cannot live in the Next bundle. A small worker in [`workers/waitlist/`](./workers/waitlist/) accepts the form POST and creates a Resend contact in a launch waitlist **segment**.
