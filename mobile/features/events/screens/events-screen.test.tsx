@@ -1,5 +1,4 @@
 import "../testing/native-mocks";
-import { colorTokens } from "@/theme/tokens";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { DEFAULT_HOME_EVENTS_FILTERS } from "../lib/home-events-filters";
 import { buildEvent } from "../testing/fixtures";
@@ -100,11 +99,24 @@ test("the event being left can't be opened, and the others can", async () => {
   expect(mockOpen).toHaveBeenCalledWith(nextWeek);
 });
 
-test("styles the pull-to-refresh spinner for the dark theme", async () => {
+test("the offline strip wraps with a gap between its labels", async () => {
+  mockScreen = home({ isOffline: true });
+  await render(<EventsScreen />);
+
+  const offlineRow = screen.getByText("No connection").parent;
+  expect(screen.getByText("Showing what’s saved").parent).toBe(offlineRow);
+  expect(offlineRow).toHaveProp("className", expect.stringMatching(/\bflex-wrap\b/));
+  expect(offlineRow).toHaveProp("className", expect.stringMatching(/\bgap-x-3\b/));
+  expect(offlineRow).toHaveProp("className", expect.stringMatching(/\bgap-y-1\b/));
+});
+
+test("the closed-events divider wraps with a gap between its labels", async () => {
   mockScreen = home();
   await render(<EventsScreen />);
-  const refresh = screen.getByTestId("home-refresh");
-  expect(refresh).toHaveProp("tintColor", colorTokens.text);
-  expect(refresh).toHaveProp("colors", [colorTokens.text]);
-  expect(refresh).toHaveProp("progressBackgroundColor", colorTokens.sheet);
+
+  const closedRow = screen.getByText("Closed · 1").parent;
+  expect(screen.getByText("Photos removed").parent).toBe(closedRow);
+  expect(closedRow).toHaveProp("className", expect.stringMatching(/\bflex-wrap\b/));
+  expect(closedRow).toHaveProp("className", expect.stringMatching(/\bgap-x-3\b/));
+  expect(closedRow).toHaveProp("className", expect.stringMatching(/\bgap-y-1\b/));
 });

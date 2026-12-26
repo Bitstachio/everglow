@@ -1,4 +1,5 @@
 import { useAuth } from "@/context/auth-context";
+import { useUnsentPhotoCount } from "@/features/events/lib/upload-queue";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { getErrorCode, isApiError } from "@/lib/api/errors";
 import { messageForApiErrorCode } from "@/lib/api/error-messages";
@@ -88,6 +89,7 @@ export const useDeleteAccountScreen = () => {
 
   return {
     photos,
+    unsentCount: useUnsentPhotoCount(),
     rolls,
     /** The rolls section, unless there's nothing in it to talk about. */
     showEvents: eventsFailure !== null || rolls.length > 0,

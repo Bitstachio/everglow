@@ -12,6 +12,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import QRCode from "react-native-qrcode-svg";
 import { EventInvite } from "../components/event-invite";
+import { eventLoadFailed } from "../lib/event-load-failed";
 import { useInviteScreen } from "../hooks/use-invite-screen";
 
 /** 05.1–05.7 The invite: what an organizer sends so people can join the roll. */
@@ -41,13 +42,13 @@ const InviteScreen = () => {
   if (loadFailure) {
     return (
       <ScreenState
-        state="error"
-        title={t("loadFailed")}
-        message={loadFailure.message}
-        offline={loadFailure.offline}
-        onRetry={onRetry}
-        retrying={retryingLoad}
-        onBack={onClose}
+        {...eventLoadFailed({
+          failure: loadFailure,
+          title: t("loadFailed"),
+          onRetry,
+          retrying: retryingLoad,
+          onBack: onClose,
+        })}
       />
     );
   }
@@ -102,7 +103,7 @@ const InviteScreen = () => {
         </ScrollView>
       )}
       {invite && invitationUrl ? (
-        <View className="gap-3 px-5 pb-1 pt-2">
+        <View className="gap-3 px-5 pb-footer pt-2">
           {full ? <Text className="font-sans text-body text-paper-ink">{full}</Text> : null}
           <Button tone="paper" title={t("share.cta")} onPress={() => void onShare()} />
         </View>

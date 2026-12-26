@@ -1,4 +1,5 @@
 import { useAccessAlert } from "@/hooks/use-access-alert";
+import { pickFromPhotos } from "@/lib/pick-from-photos";
 import type { PickedImage } from "@/lib/prepare-image";
 import * as ImagePicker from "expo-image-picker";
 import { useTranslation } from "react-i18next";
@@ -35,9 +36,7 @@ export const usePickPhoto = () => {
       return null;
     }
     const result =
-      source === "camera"
-        ? await ImagePicker.launchCameraAsync(PICKER_OPTIONS)
-        : await ImagePicker.launchImageLibraryAsync(PICKER_OPTIONS);
+      source === "camera" ? await ImagePicker.launchCameraAsync(PICKER_OPTIONS) : await pickFromPhotos(PICKER_OPTIONS);
     const asset = result.canceled ? null : result.assets[0];
     return asset ? { uri: asset.uri, width: asset.width, height: asset.height } : null;
   };

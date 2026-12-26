@@ -8,6 +8,7 @@ const mockDelete = jest.fn();
 const mockLogout = jest.fn();
 let mockSuspended = false;
 let mockSub = "auth0|me";
+jest.mock("@/features/events/lib/upload-queue", () => ({ useUnsentPhotoCount: () => 0 }));
 jest.mock("@/context/auth-context", () => ({
   useAuth: () => ({ user: { id: "me" }, identity: { sub: mockSub }, isSuspended: mockSuspended, logout: mockLogout }),
 }));

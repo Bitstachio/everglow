@@ -1,13 +1,14 @@
 import { AppIcon } from "@/components/ui/app-icon";
-import { Button } from "@/components/ui/button";
+import { useSheetRoom } from "@/components/ui/bottom-sheet/use-sheet-room";
 import { Display } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { IconButton } from "@/components/ui/icon-button";
+import { MaxTextScale } from "@/constants/text-scale";
 import i18n from "@/i18n/instance";
 import { formatDate, formatMonth } from "@/lib/format-date";
 import { colorTokens } from "@/theme/tokens";
 import { CaretLeft, CaretRight, type Icon } from "phosphor-react-native";
-import { memo, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { calendarMonth, WEEKDAY_INITIALS, type CalendarDayState, type CalendarOptions } from "../../lib/new-event";
@@ -16,23 +17,19 @@ import { useDatePickerCard } from "./use-date-picker-card";
 export type DatePickerCardProps = {
   /** Edge print above the month, unless the sheet has a title. */
   edge?: string;
-  /** The day chosen when the calendar opens, and the month it opens on. */
+  /** The chosen day. The calendar opens on its month. */
   day: Date;
   /** The first day that can be picked; today when left out. */
   earliest?: Date;
   /** The last day that can be picked. */
   latest: Date;
-  /** The days to shade once `day` is picked, such as how long the gallery stays open. */
-  windowFor: (day: Date) => CalendarOptions["window"];
-  /** Every tap on a day, before it is set. */
-  onPick?: (day: Date) => void;
-  /** Optional lines above the button for the day picked so far, such as who will see the new date. */
-  noteFor?: (day: Date) => ReactNode;
-  /** "Set Sat, 7 Nov" / "Move to Sat, 14 Nov". */
-  setLabel: (day: string) => string;
-  onSet: (day: Date) => void;
-  /** Disable the button while a move is saving. */
-  isSetting?: boolean;
+  /** The days to shade, when `day` is one end of a range. */
+  window?: CalendarOptions["window"];
+  /** Optional lines under the days, such as who will see the new date. */
+  note?: ReactNode;
+  onPick: (day: Date) => void;
+  /** The first tap chooses the day; later taps do nothing. */
+  once?: boolean;
 };
 
 const DAY_CLASSES: Record<CalendarDayState, { cell: string; text: string }> = {
@@ -44,6 +41,8 @@ const DAY_CLASSES: Record<CalendarDayState, { cell: string; text: string }> = {
 
 // Every month takes six rows, so the slip keeps its height as the months turn.
 const CELLS = 6 * 7;
+/** What the notes can take when the sixth week is empty, in points: the week, and part of the gap under it. */
+const EMPTY_WEEK = 44 + 6;
 
 const StepButton = ({ icon, label, onPress }: { icon: Icon; label: string; onPress?: () => void }) => (
   <IconButton accessibilityLabel={label} disabled={!onPress} onPress={onPress}>
@@ -51,7 +50,10 @@ const StepButton = ({ icon, label, onPress }: { icon: Icon; label: string; onPre
   </IconButton>
 );
 
-const BlankCell = () => <View testID="date-picker-blank" className="h-9.5 w-1/7" />;
+/** A finger's height. The lit box in it is a little lower, so the weeks stay apart. */
+const CELL_HEIGHT = "min-h-[44px]";
+
+const BlankCell = () => <View testID="date-picker-blank" className={`${CELL_HEIGHT} w-1/7`} />;
 
 type DayCellProps = { time: number; state: CalendarDayState; onPick: (time: number) => void };
 
@@ -68,9 +70,14 @@ const DayCell = memo(({ time, state, onPick }: DayCellProps) => {
       accessibilityState={{ selected: state === "selected", disabled }}
       disabled={disabled}
       onPress={() => onPick(time)}
-      className={`h-9.5 w-1/7 items-center justify-center ${classes.cell}`.trim()}
+      className={`${CELL_HEIGHT} w-1/7 justify-center rounded-paper active:bg-sprocket`}
     >
-      <Text className={`font-mono text-body ${classes.text}`}>{date.getDate()}</Text>
+      <View className={`min-h-11 items-center justify-center ${classes.cell}`.trim()}>
+        {/* Two figures no longer fit a day on a 360 wide phone much above this. */}
+        <Text maxFontSizeMultiplier={MaxTextScale.titleRow} className={`font-mono text-body ${classes.text}`}>
+          {date.getDate()}
+        </Text>
+      </View>
     </Pressable>
   );
 });
@@ -83,7 +90,7 @@ type MonthGridProps = CalendarOptions & { month: Date; width: number; onPick: (t
 const MonthGrid = ({ month, width, onPick, ...options }: MonthGridProps) => {
   const days = calendarMonth(month, options);
   return (
-    <View style={{ width }} className="flex-row flex-wrap gap-y-1.5 px-5">
+    <View style={{ width }} className="flex-row flex-wrap px-4">
       {days.map(({ key, date, state }) =>
         date ? <DayCell key={key} time={date.getTime()} state={state} onPick={onPick} /> : <BlankCell key={key} />,
       )}
@@ -95,38 +102,67 @@ const MonthGrid = ({ month, width, onPick, ...options }: MonthGridProps) => {
 };
 
 /**
- * The app's calendar: a month of days, with the chosen day lit and the days
- * that go with it shaded. It keeps the tapped day and the month to itself and
- * hands the day over when it is set. `DatePickerSheet` puts it in its own
- * sheet; inside another sheet, show it as a nested step.
+ * The app's calendar: a month of days, with the chosen day lit. The sheet
+ * around it keeps the day, and has the button that sets it if there is one.
+ * `DatePickerSheet` puts it in its own sheet; inside another sheet, show it as
+ * a nested step.
  */
-export const DatePickerCard = ({
-  edge,
-  day,
-  earliest,
-  latest,
-  windowFor,
-  onPick,
-  noteFor,
-  setLabel,
-  onSet,
-  isSetting = false,
-}: DatePickerCardProps) => {
+export const DatePickerCard = ({ edge, day, earliest, latest, window, note, onPick, once }: DatePickerCardProps) => {
   const { t } = useTranslation("create");
-  const { firstDay, picked, pick, month, months, onPrevious, onNext, pageWidth, strip } = useDatePickerCard({
+  const hasNote = Boolean(note);
+  const { firstDay, pick, month, months, onPrevious, onNext, pageWidth, strip } = useDatePickerCard({
     day,
     earliest,
     latest,
     onPick,
+    once,
   });
-  const window = windowFor(picked);
-  const note = noteFor?.(picked);
+
+  // The days must not move between two taps, so with notes under them the sheet keeps its height from the
+  // first one. Notes that need more room, for one day or on a small screen, first take an empty sixth week.
+  const { overflow, keepHeight } = useSheetRoom();
+  const pickInPlace = useCallback(
+    (time: number) => {
+      if (hasNote) keepHeight();
+      pick(time);
+    },
+    [hasNote, keepHeight, pick],
+  );
+  const isTooTall = hasNote && overflow > 1;
+  useEffect(() => {
+    if (isTooTall) keepHeight();
+  }, [isTooTall, keepHeight]);
+  const longestMonth = months
+    .map(({ month: shown }) => formatMonth(shown))
+    .reduce((longest, name) => (name.length > longest.length ? name : longest));
+
+  const [isClosed, setIsClosed] = useState(false);
+  const hasEmptyWeek = calendarMonth(month, { selected: day, earliest: firstDay, latest }).length <= CELLS - 7;
+  const closes = hasEmptyWeek && (isClosed ? overflow > 1 - EMPTY_WEEK : isTooTall);
+  if (closes !== isClosed) setIsClosed(closes);
 
   return (
     <View>
       {edge ? <EdgePrint className="mb-2">{edge}</EdgePrint> : null}
-      <View className="mb-3 mt-0.5 flex-row items-center justify-between">
-        <Display variant="slip">{formatMonth(month)}</Display>
+      <View className="mb-3 mt-0.5 flex-row items-center justify-between gap-3">
+        {/* It gives way to the arrows, which always stay on the screen. */}
+        <View className="min-w-0 flex-1">
+          {/* Room for the longest name: with large text only some take two lines, and the days would move. */}
+          <Display
+            variant="slip"
+            maxFontSizeMultiplier={MaxTextScale.bar}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            className="opacity-0"
+          >
+            {longestMonth}
+          </Display>
+          <View className="absolute inset-0 justify-center">
+            <Display variant="slip" maxFontSizeMultiplier={MaxTextScale.bar}>
+              {formatMonth(month)}
+            </Display>
+          </View>
+        </View>
         <View className="flex-row gap-3">
           <StepButton icon={CaretLeft} label={t("when.previousMonth")} onPress={onPrevious} />
           <StepButton icon={CaretRight} label={t("when.nextMonth")} onPress={onNext} />
@@ -135,8 +171,10 @@ export const DatePickerCard = ({
 
       <View className="flex-row">
         {WEEKDAY_INITIALS.map((weekday, i) => (
-          <View key={`weekday-${i}`} className="h-5.5 w-1/7 items-center justify-center">
-            <EdgePrint size="frame-label">{weekday}</EdgePrint>
+          <View key={`weekday-${i}`} className="min-h-5.5 w-1/7 items-center justify-center">
+            <EdgePrint size="frame-label" maxFontSizeMultiplier={MaxTextScale.bar}>
+              {weekday}
+            </EdgePrint>
           </View>
         ))}
       </View>
@@ -146,7 +184,7 @@ export const DatePickerCard = ({
         pagingEnabled
         showsHorizontalScrollIndicator={false}
         scrollEventThrottle={16}
-        className="-mx-5 mt-1.5"
+        className="-mx-4 mt-1.5"
         {...strip}
       >
         {months.map(({ index, month: shown, isDrawn }) =>
@@ -155,11 +193,11 @@ export const DatePickerCard = ({
               key={index}
               month={shown}
               width={pageWidth}
-              selected={picked}
+              selected={day}
               window={window}
               earliest={firstDay}
               latest={latest}
-              onPick={pick}
+              onPick={pickInPlace}
             />
           ) : (
             <View key={index} style={{ width: pageWidth }} />
@@ -167,17 +205,11 @@ export const DatePickerCard = ({
         )}
       </ScrollView>
 
-      {note ? <View className="mt-3.5">{note}</View> : null}
-
-      <View className="mt-4">
-        <Button
-          testID="date-picker-set"
-          title={setLabel(formatDate(picked))}
-          onPress={() => onSet(picked)}
-          isLoading={isSetting}
-          disabled={isSetting}
-        />
-      </View>
+      {note ? (
+        <View testID="date-picker-note" className="bg-sheet pt-3.5" style={{ marginTop: closes ? -EMPTY_WEEK : 0 }}>
+          {note}
+        </View>
+      ) : null}
     </View>
   );
 };

@@ -2,6 +2,7 @@ import { notifyManager, skipToken, useMutation, useQuery, useQueryClient } from 
 import { photosControllerRemove } from "@/lib/api/generated";
 import { onAccountCleared } from "@/lib/account-cleared";
 import { isApiError } from "@/lib/api/errors";
+import { moderationKeys } from "@/features/moderation/api/keys";
 import { runPooled } from "@/lib/run-pooled";
 import { eventWithoutPhotos, participantsWithoutPhotos, without } from "../lib/photo-deletes";
 import type { EventParticipantResponseDto, EventResponseDto, PhotoResponseDto } from "../types";
@@ -119,8 +120,9 @@ export const useDeletePhotosMutation = (eventId: string) => {
           return { ...list, pages: list.pages.map((page) => ({ ...page, items: without(page.items, gone) })) };
         });
       });
-      // Once for all of them: the storage they freed, and why any were refused.
-      for (const queryKey of [photosKey, eventKey, peopleKey]) void queryClient.invalidateQueries({ queryKey });
+      // Once for all of them: the storage they freed, the reports that went with them, and why any were refused.
+      for (const queryKey of [photosKey, eventKey, peopleKey, moderationKeys.reports(eventId)])
+        void queryClient.invalidateQueries({ queryKey });
     },
   });
 };
