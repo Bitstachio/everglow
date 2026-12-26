@@ -302,7 +302,9 @@ describe("Refusals", () => {
     mockPreview.mockImplementation(() => refused(404, "NOT_FOUND"));
     await renderScreen();
 
-    expect(await screen.findByText("This invite doesn’t open. Ask whoever sent it for a new one.")).toBeOnTheScreen();
+    expect(
+      await screen.findByText("This invite doesn’t open. Try again later, or ask whoever sent it for a new one."),
+    ).toBeOnTheScreen();
     expect(stampText("Not valid")).toBeOnTheScreen();
     expect(screen.getByRole("header", { name: "Invite" })).toBeOnTheScreen();
     // Nothing is filled in on an invite that doesn't open.
@@ -581,7 +583,7 @@ describe("Not signed in yet", () => {
   });
 
   test.each([
-    ["it isn't found", () => refused(404, "NOT_FOUND")],
+    ["Everglow has a problem", () => refused(500, "INTERNAL_ERROR")],
     ["there is no connection", () => Promise.reject(createConnectionError(new Error("Network request failed")))],
   ])("stays sealed when %s", async (_, answer) => {
     mockPublicInvite.mockImplementation(answer);
@@ -595,6 +597,25 @@ describe("Not signed in yet", () => {
     expect(screen.getByLabelText("A sealed invite")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Create an account" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
+  });
+
+  test("an invite that doesn't work says so, and offers no account", async () => {
+    mockPublicInvite.mockImplementation(() => refused(404, "NOT_FOUND"));
+    mockRouter.canGoBack.mockReturnValue(false);
+    await renderScreen();
+
+    expect(
+      await screen.findByText("This invite doesn’t open. Try again later, or ask whoever sent it for a new one."),
+    ).toBeOnTheScreen();
+    expect(stampText("Not valid")).toBeOnTheScreen();
+    expect(mockPublicInvite).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Create an account" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Sign in" })).not.toBeOnTheScreen();
+    // The scanner needs an account.
+    expect(screen.queryByRole("button", { name: "Scan another" })).not.toBeOnTheScreen();
+
+    await userEvent.setup().press(screen.getAllByRole("button", { name: "Back" }).at(-1)!);
+    expect(mockRouter.replace).toHaveBeenCalledWith("/login");
   });
 
   test("a closed event says so, and offers no account", async () => {

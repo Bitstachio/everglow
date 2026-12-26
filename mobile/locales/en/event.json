@@ -37,7 +37,7 @@
     "invite": "Invite",
     "inviteLabel": "Invite",
     "addPhotos": "Add photos",
-    "preparing": "Uploading…",
+    "preparing": "Getting photos…",
     "lockedLabel": "Adding photos opens {{when}}",
     "onHold": "On hold",
     "onHoldLabel": "Event on hold",
@@ -197,6 +197,9 @@
     "takeBody_other": "All {{count}} are removed for everyone. This can’t be undone.",
     "takeBodyBoth": "Both are removed for everyone. This can’t be undone.",
     "return": "You can join again with an invite link.",
+    "returnOnHold": "You can’t join again while Everglow is reviewing it.",
+    "returnSuspended": "You can’t join again while it’s suspended.",
+    "stillCounts": "It still counts as one of your events until it closes.",
     "bodyClosed": "It has closed, so you can’t join it again.",
     "confirm": "Leave the event",
     "cancel": "Stay",
@@ -286,11 +289,16 @@
     "savedSome": "{{saved}} of {{total}} saved. The rest didn’t save; try again.",
     "saveFailed": "Didn’t save. Try again.",
     "localStorage": "Couldn’t keep these photos on this phone. Free up some space, then retry.",
-    "didntTake": "Didn’t take. Try again.",
     "gone_one": "That photo was deleted.",
     "gone_other": "Those photos were deleted.",
     "cut": "Event ended early",
     "removed": "{{name}} is off the event."
+  },
+  "gone": {
+    "edge": "Not available",
+    "title": "You can’t open this event",
+    "body": "It was deleted, or you’re not in it.",
+    "back": "Back to your events"
   },
   "loadFailed": "Couldn’t load this event",
   "refresh": {

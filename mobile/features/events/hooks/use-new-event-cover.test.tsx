@@ -62,6 +62,16 @@ test("frames a photo from the library as the first frame, then can remove it", a
   expect(result.current.cover).toBeNull();
 });
 
+test("says so when the phone can't hand the photo over", async () => {
+  picker.launchImageLibraryAsync.mockRejectedValue(new Error("Failed to read picked image"));
+  const { result } = await renderHook(() => useNewEventCover(), { wrapper: I18nProvider });
+  await choose(result.current.onPickCover, "Choose from Photos");
+  expect(alert).toHaveBeenLastCalledWith(
+    "The cover didn’t take",
+    expect.stringMatching(/^Couldn’t open what you picked\. If it’s only in iCloud/),
+  );
+});
+
 test("takes a photo with the camera", async () => {
   const { result } = await renderHook(() => useNewEventCover(), { wrapper: I18nProvider });
   await choose(result.current.onPickCover, "Take a photo");
