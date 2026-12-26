@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { OptionRow } from "@/components/ui/option-row";
 import { DialogCard } from "@/components/ui/dialog-card";
+import { MaxTextScale } from "@/constants/text-scale";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import type { InviteState } from "../lib/invite-status";
@@ -51,6 +52,7 @@ export const LeaveEventDialog = ({
     <DialogCard
       edge={asks ? t("leave.edge", { title: rollTitle }) : undefined}
       title={asks ? t("leave.photosTitle", { count: frameCount }) : t("leave.title", { title: rollTitle })}
+      titleMaxScale={MaxTextScale.bigName}
       body={asks ? undefined : after}
     >
       {asks ? (
