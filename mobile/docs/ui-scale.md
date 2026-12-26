@@ -245,7 +245,7 @@ Registered in `app/global.css` as `--text-*`, with line height and letter spacin
 | `text-title-roll`     | 24   | 28   | -0.6     | display       | Event names on Home rolls                       |
 | `text-title-sheet`    | 18   | 22   | -0.36    | display       | Whose frame or who, atop a menu sheet           |
 | `text-wordmark`       | 22   | 24   | -0.4     | display       | "Everglow" in the header                        |
-| `text-name`           | 16   | 20   | 0        | sans-medium   | People in a roll call                           |
+| `text-name`           | 16   | 20   | 0        | sans-medium   | People in a roll call, a photo’s photographer   |
 | `text-body`           | 15   | 20   | 0        | sans          | Running text, list names                        |
 | `text-leader-label`   | 13.5 | 16   | 1.35     | mono-semibold | Leader button labels, uppercase                 |
 | `text-text-button`    | 12.5 | 16   | 1.5      | mono-semibold | Text buttons, uppercase                         |
@@ -287,7 +287,7 @@ The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet;
 | A photo in the gallery      | `PhotoTile`, three to a row; `selected` circles it, `isNew` ticks it       |
 | Adding photos               | `AddPhotosButton`                                                          |
 | The gallery opening         | `PhotoCounter`                                                             |
-| What an action just did     | `Notice`, with its message from `useNotice`; nothing to tap away           |
+| What an action just did     | `Notice`, with its message from `useNotice`; inside a modal, `NoticeStrip` |
 | Choosing the gallery length | `DurationOption`, four in a row                                            |
 | The invite                  | `InviteCard`, with a `Stamp` beside it                                     |
 | A full screen of paper      | `PaperScreen`, which also turns the phone's clock dark                     |
