@@ -409,10 +409,11 @@ export const useEventGallery = ({
     visibleFrames,
     openFrame,
     selecting: enabled && selecting,
+    /** Whether selecting can start now: not while photos load for another filter, or a save runs. */
+    canSelect: enabled && !busy,
     selectedIds,
     selectedCount: selectedPhotos.length,
     selectedDeletableCount: selectedDeletable.length,
-    selectedMineCount: selectedPhotos.filter((photo) => photo.addedById === userId).length,
     busy,
     progress,
     unsavedCount: shownUnsaved.length,
@@ -430,7 +431,7 @@ export const useEventGallery = ({
     onMoveFrame: setOpenId as (id: string) => void,
     onRetryFrame,
     onSelectFrame: toggle,
-    /** Selection with nothing marked yet, such as to free up space. */
+    /** Selection with nothing selected yet: from Select, or to free up space. */
     onStartSelection: () => {
       if (enabled && !busy) setMarked((previous) => previous ?? []);
     },

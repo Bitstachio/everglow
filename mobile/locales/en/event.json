@@ -70,8 +70,7 @@
   },
   "freeUp": {
     "title": "Delete photos to free up space?",
-    "body": "This event is full, and only deleting photos frees up space. Deleted photos are gone for everyone.",
-    "select": "Select photos"
+    "body": "This event is full, and only deleting photos frees up space. Deleted photos are gone for everyone."
   },
   "closed": {
     "top": "Closed {{date}}",
@@ -435,8 +434,7 @@
     "shareLeftOut_other": "{{count}} photos were deleted and left out.",
     "loadFailed": "Couldn’t load the photos. Try again.",
     "all": "All",
-    "marked": "{{count}} marked · {{mine}} yours",
-    "markedOrganizer": "{{count}} marked · organizer",
+    "selected": "{{count}} selected",
     "saveCount": "Save {{count}}",
     "deleteCount": "Delete {{count}}",
     "deleteTitle_one": "Delete this photo for everyone?",
@@ -457,9 +455,10 @@
     "stop": "Stop",
     "stopLabel": "Stop saving or sharing",
     "dismissUnsaved": "Dismiss unsaved photos",
-    "mark": "Mark",
-    "unmark": "Unmark",
-    "markHint": "Use actions to mark it.",
+    "select": "Select",
+    "selectPhotos": "Select photos",
+    "deselect": "Deselect",
+    "selectHint": "Use actions to select it.",
     "saveTitle_one": "Save this photo?",
     "saveTitle_other": "Save {{count}} photos?"
   }
