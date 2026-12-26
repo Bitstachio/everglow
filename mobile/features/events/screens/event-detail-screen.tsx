@@ -29,6 +29,7 @@ import { EventPageFooter } from "../components/event-page-footer";
 import { EventPageHeader } from "../components/event-page-header";
 import { EventUploadStatus } from "../components/event-upload-status";
 import { GalleryFilter } from "../components/gallery-filter";
+import { eventLoadFailed } from "../lib/event-load-failed";
 import { useEventDetailScreen } from "../hooks/use-event-detail-screen";
 import { organizerName } from "../lib/event-page";
 import { eventPhotoCount } from "../lib/events";
@@ -55,13 +56,13 @@ const EventDetailScreen = () => {
   if (screen.loadFailure) {
     return (
       <ScreenState
-        state="error"
-        title={t("loadFailed")}
-        message={screen.loadFailure.message}
-        offline={screen.loadFailure.offline}
-        onRetry={screen.onRetryLoad}
-        retrying={screen.retryingLoad}
-        onBack={screen.onBack}
+        {...eventLoadFailed({
+          failure: screen.loadFailure,
+          title: t("loadFailed"),
+          onRetry: screen.onRetryLoad,
+          retrying: screen.retryingLoad,
+          onBack: screen.onBack,
+        })}
       />
     );
   }

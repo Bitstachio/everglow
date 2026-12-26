@@ -19,7 +19,7 @@ The page opens from what the app already has. Home's copy of the event
 caller's own role, while the event, its people and its photos are asked for
 together. Empty tiles hold the photos' place, so nothing moves when they land.
 Home's copy also stays when the event can't be reached, with the reason where
-the photos would be; a 403 or 404 replaces it with the error state. Only an
+the photos would be; a 403 or 404 replaces it with "You can't open this event". Only an
 event Home doesn't list waits behind a spinner, which has a Back button.
 
 Applying a filter keeps the last photos on screen, with a spinner in place of

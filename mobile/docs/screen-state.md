@@ -9,7 +9,7 @@ Source: [`components/ui/screen-state.tsx`](../components/ui/screen-state.tsx).
 Screens that fetch data share the same two non-content states: **loading** and **failed load**. `ScreenState` gives every screen the same look and recovery flow:
 
 - **Loading** (`state="loading"`): a labelled spinner.
-- **Error** (`state="error"`): a short label, the error message, and a **Try again** button (plus a back button in full-screen mode so a failed screen is never a dead end).
+- **Error** (`state="error"`): a short label, the error message, and a **Try again** button when that can help (plus a back button in full-screen mode so a failed screen is never a dead end).
 
 Using `ScreenState` avoids showing a native alert that dismisses the screen or falling through to an empty state ("No events yet") when a request actually failed.
 
@@ -24,7 +24,7 @@ Using `ScreenState` avoids showing a native alert that dismisses the screen or f
 
 Source: [`hooks/use-load-failure.ts`](../hooks/use-load-failure.ts).
 
-`useLoadFailure(queries, hasContent)` turns one or more TanStack Query results into `{ offline, message }` or `null`:
+`useLoadFailure(queries, hasContent)` turns one or more TanStack Query results into `{ offline, message, refused }` or `null`:
 
 - Returns `null` while loading normally, when the query succeeded, or when `hasContent` is `true` (so a failed background refresh does not wipe out already-loaded content).
 - Treats a paused first load (when the device is offline) as an offline failure instead of spinning forever.
@@ -32,11 +32,14 @@ Source: [`hooks/use-load-failure.ts`](../hooks/use-load-failure.ts).
 
 When `useLoadFailure` returns a value, pass its `message` and `offline` flag straight into `<ScreenState state="error" ... />`. When `offline` is `true`, `ScreenState` automatically switches to the standard offline copy.
 
+`refused` means the API answered 403 or 404, so trying again can't help. An event's pages pass the failure through [`eventLoadFailed`](../features/events/lib/event-load-failed.ts), which then says "You can't open this event" with the way Home instead of Try again. A list inside a page leaves out `onRetry`.
+
 ## How different errors are displayed
 
 | Situation                                             | What to show                                                                                                                   |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | Initial load failed, no screen chrome                 | Full-screen `ScreenState` (`state="error"`, with `onBack` when applicable)                                                     |
+| The API answers 403 or 404 for an event               | `ScreenState` with `eventLoadFailed`: no Try again, a button back to Home                                                      |
 | Initial load failed, screen has its own header/chrome | Inline `ScreenState` (`inline`, `state="error"`)                                                                               |
 | Offline or refresh failed, cached data is on screen   | Keep showing the data; show an offline banner or alert for the refresh error                                                   |
 | App cannot reach the API on startup                   | `CantConnectScreen` (`components/cant-connect-screen.tsx`)                                                                     |
