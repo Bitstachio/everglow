@@ -285,6 +285,7 @@ The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet;
 | Any action                  | `Button` (the leader)                                                      |
 | A title or action on paper  | `Display`, `Wordmark` or `Button` with `tone="paper"`, printed in ink      |
 | A top-bar icon              | `IconButton` around an `AppIcon`                                           |
+| An icon beside a title      | `IconButton shape="box"`; for a filter, `FilterButton iconOnly`            |
 | The ground's grain          | `FilmGrain`, last child of a full-screen container (before event cards)    |
 | A photo in the gallery      | `PhotoTile`, three to a row; `selected` circles it, `isNew` ticks it       |
 | Adding photos               | `AddPhotosButton`                                                          |
@@ -296,6 +297,8 @@ The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet;
 | Reporting                   | `ChecklistCard`                                                            |
 | The account                 | `ProfileCard`                                                              |
 | One choice among several    | `OptionRow`, grouped in a `radiogroup` view                                |
+| A mark beside a first line  | `FirstLineMark` around the circle or box, never a top margin               |
+| "▸" or "›" beside a label   | `ArrowMark`, drawn; `IndexRow` types its own "›"                           |
 | A person on the roll call   | `PersonRow`                                                                |
 | Any photo                   | `Photo` (expo-image with `className` support)                              |
 | A photo in black and white  | `Photo` inside `Monochrome` (`filter: grayscale` is Android only)          |
@@ -328,6 +331,7 @@ Apple asks for 44pt minimum. Material asks for 48dp.
 | Text button       | 44   | `min-h-11`    | `Button variant="ghost"`; `hitSlop` makes up what EV-165 takes |
 | Icon button       | 40   | `size-10`     | Round outline; `hitSlop={8}` makes the hit box 56              |
 | Icon in a row     | 44   | `size-[44px]` | No outline, no `hitSlop`: two sit side by side, `gap-2` apart  |
+| Boxed icon        | 44   | `shape="box"` | Beside a title; `hitSlop` only up and down, `gap-2` apart      |
 | The shutter       | 78   | `size-19.5`   | The only other round control                                   |
 | List row          | 48+  | `min-h-12`    | Tappable row, not only the trailing icon                       |
 

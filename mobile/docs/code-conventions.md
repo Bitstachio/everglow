@@ -222,7 +222,7 @@ ESLint blocks imports of feature `hooks/`, `components/`, and `api/` (legacy `ap
 
 Shared controls live in `@/components/ui/`. Search that folder before adding a button, chip, row, sheet chrome, or icon treatment. If the same control already exists, use it and pass copy, `testID`, and callbacks as props.
 
-A control belongs in `@/components/ui/` when another screen could use the same look for the same job, even if only one screen needs it today. `FilterButton` is one control: home and the event gallery both pass their own label. Do not add `HomeEventsFilterButton` or `GalleryFilterButton` that only bind those strings.
+A control belongs in `@/components/ui/` when another screen could use the same look for the same job, even if only one screen needs it today. `FilterButton` is one control: home and the event gallery both pass their own label, and `iconOnly` leaves the word out where a row has little room. Do not add `HomeEventsFilterButton` or `GalleryFilterButton` that only bind those strings.
 
 Feature `components/` is for composition that only that feature has: an event card, a gallery section header, a filter sheet whose options are that list's. That composition should still render the shared control, not redraw it.
 

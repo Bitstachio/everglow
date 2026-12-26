@@ -1,6 +1,9 @@
-import { Button } from "@/components/ui/button";
+import { AppIcon } from "@/components/ui/app-icon";
 import { FilterButton } from "@/components/ui/filter-button";
+import { IconButton } from "@/components/ui/icon-button";
 import { Spinner } from "@/components/ui/spinner";
+import { colorTokens } from "@/theme/tokens";
+import { CheckCircle } from "phosphor-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 
@@ -22,7 +25,7 @@ type GallerySectionHeaderProps = {
 
 /**
  * Section row above the event photo grid: Gallery title with a photo count,
- * with Select and Filter on the right. Large text moves those two under the title.
+ * with Select and Filter on the right as two matching icons.
  */
 export const GallerySectionHeader = ({
   count,
@@ -37,17 +40,14 @@ export const GallerySectionHeader = ({
   const { t } = useTranslation("event");
 
   return (
-    <View
-      testID="gallery-section-header"
-      className="flex-row flex-wrap items-center justify-end gap-x-3 px-5 pb-2 pt-4"
-    >
+    <View testID="gallery-section-header" className="flex-row items-center gap-3 px-5 pb-2 pt-4">
       <View
         accessible
         accessibilityRole="header"
         accessibilityLabel={
           counting || count === null ? t("gallery.sectionTitle") : t("gallery.sectionLabel", { count })
         }
-        className="grow flex-row items-baseline gap-1.5"
+        className="min-w-0 flex-1 flex-row flex-wrap items-baseline gap-x-1.5"
       >
         <Text className="font-display text-title-sheet text-text">{t("gallery.sectionTitle")}</Text>
         {counting ? (
@@ -56,7 +56,7 @@ export const GallerySectionHeader = ({
           <Text className="font-sans text-body text-text-2">{t("gallery.sectionCount", { count })}</Text>
         )}
       </View>
-      <View className="flex-row items-center gap-1">
+      <View className="flex-row items-center gap-2">
         {onSelectPress ? (
           <View
             className={selecting ? "opacity-0" : ""}
@@ -64,22 +64,22 @@ export const GallerySectionHeader = ({
             accessibilityElementsHidden={selecting}
             importantForAccessibility={selecting ? "no-hide-descendants" : "auto"}
           >
-            <Button
-              title={t("gallery.select")}
-              variant="ghost"
-              fullWidth={false}
-              // No taller than Filter beside it.
-              className="-my-1"
+            <IconButton
+              shape="box"
+              accessibilityLabel={t("gallery.select")}
               disabled={selectDisabled}
               onPress={onSelectPress}
-            />
+            >
+              <AppIcon icon={CheckCircle} size="xs" color={colorTokens.text} />
+            </IconButton>
           </View>
         ) : null}
         {showFilter ? (
           <FilterButton
             testID="gallery-filter"
             active={filterActive}
-            label={filterActive ? t("gallery.filter.on") : t("gallery.filter.label")}
+            iconOnly
+            label={t("gallery.filter.on")}
             accessibilityLabel={t("gallery.filter.label")}
             onPress={onFilterPress}
           />

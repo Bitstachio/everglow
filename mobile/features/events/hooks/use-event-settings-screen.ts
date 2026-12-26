@@ -212,7 +212,7 @@ export const useEventSettingsScreen = () => {
     setFilmSaving(false);
   };
 
-  // Name and note for guests: each a short text in a sheet over the index.
+  // Name and description: each a short text in a sheet over the index.
   const [textSheet, setTextSheet] = useState<EventTextField | null>(null);
   const closeTextSheet = () => setTextSheet(null);
   const nameForm = useEditEventTextForm({
@@ -265,6 +265,7 @@ export const useEventSettingsScreen = () => {
     nameValue: event?.title ?? "",
     coverValue: event?.coverUrl ? t("event:settings.coverChange") : t("event:settings.coverAdd"),
     noteValue: note || t("event:settings.noteAdd"),
+    hasNote: Boolean(note),
     whenValue: scheduleLocked ? t("event:settings.locked", { value: whenValue }) : whenValue,
     filmValue: scheduleLocked ? t("event:settings.locked", { value: filmValue }) : filmValue,
     storageValue: t("event:settings.storageUsed", { used: storage.used, limit: storage.limit }),

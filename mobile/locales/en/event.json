@@ -113,7 +113,7 @@
       "removeFailed": "Couldn’t remove the cover",
       "rateLimitedTitle": "Too many cover changes"
     },
-    "note": "Note for guests",
+    "note": "Description",
     "noteAdd": "Add",
     "when": "When",
     "duration": "Duration",
@@ -160,13 +160,13 @@
       "failed": "Couldn’t update the name. Try again."
     },
     "editNote": {
-      "title": "Note for guests",
+      "title": "Description",
       "label": "A line for guests · optional",
       "placeholder": "Bring a jacket, we’re on the roof",
-      "a11y": "Note for guests, optional",
+      "a11y": "Description, optional",
       "hint": "Leave it blank to remove it.",
       "tooLong": "255 characters at most",
-      "failed": "Couldn’t update the note. Try again."
+      "failed": "Couldn’t update the description. Try again."
     },
     "editWhen": {
       "edge": "When it happens",
@@ -273,6 +273,7 @@
     "menuA11y": "Photo actions",
     "shareAction": "Share",
     "moreAction": "More ⋯",
+    "deleteAction": "Delete",
     "deleteOwn": "Delete for everyone",
     "deleteOther": "Delete {{name}}’s photo",
     "deleteDeleted": "Delete this photo",
@@ -392,7 +393,7 @@
     "sectionLabel_other": "Gallery, {{count}} photos",
     "filter": {
       "label": "Filter",
-      "on": "Filter · On",
+      "on": "On",
       "sheetTitle": "Filter photos",
       "dismiss": "Dismiss filters",
       "addedBy": "Added by",

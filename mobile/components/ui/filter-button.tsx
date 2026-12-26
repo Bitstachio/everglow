@@ -1,15 +1,21 @@
 import { AppIcon } from "@/components/ui/app-icon";
 import { EdgePrint } from "@/components/ui/edge-print";
+import { IconButton } from "@/components/ui/icon-button";
 import { colorTokens } from "@/theme/tokens";
 import { Funnel } from "phosphor-react-native";
-import { Pressable } from "react-native";
 
 type FilterButtonProps = {
   label: string;
   onPress: () => void;
-  /** Defaults to `label`. Keep this stable (e.g. "Filter") when the visible label adds "· On". */
+  /** Defaults to `label`. Keep this stable (e.g. "Filter") when the visible label says it is on. */
   accessibilityLabel?: string;
   active?: boolean;
+  /**
+   * For a row with little room: a white funnel, without the label. While a
+   * filter is on, the funnel is filled and the label ("On") shows, or photos
+   * would seem to be missing.
+   */
+  iconOnly?: boolean;
   testID?: string;
 };
 
@@ -19,21 +25,25 @@ export const FilterButton = ({
   onPress,
   accessibilityLabel = label,
   active = false,
+  iconOnly = false,
   testID,
 }: FilterButtonProps) => (
-  <Pressable
+  <IconButton
+    shape="box"
     testID={testID}
-    accessibilityRole="button"
     accessibilityLabel={accessibilityLabel}
     accessibilityState={{ selected: active }}
-    hitSlop={8}
+    // Nothing sits beside it when it has its word.
+    hitSlop={iconOnly ? undefined : 8}
     onPress={onPress}
-    className={[
-      "h-9 flex-row items-center gap-1.5 rounded-paper border px-3 active:bg-sheet",
-      active ? "border-text" : "border-outline-soft",
-    ].join(" ")}
+    className={active ? "border-text" : ""}
   >
-    <AppIcon icon={Funnel} size="xs" color={active ? colorTokens.text : colorTokens.edge} />
-    <EdgePrint tone={active ? "text" : "edge"}>{label}</EdgePrint>
-  </Pressable>
+    <AppIcon
+      icon={Funnel}
+      size="xs"
+      weight={iconOnly && active ? "fill" : "regular"}
+      color={active || iconOnly ? colorTokens.text : colorTokens.edge}
+    />
+    {active || !iconOnly ? <EdgePrint tone={active ? "text" : "edge"}>{label}</EdgePrint> : null}
+  </IconButton>
 );
