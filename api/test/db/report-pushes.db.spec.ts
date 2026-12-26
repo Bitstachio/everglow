@@ -487,4 +487,12 @@ describeDbSuite("report pushes")("report pushes against Postgres", () => {
       [10, "A report to check"],
     ]);
   });
+
+  it("still counts a report whose reporter deleted their account", async () => {
+    const filed = await report(one, ReportReason.OTHER, reporterId);
+    await a.report.update({ where: { id: filed.id }, data: { reporterId: null } });
+    await one.send();
+
+    expect(pushes()).toEqual([[0, "A report to check"]]);
+  });
 });
