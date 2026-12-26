@@ -1,6 +1,6 @@
 import { create, type AxiosInstance } from "axios";
 import { getAccessToken, isTokenRenewalOffline } from "@/lib/auth0";
-import { createConnectionError, toApiError } from "@/lib/api/errors";
+import { createConnectionError, createSignInCheckError, toApiError } from "@/lib/api/errors";
 import { env } from "@/lib/env";
 
 const RAW_BASE_URL = env.EXPO_PUBLIC_API_URL;
@@ -36,8 +36,8 @@ export const createAxiosInstance = (): AxiosInstance => {
       try {
         accessToken = await getAccessToken();
       } catch (error) {
-        // Offline with a token due for renewal: fail like any request without a network.
-        throw isTokenRenewalOffline(error) ? createConnectionError(error) : error;
+        // The token is due for renewal and can't be: fail like any request that got no answer.
+        throw isTokenRenewalOffline(error) ? createConnectionError(error) : createSignInCheckError(error);
       }
       if (accessToken) {
         config.headers.Authorization = `Bearer ${accessToken}`;

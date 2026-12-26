@@ -1,4 +1,4 @@
-import { isConnectionError } from "@/lib/api/errors";
+import { isConnectionError, isOfflineError } from "@/lib/api/errors";
 import { createAxiosInstance, setSuspendedHandler, setUnauthorizedHandler } from "./axios-instance";
 
 const mockGetAccessToken = jest.fn();
@@ -70,5 +70,16 @@ test("a token that can't be renewed offline fails the request as a connection er
   const error = await prepare().catch((caught: unknown) => caught);
 
   expect(isConnectionError(error)).toBe(true);
+  expect(onUnauthorized).not.toHaveBeenCalled();
+});
+
+test("a token that can't be renewed while online fails the same way, without blaming the network", async () => {
+  mockGetAccessToken.mockRejectedValue(new Error("Auth0 is busy"));
+
+  const error = await prepare().catch((caught: unknown) => caught);
+
+  expect(isConnectionError(error)).toBe(true);
+  expect(isOfflineError(error)).toBe(false);
+  expect(error).toMatchObject({ message: expect.stringMatching(/^Everglow can’t check your sign-in right now\./) });
   expect(onUnauthorized).not.toHaveBeenCalled();
 });
