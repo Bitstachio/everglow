@@ -169,7 +169,6 @@
       "failed": "Couldn’t update the description. Try again."
     },
     "editWhen": {
-      "edge": "When it happens",
       "move": "Move to {{day}}",
       "opensNow": "It opens right away. The date and duration can’t change after that.",
       "people_one": "{{count}} person will see the new date.",
@@ -178,9 +177,7 @@
     },
     "editDuration": {
       "heading": "Duration",
-      "unit": "days",
-      "failed": "Couldn’t change the duration. Try again.",
-      "removed": "Photos kept until <value>{{closes}}</value>"
+      "failed": "Couldn’t change the duration. Try again."
     }
   },
   "leave": {

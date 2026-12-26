@@ -137,6 +137,8 @@
     "photoGone": "This photo can’t be shown.",
     "lookLabel": "The reported photo, blurred. Tap to look.",
     "lookedLabel": "The reported photo.",
+    "loadFailed": "Didn’t load. Tap to try again.",
+    "loadFailedLabel": "The reported photo didn’t load. Tap to try again.",
     "reason_one": "Reason",
     "reason_other": "Reasons",
     "reasonValue": "{{reason}} · {{count}}",

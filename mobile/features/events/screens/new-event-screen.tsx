@@ -1,7 +1,6 @@
 import { PhotoCropModal } from "@/components/photo-crop-modal";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
-import { EdgeValue } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
@@ -9,7 +8,7 @@ import { DialogCard } from "@/components/ui/dialog-card";
 import { Spinner } from "@/components/ui/spinner";
 import { CloseButton, TopBar } from "@/components/ui/top-bar";
 import { Controller } from "react-hook-form";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { KeyboardAvoidingView, ScrollView, Text, View } from "react-native";
 import { COVER_ASPECT } from "../lib/cover-image";
 import { DurationChoice } from "../components/duration-choice";
@@ -27,7 +26,7 @@ import { useNewEventScreen } from "../hooks/use-new-event-screen";
  * is running. Opened from New event on Home.
  */
 const NewEventScreen = () => {
-  const { t } = useTranslation(["create", "common"]);
+  const { t } = useTranslation(["create", "common", "event"]);
   const {
     status,
     notReady,
@@ -143,23 +142,18 @@ const NewEventScreen = () => {
 
             <WhenPicker disabled={isLoading} {...when} />
 
-            <DurationChoice
-              heading={t("duration.heading")}
-              unit={t("duration.unit")}
-              options={film.options}
-              selected={film.selected}
-              onSelect={film.onSelect}
-              removed={
-                film.closes ? (
-                  <Trans
-                    t={t}
-                    i18nKey="duration.removed"
-                    values={{ closes: film.closes }}
-                    components={{ value: <EdgeValue>{null}</EdgeValue> }}
-                  />
-                ) : undefined
-              }
-            />
+            <View>
+              <DurationChoice
+                heading={t("duration.heading")}
+                options={film.options}
+                selected={film.selected}
+                onSelect={film.onSelect}
+                closesAfter={film.closesAfter}
+              />
+              {film.opensNow ? (
+                <Text className="mt-2 font-sans text-body text-text-2">{t("event:settings.editWhen.opensNow")}</Text>
+              ) : null}
+            </View>
           </ScrollView>
 
           <View className="gap-2.5 px-5 pb-footer pt-3">

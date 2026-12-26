@@ -8,6 +8,7 @@ import { EdgePrint } from "@/components/ui/edge-print";
 import { CalendarBlank } from "phosphor-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { formatDate } from "@/lib/format-date";
 import { calendarDayIn } from "@/lib/time-zone";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import {
@@ -79,6 +80,16 @@ export const GalleryFiltersSheet = ({
   const [panel, setPanel] = useState<Panel>("root");
   /** Added by ids when the pane opened — back restores this. */
   const [addedByBaseline, setAddedByBaseline] = useState<string[]>([]);
+
+  // The event's days, which can be a day off the phone's.
+  const today = calendarDayIn(new Date(), timezone);
+  /** The day tapped in the calendar, until Set puts it in the draft. */
+  const [pickedDay, setPickedDay] = useState(today);
+  const openDay = (field: UploadedDayField) => {
+    const chosen = draft[field];
+    setPickedDay(chosen ? parseFilterDay(chosen) : today);
+    setPanel(field);
+  };
 
   // Reset the nested pane when the sheet closes.
   if (!visible && panel !== "root") setPanel("root");
@@ -169,9 +180,6 @@ export const GalleryFiltersSheet = ({
   if (panel !== "root") {
     const isFrom = panel === "uploadedFrom";
     const onChangeDay = isFrom ? onChangeUploadedFrom : onChangeUploadedTo;
-    // The event's days, which can be a day off the phone's.
-    const today = calendarDayIn(new Date(), timezone);
-    const chosen = draft[panel];
     return (
       <BottomSheet
         testID="gallery-filters-day-sheet"
@@ -182,17 +190,23 @@ export const GalleryFiltersSheet = ({
         kind="task"
         title={isFrom ? t("gallery.filter.uploadedFromTitle") : t("gallery.filter.uploadedToTitle")}
         dismissAccessibilityLabel={t("gallery.filter.dismiss")}
+        footer={
+          <Button
+            testID="date-picker-set"
+            title={t("gallery.filter.setDay", { day: formatDate(pickedDay) })}
+            onPress={() => {
+              onChangeDay(formatFilterDay(pickedDay));
+              setPanel("root");
+            }}
+          />
+        }
       >
         <DatePickerCard
-          day={chosen ? parseFilterDay(chosen) : today}
+          day={pickedDay}
           earliest={calendarDayIn(new Date(galleryOpensAt), timezone)}
           latest={today}
-          windowFor={(day) => galleryUploadedWindow(draft, panel, day)}
-          setLabel={(day) => t("gallery.filter.setDay", { day })}
-          onSet={(day) => {
-            onChangeDay(formatFilterDay(day));
-            setPanel("root");
-          }}
+          window={galleryUploadedWindow(draft, panel, pickedDay)}
+          onPick={setPickedDay}
         />
       </BottomSheet>
     );
@@ -217,7 +231,7 @@ export const GalleryFiltersSheet = ({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t("gallery.filter.uploadedFromA11y")}
-              onPress={() => setPanel("uploadedFrom")}
+              onPress={() => openDay("uploadedFrom")}
               className="h-12 flex-row items-center gap-2 rounded-paper border border-line bg-ground px-3.5"
             >
               <AppIcon icon={CalendarBlank} size="xs" className="text-text-2" />
@@ -231,7 +245,7 @@ export const GalleryFiltersSheet = ({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t("gallery.filter.uploadedToA11y")}
-              onPress={() => setPanel("uploadedTo")}
+              onPress={() => openDay("uploadedTo")}
               className="h-12 flex-row items-center gap-2 rounded-paper border border-line bg-ground px-3.5"
             >
               <AppIcon icon={CalendarBlank} size="xs" className="text-text-2" />

@@ -51,7 +51,9 @@ const mockDeleteDownload = jest.fn();
 const mockVisits = new Map<string, string>();
 
 let mockUser: { id: string } | null = { id: "user-1" };
-let mockParams: { id: string | string[]; arrival?: string; place?: string; reported?: string } = { id: "event-1" };
+let mockParams: { id: string | string[]; arrival?: string; place?: string; reported?: string; resume?: string } = {
+  id: "event-1",
+};
 let mockUploadsFocused = true;
 /** The event's open reports. */
 let mockReports: object[] = [];
@@ -90,6 +92,9 @@ jest.mock("expo-router", () => ({
     navigate: mockPush,
     dismissAll: mockDismissAll,
     canGoBack: () => true,
+    setParams: (params: Partial<typeof mockParams>) => {
+      mockParams = { ...mockParams, ...params };
+    },
   }),
   useLocalSearchParams: () => mockParams,
   useNavigation: () => ({ isFocused: () => mockInFront }),
@@ -1990,6 +1995,93 @@ describe("adding photos (08)", () => {
 });
 
 describe("saving and deleting photos", () => {
+  test("a frame pushed to the next page by a refresh stays closed when that page loads", async () => {
+    const last = buildPhoto({ id: "photo-last", createdAt: fromNow(-2 * DAY) });
+    const first = buildPhoto({ id: "photo-first", createdAt: fromNow(-DAY) });
+    const newest = buildPhoto({ id: "photo-new", createdAt: fromNow(-1000) });
+    const client = await renderScreen({ event: openEvent({ photoCount: 3 }), photos: [first, last] });
+    const user = userEvent.setup();
+    await user.press(await screen.findByLabelText("Photo 2, by You"));
+    expect(screen.getByTestId("photo-viewer-photo").props.source[0].cacheKey).toBe("photo:photo-last:display");
+
+    const refresh = deferred<unknown>();
+    mockListPhotos.mockReturnValueOnce(refresh.promise).mockResolvedValue({
+      data: { data: { items: [last], nextCursor: null } },
+    });
+    await act(async () => {
+      void client.refetchQueries({ queryKey: eventsKeys.gallery("event-1") });
+    });
+    await waitFor(() => expect(mockListPhotos).toHaveBeenCalledTimes(2));
+    expect(screen.getByTestId("photo-viewer-dialog")).toBeOnTheScreen();
+    await act(async () => refresh.resolve({ data: { data: { items: [newest, first], nextCursor: "next" } } }));
+    await waitFor(() => expect(screen.queryByTestId("photo-viewer-dialog")).not.toBeOnTheScreen());
+
+    await fireEvent(screen.getByTestId("event-gallery"), "endReached");
+    expect(await within(screen.getByTestId("event-gallery")).findByLabelText("Photo 1, by You")).toBeOnTheScreen();
+    expect(mockListPhotos).toHaveBeenLastCalledWith(expect.objectContaining({ query: { limit: 100, cursor: "next" } }));
+    expect(screen.queryByTestId("photo-viewer-dialog")).not.toBeOnTheScreen();
+    await user.press(screen.getByLabelText("Photo 1, by You"));
+    expect(screen.getByTestId("photo-viewer-photo").props.source[0].cacheKey).toBe("photo:photo-last:display");
+  });
+
+  test.each(["first", "next"])("a requested frame waits for the %s page to load", async (page) => {
+    const target = buildPhoto({ id: "photo-target", createdAt: fromNow(-DAY) });
+    const event = openEvent({ photoCount: 2 });
+    mockDetailResponses({ event });
+    const pending = deferred<unknown>();
+    mockListPhotos.mockImplementation(({ query }: { query: { cursor?: string } }) =>
+      page === "first" || query.cursor
+        ? pending.promise
+        : Promise.resolve({ data: { data: { items: [buildPhoto()], nextCursor: "next" } } }),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    clients.push(client);
+    client.setQueryData(eventsKeys.detail("event-1"), event);
+    mockParams = { id: "event-1", resume: target.id };
+    await render(
+      <QueryClientProvider client={client}>
+        <EventDetailScreen />
+      </QueryClientProvider>,
+    );
+    if (page === "next") {
+      await screen.findByLabelText("Photo 2, by You");
+      await fireEvent(screen.getByTestId("event-gallery"), "endReached");
+    }
+    expect(screen.queryByTestId("photo-viewer-dialog")).not.toBeOnTheScreen();
+    await act(async () => pending.resolve({ data: { data: { items: [target], nextCursor: null } } }));
+    expect(await screen.findByTestId("photo-viewer-dialog")).toBeOnTheScreen();
+    expect(screen.getByTestId("photo-viewer-photo").props.source[0].cacheKey).toBe("photo:photo-target:display");
+  });
+
+  test("reporting waits for the viewer to close, and cancelling the report opens the frame again", async () => {
+    const client = await renderScreen({
+      photos: [buildPhoto({ addedById: "user-2" })],
+      participants: [organizer, participant],
+    });
+    const user = userEvent.setup();
+    await user.press(await screen.findByLabelText("Photo 1, by Grace"));
+    const dismissViewer = nativeDismissOf("photo-viewer-dialog");
+    await user.press(screen.getByRole("button", { name: "More" }));
+    const dismissMenu = nativeDismissOf("photo-menu-dialog");
+    await user.press(screen.getByRole("button", { name: "Report this photo" }));
+    await act(async () => dismissMenu());
+    expect(mockPush).not.toHaveBeenCalled();
+    await act(async () => dismissViewer());
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: "/events/[id]/report",
+      params: { id: "event-1", photoId: "photo-1", number: "1" },
+    });
+    expect(screen.queryByTestId("photo-viewer-dialog", { includeHiddenElements: true })).not.toBeOnTheScreen();
+
+    mockParams = { id: "event-1", resume: "photo-1" };
+    await screen.rerender(
+      <QueryClientProvider client={client}>
+        <EventDetailScreen />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByTestId("photo-viewer-photo").props.source[0].cacheKey).toBe("photo:photo-1:display");
+  });
+
   test("saving keeps the open frame on screen, even when the Photos prompt refetches the roll", async () => {
     const photos = [buildPhoto({ id: "photo-3" }), buildPhoto({ id: "photo-2" }), buildPhoto()];
     await renderScreen({ photos });

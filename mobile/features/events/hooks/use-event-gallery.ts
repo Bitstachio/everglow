@@ -130,6 +130,12 @@ export const useEventGallery = ({
   // The grid's tiles render again only when what they're given changes.
   const visibleFrames = useMemo(() => frames.filter((frame) => !deleted.has(frame.photo.id)), [frames, deleted]);
   const openFrame = (enabled && visibleFrames.find((frame) => frame.photo.id === openId)) || null;
+  const visibleId = openFrame?.photo.id ?? null;
+  const [previousVisibleId, setPreviousVisibleId] = useState(visibleId);
+  if (previousVisibleId !== visibleId) {
+    setPreviousVisibleId(visibleId);
+    if (previousVisibleId === openId && !openFrame) setOpenId(null);
+  }
   const heldFrame = (enabled && visibleFrames.find((frame) => frame.photo.id === held?.id)) || null;
   // Its photo left the page: the preview doesn't come back with it.
   if (held && !heldFrame) setHeld(null);
