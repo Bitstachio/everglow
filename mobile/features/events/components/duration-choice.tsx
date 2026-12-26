@@ -29,9 +29,7 @@ export const DurationChoice = ({
   removed,
 }: DurationChoiceProps) => (
   <View>
-    <EdgePrint className="mb-2.5" numberOfLines={1} adjustsFontSizeToFit>
-      {heading}
-    </EdgePrint>
+    <EdgePrint className="mb-2.5">{heading}</EdgePrint>
     <View accessibilityRole="radiogroup" className="flex-row gap-2">
       {options.map((option) => (
         <DurationOption

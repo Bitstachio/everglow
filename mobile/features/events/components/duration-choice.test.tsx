@@ -26,3 +26,11 @@ test("disables all options and ignores presses when disabled", async () => {
   fireEvent.press(screen.getByRole("radio", { name: "Weekend, 3 days" }));
   expect(onSelect).not.toHaveBeenCalled();
 });
+
+test("renders the section heading without shrinking it to fit a single line", async () => {
+  await render(<DurationChoice heading="Duration" unit="days" options={options} selected={7} onSelect={jest.fn()} />);
+
+  const heading = screen.getByText("Duration");
+  expect(heading.props.adjustsFontSizeToFit).toBeUndefined();
+  expect(heading.props.numberOfLines).toBeUndefined();
+});
