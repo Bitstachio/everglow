@@ -75,7 +75,7 @@ test("says what goes now and what stays", async () => {
       "Ending closes the gallery now. Nobody can add photos or join. All 148 photos are removed. The event and its 24 people stay.",
     ),
   ).toBeOnTheScreen();
-  expect(screen.getByText("Can’t be undone. Save the event first.")).toBeOnTheScreen();
+  expect(screen.getByText("Can’t be undone. To keep photos, save them on the event’s page first.")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "End and remove 148 photos" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Keep open" })).toBeOnTheScreen();
 });

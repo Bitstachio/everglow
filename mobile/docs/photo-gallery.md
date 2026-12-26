@@ -162,8 +162,8 @@ held, and the event page says so in its notice the next time it opens.
 Offline they all come back at once. Optional batch deletion is EV-174.
 
 Save all excludes the caller's own photos by default. Save requests add-only
-Photos permission. Downloads use the listed link while it is under 10 minutes
-old (links live 15), renew it through the single-photo endpoint when it is
+Photos permission, and a refusal is an alert that offers Open Settings.
+Downloads use the listed link while it is under 10 minutes old (links live 15), renew it through the single-photo endpoint when it is
 older, and try once more with a renewed link when a fresh-looking one is
 refused; there is no extra read per photo. Each download owns a unique
 temporary file with its original media extension. Photos receives that file
@@ -177,8 +177,9 @@ clears the rest. A frame that answers 404 was deleted: it leaves the list and
 the contact sheet instead of failing on every retry.
 
 On Android the app asks for the camera, and on Android 12 and older for writing
-to storage. It never reads the library: the system's own picker hands over the
-photos someone chooses, and saving on Android 13 and later needs no permission.
+to storage when it saves. It never reads the library: the system's own picker
+hands over the photos someone chooses, and saving on Android 13 and later needs
+no permission. On an iPhone it asks only to add to Photos, when saving.
 Expo's plugins add the microphone, the media reads and the photo location by
 themselves, so `android.blockedPermissions` in `app.json` takes them out of the
 built app. A feature that needs one has to remove it from that list.

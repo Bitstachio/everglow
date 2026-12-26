@@ -101,6 +101,21 @@ test("Share stays under the page, and Reset scrolls with it, under the code", as
   expect(labels).toEqual(["Close the invite", "Reset an invite", "Share link"]);
 });
 
+test("a full event's invite says no one new can join, and can still be shared", async () => {
+  const full = "The event is full, with 30 people. No one new can join until someone leaves or is removed.";
+  const limits = { members: 30, storageBytes: "3221225472" };
+  await renderScreen({ ...nadia, limits, usage: { members: 30, storageBytes: "0" } });
+
+  expect(await screen.findByText(full)).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Share link" })).toBeEnabled();
+  expect(screen.getByLabelText(/QR code/)).toBeOnTheScreen();
+
+  await screen.unmount();
+  await renderScreen({ ...nadia, limits, usage: { members: 29, storageBytes: "0" } });
+  expect(await screen.findByRole("button", { name: "Share link" })).toBeOnTheScreen();
+  expect(screen.queryByText(/The event is full/)).toBeNull();
+});
+
 test("shows a blank envelope while the roll loads", async () => {
   mockFindOne.mockReturnValue(new Promise(() => {}));
   mockGetParticipants.mockReturnValue(new Promise(() => {}));
@@ -348,4 +363,21 @@ test("an event they're not in any more says so, without a Try again that can't h
   expect(await screen.findByRole("header", { name: "You can’t open this event" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Back to your events" })).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
+});
+
+test("the invite of an event ended before it opened has no end date, and speaks of no photos", async () => {
+  await renderScreen(
+    buildEvent({
+      galleryState: "CLOSED",
+      galleryOpensAt: "2026-10-10T12:00:00.000Z",
+      galleryClosesAt: "2026-09-21T12:00:00.000Z",
+      invites: [],
+    }),
+  );
+
+  expect(await screen.findByText(/The event ended on/)).toHaveTextContent(
+    "The event ended on Mon, 21 Sep, before it opened, so no one new can join.",
+  );
+  // Once, in that line: not as the end on the paper, which would come before its start.
+  expect(screen.getAllByText("Mon, 21 Sep")).toHaveLength(1);
 });

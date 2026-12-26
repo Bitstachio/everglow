@@ -14,6 +14,7 @@ import { EventCard } from "../components/event-card";
 import { HomeEventsFiltersSheet } from "../components/home-events-filters-sheet";
 import { useEventsScreen } from "../hooks/use-events-screen";
 import { readsTheSame } from "../lib/events";
+import { neverOpened } from "../lib/invite-status";
 import { LEAVE_MOTION } from "../lib/left-event";
 import type { Event } from "../types";
 
@@ -136,7 +137,7 @@ const EventsScreen = () => {
     <View testID="home-filters-empty" className="mt-9.5 px-5">
       <Display dim={t("filters.noMatches.body")}>{t("filters.noMatches.title")}</Display>
       <View className="mt-6">
-        <Button title={t("filters.reset")} variant="secondary" onPress={filters.clearFilters} />
+        <Button title={t("filters.clear")} variant="secondary" onPress={filters.clearFilters} />
       </View>
     </View>
   ) : null;
@@ -195,7 +196,7 @@ const EventsScreen = () => {
             <ListRow moving={moving}>
               <View className="mx-5 mb-1.5 mt-7.75 flex-row items-center justify-between border-t-2 border-text pt-2.5">
                 <EdgePrint tone="text">{t("closed.heading", { count: groups.closed.length })}</EdgePrint>
-                <EdgePrint>{t("closed.note")}</EdgePrint>
+                {groups.closed.every(neverOpened) ? null : <EdgePrint>{t("closed.note")}</EdgePrint>}
               </View>
             </ListRow>
           )

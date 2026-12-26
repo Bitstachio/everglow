@@ -23,6 +23,7 @@ const InviteScreen = () => {
     invite,
     invitationUrl,
     shut,
+    full,
     isLoading,
     loadFailure,
     retryingLoad,
@@ -73,7 +74,7 @@ const InviteScreen = () => {
           <Text className="mt-8 px-5 font-sans text-body text-paper-ink-2">
             <Trans
               t={t}
-              i18nKey={`${shut.state}.body`}
+              i18nKey={shut.body}
               values={{ date: shut.date }}
               components={{ value: <Text className="font-sans-semibold text-paper-ink" /> }}
             />
@@ -102,7 +103,8 @@ const InviteScreen = () => {
         </ScrollView>
       )}
       {invite && invitationUrl ? (
-        <View className="px-5 pb-1 pt-2">
+        <View className="gap-3 px-5 pb-1 pt-2">
+          {full ? <Text className="font-sans text-body text-paper-ink">{full}</Text> : null}
           <Button tone="paper" title={t("share.cta")} onPress={() => void onShare()} />
         </View>
       ) : null}

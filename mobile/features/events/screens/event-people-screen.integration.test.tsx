@@ -93,6 +93,20 @@ test("making someone an organizer is one sheet: pick Organizer, read its warning
   expect(screen.queryByRole("header", { name: "Make them an organizer?" })).not.toBeOnTheScreen();
 });
 
+test("blocking says that an organizer still sees the other's photos, not that both still do", async () => {
+  await renderScreen();
+  const user = userEvent.setup();
+  await user.press(await screen.findByRole("button", { name: /Grace Hopper/ }));
+  await user.press(await screen.findByRole("button", { name: "Block" }));
+
+  expect(screen.getByRole("header", { name: "You won’t see each other’s photos." })).toBeOnTheScreen();
+  expect(
+    screen.getByText(
+      "They aren’t told. In an event one of you organizes, the organizer still sees the other’s photos.",
+    ),
+  ).toBeOnTheScreen();
+});
+
 test("a role change refused because you're no longer an organizer takes the organizer's actions away", async () => {
   await renderScreen();
   const user = userEvent.setup();
@@ -150,6 +164,23 @@ test.each([
 test("an organizer can Invite while the gallery is open", async () => {
   await renderScreen();
   expect(await screen.findByRole("button", { name: "Invite" })).toBeOnTheScreen();
+});
+
+test.each([
+  ["a full event tells an organizer no one new can join", { accessLevel: "ORGANIZER" as const }, 30, true],
+  ["a guest isn't told", { accessLevel: "PARTICIPANT" as const }, 30, false],
+  ["with a place left it says nothing", { accessLevel: "ORGANIZER" as const }, 29, false],
+  ["on hold, making room would not help", { status: "UNDER_REVIEW" as const }, 30, false],
+])("%s", async (_, overrides, members, told) => {
+  const limits = { members: 30, storageBytes: "3221225472" };
+  const event = buildEvent({ galleryState: "OPEN", limits, usage: { members, storageBytes: "0" }, ...overrides });
+  mockFindOne.mockResolvedValue({ data: { data: event } });
+  await renderScreen();
+
+  expect(await screen.findByText("Grace Hopper")).toBeOnTheScreen();
+  const line = screen.queryByText("The event is full. No one new can join until someone leaves or is removed.");
+  if (told) expect(line).toBeOnTheScreen();
+  else expect(line).toBeNull();
 });
 
 test("a closed gallery hides Invite on People", async () => {
