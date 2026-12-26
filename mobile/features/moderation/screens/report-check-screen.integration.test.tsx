@@ -645,6 +645,18 @@ test.each([
   },
 );
 
+test("a serious report still here is sent to Everglow, also when another one already is there", async () => {
+  mockListReports.mockImplementation(() =>
+    listed([report({ reason: "VIOLENCE" }), report({ reason: "SPAM", queue: "PLATFORM" })]),
+  );
+  await renderWithClient(<ReportCheckScreen />);
+
+  expect(await screen.findByRole("button", { name: "Send to Everglow" })).toBeOnTheScreen();
+  expect(screen.getByText(/^If you send it to Everglow/)).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: /^Close the report/ })).not.toBeOnTheScreen();
+  expect(screen.queryByText(/They decide that one/)).not.toBeOnTheScreen();
+});
+
 test("a person with ordinary reports can be kept", async () => {
   mockParams.mockReturnValue({ id: "event-1", key: "person:u-marcus" });
   mockListReports.mockImplementation(() => listed([report({ targetType: "MEMBER", photoId: null, reason: "SPAM" })]));
