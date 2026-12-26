@@ -1,19 +1,18 @@
 "use client";
 
-import { fetchInvite, InviteResult, inviteTokenFromPath } from "@/lib/invites";
+import { fetchInvite, InviteResult, inviteTokenFromAddress } from "@/lib/invites";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 const subscribe = () => () => {};
 
 /**
- * The invite this address leads to. The site is static, so one page answers
- * every address it has no file for and the token is read in the browser:
- * `undefined` until then, `null` when the address isn't an invite.
+ * The invite this address leads to. The site is static, so the token is read in
+ * the browser: `undefined` until then, `null` when the address isn't an invite.
  */
 export const useInvite = () => {
   const token = useSyncExternalStore<string | null | undefined>(
     subscribe,
-    () => inviteTokenFromPath(window.location.pathname),
+    () => inviteTokenFromAddress(window.location),
     () => undefined,
   );
   const [result, setResult] = useState<InviteResult | null>(null);

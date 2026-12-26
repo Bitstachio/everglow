@@ -71,7 +71,7 @@ const EventSettingsScreen = () => {
           <IndexRow
             label={t("event:settings.note")}
             value={screen.noteValue}
-            preserveCase
+            preserveCase={screen.hasNote}
             onPress={screen.onOpenNote}
           />
           <IndexRow label={t("event:settings.when")} value={screen.whenValue} onPress={screen.onOpenWhen} />

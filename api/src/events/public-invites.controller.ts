@@ -27,7 +27,7 @@ export class PublicInvitesController {
       "no cover or photos. An unknown token, a reset one, and an event that is suspended or under review are " +
       "the same 404.",
   })
-  @ApiParam({ name: "token", description: "The invite token: the last path segment of an invitation link" })
+  @ApiParam({ name: "token", description: "The invite token: the code in an invitation link" })
   @ApiWrappedResponse(PublicInviteResponseDto, "The event the invite leads to")
   async findOne(@Param("token") token: string): Promise<PublicInviteResponseDto> {
     return EventMapper.toPublicInviteResponseDto(await this.eventsService.findPublicInvite(token));

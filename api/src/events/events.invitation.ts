@@ -22,7 +22,11 @@ export type EventInviteAccessLevel = (typeof INVITE_ACCESS_LEVELS)[keyof typeof 
 export const isInviteAccessLevel = (accessLevel: AccessLevel): accessLevel is EventInviteAccessLevel =>
   (EVENT_INVITE_ACCESS_LEVELS as AccessLevel[]).includes(accessLevel);
 
-export const buildInvitationUrl = (token: string): string => `${EVENT_INVITATION_BASE_URL}/${token}`;
+/**
+ * The token is in the query, not the path: the website is static, so it can
+ * only answer one address with a page that chat apps show a preview for.
+ */
+export const buildInvitationUrl = (token: string): string => `${EVENT_INVITATION_BASE_URL}?code=${token}`;
 
 /**
  * The one 404 for an invite that can't be used, whatever the reason. Its
@@ -34,17 +38,19 @@ export const inviteNotFound = (token: string): NotFoundException =>
     RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "invitation token hash", inviteTokenHash(token)),
   );
 
+/** Every token is a `randomUUID()`, and always has been. */
+const TOKEN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+
+/** An invite link anywhere in a text: `/join?code=<token>`, or the older `/join/<token>` and `/invite/<token>`, on any host. */
+const LINK_IN_TEXT = new RegExp(`/(?:join|invite)(?:/|/?\\?(?:[^#\\s]*&)?code=)(${TOKEN})`, "i");
+
+/**
+ * The token in whatever was pasted: an invite link, a message with one in it,
+ * or the token alone. Text without an invite comes back as it is, and no event
+ * is found for it. The app reads invites by the same rule
+ * (`mobile/features/events/lib/invite.ts`); both are tested with the same list.
+ */
 export const extractInvitationToken = (input: string): string => {
   const trimmed = input.trim();
-
-  if (!trimmed.includes("/")) {
-    return trimmed;
-  }
-
-  try {
-    const segment = new URL(trimmed).pathname.split("/").filter(Boolean).at(-1);
-    return segment ?? trimmed;
-  } catch {
-    return trimmed.split("/").filter(Boolean).at(-1) ?? trimmed;
-  }
+  return LINK_IN_TEXT.exec(trimmed)?.[1] ?? trimmed;
 };

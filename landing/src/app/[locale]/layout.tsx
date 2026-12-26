@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { hasLocale, NextIntlClientProvider } from "next-intl";
-import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
+import { getMessages, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { ReactNode } from "react";
-import { isRtlLocale, Locale } from "@/i18n/config";
+import { isRtlLocale } from "@/i18n/config";
 import { routing } from "@/i18n/routing";
+import { siteMetadata } from "@/lib/site-metadata";
 
 type LocaleLayoutProps = {
   children: ReactNode;
@@ -13,13 +14,7 @@ type LocaleLayoutProps = {
 
 export const generateMetadata = async ({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> => {
   const { locale } = await params;
-  const normalizedLocale: Locale = hasLocale(routing.locales, locale) ? locale : routing.defaultLocale;
-  const t = await getTranslations({ locale: normalizedLocale, namespace: "common.metadata" });
-
-  return {
-    title: t("title"),
-    description: t("description"),
-  };
+  return siteMetadata({ locale });
 };
 
 const LocaleLayout = async ({ children, params }: LocaleLayoutProps) => {
