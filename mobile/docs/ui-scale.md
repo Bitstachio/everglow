@@ -323,15 +323,16 @@ Nothing else is rounded: no pills, no rounded cards. The older `rounded-xl` … 
 
 Apple asks for 44pt minimum. Material asks for 48dp.
 
-| Control           | Size | Class         | Notes                                                          |
-| ----------------- | ---- | ------------- | -------------------------------------------------------------- |
-| Leader (`Button`) | 58   | `min-h-14.5`  | Full width; `px-5`; centered label, optional ▸ with the group  |
-| Text button       | 44   | `min-h-11`    | `Button variant="ghost"`; `hitSlop` makes up what EV-165 takes |
-| Icon button       | 40   | `size-10`     | Round outline; `hitSlop={8}` makes the hit box 56              |
-| Icon in a row     | 44   | `size-[44px]` | No outline, no `hitSlop`: two sit side by side, `gap-2` apart  |
-| Boxed icon        | 44   | `shape="box"` | Beside a title; `hitSlop` only up and down, `gap-2` apart      |
-| The shutter       | 78   | `size-19.5`   | The only other round control                                   |
-| List row          | 48+  | `min-h-12`    | Tappable row, not only the trailing icon                       |
+| Control           | Size | Class          | Notes                                                          |
+| ----------------- | ---- | -------------- | -------------------------------------------------------------- |
+| Leader (`Button`) | 58   | `min-h-14.5`   | Full width; `px-5`; centered label, optional ▸ with the group  |
+| Text button       | 44   | `min-h-11`     | `Button variant="ghost"`; `hitSlop` makes up what EV-165 takes |
+| Icon button       | 40   | `size-10`      | Round outline; `hitSlop={8}` makes the hit box 56              |
+| Icon in a row     | 44   | `size-[44px]`  | No outline, no `hitSlop`: two sit side by side, `gap-2` apart  |
+| Boxed icon        | 44   | `shape="box"`  | Beside a title; `hitSlop` only up and down, `gap-2` apart      |
+| Day in a calendar | 44   | `min-h-[44px]` | A seventh of the width; the lit box in it is `min-h-11`        |
+| The shutter       | 78   | `size-19.5`    | The only other round control                                   |
+| List row          | 48+  | `min-h-12`     | Tappable row, not only the trailing icon                       |
 
 Disabled controls keep layout size and use `opacity-50`. A loading `Button` keeps its size too: the spinner replaces the label, and the button holds the size it had while idle. Every control changes while a finger is on it (an `active:` class). Inline `Pressable` text still needs a 44pt hit box: wrap to `min-h-11` or set `hitSlop`.
 
