@@ -246,6 +246,9 @@ test("name opens in a sheet over settings and saves there", async () => {
   await user.press(await screen.findByRole("button", { name: "Name, Weekend meetup" }));
   const field = await screen.findByLabelText("Event name");
   expect(field).toHaveDisplayValue("Weekend meetup");
+  // A long name wraps, but stays one line of text: Return saves it.
+  expect(field).toHaveProp("multiline", true);
+  expect(field).toHaveProp("submitBehavior", "submit");
   expect(screen.getByText("Event settings", { includeHiddenElements: true })).toBeOnTheScreen();
   expect(mockNavigate).not.toHaveBeenCalled();
 
@@ -295,6 +298,9 @@ test("a note saved blank is removed", async () => {
 
   await user.press(await screen.findByRole("button", { name: "Description, An afternoon with friends" }));
   expect(await screen.findByText("Leave it blank to remove it.")).toBeOnTheScreen();
+  // It can hold several sentences, so the field grows with them and takes line breaks.
+  expect(screen.getByLabelText("Description, optional")).toHaveProp("multiline", true);
+  expect(screen.getByLabelText("Description, optional")).toHaveProp("submitBehavior", "newline");
   await user.clear(screen.getByLabelText("Description, optional"));
   await user.press(screen.getByRole("button", { name: "Save" }));
 

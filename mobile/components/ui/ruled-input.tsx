@@ -17,18 +17,27 @@ type RuledInputProps = Omit<TextInputProps, "className" | "style"> & {
    * because a field that stops being editable closes the keyboard.
    */
   saving?: boolean;
+  /** Grows with the text up to this many lines, then scrolls inside. Left out, it's one line that never grows. */
+  maxLines?: number;
+  /**
+   * With `maxLines`: Return starts a new line. Left out, the value stays one
+   * line of text that only wraps: Return submits, and a pasted line break
+   * becomes a space.
+   */
+  lineBreaks?: boolean;
 };
 
-// Heights are fixed and in points: the sizes have no line height, so the field
+// One line's height is fixed and in points: the sizes have no line height, so the field
 // never re-measures when the placeholder gives way to text, and h-* classes
 // render smaller than their name (EV-165), short of the descenders. They grow
 // with the phone's text size, or large text would be cut off.
-const SIZES: Record<RuledInputSize, { text: string; height: number; rule: string }> = {
-  name: { text: "text-input-name", height: 42, rule: "pb-2" },
-  handle: { text: "text-input-handle", height: 31.5, rule: "pb-2" },
-  title: { text: "text-title-slip", height: 32, rule: "pb-2 pt-2.5" },
-  link: { text: "text-lg", height: 24.5, rule: "pb-2" },
-  line: { text: "text-input-line", height: 24, rule: "pb-2 pt-2.5" },
+// `line` is what each line takes once there are several: 1.25 of the letters, as Funnel Display has it.
+const SIZES: Record<RuledInputSize, { text: string; height: number; line: number; rule: string }> = {
+  name: { text: "text-input-name", height: 42, line: 50, rule: "pb-2" },
+  handle: { text: "text-input-handle", height: 31.5, line: 35, rule: "pb-2" },
+  title: { text: "text-title-slip", height: 32, line: 35, rule: "pb-2 pt-2.5" },
+  link: { text: "text-lg", height: 24.5, line: 22.5, rule: "pb-2" },
+  line: { text: "text-input-line", height: 24, line: 22.5, rule: "pb-2 pt-2.5" },
 };
 
 // Nine letters of edge print, "Checking…" and "Available", in points. Kept free from the start: a field that
@@ -37,11 +46,15 @@ const STATUS_WIDTH = 71;
 
 /**
  * One value on a ruled line, typed in Funnel Display with a pencil caret. The
- * rule and placeholder stay dim until something is typed.
+ * rule and placeholder stay dim until something is typed. A value that is often
+ * longer than the line gets `maxLines`, so it can be read while it is typed.
  */
 export const RuledInput = forwardRef<TextInput, RuledInputProps>(
-  ({ size, prefix, status, saving = false, value, onChangeText, ...props }, ref) => {
-    const { text, height, rule } = SIZES[size];
+  ({ size, prefix, status, saving = false, maxLines = 1, lineBreaks = false, value, onChangeText, ...props }, ref) => {
+    const { text, height, line, rule } = SIZES[size];
+    const several = maxLines > 1;
+    const change =
+      several && !lineBreaks ? (typed: string) => onChangeText?.(typed.replace(/\s*[\r\n]+\s*/g, " ")) : onChangeText;
     const { fontScale } = useWindowDimensions();
     const textScale = Math.max(1, fontScale);
     return (
@@ -52,13 +65,22 @@ export const RuledInput = forwardRef<TextInput, RuledInputProps>(
         <TextInput
           ref={ref}
           value={value}
-          onChangeText={saving ? undefined : onChangeText}
+          onChangeText={saving ? undefined : change}
           placeholderTextColor={colorTokens.outline}
           keyboardAppearance="dark"
           selectionColor={colorTokens.pencil}
           cursorColor={colorTokens.pencil}
           className={cn("flex-1 p-0 font-display text-text", text)}
-          style={{ height: height * textScale }}
+          style={
+            several
+              ? { minHeight: height * textScale, maxHeight: line * maxLines * textScale }
+              : { height: height * textScale }
+          }
+          {...(several && {
+            multiline: true,
+            textAlignVertical: "top",
+            submitBehavior: lineBreaks ? "newline" : "submit",
+          })}
           {...props}
         />
         {status === undefined ? null : (

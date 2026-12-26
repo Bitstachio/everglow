@@ -11,7 +11,7 @@ type EventNameFieldProps = Pick<
   accessibilityLabel: string;
 };
 
-/** Name for a new event: edge-print label and a single ruled line. */
+/** Name for a new event: edge-print label and a ruled line that grows to two. */
 export const EventNameField = forwardRef<TextInput, EventNameFieldProps>(({ label, ...props }, ref) => (
   <View className="gap-1.5">
     <EdgePrint>{label}</EdgePrint>
@@ -20,7 +20,7 @@ export const EventNameField = forwardRef<TextInput, EventNameFieldProps>(({ labe
       size="title"
       autoCapitalize="sentences"
       returnKeyType="next"
-      submitBehavior="submit"
+      maxLines={2}
       maxLength={100}
       {...props}
     />

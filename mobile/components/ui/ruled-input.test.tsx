@@ -1,5 +1,5 @@
 import { render, screen, userEvent } from "@testing-library/react-native";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Dimensions, Text } from "react-native";
 import { RuledInput } from "./ruled-input";
 
@@ -48,4 +48,39 @@ test.each([
   } finally {
     Dimensions.set({ window: usual });
   }
+});
+
+describe("with several lines", () => {
+  const field = (props: Partial<ComponentProps<typeof RuledInput>>) => (
+    <RuledInput size="line" maxLines={5} accessibilityLabel="Description" {...props} />
+  );
+
+  test("it grows with the text up to its last line, also with large text", async () => {
+    const usual = Dimensions.get("window");
+    Dimensions.set({ window: { ...usual, fontScale: 2 } });
+    try {
+      await render(field({}));
+      const input = screen.getByLabelText("Description");
+      expect(input).toHaveProp("multiline", true);
+      expect(input).toHaveStyle({ minHeight: 48, maxHeight: 225 });
+      expect(input.props.style.height).toBeUndefined();
+    } finally {
+      Dimensions.set({ window: usual });
+    }
+  });
+
+  test("Return submits and a pasted line break becomes a space, unless line breaks are allowed", async () => {
+    const onChangeText = jest.fn();
+    const view = await render(field({ value: "", onChangeText }));
+    const input = screen.getByLabelText("Description");
+    const user = userEvent.setup();
+    expect(input).toHaveProp("submitBehavior", "submit");
+    await user.paste(input, "By the lake.\r\nBring a jacket.");
+    expect(onChangeText).toHaveBeenLastCalledWith("By the lake. Bring a jacket.");
+
+    await view.rerender(field({ value: "", onChangeText, lineBreaks: true }));
+    expect(input).toHaveProp("submitBehavior", "newline");
+    await user.paste(input, "By the lake.\nBring a jacket.");
+    expect(onChangeText).toHaveBeenLastCalledWith("By the lake.\nBring a jacket.");
+  });
 });
