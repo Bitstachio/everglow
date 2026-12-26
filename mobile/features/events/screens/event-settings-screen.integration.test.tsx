@@ -234,6 +234,19 @@ test("open: date and film are locked and explain why", async () => {
   expect(screen.getByText(/locked once the event opens/)).toBeOnTheScreen();
 });
 
+test("open without a closing window omits the duration row instead of rendering a leading dot", async () => {
+  const event = buildEvent({
+    galleryState: "OPEN",
+    galleryClosesAt: null,
+    galleryWindowDays: null,
+  });
+  await renderScreen(event);
+
+  expect(await screen.findByLabelText(`When, ${formatDate(event.date)} · locked`)).toBeOnTheScreen();
+  expect(screen.queryByText("Duration")).toBeNull();
+  expect(screen.queryByText(/^\s*·\s*locked$/i)).toBeNull();
+});
+
 test("name opens in a sheet over settings and saves there", async () => {
   const event = buildEvent({ galleryState: "UPCOMING" });
   await renderScreen(event);
