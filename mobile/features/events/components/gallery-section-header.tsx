@@ -2,6 +2,7 @@ import { AppIcon } from "@/components/ui/app-icon";
 import { FilterButton } from "@/components/ui/filter-button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Spinner } from "@/components/ui/spinner";
+import { MaxTextScale } from "@/constants/text-scale";
 import { colorTokens } from "@/theme/tokens";
 import { CheckCircle } from "phosphor-react-native";
 import { useTranslation } from "react-i18next";
@@ -49,11 +50,15 @@ export const GallerySectionHeader = ({
         }
         className="min-w-0 flex-1 flex-row flex-wrap items-baseline gap-x-1.5"
       >
-        <Text className="font-display text-title-sheet text-text">{t("gallery.sectionTitle")}</Text>
+        <Text maxFontSizeMultiplier={MaxTextScale.titleRow} className="font-display text-title-sheet text-text">
+          {t("gallery.sectionTitle")}
+        </Text>
         {counting ? (
           <Spinner tone="muted" />
         ) : count === null ? null : (
-          <Text className="font-sans text-body text-text-2">{t("gallery.sectionCount", { count })}</Text>
+          <Text maxFontSizeMultiplier={MaxTextScale.titleRow} className="font-sans text-body text-text-2">
+            {t("gallery.sectionCount", { count })}
+          </Text>
         )}
       </View>
       <View className="flex-row items-center gap-2">

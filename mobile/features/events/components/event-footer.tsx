@@ -3,6 +3,7 @@ import { EdgePrint } from "@/components/ui/edge-print";
 import { Circled } from "@/components/ui/circled";
 import { PencilNote } from "@/components/ui/pencil-note";
 import { AddPhotosButton } from "@/components/ui/add-photos-button";
+import { MaxTextScale } from "@/constants/text-scale";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 
@@ -76,8 +77,10 @@ const BottomFade = () => (
   />
 );
 
-const TextAction = ({ action }: { action: FooterAction }) => (
+/** Beside the round button its text stops growing, or it would cover that button. `alone` it has the whole row. */
+const TextAction = ({ action, alone = false }: { action: FooterAction; alone?: boolean }) => (
   <Button
+    maxFontSizeMultiplier={alone ? undefined : MaxTextScale.bar}
     variant="ghost"
     fullWidth={false}
     title={action.title}
@@ -181,11 +184,11 @@ export const EventFooter = ({ bottomInset, status, ...props }: EventFooterProps 
           />
         ) : null}
 
-        {props.kind === "viewer" ? <ActionBar left={<TextAction action={props.save} />} /> : null}
+        {props.kind === "viewer" ? <ActionBar left={<TextAction action={props.save} alone />} /> : null}
 
         {props.kind === "text" ? (
           <View className="flex-row justify-end px-3 pb-4">
-            <TextAction action={props.action} />
+            <TextAction action={props.action} alone />
           </View>
         ) : null}
       </View>
