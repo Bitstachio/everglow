@@ -1225,8 +1225,8 @@ describe("adding photos (08)", () => {
     pickPhotos(25);
     mockCreateUploadUrls.mockImplementation(mintSlotPerFile());
     const lastConfirm = deferred<unknown>();
-    mockConfirmUploads.mockImplementationOnce(confirmAllReady).mockImplementationOnce(async (request) => {
-      await lastConfirm.promise;
+    mockConfirmUploads.mockImplementation(async (request) => {
+      if (request.body.photoIds.includes("photo-new-21")) await lastConfirm.promise;
       return confirmAllReady(request);
     });
     await renderScreen();
@@ -1238,7 +1238,31 @@ describe("adding photos (08)", () => {
 
     await waitFor(() => expect(screen.queryByText(/Uploading/)).not.toBeOnTheScreen());
     expect(mockCreateUploadUrls.mock.calls.map(([request]) => request.body.files.length)).toEqual([20, 5]);
-    expect(mockConfirmUploads).toHaveBeenCalledTimes(2);
+  });
+
+  test("a photo counts once it has landed, also after the page is read again", async () => {
+    pickPhotos(3);
+    mockCreateUploadUrls.mockImplementation(mintSlotPerFile());
+    const rest = deferred<unknown>();
+    mockUploadAsync.mockResolvedValueOnce({ status: 200, body: "", headers: {} }).mockReturnValue(rest.promise);
+    const client = await renderScreen({ photos: oneFrame });
+    await screen.findByLabelText("Gallery, 1 photo");
+    await userEvent.setup().press(screen.getByRole("button", { name: "Add photos" }));
+
+    expect(await screen.findByText("Uploading 2 of 3")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Gallery, 2 photos")).toBeOnTheScreen();
+
+    // Such as on coming back to the app: the photo comes with the event's own list now.
+    mockDetailResponses({
+      event: openEvent({ photoCount: 2 }),
+      photos: [buildPhoto({ id: "photo-new-1", createdAt: fromNow(0) }), ...oneFrame],
+    });
+    await act(async () => client.invalidateQueries());
+    expect(await screen.findByLabelText("Photo 2, by You")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Gallery, 2 photos")).toBeOnTheScreen();
+    expect(screen.getByText("Uploading 2 of 3")).toBeOnTheScreen();
+    rest.resolve({ status: 200, body: "", headers: {} });
+    await waitFor(() => expect(screen.queryByText(/^Uploading/)).not.toBeOnTheScreen());
   });
 
   test("photos added offline wait in the tray and develop once the connection is back", async () => {
