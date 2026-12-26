@@ -364,34 +364,33 @@ describe("a report that waits for the organizer", () => {
     expect(dot()).toBeNull();
   });
 
-  /** Every request has answered, so a list that was asked for is on the page. */
-  const everythingArrived = (client: QueryClient) => waitFor(() => expect(client.isFetching()).toBe(0));
-
-  test("never shows to a guest, whatever is kept from when they were an organizer", async () => {
-    mockUser = { id: "user-2" };
+  /**
+   * The report is on the phone from before, so the first picture of the menu button would already
+   * have the dot if nothing held it back: there is no request to wait for.
+   */
+  const clientWithReport = () => {
     mockReports = [waiting()];
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
     client.setQueryData(moderationKeys.reports("event-1", "OPEN"), [waiting()]);
-    await renderScreen({ client, participants: [organizer, participant], photos: oneFrame });
+    return client;
+  };
 
-    await screen.findByRole("button", { name: /^Event menu/ });
-    await everythingArrived(client);
-    expect(screen.getByRole("button", { name: "Event menu" })).toBeOnTheScreen();
+  test("never shows to a guest, whatever is kept from when they were an organizer", async () => {
+    mockUser = { id: "user-2" };
+    await renderScreen({ client: clientWithReport(), participants: [organizer, participant], photos: oneFrame });
+
+    expect(await screen.findByRole("button", { name: /^Event menu/ })).toHaveAccessibleName("Event menu");
     expect(dot()).toBeNull();
   });
 
-  test("never shows on a suspended event, which its organizer can't act on", async () => {
-    mockReports = [waiting()];
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  test("never shows on a suspended event, whatever is kept from before", async () => {
     await renderScreen({
-      client,
+      client: clientWithReport(),
       event: { ...openEvent(), status: "SUSPENDED" },
       participants: [organizer, participant],
     });
 
-    await screen.findByRole("button", { name: /^Event menu/ });
-    await everythingArrived(client);
-    expect(screen.getByRole("button", { name: "Event menu" })).toBeOnTheScreen();
+    expect(await screen.findByRole("button", { name: /^Event menu/ })).toHaveAccessibleName("Event menu");
     expect(dot()).toBeNull();
   });
 });
