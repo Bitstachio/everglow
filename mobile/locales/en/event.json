@@ -273,6 +273,7 @@
     "menuA11y": "Photo actions",
     "shareAction": "Share",
     "moreAction": "More ⋯",
+    "deleteAction": "Delete",
     "deleteOwn": "Delete for everyone",
     "deleteOther": "Delete {{name}}’s photo",
     "deleteDeleted": "Delete this photo",
