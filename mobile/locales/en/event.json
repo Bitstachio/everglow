@@ -170,6 +170,7 @@
     "editWhen": {
       "edge": "When it happens",
       "move": "Move to {{day}}",
+      "opensNow": "It opens right away. The date and duration can’t change after that.",
       "people_one": "{{count}} person will see the new date.",
       "people_other": "{{count}} people will see the new date.",
       "failed": "Couldn’t move the date. Try again."
