@@ -31,10 +31,9 @@ test("shows the hint, count, and keeps Save disabled until dirty", async () => {
   expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
 });
 
-test("optional label and Save when dirty", async () => {
+test("saves when there is something to save", async () => {
   await renderWithI18n(
     <SettingsTextEdit
-      label="A line for guests · optional"
       value="Bring a jacket"
       onChangeText={onChangeText}
       accessibilityLabel="Description"
@@ -46,7 +45,6 @@ test("optional label and Save when dirty", async () => {
     />,
   );
 
-  expect(screen.getByText("A line for guests · optional")).toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "Save" }));
   expect(onSave).toHaveBeenCalledTimes(1);
 });

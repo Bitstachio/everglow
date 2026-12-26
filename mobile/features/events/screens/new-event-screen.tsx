@@ -7,6 +7,7 @@ import { ScreenState } from "@/components/ui/screen-state";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { Spinner } from "@/components/ui/spinner";
 import { CloseButton, TopBar } from "@/components/ui/top-bar";
+import { useFocusedFieldInView } from "@/hooks/use-focused-field-in-view";
 import { Controller } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { KeyboardAvoidingView, ScrollView, Text, View } from "react-native";
@@ -49,6 +50,7 @@ const NewEventScreen = () => {
     leave,
     onClose,
   } = useNewEventScreen();
+  const inView = useFocusedFieldInView();
 
   return (
     <SafeAreaView className="flex-1 bg-ground">
@@ -92,6 +94,7 @@ const NewEventScreen = () => {
       ) : (
         <KeyboardAvoidingView className="flex-1" behavior="padding">
           <ScrollView
+            {...inView}
             className="flex-1"
             contentContainerClassName="gap-4 px-5 pb-4 pt-4"
             keyboardShouldPersistTaps="handled"
