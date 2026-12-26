@@ -9,6 +9,7 @@ import EventSettingsScreen from "./event-settings-screen";
 import { calendarDateString } from "../lib/new-event";
 import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
 import { pressTwice } from "@/testing/press-twice";
+import { settleSheet } from "@/testing/settle-sheet";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
 import { formatDate } from "@/lib/format-date";
 
@@ -739,6 +740,10 @@ describe("a closed roll", () => {
     // the sheet leaves the tree when its close animation ends, so take the
     // callback while the slip is open rather than racing that animation.
     const { onDismiss } = screen.getByTestId("delete-event-dialog").props as { onDismiss: () => void };
+    // The second tap of a double tap, while the sheet slides up under the finger.
+    await user.press(screen.getByTestId("delete-event-confirm"));
+    expect(mockRemove).not.toHaveBeenCalled();
+    await settleSheet("delete-event-dialog");
     await user.press(screen.getByTestId("delete-event-confirm"));
 
     await waitFor(() => expect(mockRemove).toHaveBeenCalled());
@@ -759,6 +764,7 @@ describe("a closed roll", () => {
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Delete the event" }));
     const { onDismiss } = (await screen.findByTestId("delete-event-dialog")).props as { onDismiss: () => void };
+    await settleSheet("delete-event-dialog");
     await user.press(screen.getByTestId("delete-event-confirm"));
     await waitFor(() => expect(mockRemove).toHaveBeenCalledTimes(1));
 
@@ -776,7 +782,8 @@ describe("a closed roll", () => {
     await renderScreen(closed());
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Delete the event" }));
-    await user.press(await screen.findByTestId("delete-event-confirm"));
+    await settleSheet("delete-event-dialog");
+    await user.press(screen.getByTestId("delete-event-confirm"));
 
     expect(await screen.findByText(/reports waiting for a decision/)).toBeOnTheScreen();
     expect(mockReplace).not.toHaveBeenCalled();
