@@ -1,7 +1,8 @@
 {
   "metadata": {
     "title": "Everglow",
-    "description": "A shared album for your event. Someone makes the event, sends the link, and everyone adds their photos."
+    "description": "A shared album for your event. Someone makes the event, sends the link, and everyone adds their photos.",
+    "imageAlt": "Everglow. A shared album for your event."
   },
   "nav": {
     "ariaLabel": "Sections",
