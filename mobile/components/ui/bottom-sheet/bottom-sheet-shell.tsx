@@ -174,8 +174,11 @@ export const BottomSheetShell = ({
               // In a sheet that keeps its height the body takes up what is left, so the footer stays at the bottom.
               className={`shrink ${keptHeight === null ? "grow-0" : "grow"}`}
               contentContainerClassName="gap-6 px-4"
-              // Scrolled down, content that gets shorter would be pulled back and move under the finger.
-              contentContainerStyle={{ minHeight: keptHeight !== null && scrolled > 0 ? scrolled + bodyHeight : 0 }}
+              // Scrolled down, content that gets shorter would be pulled back and move under the finger. It never
+              // gets longer than it was: a pull past either end springs back.
+              contentContainerStyle={{
+                minHeight: keptHeight !== null && scrolled > 0 ? Math.min(contentHeight, scrolled + bodyHeight) : 0,
+              }}
               scrollEnabled={scrolls}
               keyboardShouldPersistTaps="handled"
               onLayout={({ nativeEvent }) => setBodyHeight(nativeEvent.layout.height)}

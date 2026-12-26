@@ -26,10 +26,10 @@ const renderSheet = async ({
   noteFor,
 }: { setsOnTap?: boolean; error?: string; noteFor?: (day: Date) => ReactNode } = {}) => {
   const onSet = jest.fn();
-  await renderWithI18n(
+  const sheet = (visible: boolean) => (
     <SafeAreaProvider initialMetrics={initialMetrics}>
       <DatePickerSheet
-        visible
+        visible={visible}
         onClose={jest.fn()}
         edge="When it starts"
         day={new Date(2026, 10, 7)}
@@ -39,9 +39,10 @@ const renderSheet = async ({
         error={error}
         noteFor={noteFor}
       />
-    </SafeAreaProvider>,
+    </SafeAreaProvider>
   );
-  return { onSet };
+  const view = await renderWithI18n(sheet(true));
+  return { onSet, show: (visible: boolean) => view.rerender(sheet(visible)) };
 };
 
 test("hands over the tapped day only when it is set", async () => {
@@ -84,8 +85,11 @@ describe("the days stay in place", () => {
     await fireEvent(screen.getByTestId("sheet-body"), "contentSizeChange", 328, content);
   };
   const open = async (content: number) => {
-    await renderSheet({ noteFor: (day) => <Text>{isToday(day) ? "It opens right away." : "Photos kept"}</Text> });
+    const view = await renderSheet({
+      noteFor: (day) => <Text>{isToday(day) ? "It opens right away." : "Photos kept"}</Text>,
+    });
     await layOut(content);
+    return view;
   };
   const tap = (day: string) => fireEvent.press(screen.getByRole("button", { name: day }));
   const surface = () => screen.getByTestId("sheet-surface");
@@ -97,6 +101,8 @@ describe("the days stay in place", () => {
 
     await tap("Sun, 1 Nov");
     expect(screen.getByText("It opens right away.")).toBeOnTheScreen();
+    // Before the longer note is laid out: a frame later the days would have jumped.
+    expect(surface()).toHaveStyle({ height: 555 });
     await fireEvent(screen.getByTestId("sheet-body"), "contentSizeChange", 328, 400 + WARNING);
     expect(surface()).toHaveStyle({ height: 555 });
     expect(note()).toHaveStyle({ marginTop: -50 });
@@ -123,6 +129,28 @@ describe("the days stay in place", () => {
     expect(screen.getByText("January 2027")).toBeOnTheScreen();
     expect(note()).toHaveStyle({ marginTop: 0 });
     expect(surface()).toHaveStyle({ height: 555 });
+  });
+
+  test("the sheet forgets the height once it has closed", async () => {
+    const view = await open(400);
+    await tap("Mon, 2 Nov");
+    expect(surface()).toHaveStyle({ height: 555 });
+
+    await view.show(false);
+    await act(async () => jest.runOnlyPendingTimers());
+    await view.show(true);
+    expect(surface()).not.toHaveStyle({ height: 555 });
+  });
+
+  test("a pull past either end leaves the content as long as it is", async () => {
+    await open(430);
+    await tap("Mon, 2 Nov");
+    const minHeightAt = async (y: number) => {
+      await fireEvent.scroll(screen.getByTestId("sheet-body"), { nativeEvent: { contentOffset: { x: 0, y } } });
+      return screen.getByTestId("sheet-body").props.contentContainerStyle.minHeight;
+    };
+    for (const past of [60, 90, 120]) expect(await minHeightAt(past)).toBe(430);
+    expect(await minHeightAt(-20)).toBe(0);
   });
 
   test("scrolled down, a shorter note doesn't pull the days back", async () => {
