@@ -5,16 +5,15 @@ import { Display } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { Monochrome } from "@/components/ui/monochrome";
-import { RetryingPhoto } from "@/components/ui/retrying-photo";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
 import { Spinner } from "@/components/ui/spinner";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { GalleryDeleteDialog } from "@/features/events/components/gallery-delete-dialog";
-import { originalCacheKey, photoPreview } from "@/features/events/lib/photo-preview";
 import { RemovePersonDialog } from "@/features/events/components/remove-person-dialog";
+import { ReportPhoto } from "../components/report-photo";
 import { PAGE_TOP, PICTURE_GAP, usePictureHeight } from "../hooks/use-picture-height";
 import { useReportCheckScreen } from "../hooks/use-report-check-screen";
 
@@ -72,31 +71,7 @@ const ReportCheckScreen = () => {
           <EdgePrint>{t("everglow.hidden")}</EdgePrint>
         </View>
       ) : !screen.photo ? null : (
-        <Pressable
-          accessibilityRole="imagebutton"
-          accessibilityLabel={screen.revealed ? t("decide.lookedLabel") : t("decide.lookLabel")}
-          disabled={screen.revealed}
-          onPress={screen.onReveal}
-          className="overflow-hidden bg-frame-empty active:opacity-80"
-          // Once tapped it is the whole photo, in its own shape.
-          style={screen.revealed && screen.photoShape ? { aspectRatio: screen.photoShape } : pictureSize}
-        >
-          <RetryingPhoto
-            {...(screen.revealed
-              ? { uri: screen.photo.url, cacheKey: originalCacheKey(screen.photo.id) }
-              : photoPreview(screen.photo))}
-            testID="report-check-photo"
-            className="h-full w-full"
-            contentFit="cover"
-            blurRadius={screen.revealed ? 0 : 40}
-            onLoad={({ source }) => screen.onPhotoLoad(source.width, source.height)}
-          />
-          {screen.revealed ? null : (
-            <View pointerEvents="none" className="absolute inset-0 items-center justify-center">
-              <EdgePrint tone="text">{t("decide.tapToLook")}</EdgePrint>
-            </View>
-          )}
-        </Pressable>
+        <ReportPhoto photo={screen.photo} revealed={screen.revealed} onReveal={screen.onReveal} size={pictureSize} />
       )
     ) : !screen.subject ? null : (
       <View testID="report-check-picture" className="overflow-hidden bg-frame-empty" style={pictureSize}>
@@ -111,6 +86,7 @@ const ReportCheckScreen = () => {
       </View>
     );
 
+  const ready = !screen.isLoading && !screen.loadFailure;
   const detailsTop = print ? { marginTop: PICTURE_GAP } : undefined;
 
   const body = screen.isLoading ? (
@@ -127,7 +103,9 @@ const ReportCheckScreen = () => {
   ) : screen.isGone ? (
     <Text className="font-sans text-body text-text-2">{t("decide.gone")}</Text>
   ) : (
-    <>
+    // Out of sight for the first layout, which tells how tall the picture can be: the picture and the rows below it
+    // are first seen where they stay.
+    <View testID="report-check-body" className={print && !picture.height ? "opacity-0" : undefined}>
       {print}
       {screen.withEverglow ? (
         <View className="gap-3" style={detailsTop} onLayout={picture.onDetailsLayout}>
@@ -160,7 +138,7 @@ const ReportCheckScreen = () => {
           ) : null}
         </View>
       )}
-    </>
+    </View>
   );
 
   // Decided elsewhere and 10.10 both leave nothing to do but acknowledge it.
@@ -213,11 +191,13 @@ const ReportCheckScreen = () => {
         left={<BackButton accessibilityLabel={t("common:actions.back")} onPress={screen.onBack} />}
       />
       <ScrollView
+        // Measured anew once the report is there: the buttons that come with it take room from the page.
+        key={ready ? "report" : "waiting"}
         testID="report-check-page"
         className="flex-1"
         contentContainerClassName="px-5 pb-6"
         contentContainerStyle={{ paddingTop: PAGE_TOP }}
-        onLayout={picture.onPageLayout}
+        onLayout={ready ? picture.onPageLayout : undefined}
       >
         {body}
       </ScrollView>
