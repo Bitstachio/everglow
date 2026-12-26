@@ -105,21 +105,12 @@ test("says when the list was loaded in place of the timing, offline", async () =
   expect(screen.queryByText("5h 42m left")).not.toBeOnTheScreen();
 });
 
-test("shows the description on one line when there is one", async () => {
+test("leaves the description to the event's page", async () => {
   const event = buildEvent({ description: "An afternoon with friends" });
 
   await renderWithI18n(<EventCard event={event} now={NOW} />);
 
-  expect(screen.getByText("An afternoon with friends", { exact: true })).toBeOnTheScreen();
-});
-
-test("omits the description line when there is none", async () => {
-  const event = buildEvent({ description: null });
-
-  await renderWithI18n(<EventCard event={event} now={NOW} />);
-
   expect(screen.queryByText("An afternoon with friends")).not.toBeOnTheScreen();
-  expect(screen.getByLabelText(/^Weekend meetup, /)).toBeOnTheScreen();
 });
 
 test("shows no letter on an event without a cover", async () => {

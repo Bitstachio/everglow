@@ -120,7 +120,7 @@ export const InviteCard = ({
             </PencilNote>
           </View>
         ) : null}
-        {code ? <View className="items-center pb-2 pt-6">{code}</View> : null}
+        {code ? <View className="items-center pb-2 pt-2">{code}</View> : null}
         {action ? <View className="items-center pt-5">{action}</View> : null}
       </View>
       {stampInMiddle ? (
