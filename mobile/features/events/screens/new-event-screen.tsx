@@ -69,11 +69,7 @@ const NewEventScreen = () => {
           <EventLimitReached
             edge={full.edge}
             title={full.title}
-            body={
-              <>
-                {full.runs} {full.frees}
-              </>
-            }
+            body={[full.runs, full.frees, full.left].filter(Boolean).join(" ")}
           >
             {full.events.map((event) => (
               <EventCard key={event.id} event={event} showUntil onPress={() => onOpenEvent(event)} />

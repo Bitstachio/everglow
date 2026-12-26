@@ -12,7 +12,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useUpdateEventMutation } from "../api/mutations";
 import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
-import { calendarDateString, galleryWindow, parseEventDate, startOfDay } from "../lib/new-event";
+import { calendarDateString, galleryWindow, isSameDay, parseEventDate, startOfDay } from "../lib/new-event";
 import { formatEventDay } from "../lib/event-clock";
 import { closedOn, inviteCount, inviteState } from "../lib/invite-status";
 import { eventStatus, memberRole, storagePair } from "../lib/event-page";
@@ -328,6 +328,8 @@ export const useEventSettingsScreen = () => {
       earliest: now,
       latest,
       windowFor: (day: Date) => galleryWindow(day, filmDays, now),
+      // An event moved to its today opens as it is saved, and its schedule locks (docs/event-quotas.md).
+      opensNow: (day: Date) => isSameDay(day, now),
       people: othersOnEvent > 0 ? t("event:settings.editWhen.people", { count: othersOnEvent }) : null,
       error: whenError,
       setLabel: (day: string) => t("event:settings.editWhen.move", { day }),

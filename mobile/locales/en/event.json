@@ -170,6 +170,7 @@
     "editWhen": {
       "edge": "When it happens",
       "move": "Move to {{day}}",
+      "opensNow": "It opens right away. The date and duration can’t change after that.",
       "people_one": "{{count}} person will see the new date.",
       "people_other": "{{count}} people will see the new date.",
       "failed": "Couldn’t move the date. Try again."
@@ -196,6 +197,9 @@
     "takeBody_other": "All {{count}} are removed for everyone. This can’t be undone.",
     "takeBodyBoth": "Both are removed for everyone. This can’t be undone.",
     "return": "You can join again with an invite link.",
+    "returnOnHold": "You can’t join again while Everglow is reviewing it.",
+    "returnSuspended": "You can’t join again while it’s suspended.",
+    "stillCounts": "It still counts as one of your events until it closes.",
     "bodyClosed": "It has closed, so you can’t join it again.",
     "confirm": "Leave the event",
     "cancel": "Stay",
@@ -255,8 +259,8 @@
     "reported": "The reported photo is removed either way.",
     "keep_one": "Keep their photo",
     "keep_other": "Keep their photos",
-    "keepBody_one": "It stays in the event, still signed by {{name}}",
-    "keepBody_other": "They stay in the event, still signed by {{name}}",
+    "keepBody_one": "Everyone keeps it until the event closes",
+    "keepBody_other": "Everyone keeps them until the event closes",
     "delete_one": "Delete it too",
     "delete_other": "Delete them too",
     "deleteBody_one": "It’s removed for everyone",

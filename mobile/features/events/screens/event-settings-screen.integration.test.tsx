@@ -122,6 +122,22 @@ afterEach(() => {
   clients.splice(0).forEach((client) => client.clear());
 });
 
+test("there is a way back while settings load", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  clients.push(client);
+  mockFindOne.mockReturnValue(new Promise(() => {}));
+  mockGetParticipants.mockReturnValue(new Promise(() => {}));
+  await render(
+    <QueryClientProvider client={client}>
+      <EventSettingsScreen />
+    </QueryClientProvider>,
+  );
+
+  expect(screen.getByTestId("screen-state-loading")).toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
+  expect(mockBack).toHaveBeenCalledTimes(1);
+});
+
 test("settings that fail to load say so in place and retry", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   clients.push(client);
@@ -369,6 +385,19 @@ describe.each([
 
     for (const of of past) expect(await screen.findByLabelText(`${day(of)}, can’t be picked`)).toBeOnTheScreen();
     for (const of of open) expect(await screen.findByLabelText(day(of))).toBeOnTheScreen();
+  });
+
+  test("moving to its today says the event opens right away and locks, another day doesn't", async () => {
+    const day = (of: number) => formatDate(new Date(2026, 10, of));
+    const warning = "It opens right away. The date and duration can’t change after that.";
+    await renderScreen(buildEvent({ galleryState: "UPCOMING", date: "2026-11-20", timezone }));
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: `When, ${day(20)}` }));
+
+    await user.press(await screen.findByLabelText(day(open[0] + 1)));
+    expect(screen.queryByText(warning)).toBeNull();
+    await user.press(screen.getByLabelText(day(open[0])));
+    expect(screen.getByText(warning)).toBeOnTheScreen();
   });
 });
 

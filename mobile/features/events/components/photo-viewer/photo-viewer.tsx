@@ -223,7 +223,7 @@ export const PhotoViewer = (props: Props) => {
                 )}
               />
             </View>
-            <View className="flex-row items-center justify-between px-4 pb-2 pt-4">
+            <View className="flex-row items-center justify-between px-3 pb-2 pt-4">
               <Button
                 title={t("common:actions.save")}
                 accessibilityLabel={t("viewer.save")}
