@@ -771,6 +771,8 @@ describe("open (07.4–07.8)", () => {
     expect(screen.getByTestId("gallery-filter")).toBeSelected();
     // The header has no room for "Filter", but always says that one is on.
     expect(within(screen.getByTestId("gallery-filter")).getByText("On")).toBeOnTheScreen();
+    // Without a limit, the largest text sizes break "Gallery" inside the word.
+    expect(screen.getByText("Gallery")).toHaveProp("maxFontSizeMultiplier", 2);
     expect(screen.getByLabelText("Gallery, 1 photo")).toBeOnTheScreen();
 
     await user.press(screen.getByTestId("gallery-filter"));
@@ -1218,7 +1220,7 @@ describe("closed (07.9)", () => {
     mockReports = reports;
     await renderScreen({ event: closedEvent(), participants: [organizer, participant] });
     const user = userEvent.setup();
-    await user.press(await screen.findByRole("button", { name: "Event menu" }));
+    await user.press(await screen.findByRole("button", { name: /^Event menu/ }));
     await user.press(await screen.findByRole("button", { name: `Delete the event, ${reason}` }));
 
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/events/[id]/reports", params: { id: "event-1" } });

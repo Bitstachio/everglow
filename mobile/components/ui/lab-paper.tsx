@@ -1,4 +1,5 @@
-import { FORWARD_MARK } from "@/components/ui/button";
+import { ArrowMark } from "@/components/ui/arrow-mark";
+import { colorTokens } from "@/theme/tokens";
 import { type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 
@@ -82,13 +83,11 @@ export const PaperButton = ({
       {title}
     </Text>
     {forward ? (
-      <Text
-        importantForAccessibility="no"
-        accessibilityElementsHidden
-        className={`font-mono-semibold text-edge-print ${quiet ? "text-paper-ink-2" : "text-paper-ink"}`}
-      >
-        {FORWARD_MARK}
-      </Text>
+      <ArrowMark
+        shape="forward"
+        textClass="text-edge-print"
+        color={quiet ? colorTokens.paperInk2 : colorTokens.paperInk}
+      />
     ) : null}
   </Pressable>
 );
