@@ -15,6 +15,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { GalleryDeleteDialog } from "@/features/events/components/gallery-delete-dialog";
 import { originalCacheKey, photoPreview } from "@/features/events/lib/photo-preview";
 import { RemovePersonDialog } from "@/features/events/components/remove-person-dialog";
+import { PAGE_TOP, PICTURE_GAP, usePictureHeight } from "../hooks/use-picture-height";
 import { useReportCheckScreen } from "../hooks/use-report-check-screen";
 
 /**
@@ -61,11 +62,13 @@ const Notes = ({ heading, label, notes }: NotesProps) => (
 const ReportCheckScreen = () => {
   const { t } = useTranslation(["report", "common", "event"]);
   const screen = useReportCheckScreen();
+  const picture = usePictureHeight(!screen.withEverglow && screen.notes.length > 0);
+  const pictureSize = picture.height ? { height: picture.height } : { aspectRatio: 1 };
 
   const print =
     screen.kind === "frame" ? (
       screen.withEverglow || !screen.photo ? (
-        <View className="aspect-square items-center justify-center bg-frame-empty">
+        <View className="items-center justify-center bg-frame-empty" style={pictureSize}>
           <EdgePrint>{screen.withEverglow ? t("everglow.hidden") : t("decide.photoGone")}</EdgePrint>
         </View>
       ) : (
@@ -74,7 +77,9 @@ const ReportCheckScreen = () => {
           accessibilityLabel={screen.revealed ? t("decide.lookedLabel") : t("decide.lookLabel")}
           disabled={screen.revealed}
           onPress={screen.onReveal}
-          className="aspect-square overflow-hidden bg-frame-empty active:opacity-80"
+          className="overflow-hidden bg-frame-empty active:opacity-80"
+          // Once tapped it is the whole photo, in its own shape.
+          style={screen.revealed && screen.photoShape ? { aspectRatio: screen.photoShape } : pictureSize}
         >
           <RetryingPhoto
             {...(screen.revealed
@@ -84,6 +89,7 @@ const ReportCheckScreen = () => {
             className="h-full w-full"
             contentFit="cover"
             blurRadius={screen.revealed ? 0 : 40}
+            onLoad={({ source }) => screen.onPhotoLoad(source.width, source.height)}
           />
           {screen.revealed ? null : (
             <View pointerEvents="none" className="absolute inset-0 items-center justify-center">
@@ -93,16 +99,18 @@ const ReportCheckScreen = () => {
         </Pressable>
       )
     ) : (
-      <Monochrome className="aspect-square overflow-hidden bg-frame-empty">
-        {screen.subject ? (
-          <Avatar
-            userId={screen.subject.userId}
-            name={screen.subject.name}
-            uri={screen.subject.avatarUrl}
-            size="fill"
-          />
-        ) : null}
-      </Monochrome>
+      <View testID="report-check-picture" className="overflow-hidden bg-frame-empty" style={pictureSize}>
+        <Monochrome className="h-full w-full">
+          {screen.subject ? (
+            <Avatar
+              userId={screen.subject.userId}
+              name={screen.subject.name}
+              uri={screen.subject.avatarUrl}
+              size="fill"
+            />
+          ) : null}
+        </Monochrome>
+      </View>
     );
 
   const body = screen.isLoading ? (
@@ -122,7 +130,7 @@ const ReportCheckScreen = () => {
     <>
       {print}
       {screen.withEverglow ? (
-        <View className="mt-6 gap-3">
+        <View className="gap-3" style={{ marginTop: PICTURE_GAP }} onLayout={picture.onDetailsLayout}>
           <Display variant="slip" dim={t("everglow.titleDim")}>
             {t("everglow.title")}
           </Display>
@@ -131,12 +139,14 @@ const ReportCheckScreen = () => {
           </Text>
         </View>
       ) : (
-        <View className="mt-6">
-          <Fact label={t("decide.reason")} value={screen.reasonValue} />
-          <Fact
-            label={screen.kind === "frame" ? t("decide.addedBy") : t("decide.person")}
-            value={screen.addedByValue}
-          />
+        <View style={{ marginTop: PICTURE_GAP }}>
+          <View testID="report-check-details" onLayout={picture.onDetailsLayout}>
+            <Fact label={t("decide.reason")} value={screen.reasonValue} />
+            <Fact
+              label={screen.kind === "frame" ? t("decide.addedBy") : t("decide.person")}
+              value={screen.addedByValue}
+            />
+          </View>
           {screen.notes.length ? (
             <Notes
               heading={t("decide.notes", { count: screen.notes.length })}
@@ -197,7 +207,13 @@ const ReportCheckScreen = () => {
         title={screen.title}
         left={<BackButton accessibilityLabel={t("common:actions.back")} onPress={screen.onBack} />}
       />
-      <ScrollView className="flex-1" contentContainerClassName="px-5 pb-6 pt-4">
+      <ScrollView
+        testID="report-check-page"
+        className="flex-1"
+        contentContainerClassName="px-5 pb-6"
+        contentContainerStyle={{ paddingTop: PAGE_TOP }}
+        onLayout={picture.onPageLayout}
+      >
         {body}
       </ScrollView>
       {actions ? <View className="gap-2.5 px-5 pb-footer pt-3">{actions}</View> : null}
