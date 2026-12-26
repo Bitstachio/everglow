@@ -22,14 +22,21 @@ export const BlockDialog = ({ name, busy, error, onConfirm, onCancel }: BlockDia
   const { t } = useTranslation(["report", "common"]);
   const first = firstName(name) || name;
   return (
-    <DialogCard edge={t("block.edge", { name })} title={t("block.title")} body={t("block.body")}>
-      {error ? (
-        <Text accessibilityRole="alert" className="font-sans text-body text-pencil">
-          {error}
-        </Text>
-      ) : null}
-      <Button title={t("block.confirm", { name: first })} variant="danger" isLoading={busy} onPress={onConfirm} />
-      <Button title={t("common:actions.cancel")} variant="secondary" disabled={busy} onPress={onCancel} />
-    </DialogCard>
+    <DialogCard
+      edge={t("block.edge", { name })}
+      title={t("block.title")}
+      body={t("block.body")}
+      actions={
+        <>
+          {error ? (
+            <Text accessibilityRole="alert" className="font-sans text-body text-pencil">
+              {error}
+            </Text>
+          ) : null}
+          <Button title={t("block.confirm", { name: first })} variant="danger" isLoading={busy} onPress={onConfirm} />
+          <Button title={t("common:actions.cancel")} variant="secondary" disabled={busy} onPress={onCancel} />
+        </>
+      }
+    />
   );
 };

@@ -1,4 +1,5 @@
 import { renderWithI18n } from "@/testing/render";
+import { renderInSheet } from "@/testing/render-in-sheet";
 import { screen, userEvent } from "@testing-library/react-native";
 import { ChangeRoleDialog } from "./change-role-dialog";
 
@@ -92,4 +93,21 @@ test("an organizer already has the role, so their Organizer option reads as usua
   expect(
     screen.getByRole("radio", { name: "Organizer. Invites, changes roles, removes people, deletes any photo" }),
   ).toBeOnTheScreen();
+});
+
+test("in a sheet, Save stays in view while the roles scroll", async () => {
+  const { body, footer } = await renderInSheet(
+    <ChangeRoleDialog
+      name="Leila Haddad"
+      username="leila.h"
+      current="PARTICIPANT"
+      selected="VIEWER"
+      onSelect={jest.fn()}
+      onSave={jest.fn()}
+    />,
+  );
+
+  expect(footer.getByRole("button", { name: "Save" })).toBeEnabled();
+  expect(body.getAllByRole("radio")).toHaveLength(3);
+  expect(body.queryByRole("button")).toBeNull();
 });

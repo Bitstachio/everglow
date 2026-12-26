@@ -1,4 +1,5 @@
 import { createContext, use, useLayoutEffect, type ReactNode } from "react";
+import { View } from "react-native";
 
 /** Puts buttons in the footer of the sheet around, or takes them out with null. */
 export const SheetFooterContext = createContext<((buttons: ReactNode) => void) | null>(null);
@@ -11,5 +12,5 @@ export const SheetFooter = ({ children }: { children: ReactNode }) => {
   const setButtons = use(SheetFooterContext);
   useLayoutEffect(() => setButtons?.(children), [children, setButtons]);
   useLayoutEffect(() => () => setButtons?.(null), [setButtons]);
-  return setButtons ? null : children;
+  return setButtons ? null : <View className="pt-2.5">{children}</View>;
 };

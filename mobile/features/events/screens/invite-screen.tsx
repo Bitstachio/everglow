@@ -116,7 +116,21 @@ const InviteScreen = () => {
         accessibilityLabel={t("reset.title")}
         dismissible={!reset.isResetting}
       >
-        <DialogCard title={t("reset.title")} body={reset.body}>
+        <DialogCard
+          title={t("reset.title")}
+          body={reset.body}
+          actions={
+            <>
+              <Button title={t("reset.confirm")} isLoading={reset.isResetting} onPress={onConfirmReset} />
+              <Button
+                title={t("reset.cancel")}
+                variant="secondary"
+                disabled={reset.isResetting}
+                onPress={onCloseReset}
+              />
+            </>
+          }
+        >
           <View accessibilityRole="radiogroup">
             {reset.choices.map((choice) => (
               <OptionRow
@@ -129,8 +143,6 @@ const InviteScreen = () => {
               />
             ))}
           </View>
-          <Button title={t("reset.confirm")} isLoading={reset.isResetting} onPress={onConfirmReset} />
-          <Button title={t("reset.cancel")} variant="secondary" disabled={reset.isResetting} onPress={onCloseReset} />
         </DialogCard>
       </BottomSheet>
     </PaperScreen>

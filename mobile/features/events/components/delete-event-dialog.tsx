@@ -27,20 +27,27 @@ export const DeleteEventDialog = ({
   const { t } = useTranslation("event");
 
   return (
-    <DialogCard edge={edge} title={t("settings.deleteEvent.title")} body={body}>
-      {error ? (
-        <Text accessibilityRole="alert" className="font-sans text-body text-pencil">
-          {error}
-        </Text>
-      ) : null}
-      <Button
-        testID="delete-event-confirm"
-        title={confirmLabel}
-        variant="danger"
-        onPress={onConfirm}
-        isLoading={isDeleting}
-      />
-      <Button title={t("settings.deleteEvent.cancel")} variant="secondary" onPress={onKeep} disabled={isDeleting} />
-    </DialogCard>
+    <DialogCard
+      edge={edge}
+      title={t("settings.deleteEvent.title")}
+      body={body}
+      actions={
+        <>
+          {error ? (
+            <Text accessibilityRole="alert" className="font-sans text-body text-pencil">
+              {error}
+            </Text>
+          ) : null}
+          <Button
+            testID="delete-event-confirm"
+            title={confirmLabel}
+            variant="danger"
+            onPress={onConfirm}
+            isLoading={isDeleting}
+          />
+          <Button title={t("settings.deleteEvent.cancel")} variant="secondary" onPress={onKeep} disabled={isDeleting} />
+        </>
+      }
+    />
   );
 };

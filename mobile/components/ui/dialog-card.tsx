@@ -11,10 +11,10 @@ type DialogCardProps = {
   titleMaxScale?: number;
   /** What happens, in plain words. */
   body?: string;
-  /** Leaders, primary first. */
+  /** Choices or a field, between the words and the buttons. */
   children?: ReactNode;
-  /** The buttons of a dialog that can get taller than a small screen: they stay in view while the rest scrolls. */
-  actions?: ReactNode;
+  /** The buttons, primary first, with why the last try failed above them. In a sheet they stay in view while the rest scrolls. */
+  actions: ReactNode;
 };
 
 /**
