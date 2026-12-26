@@ -22,6 +22,7 @@ import {
 } from "./upload-queue";
 import { releaseUploadFile } from "./upload-queue-storage";
 import { runAccountCleared } from "@/lib/account-cleared";
+import { onlineManager } from "@tanstack/react-query";
 
 type Upload = (
   eventId: string,
@@ -91,6 +92,7 @@ const settle = jest.fn().mockResolvedValue(undefined);
 const flush = () => new Promise<void>((resolve) => setImmediate(() => resolve()));
 
 beforeEach(() => {
+  mockAwake.clear();
   clearUploadQueues();
   mockUpload.mockReset().mockImplementation(uploadAll);
   settle.mockReset().mockResolvedValue(undefined);
@@ -118,6 +120,18 @@ test.each([
   finish();
   await flush();
   expect(mockAwake.size).toBe(0);
+});
+
+test("a photo whose upload waits out a dropped connection lets the screen turn off meanwhile", async () => {
+  // As on iOS: the upload neither fails nor ends while the phone is offline.
+  mockUpload.mockReturnValueOnce(new Promise(() => {}));
+  addToQueue("event-1", [item("a")], settle);
+  expect(mockAwake.size).toBe(1);
+  onlineManager.setOnline(false);
+  expect(getQueue("event-1").running).toBe(true);
+  expect(mockAwake.size).toBe(0);
+  onlineManager.setOnline(true);
+  expect(mockAwake.size).toBe(1);
 });
 
 test("photos waiting for a connection let the screen turn off", async () => {
