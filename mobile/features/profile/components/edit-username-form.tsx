@@ -3,6 +3,7 @@ import { GreasePencil } from "@/components/ui/grease-pencil";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import type { UsernameView } from "../lib/username";
+import { UsernameCheckFailed } from "./username-check-failed";
 
 type EditUsernameFormProps = {
   username: string;
@@ -34,6 +35,8 @@ export const EditUsernameForm = ({ username, view, error }: EditUsernameFormProp
           <EdgePrint tone="pencil" className="flex-1">
             {problem}
           </EdgePrint>
+        ) : view.kind === "checkFailed" ? (
+          <UsernameCheckFailed onRetry={view.onRetry} />
         ) : view.kind === "hint" ? (
           <EdgePrint>{view.message}</EdgePrint>
         ) : view.kind === "checking" ? (

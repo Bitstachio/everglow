@@ -30,7 +30,7 @@ Run in order; later steps reuse what earlier ones created. IDs in brackets point
 | SM-11 | Roll call lists everyone with roles; reporting a person sends ("Report sent")                                                                                    | [PPL-01], [MOD-04]   | P1  |
 | SM-12 | Cut a test roll, then delete it from settings; it leaves Home                                                                                                    | [RUN-07], [RUN-08]   | P1  |
 | SM-13 | Your photo on Home opens the lab card; Username screen opens and Change stays disabled for the same handle                                                       | [YOU-01], [YOU-04]   | P2  |
-| SM-14 | With the API stopped, relaunch: "The lab is out of reach"; start it again and Try again loads Home                                                               | [AUTH-08], [AUTH-09] | P1  |
+| SM-14 | With the API stopped, relaunch: "Can’t reach Everglow."; start it again and Try again loads Home                                                                 | [AUTH-08], [AUTH-09] | P1  |
 
 ## Recording
 

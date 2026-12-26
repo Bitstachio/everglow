@@ -25,6 +25,12 @@ type BottomSheetShellProps = {
   accessibilityLabel?: string;
   /** While an action is running, every dismiss path is blocked. */
   dismissible?: boolean;
+  /**
+   * Taps in the sheet count only once it stands still. For an action that can't
+   * be undone: the sheet slides up under the finger that opened it, so the
+   * second tap of a double tap would land on it.
+   */
+  waitsToSettle?: boolean;
 };
 
 type SheetContent = { children: ReactNode; header: ReactNode; footer: ReactNode };
@@ -46,12 +52,13 @@ export const BottomSheetShell = ({
   dismissAccessibilityLabel,
   accessibilityLabel,
   dismissible = true,
+  waitsToSettle = false,
 }: BottomSheetShellProps) => {
   const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
   // Android: fire after the exit animation. iOS: fire from Modal onDismiss once
   // the native modal is gone (opening a picker or another screen too early drops).
-  const { presented, position, shown, onLayout, panHandlers } = useBottomSheetMotion({
+  const { presented, atRest, position, shown, onLayout, panHandlers } = useBottomSheetMotion({
     visible,
     onDismiss: onClose,
     onClosed: Platform.OS === "ios" ? undefined : onClosed,
@@ -156,6 +163,7 @@ export const BottomSheetShell = ({
         >
           <View
             testID="sheet-surface"
+            pointerEvents={waitsToSettle && !atRest ? "box-only" : "auto"}
             onLayout={({ nativeEvent }) => {
               surfaceHeight.current = nativeEvent.layout.height;
             }}

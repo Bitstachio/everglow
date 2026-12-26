@@ -68,7 +68,7 @@ Rules:
 - **Never log secrets or credentials**, not even masked/partial. If auth fails, log the principal id, not the
   submitted password or the bearer token. An invite token is a credential too: anyone holding it can join. Name
   an invite by `inviteTokenHash` (`src/common/logging/redact-url.ts`); the access log's URL already shows
-  `/events/invites/sha256:<hash>/preview`, and the invite 404's reason carries the same hash.
+  `/events/invites/sha256:<hash>/preview`. Unmatched invite paths use the same hash in the URL and 404 reason; neither includes query strings.
 - **Never log the Auth0 subject (`providerSub`)** where a hash will do. Deleted subjects are kept only as
   `hashProviderSub` (the tombstone), so the Management API's error lines log `providerSubHash`, the same SHA-256,
   and can still be matched to a deletion.

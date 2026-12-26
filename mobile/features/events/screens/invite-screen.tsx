@@ -19,7 +19,6 @@ import { useInviteScreen } from "../hooks/use-invite-screen";
 const InviteScreen = () => {
   const { t } = useTranslation(["invite", "common"]);
   const {
-    edge,
     invite,
     invitationUrl,
     shut,
@@ -57,7 +56,7 @@ const InviteScreen = () => {
     <PaperScreen>
       <TopBar
         tone="paper"
-        title={edge ?? undefined}
+        title={t("edge")}
         left={<CloseButton testID="invite-close" accessibilityLabel={t("close")} onPress={onClose} tone="paper" />}
       />
       {isLoading || !invite ? (

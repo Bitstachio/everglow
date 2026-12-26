@@ -53,7 +53,6 @@ beforeEach(() => {
 test("fills the participant envelope in first", async () => {
   const { result } = await render();
 
-  expect(result.current.edge).toBe("Invite · Nadia turns 30");
   expect(result.current.invite).toEqual({
     title: "Nadia turns 30",
     from: "Ada Lovelace",
@@ -95,7 +94,7 @@ test("waits for the roll before filling anything in", async () => {
   mockEvent = { isLoading: true };
   const { result } = await render();
 
-  expect(result.current).toMatchObject({ isLoading: true, invite: null, edge: null, invitationUrl: null });
+  expect(result.current).toMatchObject({ isLoading: true, invite: null, invitationUrl: null });
   expect(mockReplace).not.toHaveBeenCalled();
 });
 

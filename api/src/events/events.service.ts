@@ -232,9 +232,16 @@ export class EventsService {
     // nearly full event can't both pass it (docs/event-quotas.md).
     const accessLevel = await this.prisma
       .$transaction(async (tx) => {
-        // Again under a lock on the event: the platform may have acted since the read above.
+        // Again under a lock on the event: the platform or an organizer may have acted since the reads above.
         const held = await lockEventState(tx, event.id);
-        if (held) assertNotHeldByPlatform(held);
+        if (held) {
+          assertNotHeldByPlatform(held);
+          if (held.galleryOpensAt) this.eventPlanService.assertGalleryNotClosed({ ...event, ...held });
+        }
+        const currentBan = await tx.eventBan.findUnique({
+          where: { eventId_userId: { eventId: event.id, userId: callerId } },
+        });
+        if (currentBan) throw new ApiException("REMOVED_FROM_EVENT");
         await this.eventPlanService.assertCanJoin(tx, event, callerId);
         const granted = await accessLevelOnJoin(tx, {
           eventId: event.id,
@@ -768,9 +775,6 @@ export class EventsService {
     });
     if (!targetAccess) throw new ApiException("TARGET_NOT_A_MEMBER", { userId: targetUserId, eventId });
 
-    const demotesOrganizer =
-      targetAccess.accessLevel === AccessLevel.ORGANIZER && accessLevel !== AccessLevel.ORGANIZER;
-
     const photoCount =
       (await this.photoVisibilityService.countVisibleByUploader(callerId, eventId)).get(targetUserId) ?? 0;
     if (targetAccess.accessLevel === accessLevel) {
@@ -779,8 +783,10 @@ export class EventsService {
 
     // An organizer can't judge reports about themselves, so promoting a member
     // hands their OPEN reports to the platform (docs/moderation.md §3).
+    // Check last-organizer under the lock unconditionally when setting a
+    // non-organizer role: the target may have been promoted since the read above.
     const { updated, escalated } = await this.prisma.$transaction(async (tx) => {
-      if (demotesOrganizer) await assertNotLastOrganizer(tx, eventId, targetUserId);
+      if (accessLevel !== AccessLevel.ORGANIZER) await assertNotLastOrganizer(tx, eventId, targetUserId);
       await lockEventAndMember(tx, eventId, targetUserId);
       const access = await tx.eventAccess
         .update({
@@ -850,7 +856,7 @@ export class EventsService {
 
     const removed = await this.prisma
       .$transaction(async (tx) => {
-        if (targetAccess.accessLevel === AccessLevel.ORGANIZER) await assertNotLastOrganizer(tx, eventId, targetUserId);
+        await assertNotLastOrganizer(tx, eventId, targetUserId);
         await lockEventReports(tx, eventId);
         return removeMemberInTransaction(tx, {
           eventId,

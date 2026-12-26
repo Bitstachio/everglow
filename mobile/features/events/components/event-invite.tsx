@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 type EventInviteProps = {
   /** The roll's name. */
   title: string;
-  /** Write the name large, on up to two lines: for a guest deciding whether to join. */
+  /** Write the name large, on up to three lines: for a guest deciding whether to join. */
   leadName?: boolean;
   /** Who filled the invite in: the organizer's display name (Send the invite). */
   from?: string;
@@ -62,7 +62,7 @@ export const EventInvite = ({
   return (
     <InviteCard
       fields={[
-        { label: t("paper.name"), value: title, lead: leadName },
+        { label: t("paper.name"), value: title, lead: leadName, maxLines: 3 },
         ...(from ? [{ label: t("paper.from"), value: from }] : []),
         { label: t("paper.date"), value: startsAt },
         ...(pickUpBy !== undefined ? [{ label: t("paper.pickUp"), value: pickUpBy }] : []),

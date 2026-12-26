@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 import { Animated, Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { DialogCard } from "../dialog-card";
+import { settleSheet } from "@/testing/settle-sheet";
 import { BottomSheet } from "./bottom-sheet";
 
 const initialMetrics = {
@@ -118,6 +119,32 @@ test("onBack sits left of the title and does not close", async () => {
   const [scrim] = screen.getAllByRole("button", { name: "Dismiss sheet" });
   await user.press(scrim);
   expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  { waitsToSettle: true, early: 0 },
+  { waitsToSettle: false, early: 1 },
+])("a tap while it slides up counts $early times (waitsToSettle: $waitsToSettle)", async ({ waitsToSettle, early }) => {
+  const onPress = jest.fn();
+  await renderSheet(
+    <BottomSheet
+      visible
+      testID="question"
+      onClose={jest.fn()}
+      kind="confirm"
+      accessibilityLabel="Delete it?"
+      waitsToSettle={waitsToSettle}
+    >
+      <Text accessibilityRole="button" onPress={onPress}>
+        Delete
+      </Text>
+    </BottomSheet>,
+  );
+  await fireEvent.press(screen.getByRole("button", { name: "Delete" }));
+  expect(onPress).toHaveBeenCalledTimes(early);
+  await settleSheet("question");
+  await fireEvent.press(screen.getByRole("button", { name: "Delete" }));
+  expect(onPress).toHaveBeenCalledTimes(early + 1);
 });
 
 describe("content taller than the sheet may be", () => {

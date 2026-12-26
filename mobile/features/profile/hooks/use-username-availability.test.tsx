@@ -132,3 +132,26 @@ test("a taken username is checked again for the name typed since, so its suggest
   expect(mockCheck).toHaveBeenCalledTimes(2);
   expect(mockCheck).toHaveBeenLastCalledWith("maya", { name: "Maya Chen", signal: expect.any(AbortSignal) });
 });
+
+test("a check that failed waits, and asks again for the same name when retried", async () => {
+  mockCheck.mockRejectedValueOnce(new Error("offline"));
+  const { result } = await renderHook(() => useUsernameAvailability("ada.lovelace"));
+  await act(async () => {
+    jest.advanceTimersByTime(300);
+  });
+  await waitFor(() => expect(result.current).toMatchObject({ status: "unavailable", reason: null, canSubmit: false }));
+
+  // Not by itself, however long it takes.
+  await act(async () => {
+    jest.advanceTimersByTime(60_000);
+  });
+  expect(mockCheck).toHaveBeenCalledTimes(1);
+
+  await act(async () => result.current.retry?.());
+  expect(result.current).toMatchObject({ status: "checking", canSubmit: false });
+  await act(async () => {
+    jest.advanceTimersByTime(300);
+  });
+  await waitFor(() => expect(result.current).toMatchObject({ status: "available", canSubmit: true }));
+  expect(mockCheck).toHaveBeenCalledTimes(2);
+});
