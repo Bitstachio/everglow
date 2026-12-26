@@ -16,9 +16,10 @@ Workflow: [`.github/workflows/android-smoke.yml`](../../.github/workflows/androi
 
 | Trigger             | When                                                                                        |
 | ------------------- | ------------------------------------------------------------------------------------------- |
-| `schedule`          | Nightly at 09:00 UTC on `main` (one hour after Mac smoke at 08:00 UTC)                      |
 | `workflow_dispatch` | By hand on any branch: `gh workflow run android-smoke.yml --ref <branch>`                   |
 | `pull_request`      | When the `android-smoke` label is added, and on each push or reopen while the PR carries it |
+
+Nightly `schedule` runs are left off until a manual `workflow_dispatch` run passes.
 
 ```sh
 gh workflow run android-smoke.yml --ref <branch-with-workflow>

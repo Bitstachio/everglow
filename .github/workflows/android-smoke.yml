@@ -2,10 +2,6 @@
 name: Android smoke
 
 on:
-  # Nightly on main, offset one hour from Mac smoke (08:00 UTC) so the two
-  # suites do not queue behind each other on the shared staging E2E user.
-  schedule:
-    - cron: "0 9 * * *"
   workflow_dispatch:
   # Pull requests only run the smoke while they carry the `android-smoke` label
   # (see the job's `if`). This is `pull_request`, never `pull_request_target`:
@@ -200,10 +196,9 @@ jobs:
           profile: ${{ env.ANDROID_AVD_PROFILE }}
           disable-animations: true
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          working-directory: mobile
+          # Skip Chrome's first-run prompt when Auth0 opens a Custom Tab, install the APK, seed the fixture photo, then run Maestro.
           script: |
-            set -euo pipefail
-            cd mobile
-            # Skip Chrome's first-run prompt when Auth0 opens a Custom Tab.
             adb shell 'echo "chrome --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line && chmod 644 /data/local/tmp/chrome-command-line' || true
             adb install -r "$APK_PATH"
             adb push .maestro/fixtures/smoke-photo.jpg /sdcard/Pictures/smoke-photo.jpg
