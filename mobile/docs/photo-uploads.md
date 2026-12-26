@@ -132,6 +132,15 @@ These are platform references, not claims about another app's internals.
 - The room check uses the roll as last loaded, minus what the tray already
   holds; the API stays the authority when the files are minted.
 
+## Screen
+
+The screen stays on while photos upload, are picked and copied into the app,
+save to the phone or are prepared for sharing (`lib/keep-screen-on.ts`): a
+locked phone pauses the app, and only the PUTs already started go on. It can
+turn off again when the work ends, fails or is stopped, and while photos wait
+for a connection or for Retry. iOS downloads iCloud photos before the picker
+answers, so there it also stays on while the picker is open.
+
 ## Failures and cancellation
 
 - Each tray row shows a small square film thumbnail with Developed, Developing
