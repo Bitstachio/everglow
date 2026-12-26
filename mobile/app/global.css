@@ -112,6 +112,8 @@
   --text-seal--line-height: calc(54 / 54);
   --text-filled-in: 30px;
   --text-filled-in--line-height: calc(26 / 30);
+  --text-filled-in-name: 40px;
+  --text-filled-in-name--line-height: calc(40 / 40);
   --text-filled-in-card: 25px;
   --text-filled-in-card--line-height: calc(24 / 25);
   /* Text inputs take no line height: iOS re-measures the field and the first

@@ -5,15 +5,17 @@ import { useTranslation } from "react-i18next";
 type EventInviteProps = {
   /** The roll's name. */
   title: string;
+  /** Write the name large, on up to two lines: for a guest deciding whether to join. */
+  leadName?: boolean;
   /** Who filled the invite in: the organizer's display name (Send the invite). */
   from?: string;
   /** When the roll is, formatted: "Sat, 7 Nov". */
   startsAt?: string;
-  /** When the gallery ends, formatted: "Sat, 14 Nov". */
+  /** When the gallery ends, formatted: "Sat, 14 Nov". Left out, its row is too: a signed-out guest isn't told. */
   pickUpBy?: string;
-  /** Which box is ticked: the participant or the viewer invite. */
+  /** Which box is ticked: the participant or the viewer invite. The boxes show only with `onSelect`. */
   admits?: "participant" | "viewer";
-  /** Sealed until the invitee signs in: its back, with the flap shut and nothing written on it (06.3). */
+  /** Sealed while a signed-out guest's invite loads, or can't: its back, with the flap shut and nothing written on it (06.3). */
   sealed?: boolean;
   /** The QR code, at the bottom right. */
   code?: ReactNode;
@@ -21,7 +23,7 @@ type EventInviteProps = {
   action?: ReactNode;
   /** A pencilled note under the boxes, with an arrow to the ticked one (the organizer's invite). */
   note?: string;
-  /** Makes the boxes tappable, to switch between the two invites (the organizer's invite). */
+  /** Prints the boxes, to switch between the two invites (the organizer's invite). */
   onSelect?: (admits: "participant" | "viewer") => void;
   /** A `Stamp` on the paper's bottom right corner. */
   stamp?: ReactNode;
@@ -38,6 +40,7 @@ type EventInviteProps = {
  */
 export const EventInvite = ({
   title,
+  leadName,
   from,
   startsAt,
   pickUpBy,
@@ -59,23 +62,21 @@ export const EventInvite = ({
   return (
     <InviteCard
       fields={[
-        { label: t("paper.name"), value: title },
+        { label: t("paper.name"), value: title, lead: leadName },
         ...(from ? [{ label: t("paper.from"), value: from }] : []),
         { label: t("paper.date"), value: startsAt },
-        { label: t("paper.pickUp"), value: pickUpBy },
+        ...(pickUpBy !== undefined ? [{ label: t("paper.pickUp"), value: pickUpBy }] : []),
       ]}
-      options={[
-        {
-          label: t("common:roles.participant"),
-          checked: admits === "participant",
-          onPress: onSelect ? () => onSelect("participant") : undefined,
-        },
-        {
-          label: t("common:roles.viewer"),
-          checked: admits === "viewer",
-          onPress: onSelect ? () => onSelect("viewer") : undefined,
-        },
-      ]}
+      options={
+        onSelect && [
+          {
+            label: t("common:roles.participant"),
+            checked: admits === "participant",
+            onPress: () => onSelect("participant"),
+          },
+          { label: t("common:roles.viewer"), checked: admits === "viewer", onPress: () => onSelect("viewer") },
+        ]
+      }
       code={code}
       note={note}
       action={action}
