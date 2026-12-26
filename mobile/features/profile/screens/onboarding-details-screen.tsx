@@ -30,10 +30,10 @@ const OnboardingDetailsScreen = () => {
   const {
     name,
     setName,
+    asksForName,
     username,
     normalized,
     view,
-    showTerms,
     acceptedTerms,
     isLoading,
     canContinue,
@@ -73,7 +73,7 @@ const OnboardingDetailsScreen = () => {
             accessibilityLabel={t("name.placeholder")}
             value={name}
             onChangeText={setName}
-            autoFocus
+            autoFocus={asksForName}
             autoCapitalize="words"
             // No iOS AutoFill: the name comes from the sign-in, and AutoFill's
             // bubble over an emptied field takes the keyboard's input.
@@ -149,32 +149,30 @@ const OnboardingDetailsScreen = () => {
           {view.kind === "notice" ? <EdgePrint tone="pencil">{view.message}</EdgePrint> : null}
         </View>
 
-        {showTerms ? (
-          <View className="mt-8.5">
-            <TermsCheck checked={acceptedTerms} onToggle={toggleTerms} accessibilityLabel={t("username.termsA11y")}>
-              <Trans
-                t={t}
-                i18nKey="username.terms"
-                components={{
-                  terms: (
-                    <Text
-                      accessibilityRole="link"
-                      onPress={openTerms}
-                      className="font-sans-semibold text-text underline"
-                    />
-                  ),
-                  privacy: (
-                    <Text
-                      accessibilityRole="link"
-                      onPress={openPrivacyPolicy}
-                      className="font-sans-semibold text-text underline"
-                    />
-                  ),
-                }}
-              />
-            </TermsCheck>
-          </View>
-        ) : null}
+        <View className="mt-8.5">
+          <TermsCheck checked={acceptedTerms} onToggle={toggleTerms} accessibilityLabel={t("username.termsA11y")}>
+            <Trans
+              t={t}
+              i18nKey="username.terms"
+              components={{
+                terms: (
+                  <Text
+                    accessibilityRole="link"
+                    onPress={openTerms}
+                    className="font-sans-semibold text-text underline"
+                  />
+                ),
+                privacy: (
+                  <Text
+                    accessibilityRole="link"
+                    onPress={openPrivacyPolicy}
+                    className="font-sans-semibold text-text underline"
+                  />
+                ),
+              }}
+            />
+          </TermsCheck>
+        </View>
       </FormColumn>
       <FilmGrain />
     </SafeAreaView>

@@ -60,8 +60,8 @@ const initialMetrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
   insets: { top: 47, left: 0, right: 0, bottom: 34 },
 };
-/** Leave the name out of `draft` to take it from the sign-in. */
-const renderStep = (username = "", draft: { name?: string; acceptedTerms?: boolean } = { name: "Maya Chen" }) =>
+/** Leave the name out of `draft` to take it from the sign-in, and the username to have it made from the name. */
+const renderStep = (username?: string, draft: { name?: string; acceptedTerms?: boolean } = { name: "Maya Chen" }) =>
   renderWithI18n(<OnboardingDetailsScreen />, {
     wrapper: ({ children }: { children: ReactNode }) => (
       <SafeAreaProvider initialMetrics={initialMetrics}>
@@ -78,18 +78,63 @@ beforeEach(() => {
 });
 
 test("asks for the name and the username on the first of two steps, with no way back", async () => {
-  await renderStep();
+  await renderStep("", {});
   expect(screen.getByText("Step 1 of 2")).toBeOnTheScreen();
-  expect(screen.getByLabelText("Your name")).toHaveDisplayValue("Maya Chen");
+  expect(screen.getByLabelText("Your name")).toHaveDisplayValue("");
+  expect(screen.getByLabelText("Your name")).toHaveProp("autoFocus", true);
   expect(screen.getByLabelText("Username")).toHaveDisplayValue("");
   expect(screen.queryByRole("button", { name: "Back" })).not.toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
 });
 
-test("prefills the name from the sign-in", async () => {
+test("prefills the name from the sign-in, and the username from it, with the keyboard closed", async () => {
   mockIdentity = { name: "Ada Lovelace" };
-  await renderStep("", {});
+  await renderStep(undefined, {});
   expect(screen.getByLabelText("Your name")).toHaveDisplayValue("Ada Lovelace");
+  expect(screen.getByLabelText("Your name")).toHaveProp("autoFocus", false);
+  expect(screen.getByLabelText("Username")).toHaveDisplayValue("adalovelace");
+  expect(mockAvailability).toHaveBeenLastCalledWith("adalovelace", { name: "Ada Lovelace" });
+});
+
+test("the username follows the name until the person edits it, also after emptying it", async () => {
+  await renderStep(undefined, {});
+  const name = screen.getByLabelText("Your name");
+  const username = screen.getByLabelText("Username");
+  await fireEvent.changeText(name, "Maya");
+  expect(username).toHaveDisplayValue("maya");
+  await fireEvent.changeText(name, "Maya Chen");
+  expect(username).toHaveDisplayValue("mayachen");
+
+  await fireEvent.changeText(username, "maya.c");
+  await fireEvent.changeText(name, "Maya Chen-Ross");
+  expect(username).toHaveDisplayValue("maya.c");
+
+  await fireEvent.changeText(username, "");
+  await fireEvent.changeText(name, "Maya Ross");
+  expect(username).toHaveDisplayValue("");
+});
+
+test("a picked free username stays when the name changes", async () => {
+  const user = userEvent.setup();
+  mockAvailability.mockReturnValue(
+    state({ status: "unavailable", username: "mayachen", reason: "TAKEN", suggestions: ["maya.chen"] }),
+  );
+  await renderStep();
+  await user.press(screen.getByRole("button", { name: "Use @maya.chen" }));
+  await fireEvent.changeText(screen.getByLabelText("Your name"), "Maya Ross");
+  expect(screen.getByLabelText("Username")).toHaveDisplayValue("maya.chen");
+});
+
+test("the terms show from the start, unticked, and an available username alone doesn't sign anyone up", async () => {
+  await renderStep("", {});
+  expect(screen.getByRole("checkbox")).not.toBeChecked();
+
+  mockAvailability.mockReturnValue(state({ status: "available", username: "mayachen", canSubmit: true }));
+  await fireEvent.changeText(screen.getByLabelText("Your name"), "Maya Chen");
+  await fireEvent.changeText(screen.getByLabelText("Username"), "mayachen");
+  expect(screen.getByRole("checkbox")).not.toBeChecked();
+  await fireEvent.press(screen.getByRole("button", { name: "Continue" }));
+  expect(mockCompleteOnboarding).not.toHaveBeenCalled();
 });
 
 test("does not take an email address as the name", async () => {
@@ -108,7 +153,7 @@ test("a typed name is what the free usernames are built from", async () => {
 
 test("lowercases as you type and checks availability with the name", async () => {
   const user = userEvent.setup();
-  await renderStep();
+  await renderStep("");
 
   await user.type(screen.getByLabelText("Username"), "Maya");
 
@@ -142,19 +187,6 @@ test("a short username is a mistake when the field is left, in the place kept fo
 
   await fireEvent.changeText(field, "m");
   expect(tooShort()).not.toHaveProp("className", expect.stringContaining("text-pencil"));
-});
-
-test("the terms stay once they have shown, while the next letter is checked", async () => {
-  mockAvailability.mockReturnValue(state({ status: "available", username: "maya", canSubmit: true }));
-  const user = userEvent.setup();
-  await renderStep("maya");
-  expect(screen.getByRole("checkbox")).toBeOnTheScreen();
-
-  mockAvailability.mockReturnValue(state({ status: "checking", username: "mayac" }));
-  await user.type(screen.getByLabelText("Username"), "c");
-
-  expect(screen.getByText("Checking…")).toBeOnTheScreen();
-  expect(screen.getByRole("checkbox")).toBeOnTheScreen();
 });
 
 test("shows the rule when the server says the format is wrong", async () => {
