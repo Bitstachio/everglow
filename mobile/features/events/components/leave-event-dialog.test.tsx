@@ -1,6 +1,8 @@
+import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { MaxTextScale } from "@/constants/text-scale";
 import { renderWithI18n } from "@/testing/render";
-import { screen, userEvent } from "@testing-library/react-native";
+import { screen, userEvent, within } from "@testing-library/react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { LeaveEventDialog } from "./leave-event-dialog";
 
 const props = {
@@ -95,6 +97,25 @@ test("an event you created says it still counts as yours, with or without photos
 
   await view.rerender(<LeaveEventDialog {...props} countsAsYours frameCount={0} />);
   expect(screen.getByText(words)).toBeOnTheScreen();
+});
+
+test("in a sheet, a refusal and the buttons stay in view while the choices scroll", async () => {
+  const metrics = {
+    frame: { x: 0, y: 0, width: 360, height: 640 },
+    insets: { top: 0, left: 0, right: 0, bottom: 0 },
+  };
+  await renderWithI18n(
+    <SafeAreaProvider initialMetrics={metrics}>
+      <BottomSheet visible onClose={jest.fn()} kind="confirm" accessibilityLabel="Leave the event">
+        <LeaveEventDialog {...props} error="You didn’t leave. Try again." />
+      </BottomSheet>
+    </SafeAreaProvider>,
+  );
+
+  const footer = within(screen.getByTestId("sheet-footer"));
+  expect(footer.getByRole("alert")).toHaveTextContent("You didn’t leave. Try again.");
+  expect(footer.getByRole("button", { name: "Stay" })).toBeOnTheScreen();
+  expect(within(screen.getByTestId("sheet-body")).getAllByRole("radio")).toHaveLength(2);
 });
 
 test("with the largest text a usual word of the event's name stays whole", async () => {

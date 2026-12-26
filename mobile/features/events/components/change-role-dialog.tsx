@@ -1,3 +1,4 @@
+import { SheetFooter } from "@/components/ui/bottom-sheet/sheet-footer";
 import { Button } from "@/components/ui/button";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { OptionRow } from "@/components/ui/option-row";
@@ -46,7 +47,7 @@ export const ChangeRoleDialog = ({
   return (
     <View className="gap-2">
       <EdgePrint>{t("role.edge", { name, username })}</EdgePrint>
-      <View accessibilityRole="radiogroup" className="mb-2.5">
+      <View accessibilityRole="radiogroup" className="mb-0.5">
         {ROLES.map((accessLevel) => (
           <OptionRow
             key={accessLevel}
@@ -63,12 +64,14 @@ export const ChangeRoleDialog = ({
           />
         ))}
       </View>
-      <Button
-        title={t("common:actions.save")}
-        isLoading={busy}
-        disabled={busy || selected === current}
-        onPress={onSave}
-      />
+      <SheetFooter>
+        <Button
+          title={t("common:actions.save")}
+          isLoading={busy}
+          disabled={busy || selected === current}
+          onPress={onSave}
+        />
+      </SheetFooter>
     </View>
   );
 };
