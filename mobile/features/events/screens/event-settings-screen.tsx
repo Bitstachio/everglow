@@ -36,7 +36,9 @@ const EventSettingsScreen = () => {
     );
   }
 
-  if (screen.isLoading || !screen.event) return <ScreenState state="loading" label={t("event:settings.loading")} />;
+  if (screen.isLoading || !screen.event) {
+    return <ScreenState state="loading" label={t("event:settings.loading")} onBack={screen.onBack} />;
+  }
 
   const { when, film, deleteEvent } = screen;
 

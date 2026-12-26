@@ -196,6 +196,22 @@ test("People offline say you're offline, and Back leaves", async () => {
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
+test("there is a way back while people load", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  clients.push(client);
+  mockFindOne.mockReturnValue(new Promise(() => {}));
+  mockGetParticipants.mockReturnValue(new Promise(() => {}));
+  await render(
+    <QueryClientProvider client={client}>
+      <EventPeopleScreen />
+    </QueryClientProvider>,
+  );
+
+  expect(screen.getByTestId("screen-state-loading")).toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
+  expect(mockBack).toHaveBeenCalledTimes(1);
+});
+
 describe("two taps that land together ask the API once", () => {
   const pending = new Promise(() => {});
   const openPerson = async () => {
