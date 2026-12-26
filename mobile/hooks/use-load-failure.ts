@@ -1,10 +1,13 @@
 import { useIsOnline } from "@/hooks/use-is-online";
 import i18n from "@/i18n/instance";
-import { createConnectionError, getErrorMessage, isOfflineError } from "@/lib/api/errors";
+import { createConnectionError, getErrorMessage, isOfflineError, isSignInCheckError } from "@/lib/api/errors";
 import type { FetchStatus } from "@tanstack/react-query";
 
-/** Why a screen has nothing to show: no connection, or what the API said. */
-export type LoadFailure = { offline: boolean; message: string };
+/**
+ * Why a screen has nothing to show: no connection, a login that can't be
+ * checked (`signInCheck`), or what the API said.
+ */
+export type LoadFailure = { offline: boolean; signInCheck: boolean; message: string };
 
 type LoadQuery = {
   isPending: boolean;
@@ -27,12 +30,13 @@ export const useLoadFailure = (queries: LoadQuery | LoadQuery[], hasContent = fa
   if (hasContent) return null;
   const list = Array.isArray(queries) ? queries : [queries];
   if (list.some((query) => query.isPending && query.fetchStatus === "paused")) {
-    return { offline: true, message: getErrorMessage(createConnectionError(null)) };
+    return { offline: true, signInCheck: false, message: getErrorMessage(createConnectionError(null)) };
   }
   const failed = list.find((query) => query.isError);
   if (!failed) return null;
   return {
     offline: !isOnline || isOfflineError(failed.error),
+    signInCheck: isOnline && isSignInCheckError(failed.error),
     // Not from the API (a thrown bug, a bad response): the generic line, not "An unexpected error occurred".
     message: getErrorMessage(failed.error, i18n.t("error.generic", { ns: "common" })),
   };

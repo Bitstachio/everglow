@@ -1,5 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { getErrorCode, getErrorMessage } from "@/lib/api/errors";
+import { offerSignInAgain } from "@/lib/sign-in-again";
 import { randomUuid } from "@/lib/uuid";
 import type { TFunction } from "i18next";
 import { useMemo, useRef, useState } from "react";
@@ -83,7 +84,7 @@ export const useNewEventForm = ({ newEvent, onCreated, onLimitReached }: UseNewE
           }
           const unanswered = [...requestKeys.current.keys()].some((sent) => unansweredKey(sent) !== undefined);
           setMayExist(unanswered || madeEarlier.current);
-          form.setError("root.server", { message: getErrorMessage(error, t("failed")) });
+          if (!offerSignInAgain(error)) form.setError("root.server", { message: getErrorMessage(error, t("failed")) });
           if (getErrorCode(error) === "ACTIVE_EVENT_LIMIT_REACHED") onLimitReached?.();
           return null;
         });

@@ -90,6 +90,7 @@ const ReportCheckScreen = () => {
       state="error"
       message={screen.loadFailure.message}
       offline={screen.loadFailure.offline}
+      signInCheck={screen.loadFailure.signInCheck}
       onRetry={screen.onRetry}
       retrying={screen.retryingLoad}
     />

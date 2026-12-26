@@ -1,6 +1,7 @@
 import { useAuth } from "@/context/auth-context";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { getErrorCode, getErrorMessage } from "@/lib/api/errors";
+import { offerSignInAgain } from "@/lib/sign-in-again";
 import { openLegalPage } from "@/lib/website";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -57,11 +58,16 @@ export const useOnboardingDetailsScreen = () => {
       // Onboarding already went through (an earlier Continue): load that profile and go on.
       // Without it the photo step can't lead anywhere, so stay here, where Continue tries again.
       if (code === "DETAILS_ALREADY_EXIST") {
-        const profile = await refreshProfile().catch(() => null);
+        let failure: unknown;
+        const profile = await refreshProfile().catch((reason: unknown) => {
+          failure = reason;
+          return null;
+        });
         if (profile) router.replace("/onboarding/photo");
-        else Alert.alert(t("username.failedTitle"), t("common:actions.tryAgain"));
+        else if (!offerSignInAgain(failure)) Alert.alert(t("username.failedTitle"), t("common:actions.tryAgain"));
         return;
       }
+      if (offerSignInAgain(err)) return;
       Alert.alert(t("username.failedTitle"), getErrorMessage(err, t("common:actions.tryAgain")));
     }
   };

@@ -1,6 +1,7 @@
 import { useNotice } from "@/hooks/use-notice";
 import { useAuth } from "@/context/auth-context";
 import { getErrorMessage, isApiError } from "@/lib/api/errors";
+import { offerSignInAgain } from "@/lib/sign-in-again";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useBlockMutation } from "@/features/moderation/api/mutations";
@@ -80,6 +81,7 @@ export const useEventPeopleScreen = () => {
         onError: (error) => {
           // Not theirs to change any more, so trying again can't work.
           if (isApiError(error) && error.status === 403) closeSheet();
+          if (offerSignInAgain(error)) return;
           Alert.alert(getErrorMessage(error));
         },
         onSettled: roleSave.finish,
@@ -167,6 +169,7 @@ export const useEventPeopleScreen = () => {
         },
         onError: (error) => {
           closeSheet();
+          if (offerSignInAgain(error)) return;
           Alert.alert(getErrorMessage(error));
         },
         onSettled: unblocking.finish,
@@ -185,7 +188,9 @@ export const useEventPeopleScreen = () => {
           closeSheet();
           showNotice(t("report:block.done", { name }));
         },
-        onError: (error) => setBlockError(getErrorMessage(error, t("report:block.failed"))),
+        onError: (error) => {
+          if (!offerSignInAgain(error)) setBlockError(getErrorMessage(error, t("report:block.failed")));
+        },
         onSettled: blocking.finish,
       });
     },
@@ -206,6 +211,7 @@ export const useEventPeopleScreen = () => {
           },
           onError: (error) => {
             closeSheet();
+            if (offerSignInAgain(error)) return;
             Alert.alert(getErrorMessage(error));
           },
           onSettled: removing.finish,

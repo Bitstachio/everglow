@@ -43,6 +43,7 @@ const BlockedPeopleScreen = () => {
               state="error"
               message={loadFailure.message}
               offline={loadFailure.offline}
+              signInCheck={loadFailure.signInCheck}
               onRetry={onRetry}
               retrying={retryingLoad}
             />

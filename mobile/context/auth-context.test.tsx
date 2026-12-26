@@ -3,6 +3,7 @@ import * as beforeSignOut from "@/lib/before-sign-out";
 import { onBeforeSignOut } from "@/lib/before-sign-out";
 import { createSignInCheckError, toApiError } from "@/lib/api/errors";
 import { clearPendingInvite, savePendingInvite, takePendingInvite } from "@/lib/pending-invite";
+import { signInAgain } from "@/lib/sign-in-again";
 import { renderWithI18n } from "@/testing/render";
 import { I18nProvider } from "@/providers/i18n-provider";
 import { dehydrate, onlineManager, QueryClient, QueryClientProvider, skipToken, useQuery } from "@tanstack/react-query";
@@ -588,6 +589,18 @@ describe("a login that can't be checked at launch", () => {
     } finally {
       stop();
     }
+  });
+
+  test("from any screen in the app, signing in again ends the session the same way", async () => {
+    mockGetUserProfile.mockResolvedValue(profile);
+    const { result } = await renderAuth();
+    await waitFor(() => expect(result.current.user).toEqual(profile));
+
+    await act(async () => signInAgain());
+
+    expect(result.current.user).toBeNull();
+    expect(mockLogoutFromAuth0).not.toHaveBeenCalled();
+    expect(mockReplace).toHaveBeenCalledWith({ pathname: "/login", params: { signedOut: "1" } });
   });
 
   test("a retry that finds no network says that instead", async () => {

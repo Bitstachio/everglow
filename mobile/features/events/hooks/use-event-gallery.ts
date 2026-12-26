@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useTranslation } from "react-i18next";
 import Share from "react-native-share";
 import { getErrorMessage } from "@/lib/api/errors";
+import { offerSignInAgain } from "@/lib/sign-in-again";
 import { tick } from "@/lib/haptics";
 import { readAllGalleryPhotos, type SignedPhoto } from "../api/gallery";
 import { useRefreshEventAfterUpload } from "../api/mutations";
@@ -265,7 +266,7 @@ export const useEventGallery = ({
       "save",
       (task) => savePhotos(task, ids, kind),
       (error, task) => {
-        if (!task.scopeGone()) showNotice(getErrorMessage(error, t("result.saveFailed")));
+        if (!task.scopeGone() && !offerSignInAgain(error)) showNotice(getErrorMessage(error, t("result.saveFailed")));
       },
     );
   };
@@ -331,7 +332,7 @@ export const useEventGallery = ({
       "prepare",
       (task) => readAll(task, action),
       (error, task) => {
-        if (task.active()) showNotice(getErrorMessage(error, t("gallery.loadFailed")));
+        if (task.active() && !offerSignInAgain(error)) showNotice(getErrorMessage(error, t("gallery.loadFailed")));
       },
     );
 

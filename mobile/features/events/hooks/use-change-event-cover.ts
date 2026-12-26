@@ -1,6 +1,7 @@
 import { useIsMounted } from "@/hooks/use-is-mounted";
 import { usePickPhoto, type PhotoSource } from "@/hooks/use-pick-photo";
 import { getErrorCode, getErrorMessage, isApiError } from "@/lib/api/errors";
+import { offerSignInAgain } from "@/lib/sign-in-again";
 import type { CropRect, PickedImage } from "@/lib/prepare-image";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -58,7 +59,7 @@ export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
         const seconds = (isApiError(error) && error.retryAfterSeconds) || 60;
         rateLimitedUntil.current = Date.now() + seconds * 1000;
         showRateLimited();
-      } else {
+      } else if (!offerSignInAgain(error)) {
         Alert.alert(title, getErrorMessage(error, t("common:actions.tryAgain")));
       }
     }

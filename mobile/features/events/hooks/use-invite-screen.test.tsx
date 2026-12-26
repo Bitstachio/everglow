@@ -102,7 +102,7 @@ test("waits for the roll before filling anything in", async () => {
 test("asks for the event again after a failure", async () => {
   mockEvent = { isError: true };
   const { result } = await render();
-  expect(result.current.loadFailure).toEqual({ offline: false, message: "Something went wrong. Try again." });
+  expect(result.current.loadFailure).toEqual({ offline: false, signInCheck: false, message: "Something went wrong. Try again." });
 
   result.current.onRetry();
   expect(mockEventRefetch).toHaveBeenCalledTimes(1);

@@ -1,6 +1,7 @@
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { getErrorMessage } from "@/lib/api/errors";
+import { offerSignInAgain } from "@/lib/sign-in-again";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
@@ -39,7 +40,9 @@ export const useBlockedPeopleScreen = () => {
       if (!start()) return;
       setTimeout(finish, NEXT_UNBLOCK_MS);
       unblock.mutate(userId, {
-        onError: (error) => Alert.alert(t("blocked.failedTitle"), getErrorMessage(error)),
+        onError: (error) => {
+          if (!offerSignInAgain(error)) Alert.alert(t("blocked.failedTitle"), getErrorMessage(error));
+        },
       });
     },
     onBack: () => (router.canGoBack() ? router.back() : router.replace("/account-settings")),

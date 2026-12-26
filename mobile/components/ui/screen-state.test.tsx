@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { setSignInAgainHandler } from "@/lib/sign-in-again";
 import { ScreenState } from "./screen-state";
 
 test("loading is a spinner with a spoken label, Loading by default, printed under it", async () => {
@@ -86,4 +87,16 @@ test("an inline error offline says there is no connection", async () => {
   await render(<ScreenState state="error" offline message="Couldn’t load" onRetry={jest.fn()} inline />);
   expect(screen.getByText("No connection")).toBeOnTheScreen();
   expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
+});
+
+test.each([true, false])("only a login that can't be checked offers to sign in again (inline: %s)", async (inline) => {
+  const onSignInAgain = jest.fn();
+  setSignInAgainHandler(onSignInAgain);
+  const { rerender } = await render(<ScreenState inline={inline} state="error" message="x" onRetry={jest.fn()} />);
+  expect(screen.queryByRole("button", { name: "Sign in again" })).not.toBeOnTheScreen();
+
+  await rerender(<ScreenState inline={inline} state="error" message="x" signInCheck onRetry={jest.fn()} />);
+  await fireEvent.press(screen.getByRole("button", { name: "Sign in again" }));
+  expect(onSignInAgain).toHaveBeenCalledTimes(1);
+  setSignInAgainHandler(null);
 });

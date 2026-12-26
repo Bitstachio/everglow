@@ -72,6 +72,7 @@ const DeleteAccountScreen = () => {
                 state="error"
                 message={eventsFailure.message}
                 offline={eventsFailure.offline}
+                signInCheck={eventsFailure.signInCheck}
                 onRetry={onRetryEvents}
                 retrying={retryingEvents}
               />

@@ -1,6 +1,7 @@
 import { useBlockHardwareBack } from "@/hooks/use-block-hardware-back";
 import { usePickPhoto, type PhotoSource } from "@/hooks/use-pick-photo";
 import { getErrorMessage } from "@/lib/api/errors";
+import { offerSignInAgain } from "@/lib/sign-in-again";
 import { takeLandingRoute } from "@/lib/pending-invite";
 import type { CropRect, PickedImage } from "@/lib/prepare-image";
 import { router } from "expo-router";
@@ -48,6 +49,7 @@ export const useOnboardingPhotoScreen = () => {
       router.replace(takeLandingRoute());
     } catch (err) {
       // The crop stays open so they can try again or cancel.
+      if (offerSignInAgain(err)) return;
       Alert.alert(t("photo.failedTitle"), getErrorMessage(err, t("common:actions.tryAgain")));
     } finally {
       setIsPreparing(false);

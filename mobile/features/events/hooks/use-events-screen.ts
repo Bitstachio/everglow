@@ -1,6 +1,7 @@
 import { askAgainForBlankImages } from "@/components/ui/retrying-photo";
 import { useAuth } from "@/context/auth-context";
 import { getErrorMessage, isOfflineError } from "@/lib/api/errors";
+import { offerSignInAgain } from "@/lib/sign-in-again";
 import { formatSavedAt } from "@/lib/format-date";
 import { usePullRefresh } from "@/hooks/use-pull-refresh";
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
@@ -48,7 +49,7 @@ export const useEventsScreen = () => {
   const loadFailure = useLoadFailure(eventsQuery, hasSavedList);
   const failed = isError && !isOfflineError(error);
   useEffect(() => {
-    if (failed && hasSavedList) {
+    if (failed && hasSavedList && !offerSignInAgain(error)) {
       Alert.alert(t("failedTitle"), getErrorMessage(error, t("common:actions.tryAgain")));
     }
   }, [failed, hasSavedList, error, errorUpdatedAt, t]);

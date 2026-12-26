@@ -1,6 +1,7 @@
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useWhenInFront } from "@/hooks/use-when-in-front";
 import { getErrorMessage } from "@/lib/api/errors";
+import { offerSignInAgain } from "@/lib/sign-in-again";
 import { useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -41,6 +42,7 @@ export const useDeleteEvent = (event: EventResponseDto | null, { onDeleted }: De
       onError: (failure) => {
         finish();
         deleted.current = false;
+        if (offerSignInAgain(failure)) return;
         setError(getErrorMessage(failure, t("settings.deleteEvent.failed")));
       },
     });

@@ -2,6 +2,7 @@ import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useWhenInFront } from "@/hooks/use-when-in-front";
 import { getErrorMessage } from "@/lib/api/errors";
+import { offerSignInAgain } from "@/lib/sign-in-again";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -61,6 +62,7 @@ export const useEndEarlyScreen = () => {
       onSuccess: () => whenInFront(() => router.back()),
       onError: (failure) => {
         finish();
+        if (offerSignInAgain(failure)) return;
         setError(getErrorMessage(failure, t("cut.failed")));
       },
     });

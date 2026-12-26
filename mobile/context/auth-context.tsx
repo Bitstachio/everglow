@@ -7,6 +7,7 @@ import { router } from "expo-router";
 import { authService, OnboardingData, User } from "@/lib/auth";
 import { setSuspendedHandler, setUnauthorizedHandler } from "@/lib/api/axios-instance";
 import { isConnectionError, isSignInCheckError } from "@/lib/api/errors";
+import { setSignInAgainHandler } from "@/lib/sign-in-again";
 import { runAccountCleared, type AccountClearedReason } from "@/lib/account-cleared";
 import { runBeforeSignOut, type SignOutReason } from "@/lib/before-sign-out";
 import { clearImageCaches } from "@/lib/image-cache";
@@ -397,12 +398,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [pendingStep, routeForUser]);
 
-  // The way out when the login can't be checked again and again. Ends like a 401,
-  // so unfinished uploads wait for the same person, unlike after signing out.
-  const signInAgain = useCallback(() => {
+  // Ends like a 401, so unfinished uploads wait for the same person, unlike after signing out.
+  const endUncheckedSession = useCallback(() => {
     setPendingStep(null);
     void handleSessionExpired();
   }, [handleSessionExpired]);
+
+  useEffect(() => {
+    setSignInAgainHandler(endUncheckedSession);
+    return () => setSignInAgainHandler(null);
+  }, [endUncheckedSession]);
 
   const authenticate = useCallback(
     async (options?: { signup?: boolean }) => {
@@ -528,7 +533,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           <CantConnectScreen
             onRetry={() => void retryConnection()}
             isRetrying={isRetrying}
-            onSignIn={pendingStep.signInCheckFailed ? signInAgain : undefined}
+            onSignIn={pendingStep.signInCheckFailed ? endUncheckedSession : undefined}
           />
         </View>
       ) : null}

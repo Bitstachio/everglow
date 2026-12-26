@@ -250,7 +250,11 @@ test("a login that can't be checked keeps the saved events and says so, not that
   mockFindAll.mockRejectedValue(createSignInCheckError(new Error("Auth0 is busy")));
   await fireEvent(screen.getByTestId("home-refresh"), "refresh");
   await waitFor(() =>
-    expect(Alert.alert).toHaveBeenCalledWith(expect.any(String), expect.stringMatching(/check your sign-in/)),
+    expect(Alert.alert).toHaveBeenCalledWith(
+      "Can’t check your sign-in",
+      expect.any(String),
+      expect.arrayContaining([expect.objectContaining({ text: "Sign in again" })]),
+    ),
   );
   expect(screen.getByText("Nadia turns 30")).toBeOnTheScreen();
   expect(screen.queryByText("No connection")).not.toBeOnTheScreen();

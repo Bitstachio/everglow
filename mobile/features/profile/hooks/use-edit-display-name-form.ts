@@ -1,6 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { getErrorMessage } from "@/lib/api/errors";
+import { offerSignInAgain } from "@/lib/sign-in-again";
 import type { TFunction } from "i18next";
 import { useEffect, useMemo } from "react";
 import { useForm } from "react-hook-form";
@@ -49,6 +50,7 @@ export const useEditDisplayNameForm = ({ initialName, onSuccess }: UseEditDispla
         reset({ name });
         onSuccess();
       } catch (error) {
+        if (offerSignInAgain(error)) return;
         form.setError("root.server", {
           message: getErrorMessage(error, t("editCard.failed")),
         });

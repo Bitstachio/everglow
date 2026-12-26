@@ -9,7 +9,7 @@ import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/rea
 import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import BlockedPeopleScreen from "./blocked-people-screen";
-import { createApiError, createConnectionError } from "@/lib/api/errors";
+import { createApiError, createConnectionError, createSignInCheckError } from "@/lib/api/errors";
 
 const mockList = jest.fn();
 const mockUnblock = jest.fn();
@@ -133,6 +133,15 @@ test("offline, it says so", async () => {
 
   expect(await screen.findByText("No connection")).toBeOnTheScreen();
   expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
+});
+
+test("a login that can't be checked says so with a way to sign in again", async () => {
+  mockList.mockRejectedValueOnce(createSignInCheckError(new Error("Auth0 is busy")));
+  await renderScreen();
+
+  expect(await screen.findByRole("button", { name: "Sign in again" })).toBeOnTheScreen();
+  expect(screen.getByRole("alert")).toHaveTextContent(/can’t check your sign-in right now/);
+  expect(screen.queryByText("No connection")).not.toBeOnTheScreen();
 });
 
 test("a second quick tap doesn't unblock the person who moves up", async () => {

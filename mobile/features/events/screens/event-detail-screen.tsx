@@ -59,6 +59,7 @@ const EventDetailScreen = () => {
         title={t("loadFailed")}
         message={screen.loadFailure.message}
         offline={screen.loadFailure.offline}
+        signInCheck={screen.loadFailure.signInCheck}
         onRetry={screen.onRetryLoad}
         retrying={screen.retryingLoad}
         onBack={screen.onBack}
@@ -189,6 +190,7 @@ const EventDetailScreen = () => {
                 state="error"
                 message={filterFailed ? t("gallery.loadFailed") : screen.galleryFailure.message}
                 offline={screen.galleryFailure.offline}
+                signInCheck={screen.galleryFailure.signInCheck}
                 onRetry={screen.onRetryGallery}
                 retrying={screen.retryingGallery}
               />

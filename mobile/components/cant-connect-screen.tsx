@@ -31,14 +31,14 @@ export const CantConnectScreen = ({ onRetry, isRetrying, onSignIn }: CantConnect
           <EdgePrint>{t(onSignIn ? "connection.signInEdge" : "connection.edge")}</EdgePrint>
           <Display dim={t("connection.titleDim")}>{t("connection.title")}</Display>
           <Text accessibilityRole="alert" className="font-sans text-body text-text-2">
-            {t(onSignIn ? "connection.signInBody" : "connection.body")}
+            {t(onSignIn ? "common:error.signInCheck" : "connection.body")}
           </Text>
         </View>
       </View>
       <View className="gap-2 px-5 pb-2">
         <Button title={t("common:actions.retry")} onPress={onRetry} isLoading={isRetrying} />
         {onSignIn ? (
-          <Button variant="ghost" title={t("connection.signIn")} onPress={onSignIn} disabled={isRetrying} />
+          <Button variant="ghost" title={t("common:signInCheck.signIn")} onPress={onSignIn} disabled={isRetrying} />
         ) : null}
       </View>
       <FilmGrain />

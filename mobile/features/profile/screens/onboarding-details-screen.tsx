@@ -5,6 +5,7 @@ import { FormColumn } from "@/components/ui/form-column";
 import { GreasePencil } from "@/components/ui/grease-pencil";
 import { RuledInput } from "@/components/ui/ruled-input";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
+import { signInAgain } from "@/lib/sign-in-again";
 import { useRef } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Text, TextInput, View } from "react-native";
@@ -147,6 +148,12 @@ const OnboardingDetailsScreen = () => {
             </>
           ) : null}
           {view.kind === "notice" ? <EdgePrint tone="pencil">{view.message}</EdgePrint> : null}
+          {view.kind === "signInCheck" ? (
+            <>
+              <EdgePrint tone="pencil">{view.message}</EdgePrint>
+              <Button variant="ghost" title={t("common:signInCheck.signIn")} onPress={signInAgain} />
+            </>
+          ) : null}
         </View>
 
         <View className="mt-8.5">

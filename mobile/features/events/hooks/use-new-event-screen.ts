@@ -101,7 +101,7 @@ export const useNewEventScreen = () => {
             : "notReady") as NewEventStatus,
     full,
     /** Why the options aren't here: the failed read, or the generic line when the API sent none. */
-    notReady: loadFailure ?? { offline: false, message: i18n.t("error.generic", { ns: "common" }) },
+    notReady: loadFailure ?? { offline: false, signInCheck: false, message: i18n.t("error.generic", { ns: "common" }) },
     retrying: limitsQuery.isFetching,
     onRetry: () => void limitsQuery.refetch(),
     form,

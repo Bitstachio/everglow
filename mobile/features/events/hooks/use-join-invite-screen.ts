@@ -5,6 +5,7 @@ import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useWhenInFront } from "@/hooks/use-when-in-front";
 import { formatDate } from "@/lib/format-date";
 import { getErrorCode, getErrorMessage, isApiError } from "@/lib/api/errors";
+import { offerSignInAgain } from "@/lib/sign-in-again";
 import { savePendingInvite } from "@/lib/pending-invite";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
@@ -119,7 +120,9 @@ export const useJoinInviteScreen = () => {
             void preview.refetch();
             return;
           }
-          whenInFront(() => Alert.alert(t("open.joinFailed"), getErrorMessage(error)));
+          whenInFront(() => {
+            if (!offerSignInAgain(error)) Alert.alert(t("open.joinFailed"), getErrorMessage(error));
+          });
         },
       },
     );
@@ -182,7 +185,9 @@ export const useJoinInviteScreen = () => {
         onSuccess: joinNow,
         onError: (error) => {
           finish();
-          whenInFront(() => Alert.alert(t("refused.blocked.unblockFailed"), getErrorMessage(error)));
+          whenInFront(() => {
+            if (!offerSignInAgain(error)) Alert.alert(t("refused.blocked.unblockFailed"), getErrorMessage(error));
+          });
         },
       });
     },
