@@ -77,11 +77,14 @@ export const GalleryFiltersSheet = ({
 }: GalleryFiltersSheetProps) => {
   const { t } = useTranslation("event");
   const [panel, setPanel] = useState<Panel>("root");
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    // Each opening starts on the root pane; keep a nested pane intact while closing.
+    if (visible) setPanel("root");
+  }
   /** Added by ids when the pane opened — back restores this. */
   const [addedByBaseline, setAddedByBaseline] = useState<string[]>([]);
-
-  // Reset the nested pane when the sheet closes.
-  if (!visible && panel !== "root") setPanel("root");
 
   const uploaders = participants
     .filter((participant) => participant.photoCount > 0)
