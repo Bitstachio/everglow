@@ -39,7 +39,7 @@ const EndEarlyScreen = () => {
           <CloseButton accessibilityLabel={screen.closeLabel} onPress={screen.onClose} disabled={screen.isCutting} />
         }
       />
-      <ScrollView className="flex-1" contentContainerClassName="pb-6 pt-3.5">
+      <ScrollView className="flex-1" contentContainerClassName="pb-6 pt-4">
         <View className="gap-6 px-5">
           <Display>{screen.title}</Display>
           <View className="gap-4">
