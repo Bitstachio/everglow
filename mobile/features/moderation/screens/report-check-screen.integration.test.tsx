@@ -206,6 +206,26 @@ describe("the picture leaves room for why it was reported", () => {
     expect(await height()).toBeLessThan(alone);
   });
 
+  test("shows nothing until its height is known, so nothing on the page moves", async () => {
+    mockListReports.mockImplementation(() => listed([report({ reason: "SPAM" })]));
+    await renderWithClient(<ReportCheckScreen />);
+    const hidden = async () =>
+      String((await screen.findByTestId("report-check-body")).props.className ?? "").includes("opacity-0");
+    expect(await hidden()).toBe(true);
+
+    await lay(420, details);
+    expect(await hidden()).toBe(false);
+    expect(screen.getByRole("imagebutton").props.style.height).toBeLessThan(details.width);
+  });
+
+  test("a page without a picture has nothing to wait for", async () => {
+    mockParams.mockReturnValue({ id: "event-1", key: "frame:photo-deleted" });
+    mockListReports.mockImplementation(() => listed([report({ photoId: "photo-deleted", reason: "SPAM" })]));
+    await renderWithClient(<ReportCheckScreen />);
+
+    expect(String((await screen.findByTestId("report-check-body")).props.className ?? "")).not.toContain("opacity-0");
+  });
+
   test("square when there is room, for a person too", async () => {
     mockParams.mockReturnValue({ id: "event-1", key: "person:u-marcus" });
     mockListReports.mockImplementation(() => listed([report({ targetType: "MEMBER", photoId: null })]));

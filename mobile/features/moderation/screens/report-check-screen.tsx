@@ -102,7 +102,9 @@ const ReportCheckScreen = () => {
   ) : screen.isGone ? (
     <Text className="font-sans text-body text-text-2">{t("decide.gone")}</Text>
   ) : (
-    <>
+    // Out of sight for the first layout, which tells how tall the picture can be: the picture and the rows below it
+    // are first seen where they stay.
+    <View testID="report-check-body" className={print && !picture.height ? "opacity-0" : undefined}>
       {print}
       {screen.withEverglow ? (
         <View className="gap-3" style={detailsTop} onLayout={picture.onDetailsLayout}>
@@ -135,7 +137,7 @@ const ReportCheckScreen = () => {
           ) : null}
         </View>
       )}
-    </>
+    </View>
   );
 
   // Decided elsewhere and 10.10 both leave nothing to do but acknowledge it.

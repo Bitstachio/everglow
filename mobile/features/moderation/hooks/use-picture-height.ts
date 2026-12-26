@@ -28,7 +28,7 @@ export const usePictureHeight = (hasNotes: boolean) => {
       : undefined;
 
   return {
-    /** Unknown until the page is laid out: square until then. */
+    /** Unknown until the page is laid out once. The caller hides the page until then, so nothing on it moves. */
     height,
     onPageLayout: ({ nativeEvent }: LayoutChangeEvent) => setPage(nativeEvent.layout.height),
     onDetailsLayout: ({ nativeEvent }: LayoutChangeEvent) => {
