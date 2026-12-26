@@ -140,10 +140,9 @@
     "noMailBody": "We copied the address, so you can write from somewhere else: {{address}}"
   },
   "suspended": {
-    "edge": "Account suspended",
     "title": "Your account is",
-    "titleDim": "on hold.",
-    "body": "You can’t join, add or change anything while Everglow reviews it. You can still delete your account.",
+    "titleDim": "suspended.",
+    "body": "You can’t join, add or change anything. You can still delete your account.",
     "contactBody": "If you think we got it wrong, write to us.",
     "contact": "Email",
     "signOut": "Sign out",
