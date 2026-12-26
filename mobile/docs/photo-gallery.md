@@ -122,7 +122,10 @@ is for zooming, saving and sharing:
 
 Pinch and double tap zoom the current frame; paging is off until it is back
 at 1×. Dragging the photo down shrinks it and fades the chrome, then closes
-the viewer through the normal close path; a short drag springs back. Reduce
+the viewer through the normal close path; a short drag springs back. A zoomed
+photo stops at its own edges, not the screen's, and stays centred in a
+direction where it is smaller than the screen. Its shape comes from the image
+once it has loaded (`onPhotoAspect`); until then the screen's edges count. Reduce
 Motion uses a stiff spring with no overshoot and shorter fades. Save progress,
 results and "Retry N unsaved" sit over the bottom of the photo rather than
 resizing it.
