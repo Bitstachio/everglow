@@ -128,9 +128,9 @@ export const EventFooter = ({ bottomInset, status, ...props }: EventFooterProps 
   if (props.kind === "none") return null;
 
   return (
-    <View pointerEvents="box-none" className="absolute bottom-0 left-0 right-0 bg-ground pt-3">
+    <View pointerEvents="box-none" className="absolute bottom-0 left-0 right-0 bg-ground pb-footer pt-3">
       <BottomFade />
-      <View style={{ paddingBottom: bottomInset + 8 }}>
+      <View style={{ paddingBottom: bottomInset }}>
         {status}
         {props.kind === "shutter" ? (
           <>

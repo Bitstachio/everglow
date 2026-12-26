@@ -1,6 +1,6 @@
 import { useAuth } from "@/context/auth-context";
 import { useEventOpenReportsQuery } from "@/features/moderation/api/queries";
-import { groupOpenReports, toCheckCount } from "@/features/moderation/lib/report-groups";
+import { groupOpenReports } from "@/features/moderation/lib/report-groups";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useMyLimitsQuery } from "@/features/profile/api/queries";
 import { getErrorMessage } from "@/lib/api/errors";
@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useUpdateEventMutation } from "../api/mutations";
 import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
+import { deleteWaitsFor } from "../lib/delete-event";
 import { calendarDateString, galleryWindow, isSameDay, parseEventDate, startOfDay } from "../lib/new-event";
 import { formatEventDay } from "../lib/event-clock";
 import { closedOn, inviteCount, inviteState } from "../lib/invite-status";
@@ -102,31 +103,28 @@ export const useEventSettingsScreen = () => {
       : t("event:settings.invitesActive", { count });
   })();
 
-  // The API deletes an event only once it has closed (EVENT_STILL_ACTIVE), with no
-  // open reports (EVENT_HAS_OPEN_REPORTS) and not under review (EVENT_UNDER_REVIEW).
-  // Delete says the first of those that holds instead of asking the API. Closing hands
-  // every open report to Everglow, so often there is nothing left to check here.
-  const openReports = groupOpenReports(reportsQuery.data ?? [], event?.usage.members ?? 0);
-  const toCheck = toCheckCount(openReports);
+  // The API deletes an event only once it has closed (EVENT_STILL_ACTIVE). Delete says
+  // what it still waits for instead of asking the API.
+  const deleteWaits = event
+    ? deleteWaitsFor(event, groupOpenReports(reportsQuery.data ?? [], event.usage.members))
+    : null;
   const openDelete = () => {
     deleteEvent.reset();
     setDeleteVisible(true);
   };
   const deleteRow: { value?: string; disabled?: boolean; onPress?: () => void } = !isClosed
     ? { value: t("event:settings.deleteAfter"), disabled: true }
-    : openReports.length > 0
+    : deleteWaits
       ? {
-          value:
-            toCheck > 0
-              ? t("event:settings.deleteReports", { count: toCheck })
-              : t("event:settings.deleteWithEverglow"),
-          onPress: () => {
-            if (eventId) router.navigate({ pathname: "/events/[id]/reports", params: { id: eventId } });
-          },
+          value: deleteWaits.reason,
+          disabled: !deleteWaits.opensReports,
+          onPress: deleteWaits.opensReports
+            ? () => {
+                if (eventId) router.navigate({ pathname: "/events/[id]/reports", params: { id: eventId } });
+              }
+            : undefined,
         }
-      : event?.status === "UNDER_REVIEW"
-        ? { value: t("event:settings.deleteUnderReview"), disabled: true }
-        : { onPress: openDelete };
+      : { onPress: openDelete };
 
   // The calendar counts in the event's days: today is the day it is there.
   const now = calendarDayIn(new Date(), event?.timezone);

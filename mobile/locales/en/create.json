@@ -56,7 +56,7 @@
   },
   "failed": "The event didn’t open. Try again.",
   "leave": {
-    "edge": "Not loaded yet",
+    "edge": "Not created yet",
     "title": "Throw this event away?",
     "body": "Nothing has been created. You can start again any time.",
     "keep": "Keep editing",

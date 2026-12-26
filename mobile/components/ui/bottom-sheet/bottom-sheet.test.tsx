@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, userEvent } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, userEvent } from "@testing-library/react-native";
 import type { ReactElement } from "react";
-import { Text } from "react-native";
+import { Animated, Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { BottomSheet } from "./bottom-sheet";
 
@@ -162,4 +162,89 @@ test("a tap on a button lands while the keyboard is up", async () => {
     </BottomSheet>,
   );
   expect(screen.getByTestId("sheet-body")).toHaveProp("keyboardShouldPersistTaps", "handled");
+});
+
+describe("closing animation", () => {
+  let finishes: (() => void)[];
+
+  beforeEach(() => {
+    finishes = [];
+    jest.spyOn(Animated, "timing").mockImplementation((value, config) => {
+      let stopped = false;
+      return {
+        start: (done?: Animated.EndCallback) => {
+          finishes.push(() => {
+            if (stopped) return;
+            (value as Animated.Value).setValue(config.toValue as number);
+            done?.({ finished: true });
+          });
+        },
+        stop: () => {
+          stopped = true;
+        },
+        reset: () => undefined,
+      } as unknown as Animated.CompositeAnimation;
+    });
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  test("keeps rendering its last content and header while closing, even if the caller clears them", async () => {
+    const view = await renderSheet(
+      <BottomSheet visible onClose={jest.fn()} kind="task" title="Filter">
+        <Text>Sheet body</Text>
+      </BottomSheet>,
+    );
+    expect(screen.getByRole("header", { name: "Filter" })).toBeOnTheScreen();
+    expect(screen.getByText("Sheet body")).toBeOnTheScreen();
+
+    await view.rerender(
+      <SafeAreaProvider initialMetrics={initialMetrics}>
+        <BottomSheet visible={false} onClose={jest.fn()} kind="confirm" accessibilityLabel="Filter">
+          {null}
+        </BottomSheet>
+      </SafeAreaProvider>,
+    );
+
+    // Mid-exit animation: the closing surface still shows its last content and header,
+    // while assistive tech no longer reaches controls inside the dismissed sheet.
+    expect(screen.getByText("Filter", { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByText("Sheet body", { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.queryByText("Filter")).toBeNull();
+    expect(screen.queryByText("Sheet body")).toBeNull();
+
+    await act(async () => finishes.at(-1)?.());
+
+    expect(screen.queryByText("Filter", { includeHiddenElements: true })).toBeNull();
+    expect(screen.queryByText("Sheet body", { includeHiddenElements: true })).toBeNull();
+  });
+
+  test("reopening while closing swaps straight to the new content", async () => {
+    const view = await renderSheet(
+      <BottomSheet visible onClose={jest.fn()} kind="task" title="First title">
+        <Text>First body</Text>
+      </BottomSheet>,
+    );
+
+    await view.rerender(
+      <SafeAreaProvider initialMetrics={initialMetrics}>
+        <BottomSheet visible={false} onClose={jest.fn()} kind="task" title="First title">
+          {null}
+        </BottomSheet>
+      </SafeAreaProvider>,
+    );
+    expect(screen.getByText("First body", { includeHiddenElements: true })).toBeTruthy();
+
+    await view.rerender(
+      <SafeAreaProvider initialMetrics={initialMetrics}>
+        <BottomSheet visible onClose={jest.fn()} kind="task" title="Second title">
+          <Text>Second body</Text>
+        </BottomSheet>
+      </SafeAreaProvider>,
+    );
+
+    expect(screen.getByRole("header", { name: "Second title" })).toBeOnTheScreen();
+    expect(screen.getByText("Second body")).toBeOnTheScreen();
+    expect(screen.queryByText("First body", { includeHiddenElements: true })).toBeNull();
+  });
 });

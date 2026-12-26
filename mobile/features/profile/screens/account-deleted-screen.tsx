@@ -31,7 +31,7 @@ const AccountDeletedScreen = () => {
           <Text className="text-center font-sans text-body text-text-2">{t("deleted.apple")}</Text>
         ) : null}
       </ScrollView>
-      <View className="px-5 pb-1">
+      <View className="px-5 pb-footer">
         <Button title={t("deleted.start")} variant="secondary" onPress={onStart} />
       </View>
       <FilmGrain />
