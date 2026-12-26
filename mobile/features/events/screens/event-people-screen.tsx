@@ -20,6 +20,7 @@ import { ROLE_KEY } from "../lib/role-labels";
 import { MemberCapacityBar } from "../components/member-capacity-bar";
 import { PersonMenu } from "../components/person-menu";
 import { RemovePersonDialog } from "../components/remove-person-dialog";
+import { eventLoadFailed } from "../lib/event-load-failed";
 import { useEventPeopleScreen } from "../hooks/use-event-people-screen";
 
 /** People on this event. Tap someone else for their actions; your own row stays still. */
@@ -40,18 +41,18 @@ const EventPeopleScreen = () => {
   if (screen.loadFailure) {
     return (
       <ScreenState
-        state="error"
-        title={t("event:people.loadFailed")}
-        message={screen.loadFailure.message}
-        offline={screen.loadFailure.offline}
-        onRetry={screen.onRetryLoad}
-        retrying={screen.retryingLoad}
-        onBack={screen.onBack}
+        {...eventLoadFailed({
+          failure: screen.loadFailure,
+          title: t("event:people.loadFailed"),
+          onRetry: screen.onRetryLoad,
+          retrying: screen.retryingLoad,
+          onBack: screen.onBack,
+        })}
       />
     );
   }
 
-  if (screen.isLoading) return <ScreenState state="loading" />;
+  if (screen.isLoading) return <ScreenState state="loading" onBack={screen.onBack} />;
 
   const shared = {
     testID: "people-person-sheet",
@@ -140,6 +141,7 @@ const EventPeopleScreen = () => {
             <PersonMenu
               person={screen.person}
               roleLabel={t(ROLE_KEY[screen.person.accessLevel])}
+              showsPhotoCount={screen.showsPhotoCount}
               onChangeRole={screen.canChangeRole ? screen.onChangeRole : undefined}
               onReport={screen.onReportPerson}
               onBlock={screen.onBlockPerson}
@@ -173,7 +175,7 @@ const EventPeopleScreen = () => {
               frameCount={screen.person.photoCount}
               busy={screen.isRemoving}
               onConfirm={screen.onConfirmRemove}
-              onCancel={screen.onBackToPerson}
+              onCancel={screen.onCancelRemove}
             />
           ) : null}
         </BottomSheet>

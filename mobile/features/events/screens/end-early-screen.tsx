@@ -5,6 +5,7 @@ import { ScreenState } from "@/components/ui/screen-state";
 import { CloseButton, TopBar } from "@/components/ui/top-bar";
 import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { eventLoadFailed } from "../lib/event-load-failed";
 import { useEndEarlyScreen } from "../hooks/use-end-early-screen";
 
 /** End early: what goes and what stays, before an organizer closes the event for everyone. */
@@ -13,23 +14,26 @@ const EndEarlyScreen = () => {
   // A native full-screen modal gives the native SafeAreaView no insets, so pad from the provider's.
   const insets = useSafeAreaInsets();
 
-  if (screen.loadFailure) {
+  if (screen.loadFailure || screen.isLoading) {
     return (
       <View className="flex-1 bg-ground" style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
-        <ScreenState
-          state="error"
-          title={screen.loadFailedTitle}
-          message={screen.loadFailure.message}
-          offline={screen.loadFailure.offline}
-          onRetry={screen.onRetryLoad}
-          retrying={screen.retryingLoad}
-          onBack={screen.onClose}
-        />
+        {screen.loadFailure ? (
+          <ScreenState
+            {...eventLoadFailed({
+              failure: screen.loadFailure,
+              title: screen.loadFailedTitle,
+              onRetry: screen.onRetryLoad,
+              retrying: screen.retryingLoad,
+              onBack: screen.onClose,
+            })}
+            closes
+          />
+        ) : (
+          <ScreenState state="loading" closes onBack={screen.onClose} />
+        )}
       </View>
     );
   }
-
-  if (screen.isLoading) return <ScreenState state="loading" />;
 
   return (
     <View className="flex-1 bg-ground" style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
@@ -39,7 +43,7 @@ const EndEarlyScreen = () => {
           <CloseButton accessibilityLabel={screen.closeLabel} onPress={screen.onClose} disabled={screen.isCutting} />
         }
       />
-      <ScrollView className="flex-1" contentContainerClassName="pb-6 pt-3.5">
+      <ScrollView className="flex-1" contentContainerClassName="pb-6 pt-4">
         <View className="gap-6 px-5">
           <Display>{screen.title}</Display>
           <View className="gap-4">

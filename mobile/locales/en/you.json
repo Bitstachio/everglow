@@ -41,9 +41,16 @@
     },
     "comingSoon": "Additional plans will be coming soon to the app."
   },
+  "unsent": {
+    "signOut_one": "{{count}} photo is still waiting to be added, and won’t be if you sign out.",
+    "signOut_other": "{{count}} photos are still waiting to be added, and won’t be if you sign out.",
+    "delete_one": "{{count}} photo is still waiting to be added, and won’t be.",
+    "delete_other": "{{count}} photos are still waiting to be added, and won’t be."
+  },
   "signOut": {
     "title": "Sign out?",
     "body": "Your events and photos stay. Sign in again any time.",
+    "bodyUnsent": "Everything else stays. Sign in again any time.",
     "confirm": "Sign out"
   },
   "editCard": {
