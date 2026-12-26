@@ -233,6 +233,11 @@ Photos do need permission, and both show a refusal with `useAccessAlert`
 (`hooks/use-access-alert.ts`), which names what is off and offers Open
 Settings.
 
+Both this and adding photos to an event open Photos through `pickFromPhotos`
+(`lib/pick-from-photos.ts`). When the phone can't hand a photo over, most often
+one only in iCloud on a bad connection, its error says so in plain words. iCloud
+is named on iOS only.
+
 `useChangeAvatar` owns the account settings flow: pick or take a photo, frame
 it in the round crop, then `prepareAvatarImage` hands it to the shared
 `prepareImage` (`lib/prepare-image.ts`), which cuts out the framed square,

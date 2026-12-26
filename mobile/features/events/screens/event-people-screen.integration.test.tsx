@@ -1,7 +1,7 @@
 import "../testing/native-mocks";
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { render, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 // eslint-disable-next-line no-restricted-imports
 import { Alert } from "react-native";
 import EventPeopleScreen from "./event-people-screen";
@@ -90,6 +90,34 @@ test("making someone an organizer is one sheet: pick Organizer, read its warning
     ),
   );
   expect(screen.queryByRole("header", { name: "Make them an organizer?" })).not.toBeOnTheScreen();
+});
+
+test.each([
+  { state: "open", event: { galleryState: "OPEN" }, photoCount: 8, meta: "Participant · 8 photos" },
+  { state: "closed", event: { galleryState: "CLOSED" }, photoCount: 0, meta: "Participant" },
+  { state: "suspended", event: { status: "SUSPENDED" }, photoCount: 0, meta: "Participant" },
+] as const)("a person's sheet in an event that is $state says $meta", async ({ event, photoCount, meta }) => {
+  mockFindOne.mockResolvedValue({ data: { data: buildEvent(event) } });
+  mockGetParticipants.mockResolvedValue({ data: { data: [organizer, { ...grace, photoCount }] } });
+  await renderScreen();
+  await userEvent.setup().press(await screen.findByRole("button", { name: /Grace Hopper/ }));
+
+  expect(within(screen.getByTestId("person-menu")).getByText(meta)).toBeOnTheScreen();
+  expect(screen.queryByText(/0 photos/)).not.toBeOnTheScreen();
+});
+
+test.each([
+  { who: "a participant", accessLevel: "PARTICIPANT", photoCount: 0, meta: "Participant" },
+  { who: "an organizer", accessLevel: "ORGANIZER", photoCount: 8, meta: "Participant · 8 photos" },
+] as const)("to $who, the sheet of someone they blocked says $meta", async ({ accessLevel, photoCount, meta }) => {
+  mockFindOne.mockResolvedValue({ data: { data: buildEvent({ galleryState: "OPEN", accessLevel }) } });
+  mockGetParticipants.mockResolvedValue({
+    data: { data: [organizer, { ...grace, isBlockedByCaller: true, photoCount }] },
+  });
+  await renderScreen();
+  await userEvent.setup().press(await screen.findByRole("button", { name: /Grace Hopper/ }));
+
+  expect(within(screen.getByTestId("person-menu")).getByText(meta)).toBeOnTheScreen();
 });
 
 test("blocking says that an organizer still sees the other's photos, not that both still do", async () => {
@@ -209,6 +237,22 @@ test("People offline say you're offline, and Back leaves", async () => {
   await renderScreen();
 
   expect(await screen.findByRole("header", { name: "You’re offline" })).toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
+  expect(mockBack).toHaveBeenCalledTimes(1);
+});
+
+test("there is a way back while people load", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  clients.push(client);
+  mockFindOne.mockReturnValue(new Promise(() => {}));
+  mockGetParticipants.mockReturnValue(new Promise(() => {}));
+  await render(
+    <QueryClientProvider client={client}>
+      <EventPeopleScreen />
+    </QueryClientProvider>,
+  );
+
+  expect(screen.getByTestId("screen-state-loading")).toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
