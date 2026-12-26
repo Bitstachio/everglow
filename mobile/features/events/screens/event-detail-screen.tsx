@@ -76,6 +76,7 @@ const EventDetailScreen = () => {
       <SafeAreaView className="flex-1 bg-ground">
         <ClosedEvent
           event={event}
+          people={screen.participants}
           closedJustNow={screen.closedJustNow}
           refreshing={screen.refreshing}
           onRefresh={screen.onRefresh}
@@ -138,6 +139,7 @@ const EventDetailScreen = () => {
         header={
           <EventPageHeader
             event={event}
+            people={screen.participants}
             stage={stage}
             now={screen.now}
             isFull={screen.isFull}

@@ -3,9 +3,10 @@ import { Trans, useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { EdgeValue } from "@/components/ui/edge-print";
 import { bandStock, bandTime, isEventLastDay, storagePair, type Duration, type EventStage } from "../lib/event-page";
-import type { EventResponseDto } from "../types";
+import type { EventParticipantResponseDto, EventResponseDto } from "../types";
 import { formatEventDay } from "../lib/event-clock";
 import { formatStorageBytes } from "../utils";
+import { EventFaces } from "./event-faces";
 import { EventHeader } from "./event-header";
 import { EventNotice } from "./event-notice";
 import { EventStatsBar } from "./event-stats-bar";
@@ -14,6 +15,8 @@ const value = <EdgeValue>{null}</EdgeValue>;
 
 type EventPageHeaderProps = {
   event: EventResponseDto;
+  /** Empty while they load. */
+  people: EventParticipantResponseDto[];
   stage: EventStage;
   now: Date;
   isFull: boolean;
@@ -27,6 +30,7 @@ type EventPageHeaderProps = {
 /** The head of the event's page: its cover and name, the band of facts, and any notice about it. */
 export const EventPageHeader = ({
   event,
+  people,
   stage,
   now,
   isFull,
@@ -85,7 +89,7 @@ export const EventPageHeader = ({
       <EventStatsBar
         stock={stockText}
         time={timeText}
-        people={<Trans t={t} i18nKey="band.people" values={{ count: event.usage.members }} components={{ value }} />}
+        people={<EventFaces people={people} count={event.usage.members} />}
         peopleLabel={t("band.peopleLabel", { count: event.usage.members })}
         onPeople={onPeople}
         circleTime={isEventLastDay(event, now)}

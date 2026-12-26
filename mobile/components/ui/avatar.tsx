@@ -5,7 +5,7 @@ import { Image } from "expo-image";
 import { Ghost } from "phosphor-react-native";
 import { Text, View } from "react-native";
 
-type AvatarSize = "caption" | "md" | "header" | "lg" | "fill";
+type AvatarSize = "caption" | "face" | "md" | "header" | "lg" | "fill";
 
 type AvatarProps = {
   userId: string;
@@ -15,9 +15,10 @@ type AvatarProps = {
   size?: AvatarSize;
 };
 
-// Caption portraits and the header are round; larger portraits are paper prints.
+// Caption portraits, faces in a row and the header are round; larger portraits are paper prints.
 const SIZE_CLASSES: Record<AvatarSize, { container: string; text: string }> = {
   caption: { container: "size-4 rounded-full border border-edge", text: "text-frame-label" },
+  face: { container: "size-7 rounded-full", text: "text-xs" },
   md: { container: "h-10 w-10 rounded-paper", text: "text-base" },
   header: { container: "size-10 rounded-full", text: "text-lg" },
   lg: { container: "h-20 w-20 rounded-paper", text: "text-3xl" },
@@ -28,7 +29,7 @@ const SIZE_CLASSES: Record<AvatarSize, { container: string; text: string }> = {
 const FILL = { width: "100%", height: "100%" } as const;
 
 // The ghost fills a little over half the portrait at every size.
-const GHOST_PX: Record<AvatarSize, number> = { caption: 10, md: 22, header: 22, lg: 44, fill: 64 };
+const GHOST_PX: Record<AvatarSize, number> = { caption: 10, face: 16, md: 22, header: 22, lg: 44, fill: 64 };
 
 export const getInitial = (name: string | null | undefined): string => name?.trim().charAt(0).toUpperCase() || "E";
 
