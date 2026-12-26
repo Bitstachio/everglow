@@ -6,6 +6,8 @@ type ArrowMarkProps = {
   shape: "forward" | "open";
   /** The label's type size, so the arrow grows with the label. */
   textClass: string;
+  /** The label's own limit, so the arrow stops growing with it. */
+  maxFontSizeMultiplier?: number;
   color: string;
 };
 
@@ -20,7 +22,7 @@ const PATHS = {
  * isn't in the app's font, so every phone took it from another one, and both
  * arrows stood lower than the capitals. Decorative.
  */
-export const ArrowMark = ({ shape, textClass, color }: ArrowMarkProps) => (
+export const ArrowMark = ({ shape, textClass, maxFontSizeMultiplier, color }: ArrowMarkProps) => (
   <View
     testID={`arrow-${shape}`}
     accessibilityElementsHidden
@@ -28,7 +30,9 @@ export const ArrowMark = ({ shape, textClass, color }: ArrowMarkProps) => (
     className="shrink-0"
   >
     {/* An empty letter: it gives the arrow its room and grows with the phone's text size. */}
-    <Text className={`font-mono-semibold ${textClass}`}>{"\u00a0"}</Text>
+    <Text maxFontSizeMultiplier={maxFontSizeMultiplier} className={`font-mono-semibold ${textClass}`}>
+      {"\u00a0"}
+    </Text>
     <Svg
       width="100%"
       height="100%"

@@ -36,6 +36,8 @@ type ButtonProps = Omit<PressableProps, "children" | "style"> & {
   forward?: boolean;
   /** Surface the button sits on. `paper` for the invite. Default: ground. */
   tone?: ButtonTone;
+  /** Only where the label can't grow without a limit: a value of `MaxTextScale`. */
+  maxFontSizeMultiplier?: number;
 };
 
 const VARIANT_CLASSES: Record<ButtonTone, Record<ButtonVariant, string>> = {
@@ -92,6 +94,7 @@ export const Button = ({
   disabled = false,
   className = "",
   accessibilityLabel,
+  maxFontSizeMultiplier,
   onLayout,
   ...props
 }: ButtonProps) => {
@@ -138,10 +141,21 @@ export const Button = ({
       ) : (
         <View className="shrink flex-row items-center gap-3">
           {leadingIcon ? <AppIcon icon={leadingIcon} size="sm" color={tint} /> : null}
-          <Text numberOfLines={2} className={`shrink text-center font-mono-semibold uppercase ${labelClass}`}>
+          <Text
+            numberOfLines={2}
+            maxFontSizeMultiplier={maxFontSizeMultiplier}
+            className={`shrink text-center font-mono-semibold uppercase ${labelClass}`}
+          >
             {title}
           </Text>
-          {forward ? <ArrowMark shape="forward" textClass={labelClass} color={tint} /> : null}
+          {forward ? (
+            <ArrowMark
+              shape="forward"
+              textClass={labelClass}
+              maxFontSizeMultiplier={maxFontSizeMultiplier}
+              color={tint}
+            />
+          ) : null}
         </View>
       )}
     </Pressable>
