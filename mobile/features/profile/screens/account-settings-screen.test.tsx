@@ -18,7 +18,7 @@ const mockEditUsername = jest.fn();
 const mockScreen = {
   user: { id: "user-1" } as object | null,
   card: {
-    title: "Profile · joined Oct 2026",
+    title: "Joined Oct 2026",
     fields: [
       {
         label: "Name",
@@ -66,6 +66,8 @@ const mockScreen = {
   onOpenBlocked: jest.fn(),
   onOpenTerms: jest.fn(),
   onOpenPrivacy: jest.fn(),
+  contactEmail: "hello@everglow.social",
+  onContactUs: jest.fn(),
   onOpenChildSafety: jest.fn(),
   onSignOut: jest.fn(),
   onCloseSignOut: jest.fn(),
@@ -114,7 +116,7 @@ test("shows the lab card and the index", async () => {
   expect(screen.getByRole("header", { name: "You" })).toBeOnTheScreen();
   expect(screen.getByText("Ada Lovelace")).toBeOnTheScreen();
   expect(screen.getByText("@ada")).toBeOnTheScreen();
-  expect(screen.getByText("Profile · joined Oct 2026")).toBeOnTheScreen();
+  expect(screen.getByText("Joined Oct 2026")).toBeOnTheScreen();
   expect(screen.getByLabelText("Email, ada@example.com")).toBeOnTheScreen();
   // The email has no endpoint to change it yet (EV-155), so it is not a button.
   expect(screen.queryByRole("button", { name: /^Email/ })).not.toBeOnTheScreen();
@@ -130,6 +132,7 @@ test.each([
   ["Blocked people, 2", "onOpenBlocked"],
   ["Terms of use", "onOpenTerms"],
   ["Privacy", "onOpenPrivacy"],
+  ["Contact us, hello@everglow.social", "onContactUs"],
   ["Child safety", "onOpenChildSafety"],
   ["Sign out", "onSignOut"],
   ["Delete account", "onDeleteAccount"],
@@ -143,6 +146,7 @@ test.each([
     onOpenBlocked: mockScreen.onOpenBlocked,
     onOpenTerms: mockScreen.onOpenTerms,
     onOpenPrivacy: mockScreen.onOpenPrivacy,
+    onContactUs: mockScreen.onContactUs,
     onOpenChildSafety: mockScreen.onOpenChildSafety,
     onSignOut: mockScreen.onSignOut,
     onDeleteAccount: mockScreen.onDeleteAccount,

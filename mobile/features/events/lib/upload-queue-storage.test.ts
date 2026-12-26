@@ -12,6 +12,8 @@ const mockFiles = new Map<string, string>();
 const mockDirectories = new Set<string>();
 /** Every part of a file the app asked for. */
 const mockReads: { at: number; length: number }[] = [];
+/** The app's own folder, which iOS can move with an update. */
+let mockDocuments = "file://private";
 jest.mock("expo-file-system", () => {
   const uri = (parts: ({ uri: string } | string)[]) =>
     parts.map((part) => (typeof part === "string" ? part : part.uri).replace(/\/+$/, "")).join("/");
@@ -80,7 +82,15 @@ jest.mock("expo-file-system", () => {
       mockDirectories.delete(this.uri);
     }
   }
-  return { File, Directory, Paths: { document: "file://private" } };
+  return {
+    File,
+    Directory,
+    Paths: {
+      get document() {
+        return mockDocuments;
+      },
+    },
+  };
 });
 
 const picked = (): UploadItem => ({
@@ -96,6 +106,7 @@ const queue = (items: UploadItem[]): UploadQueue => ({ items, running: true, clo
 beforeEach(() => {
   removeUploadStorage("account-a");
   removeUploadStorage("account-b");
+  mockDocuments = "file://private";
   mockFiles.clear();
   mockDirectories.clear();
   mockReads.length = 0;
@@ -156,6 +167,32 @@ test("a photo still queued when the app stopped comes back queued, not interrupt
   // With its key: the app may have stopped after the API reserved its space and before the answer came.
   expect(restored.items[0]).toMatchObject({ key: "picked-1", requestKey: "key-1", status: { kind: "waiting" } });
   expect(restored.items[0]!.minted).toBeUndefined();
+});
+
+test("photos still waiting are there after an app update moved the app's folder", async () => {
+  const files = await retainUploadFiles("account-a", [picked(), { ...picked(), key: "picked-2" }]);
+  files[1]!.minted = { photoId: "reservation", seq: 1 };
+  persistUploadQueues("account-a", new Map([["event", queue(files)]]));
+  // A copy no row names, such as from a pick the app was stopped in.
+  mockFiles.set("file://private/upload-queue/account-a/picked-3.upload", "left over");
+  mockDocuments = "file://moved";
+  for (const paths of [mockFiles, mockDirectories]) {
+    for (const path of [...paths.keys()].filter((key) => key.startsWith("file://private/"))) {
+      const moved = path.replace("file://private/", "file://moved/");
+      if (paths instanceof Map) paths.set(moved, paths.get(path)!);
+      else paths.add(moved);
+      paths.delete(path);
+    }
+  }
+
+  const { items } = restoreUploadQueues("account-a").get("event")!;
+
+  expect(items.map((entry) => [entry.uri, entry.status.kind])).toEqual([
+    ["file://moved/upload-queue/account-a/picked-1.upload", "waiting"],
+    ["file://moved/upload-queue/account-a/picked-2.upload", "failed"],
+  ]);
+  expect(items.map((entry) => mockFiles.get(entry.uri))).toEqual(["jpg", "jpg"]);
+  expect([...mockFiles.keys()].filter((key) => key.includes("picked-"))).toHaveLength(2);
 });
 
 test("recovers the preceding complete snapshot when the process stops during a write", async () => {

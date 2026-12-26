@@ -6,7 +6,7 @@ import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDeleteEventMutation } from "../api/mutations";
 import { formatEventDay } from "../lib/event-clock";
-import { closedOn } from "../lib/invite-status";
+import { closedOn, neverOpened } from "../lib/invite-status";
 import type { EventResponseDto } from "../types";
 
 type DeleteEventOptions = {
@@ -65,7 +65,9 @@ export const useDeleteEvent = (event: EventResponseDto | null, { onDeleted }: De
       edge: event
         ? t("settings.deleteEvent.edge", { date: formatEventDay(event, closedOn(event)), count: event.usage.members })
         : "",
-      body: t("settings.deleteEvent.body", { count: event?.usage.members ?? 0 }),
+      body: t(event && neverOpened(event) ? "settings.deleteEvent.bodyNeverOpened" : "settings.deleteEvent.body", {
+        count: event?.usage.members ?? 0,
+      }),
       confirmLabel: t("settings.deleteEvent.confirm", { title: event?.title ?? "" }),
       error,
       isDeleting: mutation.isPending,
