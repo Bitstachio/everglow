@@ -1,5 +1,5 @@
 import { AppIcon } from "@/components/ui/app-icon";
-import { useSheetOverflow } from "@/components/ui/bottom-sheet/use-sheet-overflow";
+import { useSheetRoom } from "@/components/ui/bottom-sheet/use-sheet-room";
 import { Display } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { IconButton } from "@/components/ui/icon-button";
@@ -7,7 +7,7 @@ import i18n from "@/i18n/instance";
 import { formatDate, formatMonth } from "@/lib/format-date";
 import { colorTokens } from "@/theme/tokens";
 import { CaretLeft, CaretRight, type Icon } from "phosphor-react-native";
-import { memo, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { calendarMonth, WEEKDAY_INITIALS, type CalendarDayState, type CalendarOptions } from "../../lib/new-event";
@@ -40,8 +40,8 @@ const DAY_CLASSES: Record<CalendarDayState, { cell: string; text: string }> = {
 
 // Every month takes six rows, so the slip keeps its height as the months turn.
 const CELLS = 6 * 7;
-/** The least a week takes, in points. */
-const WEEK_HEIGHT = 44;
+/** What the notes can take when the sixth week is empty, in points: the week, and part of the gap under it. */
+const EMPTY_WEEK = 44 + 6;
 
 const StepButton = ({ icon, label, onPress }: { icon: Icon; label: string; onPress?: () => void }) => (
   <IconButton accessibilityLabel={label} disabled={!onPress} onPress={onPress}>
@@ -105,6 +105,7 @@ const MonthGrid = ({ month, width, onPick, ...options }: MonthGridProps) => {
  */
 export const DatePickerCard = ({ edge, day, earliest, latest, window, note, onPick, once }: DatePickerCardProps) => {
   const { t } = useTranslation("create");
+  const hasNote = Boolean(note);
   const { firstDay, pick, month, months, onPrevious, onNext, pageWidth, strip } = useDatePickerCard({
     day,
     earliest,
@@ -113,19 +114,48 @@ export const DatePickerCard = ({ edge, day, earliest, latest, window, note, onPi
     once,
   });
 
-  // On a small screen the notes move up over an empty sixth week. Only when the sheet is as tall as it
-  // may be even then: it doesn't change its height as the months turn.
-  const overflow = useSheetOverflow();
+  // The days must not move between two taps, so with notes under them the sheet keeps its height from the
+  // first one. Notes that need more room, for one day or on a small screen, first take an empty sixth week.
+  const { overflow, keepHeight } = useSheetRoom();
+  const pickInPlace = useCallback(
+    (time: number) => {
+      if (hasNote) keepHeight();
+      pick(time);
+    },
+    [hasNote, keepHeight, pick],
+  );
+  const isTooTall = hasNote && overflow > 1;
+  useEffect(() => {
+    if (isTooTall) keepHeight();
+  }, [isTooTall, keepHeight]);
+  const longestMonth = months
+    .map(({ month: shown }) => formatMonth(shown))
+    .reduce((longest, name) => (name.length > longest.length ? name : longest));
+
   const [isClosed, setIsClosed] = useState(false);
   const hasEmptyWeek = calendarMonth(month, { selected: day, earliest: firstDay, latest }).length <= CELLS - 7;
-  const closes = hasEmptyWeek && overflow > (isClosed ? 0 : WEEK_HEIGHT);
+  const closes = hasEmptyWeek && (isClosed ? overflow > 1 - EMPTY_WEEK : isTooTall);
   if (closes !== isClosed) setIsClosed(closes);
 
   return (
     <View>
       {edge ? <EdgePrint className="mb-2">{edge}</EdgePrint> : null}
-      <View className="mb-3 mt-0.5 flex-row items-center justify-between">
-        <Display variant="slip">{formatMonth(month)}</Display>
+      <View className="mb-3 mt-0.5 flex-row items-center justify-between gap-3">
+        {/* It gives way to the arrows, which always stay on the screen. */}
+        <View className="min-w-0 flex-1">
+          {/* Room for the longest name: with large text only some take two lines, and the days would move. */}
+          <Display
+            variant="slip"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            className="opacity-0"
+          >
+            {longestMonth}
+          </Display>
+          <View className="absolute inset-0 justify-center">
+            <Display variant="slip">{formatMonth(month)}</Display>
+          </View>
+        </View>
         <View className="flex-row gap-3">
           <StepButton icon={CaretLeft} label={t("when.previousMonth")} onPress={onPrevious} />
           <StepButton icon={CaretRight} label={t("when.nextMonth")} onPress={onNext} />
@@ -134,7 +164,7 @@ export const DatePickerCard = ({ edge, day, earliest, latest, window, note, onPi
 
       <View className="flex-row">
         {WEEKDAY_INITIALS.map((weekday, i) => (
-          <View key={`weekday-${i}`} className="h-5.5 w-1/7 items-center justify-center">
+          <View key={`weekday-${i}`} className="min-h-5.5 w-1/7 items-center justify-center">
             <EdgePrint size="frame-label">{weekday}</EdgePrint>
           </View>
         ))}
@@ -158,7 +188,7 @@ export const DatePickerCard = ({ edge, day, earliest, latest, window, note, onPi
               window={window}
               earliest={firstDay}
               latest={latest}
-              onPick={pick}
+              onPick={pickInPlace}
             />
           ) : (
             <View key={index} style={{ width: pageWidth }} />
@@ -167,7 +197,7 @@ export const DatePickerCard = ({ edge, day, earliest, latest, window, note, onPi
       </ScrollView>
 
       {note ? (
-        <View testID="date-picker-note" className="bg-sheet pt-3.5" style={{ marginTop: closes ? -WEEK_HEIGHT : 0 }}>
+        <View testID="date-picker-note" className="bg-sheet pt-3.5" style={{ marginTop: closes ? -EMPTY_WEEK : 0 }}>
           {note}
         </View>
       ) : null}

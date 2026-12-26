@@ -2,11 +2,11 @@ import { useReduceMotion } from "@/hooks/use-reduce-motion";
 import i18n from "@/i18n/instance";
 import { colorTokens } from "@/theme/tokens";
 import { LinearGradient } from "expo-linear-gradient";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBottomSheetMotion } from "./use-bottom-sheet";
-import { SheetOverflowContext } from "./use-sheet-overflow";
+import { SheetRoomContext } from "./use-sheet-room";
 
 type BottomSheetShellProps = {
   visible: boolean;
@@ -62,6 +62,10 @@ export const BottomSheetShell = ({
   }, [visible]);
 
   const [scrolled, setScrolled] = useState(0);
+  const surfaceHeight = useRef(0);
+  /** Once the content asked for it, the height the sheet keeps. */
+  const [keptHeight, setKeptHeight] = useState<number | null>(null);
+  const keepHeight = useCallback(() => setKeptHeight((kept) => kept ?? (surfaceHeight.current || null)), []);
 
   // Keep the last open header, body and footer mounted through the exit animation so callers that
   // clear children on close don't collapse the closing sheet to an empty stub.
@@ -78,6 +82,7 @@ export const BottomSheetShell = ({
   } else if (!visible && !presented && retained !== EMPTY_CONTENT) {
     setRetained(EMPTY_CONTENT);
     setScrolled(0);
+    setKeptHeight(null);
   }
   const shownHeader = visible ? header : retained.header;
   const shownChildren = visible ? children : retained.children;
@@ -140,9 +145,12 @@ export const BottomSheetShell = ({
         >
           <View
             testID="sheet-surface"
+            onLayout={({ nativeEvent }) => {
+              surfaceHeight.current = nativeEvent.layout.height;
+            }}
             {...(bodyDrags ? panHandlers : undefined)}
             className="shrink rounded-t-3xl bg-sheet"
-            style={{ paddingBottom: 24 + insets.bottom }}
+            style={{ paddingBottom: 24 + insets.bottom, height: keptHeight ?? undefined }}
           >
             <View {...(bodyDrags ? undefined : panHandlers)} className="pb-1">
               <Pressable
@@ -163,16 +171,19 @@ export const BottomSheetShell = ({
               testID="sheet-body"
               scrollEventThrottle={16}
               onScroll={({ nativeEvent }) => setScrolled(nativeEvent.contentOffset.y)}
-              className="shrink grow-0"
+              // In a sheet that keeps its height the body takes up what is left, so the footer stays at the bottom.
+              className={`shrink ${keptHeight === null ? "grow-0" : "grow"}`}
               contentContainerClassName="gap-6 px-4"
+              // Scrolled down, content that gets shorter would be pulled back and move under the finger.
+              contentContainerStyle={{ minHeight: keptHeight !== null && scrolled > 0 ? scrolled + bodyHeight : 0 }}
               scrollEnabled={scrolls}
               keyboardShouldPersistTaps="handled"
               onLayout={({ nativeEvent }) => setBodyHeight(nativeEvent.layout.height)}
               onContentSizeChange={(_, next) => setContentHeight(next)}
             >
-              <SheetOverflowContext value={scrolls ? contentHeight - bodyHeight : 0}>
+              <SheetRoomContext value={{ overflow: contentHeight - bodyHeight, keepHeight }}>
                 {shownChildren}
-              </SheetOverflowContext>
+              </SheetRoomContext>
             </ScrollView>
             {shownFooter ? (
               <View testID="sheet-footer" className="px-4 pt-4">
