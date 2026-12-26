@@ -91,7 +91,7 @@ type AddPhotosOptions = {
   onNeedsAttention: () => void;
 };
 
-/** Picks photos from the library and puts them in the event's upload queue. */
+/** Picks photos in the system's picker, which needs no access to the library, and puts them in the event's upload queue. */
 export const useAddPhotos = ({
   eventId,
   userId,
@@ -127,12 +127,6 @@ export const useAddPhotos = ({
 
   const pickPhotos = async () => {
     if (!eventId) return;
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      showNotice(t("result.photosAccess"));
-      return;
-    }
-
     setPreparing(true);
     const result = await ImagePicker.launchImageLibraryAsync(PICKER_OPTIONS);
     if (result.canceled || !result.assets?.length) return;

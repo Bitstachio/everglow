@@ -7,7 +7,6 @@ import { useChangeAvatar } from "./use-change-avatar";
 const mockSetAvatar = jest.fn();
 const mockRemoveAvatar = jest.fn();
 const mockPrepare = jest.fn();
-const mockRequestLibrary = jest.fn();
 const mockRequestCamera = jest.fn();
 const mockLaunchLibrary = jest.fn();
 const mockLaunchCamera = jest.fn();
@@ -24,7 +23,6 @@ jest.mock("../lib/avatar-image", () => ({
   prepareAvatarImage: (...args: unknown[]) => mockPrepare(...args),
 }));
 jest.mock("expo-image-picker", () => ({
-  requestMediaLibraryPermissionsAsync: () => mockRequestLibrary(),
   requestCameraPermissionsAsync: () => mockRequestCamera(),
   launchImageLibraryAsync: (...args: unknown[]) => mockLaunchLibrary(...args),
   launchCameraAsync: (...args: unknown[]) => mockLaunchCamera(...args),
@@ -62,7 +60,6 @@ const use = async (hook: { current: ReturnType<typeof useChangeAvatar> }) => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockAvatarUrl = null;
-  mockRequestLibrary.mockResolvedValue({ granted: true });
   mockRequestCamera.mockResolvedValue({ granted: true });
   mockLaunchLibrary.mockResolvedValue({ canceled: false, assets: [heicAsset] });
   mockLaunchCamera.mockResolvedValue({ canceled: false, assets: [heicAsset] });

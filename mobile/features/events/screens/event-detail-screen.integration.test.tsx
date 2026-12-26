@@ -317,7 +317,7 @@ beforeEach(() => {
   mockBack.mockReset();
   mockReplace.mockReset();
   mockPush.mockReset();
-  mockRequestLibraryPermission.mockReset().mockResolvedValue({ granted: true });
+  mockRequestLibraryPermission.mockReset();
   mockLaunchLibrary.mockReset().mockResolvedValue({
     canceled: false,
     assets: [{ uri: "file://photo.jpg", fileSize: 2048 }],
@@ -1636,14 +1636,14 @@ describe("adding photos (08)", () => {
     );
   });
 
-  test("asks for photo access when it's denied", async () => {
+  test("opens the picker without asking for photo access, even when it was refused before", async () => {
     mockRequestLibraryPermission.mockResolvedValue({ granted: false });
     await renderScreen();
     await screen.findByText("Weekend meetup");
     await userEvent.setup().press(screen.getByRole("button", { name: "Add photos" }));
 
-    expect(await screen.findByText("Allow photo access in Settings to add photos.")).toBeOnTheScreen();
-    expect(mockLaunchLibrary).not.toHaveBeenCalled();
+    await waitFor(() => expect(mockLaunchLibrary).toHaveBeenCalled());
+    expect(mockRequestLibraryPermission).not.toHaveBeenCalled();
   });
 });
 
@@ -1859,7 +1859,13 @@ describe("saving and deleting photos", () => {
     mockRequestMediaPermission.mockResolvedValue({ status: "denied" });
     await saveAll(userEvent.setup());
 
-    expect(await screen.findByText("Allow photo access in Settings to save photos.")).toBeOnTheScreen();
+    await waitFor(() =>
+      expect(Alert.alert).toHaveBeenCalledWith(
+        "No access to Photos",
+        "Allow photo access in Settings to save photos.",
+        expect.any(Array),
+      ),
+    );
     expect(mockRequestMediaPermission).toHaveBeenCalledWith(true, ["photo"]);
     expect(mockDownloadFile).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: /unsaved/ })).not.toBeOnTheScreen();
@@ -3235,7 +3241,13 @@ describe("chapter 09 gallery", () => {
     const user = userEvent.setup();
     await user.press(await screen.findByLabelText("Photo 1, by You"));
     await user.press(screen.getByRole("button", { name: "Save to Photos" }));
-    expect(await screen.findByText("Allow photo access in Settings to save photos.")).toBeOnTheScreen();
+    await waitFor(() =>
+      expect(Alert.alert).toHaveBeenCalledWith(
+        "No access to Photos",
+        "Allow photo access in Settings to save photos.",
+        expect.any(Array),
+      ),
+    );
     expect(mockDownloadFile).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: /unsaved/ })).not.toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Save to Photos" })).toBeEnabled();
@@ -3469,7 +3481,13 @@ describe("chapter 09 gallery", () => {
       await renderScreen({ photos: three, participants: [organizer] });
       const user = await markAll();
       await user.press(screen.getByRole("button", { name: "Save 3" }));
-      expect(await screen.findByText("Allow photo access in Settings to save photos.")).toBeOnTheScreen();
+      await waitFor(() =>
+        expect(Alert.alert).toHaveBeenCalledWith(
+          "No access to Photos",
+          "Allow photo access in Settings to save photos.",
+          expect.any(Array),
+        ),
+      );
       expect(screen.getByText("3 marked · organizer")).toBeOnTheScreen();
     });
 
