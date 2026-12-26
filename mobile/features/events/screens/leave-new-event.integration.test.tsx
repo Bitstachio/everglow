@@ -4,7 +4,8 @@ import "@/testing/photo-cropper-mock";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createApiError } from "@/lib/api/errors";
 import { I18nProvider } from "@/providers/i18n-provider";
-import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { pressTwice } from "@/testing/press-twice";
 import { router, Stack, usePathname } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
 // Observe the native alert boundary without replacing screen hooks.
@@ -207,10 +208,7 @@ test("at the limit, two quick taps on an open event open it once", async () => {
   const card = await screen.findByRole("button", { name: /^Party/ });
 
   // Both taps land before React draws the first one, as on a busy phone.
-  await act(async () => {
-    void fireEvent.press(card);
-    void fireEvent.press(card);
-  });
+  await pressTwice(card);
   await settle();
   expect(pathname()).toBe("/events/party");
 
