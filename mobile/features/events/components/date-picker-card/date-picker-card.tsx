@@ -126,13 +126,7 @@ export const DatePickerCard = ({
     <View>
       {edge ? <EdgePrint className="mb-2">{edge}</EdgePrint> : null}
       <View className="mb-3 mt-0.5 flex-row items-center justify-between gap-3">
-        <Display
-          variant="slip"
-          className="min-w-0 flex-1"
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.75}
-        >
+        <Display variant="slip" className="min-w-0 flex-1">
           {formatMonth(month)}
         </Display>
         <View className="shrink-0 flex-row gap-3">
