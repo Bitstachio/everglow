@@ -13,12 +13,21 @@ type DurationChoiceProps = {
   options: DurationValue[];
   selected: number | null;
   onSelect: (days: number) => void;
+  disabled?: boolean;
   /** "Photos kept until Sat, 14 Nov", once there is a date. */
   removed?: ReactNode;
 };
 
 /** Film: how long people can add photos, and when the photos go. */
-export const DurationChoice = ({ heading, unit, options, selected, onSelect, removed }: DurationChoiceProps) => (
+export const DurationChoice = ({
+  heading,
+  unit,
+  options,
+  selected,
+  onSelect,
+  disabled = false,
+  removed,
+}: DurationChoiceProps) => (
   <View>
     <EdgePrint className="mb-2.5" numberOfLines={1} adjustsFontSizeToFit>
       {heading}
@@ -31,6 +40,7 @@ export const DurationChoice = ({ heading, unit, options, selected, onSelect, rem
           name={option.name}
           label={unit}
           selected={option.days === selected}
+          disabled={disabled}
           accessibilityLabel={option.accessibilityLabel}
           onPress={() => onSelect(option.days)}
         />
