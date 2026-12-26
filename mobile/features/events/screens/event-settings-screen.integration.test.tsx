@@ -235,6 +235,12 @@ test("open: date and film are locked and explain why", async () => {
   expect(screen.getByLabelText(`When, ${formatDate(event.date)} · locked`)).toBeOnTheScreen();
   expect(screen.getByLabelText("Duration, 30 days · locked")).toBeOnTheScreen();
   expect(screen.getByText(/locked once the event opens/)).toBeOnTheScreen();
+  // Right under the rows it explains, before the ways to end or delete the event.
+  const page = JSON.stringify(screen.toJSON());
+  expect(page.indexOf("locked once the event opens")).toBeGreaterThan(page.indexOf('"Invites'));
+  expect(page.indexOf("locked once the event opens")).toBeLessThan(page.indexOf('"End event now'));
+  // Delete has to wait until it closes.
+  expect(screen.getByText("Delete the event")).toHaveProp("className", expect.stringContaining("text-edge"));
 });
 
 test("name opens in a sheet over settings and saves there", async () => {
@@ -596,6 +602,11 @@ describe("a closed roll", () => {
     expect(screen.queryByRole("button", { name: "End event now" })).toBeNull();
   });
 
+  test("Delete is red now that it can be used", async () => {
+    await renderScreen(closed());
+    expect(await screen.findByText("Delete the event")).toHaveProp("className", expect.stringContaining("text-pencil"));
+  });
+
   test("with open reports, Delete says so and opens them", async () => {
     await renderScreen(closed(), [buildParticipant()], [memberReport("r-1", "user-2"), memberReport("r-2", "user-3")]);
     const user = userEvent.setup();
@@ -629,6 +640,7 @@ describe("a closed roll", () => {
     await renderScreen({ ...closed(), status: "UNDER_REVIEW" });
     const row = await screen.findByLabelText("Delete the event, Under review");
     expect(row).toBeDisabled();
+    expect(screen.getByText("Delete the event")).toHaveProp("className", expect.stringContaining("text-edge"));
     expect(screen.queryByRole("button", { name: /^Delete the event/ })).toBeNull();
   });
 

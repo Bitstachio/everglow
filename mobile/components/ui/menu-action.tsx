@@ -10,6 +10,8 @@ type MenuActionProps = {
   /** What waits for the person there, after the label and in yellow: "1 to check". */
   toDo?: string;
   onPress: () => void;
+  /** Can't be undone, such as Delete the event: the row is red, unless a `reason` says it has to wait. */
+  danger?: boolean;
   /** Why it doesn't do what it says yet, under the label, which dims. */
   reason?: string;
   /** The reason is something for the person to do: it's yellow. */
@@ -20,12 +22,15 @@ type MenuActionProps = {
   testID?: string;
 };
 
+const TONE_CLASSES = { edge: "text-edge", pencil: "text-pencil", text: "text-text" };
+
 /** One action in a menu sheet: its label in tracked mono caps, its icon on the right, ruled above. */
 export const MenuAction = ({
   label,
   icon,
   toDo,
   onPress,
+  danger = false,
   reason,
   reasonNeedsYou = false,
   disabled = false,
@@ -33,7 +38,7 @@ export const MenuAction = ({
   testID,
 }: MenuActionProps) => {
   // Gray means it can't be used, so nothing but a reason to wait dims a row.
-  const dim = reason !== undefined;
+  const tone = reason !== undefined ? "edge" : danger ? "pencil" : "text";
   const name = toDo ? `${label} · ${toDo}` : label;
   return (
     <Pressable
@@ -49,10 +54,7 @@ export const MenuAction = ({
       )}
     >
       <View className="flex-1 gap-1">
-        <Text
-          numberOfLines={1}
-          className={cn("font-mono-semibold uppercase text-text-button", dim ? "text-edge" : "text-text")}
-        >
+        <Text numberOfLines={1} className={cn("font-mono-semibold uppercase text-text-button", TONE_CLASSES[tone])}>
           {label}
           {toDo ? (
             <>
@@ -65,7 +67,7 @@ export const MenuAction = ({
           <Text className={cn("font-sans text-body", reasonNeedsYou ? "text-attention" : "text-text-2")}>{reason}</Text>
         ) : null}
       </View>
-      <AppIcon icon={icon} size="sm" color={dim ? colorTokens.edge : colorTokens.text} />
+      <AppIcon icon={icon} size="sm" color={colorTokens[tone]} />
     </Pressable>
   );
 };

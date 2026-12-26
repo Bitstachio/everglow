@@ -126,7 +126,10 @@ test("blocking says that an organizer still sees the other's photos, not that bo
   await renderScreen();
   const user = userEvent.setup();
   await user.press(await screen.findByRole("button", { name: /Grace Hopper/ }));
-  await user.press(await screen.findByRole("button", { name: "Block" }));
+  const block = await screen.findByRole("button", { name: "Block" });
+  // It works, so it isn't gray.
+  expect(within(block).getByText("Block")).toHaveProp("className", expect.not.stringContaining("text-edge"));
+  await user.press(block);
 
   expect(screen.getByRole("header", { name: "You won’t see each other’s photos." })).toBeOnTheScreen();
   expect(

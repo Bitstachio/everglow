@@ -109,7 +109,14 @@ export const useEventSettingsScreen = () => {
     deleteEvent.reset();
     setDeleteVisible(true);
   };
-  const deleteRow: { value?: string; needsYou?: boolean; disabled?: boolean; onPress?: () => void } = !isClosed
+  // `ready`: a tap asks to delete, instead of the row saying what it waits for.
+  const deleteRow: {
+    ready?: boolean;
+    value?: string;
+    needsYou?: boolean;
+    disabled?: boolean;
+    onPress?: () => void;
+  } = !isClosed
     ? { value: t("event:settings.deleteAfter"), disabled: true }
     : deleteWaits
       ? {
@@ -122,7 +129,7 @@ export const useEventSettingsScreen = () => {
               }
             : undefined,
         }
-      : { onPress: openDelete };
+      : { ready: true, onPress: openDelete };
 
   // The calendar counts in the event's days: today is the day it is there.
   const now = calendarDayIn(new Date(), event?.timezone);

@@ -65,6 +65,7 @@ export const EventMenu = ({
           testID: "event-menu-delete",
           label: t("menuSheet.delete"),
           icon: Trash,
+          danger: true,
           reason: deleteWaits?.reason,
           reasonNeedsYou: deleteWaits?.needsYou,
           disabled: deleteWaits !== null && !deleteWaits.opensReports,
