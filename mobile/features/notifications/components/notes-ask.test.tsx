@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { renderWithI18n } from "@/testing/render";
 import { requestNotificationPermission } from "../lib/notification-permission";
 import { NOTES_OFFER_AGAIN_AFTER_MS } from "../lib/notes-offer";
@@ -19,9 +19,14 @@ jest.mock("expo-file-system", () => ({
     };
   }),
 }));
+const mockBottomSheet = jest.fn(
+  ({ visible, children }: { visible: boolean; onClosed?: () => void; children: React.ReactNode }) =>
+    visible ? children : null,
+);
 // The sheet's own animation is tested with it; here only what it holds matters.
 jest.mock("@/components/ui/bottom-sheet/bottom-sheet", () => ({
-  BottomSheet: ({ visible, children }: { visible: boolean; children: React.ReactNode }) => (visible ? children : null),
+  BottomSheet: (props: { visible: boolean; onClosed?: () => void; children: React.ReactNode }) =>
+    mockBottomSheet(props),
 }));
 jest.mock("../lib/push", () => ({ readPushPermission: jest.fn() }));
 jest.mock("../lib/notification-permission", () => ({ requestNotificationPermission: jest.fn() }));
@@ -42,6 +47,14 @@ const renderAsk = (props: Partial<React.ComponentProps<typeof NotesAsk>> = {}) =
   renderWithI18n(<NotesAsk justJoined edge={EDGE} {...props} />);
 
 const question = () => screen.queryByText("Want a reminder before photos are removed?");
+
+/** Finish the sheet's exit animation / native modal dismiss. */
+const finishClose = async () => {
+  const onClosed = mockBottomSheet.mock.calls.at(-1)?.[0]?.onClosed;
+  await act(async () => {
+    onClosed?.();
+  });
+};
 
 /** Let the permission check settle before looking for nothing. */
 const settle = async () => {
@@ -70,17 +83,23 @@ describe("NotesAsk (06.6)", () => {
     expect(screen.getByText(EDGE)).toBeTruthy();
   });
 
-  it("turns notes on with the system prompt, and closes", async () => {
+  it("turns notes on with the system prompt after the sheet has closed", async () => {
     const onVisibleChange = jest.fn();
     await renderAsk({ onVisibleChange });
     await waitFor(() => expect(question()).toBeTruthy());
 
     await fireEvent.press(screen.getByText("Turn on notifications"));
 
-    expect(requestPermission).toHaveBeenCalled();
-    await waitFor(() => expect(question()).toBeNull());
+    expect(question()).toBeNull();
     expect(onVisibleChange).toHaveBeenLastCalledWith(false);
+    expect(requestPermission).not.toHaveBeenCalled();
     expect(mockFiles.has(NOT_NOW)).toBe(false);
+
+    await finishClose();
+    await waitFor(() => expect(requestPermission).toHaveBeenCalledTimes(1));
+
+    await finishClose();
+    expect(requestPermission).toHaveBeenCalledTimes(1);
   });
 
   it("never asks again once the system has, even when it still could", async () => {
@@ -89,6 +108,8 @@ describe("NotesAsk (06.6)", () => {
     await waitFor(() => expect(question()).toBeTruthy());
     await fireEvent.press(screen.getByText("Turn on notifications"));
     await waitFor(() => expect(question()).toBeNull());
+    await finishClose();
+    await waitFor(() => expect(requestPermission).toHaveBeenCalledTimes(1));
     await unmount();
     readPermission.mockClear();
 
@@ -107,6 +128,41 @@ describe("NotesAsk (06.6)", () => {
     await fireEvent.press(screen.getByText("Turn on notifications"));
 
     await waitFor(() => expect(question()).toBeNull());
+    await finishClose();
+    await waitFor(() => expect(requestPermission).toHaveBeenCalledTimes(1));
+  });
+
+  it("waits to open while suppressed and opens once unsuppressed", async () => {
+    const onVisibleChange = jest.fn();
+    const { rerender } = await renderAsk({ suppressed: true, onVisibleChange });
+
+    await settle();
+    expect(question()).toBeNull();
+    expect(onVisibleChange).not.toHaveBeenCalled();
+
+    await rerender(<NotesAsk justJoined={false} edge={null} suppressed={false} onVisibleChange={onVisibleChange} />);
+
+    await waitFor(() => expect(question()).toBeTruthy());
+    expect(screen.getByText(EDGE)).toBeTruthy();
+    expect(onVisibleChange).toHaveBeenLastCalledWith(true);
+  });
+
+  it("hides while suppressed without triggering the system prompt, then reopens", async () => {
+    const onVisibleChange = jest.fn();
+    const { rerender } = await renderAsk({ onVisibleChange });
+    await waitFor(() => expect(question()).toBeTruthy());
+
+    await rerender(<NotesAsk justJoined edge={EDGE} suppressed onVisibleChange={onVisibleChange} />);
+
+    expect(question()).toBeNull();
+    expect(onVisibleChange).toHaveBeenLastCalledWith(false);
+    await finishClose();
+    expect(requestPermission).not.toHaveBeenCalled();
+
+    await rerender(<NotesAsk justJoined edge={EDGE} suppressed={false} onVisibleChange={onVisibleChange} />);
+
+    expect(question()).toBeTruthy();
+    expect(onVisibleChange).toHaveBeenLastCalledWith(true);
   });
 
   it("Not now closes it without the system prompt, and remembers when", async () => {

@@ -908,6 +908,29 @@ describe("arriving from an envelope (06.6, 06.7)", () => {
     expect(screen.queryByRole("alert")).not.toBeOnTheScreen();
   });
 
+  test("waits to ask about notes while another sheet is open, then asks once it closes", async () => {
+    const permission = deferred<"undetermined">();
+    mockReadPushPermission.mockReturnValue(permission.promise);
+    mockUser = { id: "user-2" };
+    mockParams = { id: "event-1", arrival: "joined", place: "2" };
+    await renderScreen({ participants: [organizer, participant], photos: oneFrame });
+
+    const user = userEvent.setup();
+    await user.press(await screen.findByTestId("event-menu-button"));
+    expect(await screen.findByText("Report this event")).toBeOnTheScreen();
+
+    await act(async () => {
+      permission.resolve("undetermined");
+      await permission.promise;
+    });
+    expect(screen.queryByText("Want a reminder before photos are removed?")).not.toBeOnTheScreen();
+
+    const [scrim] = screen.getAllByRole("button", { name: "Dismiss" });
+    await user.press(scrim);
+
+    expect(await screen.findByText("Want a reminder before photos are removed?")).toBeOnTheScreen();
+  });
+
   test("says you were already on it", async () => {
     mockParams = { id: "event-1", arrival: "already" };
     await renderScreen({ photos: oneFrame });
