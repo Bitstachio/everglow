@@ -369,19 +369,6 @@ test("while Continue is saving, typing in either field is ignored and the terms 
   expect(mockCompleteOnboarding).not.toHaveBeenCalled();
 });
 
-test("while saving, suggested usernames cannot be picked", async () => {
-  mockIsLoading = true;
-  mockAvailability.mockReturnValue(
-    state({ status: "unavailable", username: "maya", reason: "TAKEN", suggestions: ["maya.chen", "mayachen"] }),
-  );
-  await renderStep("maya");
-
-  const chip = screen.getByRole("button", { name: "Use @maya.chen" });
-  expect(chip).toBeDisabled();
-  await fireEvent.press(chip);
-  expect(screen.getByLabelText("Username")).toHaveDisplayValue("maya");
-});
-
 test("the username field uses the done key and submits once the form is ready", async () => {
   const user = userEvent.setup();
   mockAvailability.mockReturnValue(state({ status: "available", username: "maya.chen", canSubmit: true }));

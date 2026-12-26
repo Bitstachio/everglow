@@ -138,7 +138,6 @@ const OnboardingDetailsScreen = () => {
                     suggestions={view.suggestions}
                     onPick={pickSuggestion}
                     pickLabel={(suggestion) => t("username.useSuggestion", { username: suggestion })}
-                    disabled={isLoading}
                   />
                 </View>
               ) : null}
