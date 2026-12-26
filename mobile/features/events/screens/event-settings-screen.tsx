@@ -109,8 +109,11 @@ const EventSettingsScreen = () => {
         earliest={when.earliest}
         latest={when.latest}
         windowFor={when.windowFor}
-        note={
+        noteFor={(day) => (
           <View>
+            {when.opensNow(day) ? (
+              <Text className="mb-1.5 font-sans text-body text-text">{t("event:settings.editWhen.opensNow")}</Text>
+            ) : null}
             {when.people ? <Text className="font-sans text-body text-text-2">{when.people}</Text> : null}
             {when.error ? (
               <Text accessibilityRole="alert" className="mt-1.5 font-sans text-body text-pencil">
@@ -118,7 +121,7 @@ const EventSettingsScreen = () => {
               </Text>
             ) : null}
           </View>
-        }
+        )}
         setLabel={when.setLabel}
         onSet={when.onSet}
         isSetting={when.isSetting}

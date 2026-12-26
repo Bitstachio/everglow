@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import Share from "react-native-share";
 import { getErrorMessage } from "@/lib/api/errors";
 import { tick } from "@/lib/haptics";
+import { keepScreenOn } from "@/lib/keep-screen-on";
 import { readAllGalleryPhotos, type SignedPhoto } from "../api/gallery";
 import { useRefreshEventAfterUpload } from "../api/mutations";
 import { useDeletePhotosMutation, useRefusedWhileAway } from "../api/photo-deletes";
@@ -219,6 +220,7 @@ export const useEventGallery = ({
     const photos = byId(pending);
     setProgress({ kind: "save", done: 0, total: photos.length });
     let tried = 0;
+    const letSleep = keepScreenOn();
     for (const item of photos) {
       if (!task.active()) {
         // Stopped: what wasn't tried stays unsaved.
@@ -237,6 +239,7 @@ export const useEventGallery = ({
       }
       if (task.active()) setProgress({ kind: "save", done: tried, total: photos.length });
     }
+    letSleep();
     if (task.scopeGone()) return;
     const stopped = !task.active();
     markGone(gone);
@@ -278,6 +281,7 @@ export const useEventGallery = ({
     const photos = byId(ids);
     let gone = 0;
     setProgress({ kind: "share", done: 0, total: photos.length });
+    // Not while the share sheet is open: that waits for a tap.
     const files = await prepareSharedPhotos(photos, {
       signal: task.signal,
       onProgress: (done) => {
@@ -290,7 +294,7 @@ export const useEventGallery = ({
         markGone([id]);
         unmark([id]);
       },
-    });
+    }).finally(keepScreenOn());
     if (!task.active()) return;
     if (!files.length) return showNotice(t("result.gone", { count: gone }));
     const { success } = await Share.open({

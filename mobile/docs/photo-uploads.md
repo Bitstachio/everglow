@@ -138,8 +138,23 @@ These are platform references, not claims about another app's internals.
 - The room check uses the roll as last loaded, minus what the tray already
   holds; the API stays the authority when the files are minted.
 
+## Screen
+
+The screen stays on while photos upload, are picked and copied into the app,
+save to the phone or are prepared for sharing (`lib/keep-screen-on.ts`): a
+locked phone pauses the app, and only the PUTs already started go on. It can
+turn off again when the work ends, fails or is stopped, while photos wait for
+Retry, and in all of this work while the phone is offline: iOS keeps a started
+PUT waiting for the connection instead of failing it. Once back online, the
+work holds the screen again. iOS downloads iCloud photos before the picker
+answers, so there it also stays on while the picker is open.
+
 ## Failures and cancellation
 
+- An open event's card, on Home and on New event's limit page, says "20 photos
+  not uploaded" while photos need attention or wait for a connection. It says
+  nothing while they upload, and nothing on a closed event, whose page has no
+  uploads to open.
 - Each tray row shows a small square film thumbnail with Developed, Developing
   or why it didn't take on the right (`docs/voice.md`). The tray is a
   `FlatList`, so only rows on screen mount; a local file is decoded at the

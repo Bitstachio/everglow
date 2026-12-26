@@ -1,4 +1,5 @@
 import { onAccountCleared, type AccountClearedReason } from "@/lib/account-cleared";
+import { keepScreenOn } from "@/lib/keep-screen-on";
 import NetInfo from "@react-native-community/netinfo";
 import { useSyncExternalStore } from "react";
 import { retainCompletedQueueRows } from "./upload-queue-session";
@@ -243,6 +244,7 @@ const run = async (eventId: string) => {
   requestControllers.set(eventId, requests);
   const isCurrent = () => controllers.get(eventId) === controller;
   setQueue(eventId, (queue) => ({ ...queue, running: true }));
+  const letSleep = keepScreenOn();
 
   try {
     for (;;) {
@@ -294,6 +296,7 @@ const run = async (eventId: string) => {
       );
     }
   } finally {
+    letSleep();
     // A cleared account's run must never settle, restart or overwrite a later run.
     if (!isCurrent()) return;
     let refreshed = false;

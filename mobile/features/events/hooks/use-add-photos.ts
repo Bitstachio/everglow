@@ -3,6 +3,7 @@ import * as ImagePicker from "expo-image-picker";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getErrorMessage } from "@/lib/api/errors";
+import { keepScreenOn } from "@/lib/keep-screen-on";
 import { useRefreshEventAfterUpload } from "../api/mutations";
 import type { EventPhotoFile } from "../api/upload-event-photos";
 import {
@@ -116,7 +117,7 @@ export const useAddPhotos = ({
       showNotice(t("queue.full"));
       return;
     }
-    const retained = await retainUploadFiles(userId, items);
+    const retained = await retainUploadFiles(userId, items).finally(keepScreenOn());
     if (!ownsUploadQueues(userId)) {
       retained.forEach((item) => releaseUploadFile(userId, item.uri));
       return;
@@ -128,7 +129,8 @@ export const useAddPhotos = ({
   const pickPhotos = async () => {
     if (!eventId) return;
     setPreparing(true);
-    const result = await ImagePicker.launchImageLibraryAsync(PICKER_OPTIONS);
+    // Also while iOS copies or downloads what was picked, which it does before answering.
+    const result = await ImagePicker.launchImageLibraryAsync(PICKER_OPTIONS).finally(keepScreenOn());
     if (result.canceled || !result.assets?.length) return;
 
     const picked: PickedFile[] = result.assets.map((asset) => ({
