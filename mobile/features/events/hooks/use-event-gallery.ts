@@ -123,6 +123,12 @@ export const useEventGallery = ({
   // The grid's tiles render again only when what they're given changes.
   const visibleFrames = useMemo(() => frames.filter((frame) => !deleted.has(frame.photo.id)), [frames, deleted]);
   const openFrame = (enabled && visibleFrames.find((frame) => frame.photo.id === openId)) || null;
+  const visibleId = openFrame?.photo.id ?? null;
+  const [previousVisibleId, setPreviousVisibleId] = useState(visibleId);
+  if (previousVisibleId !== visibleId) {
+    setPreviousVisibleId(visibleId);
+    if (previousVisibleId === openId && !openFrame) setOpenId(null);
+  }
   const selectedPhotos = enabled && marked ? marked.filter((photo) => !deleted.has(photo.id)) : [];
   const selectedIds = new Set(selectedPhotos.map((photo) => photo.id));
   // The same object until one of them changes: every tile is given it.
