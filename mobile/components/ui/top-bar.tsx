@@ -1,4 +1,5 @@
 import { AppIcon } from "@/components/ui/app-icon";
+import { MaxTextScale } from "@/constants/text-scale";
 import { colorTokens } from "@/theme/tokens";
 import { CaretLeft, X } from "phosphor-react-native";
 import { useState, type ReactNode } from "react";
@@ -74,6 +75,7 @@ export const TopBar = ({ title, left, right, tone = "ground" }: TopBarProps) => 
         <EdgePrint
           accessibilityRole="header"
           numberOfLines={1}
+          maxFontSizeMultiplier={MaxTextScale.bar}
           tone={tone === "paper" ? "paper" : "edge"}
           className="min-w-0 flex-1 text-center"
         >
