@@ -30,16 +30,22 @@ export const memberRole = ({ accessLevel }: Pick<EventResponseDto, "accessLevel"
   return accessLevel === "VIEWER" ? "viewer" : "participant";
 };
 
-/** Moderation comes first: a held roll says so whatever its gallery is doing. */
+export type EventStatus = Exclude<EventStage, "empty">;
+
+/** What an event says it is, on Home, in settings and on its page. Moderation comes first. */
+export const eventStatus = (event: Pick<EventResponseDto, "status" | "galleryState">): EventStatus => {
+  if (event.status === "SUSPENDED") return "suspended";
+  if (event.galleryState === "CLOSED") return "closed";
+  if (event.status === "UNDER_REVIEW") return "underReview";
+  return event.galleryState === "UPCOMING" ? "upcoming" : "open";
+};
+
 export const eventStage = (
   event: Pick<EventResponseDto, "status" | "galleryState">,
   frameCount: number,
 ): EventStage => {
-  if (event.status === "SUSPENDED") return "suspended";
-  if (event.galleryState === "CLOSED") return "closed";
-  if (event.status === "UNDER_REVIEW") return "underReview";
-  if (event.galleryState === "UPCOMING") return "upcoming";
-  return frameCount === 0 ? "empty" : "open";
+  const status = eventStatus(event);
+  return status === "open" && frameCount === 0 ? "empty" : status;
 };
 
 /** How long until something happens, in the largest unit that reads well. */
