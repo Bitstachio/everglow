@@ -179,6 +179,30 @@ const renderFailing = async (error: unknown) => {
   );
 };
 
+test("End early can be left while it loads and clears the safe area", async () => {
+  const safeArea = jest.requireMock<{
+    useSafeAreaInsets: () => { top: number; bottom: number; left: number; right: number };
+  }>("react-native-safe-area-context");
+  const insets = jest.spyOn(safeArea, "useSafeAreaInsets").mockReturnValue({ top: 47, bottom: 34, left: 0, right: 0 });
+  try {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    clients.push(client);
+    mockFindOne.mockReturnValue(new Promise(() => {}));
+    await render(
+      <QueryClientProvider client={client}>
+        <EndEarlyScreen />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByTestId("screen-state-loading")).toBeOnTheScreen();
+    expect(screen.root).toHaveStyle({ paddingTop: 47, paddingBottom: 34 });
+    await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
+    expect(mockBack).toHaveBeenCalledTimes(1);
+  } finally {
+    insets.mockRestore();
+  }
+});
+
 test("an event that fails to load says so in place and retries, instead of going back", async () => {
   await renderFailing(createApiError("Server error", { status: 500 }));
 

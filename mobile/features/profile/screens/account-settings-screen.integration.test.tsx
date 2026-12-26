@@ -16,14 +16,18 @@ const mockSessionStillValid = jest.fn();
 const mockEndExpiredSession = jest.fn();
 const mockReplace = jest.fn();
 const mockNavigate = jest.fn();
+const mockBack = jest.fn();
+const mockCanGoBack = jest.fn();
 let mockAuth0Sub: string | undefined = "auth0|user-1";
-const mockUser = {
+const defaultUser = {
   id: "user-1",
   isOnboarded: true,
   details: { name: "Ada Lovelace", username: "ada.lovelace" },
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",
 };
+let mockUser: typeof defaultUser | null = defaultUser;
+let mockAuthLoading = false;
 
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
 jest.mock("@/lib/api/generated", () => ({
@@ -55,7 +59,7 @@ jest.mock("@/context/auth-context", () => ({
     identity: mockAuth0Sub ? { sub: mockAuth0Sub, email: "ada@example.com" } : null,
     logout: jest.fn(),
     endExpiredSession: () => mockEndExpiredSession(),
-    isLoading: false,
+    isLoading: mockAuthLoading,
     isSuspended: false,
     updateUser: jest.fn(),
   }),
@@ -70,6 +74,8 @@ jest.mock("@/lib/auth0-identity", () => ({
 }));
 jest.mock("expo-router", () => ({
   router: {
+    back: (...args: unknown[]) => mockBack(...args),
+    canGoBack: () => mockCanGoBack(),
     navigate: (...args: unknown[]) => mockNavigate(...args),
     replace: (...args: unknown[]) => mockReplace(...args),
   },
@@ -102,6 +108,9 @@ const renderScreen = async () => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockAuth0Sub = "auth0|user-1";
+  mockUser = defaultUser;
+  mockAuthLoading = false;
+  mockCanGoBack.mockReturnValue(true);
   mockCreateTicket.mockResolvedValue({
     data: { data: { ticketUrl: "https://auth0.example/ticket" }, meta: {} },
   });
@@ -169,4 +178,13 @@ test("ticket failures surface an alert without opening the browser", async () =>
     expect(alert).toHaveBeenCalledWith("Could not change password", "Please try again.");
   });
   expect(mockOpenTicket).not.toHaveBeenCalled();
+});
+
+test("Account settings can be left while loading", async () => {
+  mockAuthLoading = true;
+  await renderScreen();
+
+  expect(screen.getByTestId("screen-state-loading")).toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
+  expect(mockBack).toHaveBeenCalledTimes(1);
 });

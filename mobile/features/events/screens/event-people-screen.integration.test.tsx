@@ -189,6 +189,16 @@ test("a closed gallery hides Invite on People", async () => {
   expect(screen.queryByRole("button", { name: "Invite" })).not.toBeOnTheScreen();
 });
 
+test("People can be left while it loads", async () => {
+  mockFindOne.mockReturnValue(new Promise(() => {}));
+  mockGetParticipants.mockReturnValue(new Promise(() => {}));
+  await renderScreen();
+
+  expect(screen.getByTestId("screen-state-loading")).toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
+  expect(mockBack).toHaveBeenCalledTimes(1);
+});
+
 test("People that fail to load say so in place and retry", async () => {
   mockFindOne.mockRejectedValue(createApiError("Server error", { status: 500 }));
   await renderScreen();

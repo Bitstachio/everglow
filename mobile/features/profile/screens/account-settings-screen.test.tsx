@@ -92,6 +92,7 @@ const renderScreen = () =>
 beforeEach(() => {
   jest.clearAllMocks();
   mockScreen.user = { id: "user-1" };
+  mockScreen.isLoading = false;
   mockScreen.isChangingPassword = false;
   mockScreen.signOutVisible = false;
   mockScreen.edit.avatarCrop.photo = null;
@@ -161,6 +162,14 @@ test("Password waits while Auth0's page opens", async () => {
   mockScreen.isChangingPassword = true;
   await renderScreen();
   expect(screen.getByRole("button", { name: "Password, Opening…" })).toBeDisabled();
+});
+
+test("while loading, Back leaves the screen", async () => {
+  mockScreen.isLoading = true;
+  await renderScreen();
+  expect(screen.getByTestId("screen-state-loading")).toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
+  expect(mockScreen.onBack).toHaveBeenCalledTimes(1);
 });
 
 test("the sign-out slip names the account and says nothing is lost", async () => {
