@@ -15,13 +15,18 @@ import { useJoinInviteScreen, type JoinRefusal } from "../hooks/use-join-invite-
 /** The ring drawn around the seal's words, the same one every time. */
 const SEAL_SEED = 3;
 
-type RefusalFacts = { organizer: string | null; memberLimit: number | null; closedOn: string | null };
+type RefusalFacts = {
+  organizer: string | null;
+  memberLimit: number | null;
+  closedOn: string | null;
+  neverOpened: boolean;
+};
 
 /** Why a returned invite doesn't let them in: the reason on its stamp, and one message. */
 const refusalCopy = (
   t: TFunction<"join">,
   refusal: JoinRefusal,
-  { organizer, memberLimit, closedOn }: RefusalFacts,
+  { organizer, memberLimit, closedOn, neverOpened }: RefusalFacts,
 ): { stamp: string; message: string } => {
   switch (refusal) {
     case "EVENT_MEMBER_LIMIT_REACHED":
@@ -40,7 +45,9 @@ const refusalCopy = (
     case "EVENT_GALLERY_CLOSED":
       return {
         stamp: t("refused.closed.stamp"),
-        message: closedOn ? t("refused.closed.body", { date: closedOn }) : t("refused.closed.bodyNoDate"),
+        message: !closedOn
+          ? t("refused.closed.bodyNoDate")
+          : t(neverOpened ? "refused.closed.bodyNeverOpened" : "refused.closed.body", { date: closedOn }),
       };
     case "EVENT_UNDER_REVIEW":
       return { stamp: t("refused.onHold.stamp"), message: t("refused.onHold.body") };
@@ -77,6 +84,7 @@ const JoinInviteScreen = () => {
     organizer,
     memberLimit,
     closedOn,
+    neverOpened,
     loadFailure,
     retryingLoad,
     isJoining,
@@ -94,7 +102,7 @@ const JoinInviteScreen = () => {
   } = useJoinInviteScreen();
 
   const isViewerInvite = invite?.admits === "viewer";
-  const refused = refusal ? refusalCopy(t, refusal, { organizer, memberLimit, closedOn }) : null;
+  const refused = refusal ? refusalCopy(t, refusal, { organizer, memberLimit, closedOn, neverOpened }) : null;
   const organizerName = organizer ?? t("open.theOrganizer");
   const named = invite ?? publicInvite;
   // An invite that doesn't open, or leads to a suspended event, has no name to print.
@@ -189,7 +197,7 @@ const JoinInviteScreen = () => {
           leadName={!refused}
           from={publicInvite?.from}
           startsAt={named?.startsAt}
-          pickUpBy={publicInvite ? undefined : (invite?.pickUpBy ?? "")}
+          pickUpBy={publicInvite || neverOpened ? undefined : (invite?.pickUpBy ?? "")}
           stampAt={refused ? "middle" : "corner"}
           stamp={
             refused ? (
