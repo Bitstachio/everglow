@@ -234,7 +234,7 @@ test("keeps a frame that didn't take, and retries it", async () => {
   await flush();
 
   expect(getQueue("event-1").items).toEqual([inQueue("a", { kind: "failed", reason: "connection" })]);
-  expect(summarizeQueue(getQueue("event-1"))).toMatchObject({ retryable: 1, offline: 1 });
+  expect(summarizeQueue(getQueue("event-1"))).toMatchObject({ retryable: 1, lostConnection: 1 });
 
   retryQueue("event-1");
   await flush();

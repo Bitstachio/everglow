@@ -12,8 +12,8 @@ export type UploadSummary = {
   inFlight: number;
   /** Failed for a reason retrying can fix. */
   retryable: number;
-  /** Of those, failed because the connection dropped. */
-  offline: number;
+  /** Of those, failed without an answer: no network, or Everglow or the login out of reach. */
+  lostConnection: number;
   noRoom: number;
   closed: number;
   rejected: number;
@@ -30,7 +30,7 @@ export const summarizeQueue = (queue: UploadQueue): UploadSummary => {
     inEvent: 0,
     inFlight: 0,
     retryable: 0,
-    offline: 0,
+    lostConnection: 0,
     noRoom: 0,
     closed: 0,
     rejected: 0,
@@ -53,7 +53,7 @@ export const summarizeQueue = (queue: UploadQueue): UploadSummary => {
     else if (status.reason === "closed") summary.closed += 1;
     else {
       summary.retryable += 1;
-      if (status.reason === "connection") summary.offline += 1;
+      if (status.reason === "connection") summary.lostConnection += 1;
     }
   }
   return summary;
