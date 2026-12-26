@@ -121,15 +121,24 @@ const InviteAnswer = ({ waitlist, token, result }: { waitlist: ReactNode } & Ret
   );
 };
 
+type InviteProps = {
+  waitlist: ReactNode;
+  /** The built file is titled as an invite, for chat apps, which don't run the page. */
+  startsAsInvite?: boolean;
+};
+
 /** What an invite link opens for someone without the app; on any other address, "page not found". */
-export const Invite = ({ waitlist }: { waitlist: ReactNode }) => {
+export const Invite = ({ waitlist, startsAsInvite = false }: InviteProps) => {
   const t = useTranslations("invite");
   const { token, result } = useInvite();
+  const isInvite = token === undefined ? startsAsInvite : token !== null;
 
   return (
     <>
-      {/* One file answers a wrong address and an older invite link, so its title waits for the address too. */}
-      {token === undefined ? null : <title>{token ? t("metadata.title") : t("notFound.title")}</title>}
+      {/* 404.html answers a wrong address and an older invite link, so it has no title until the address is read. */}
+      {token === undefined && !startsAsInvite ? null : (
+        <title>{isInvite ? t("metadata.title") : t("notFound.title")}</title>
+      )}
       <InviteAnswer waitlist={waitlist} token={token} result={result} />
     </>
   );

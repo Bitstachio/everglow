@@ -22,6 +22,8 @@ export const inviteMetadata = async (): Promise<Metadata> => {
       description: t("description"),
       image: { url: "/invite-preview.png", alt: t("imageAlt") },
     }),
+    // `Invite` writes the browser tab's title, since `/join` without a code isn't an invite.
+    title: null,
     ...PRIVATE,
   };
 };
@@ -30,7 +32,7 @@ export const inviteMetadata = async (): Promise<Metadata> => {
 export const notFoundMetadata: Metadata = PRIVATE;
 
 /** The page an invite link opens for someone without the app. */
-export const InvitePage = async () => {
+export const InvitePage = async ({ startsAsInvite }: { startsAsInvite?: boolean }) => {
   setRequestLocale(defaultLocale);
   const { invite } = await getMessages({ locale: defaultLocale });
 
@@ -40,7 +42,7 @@ export const InvitePage = async () => {
         <BrandMark className="font-display mb-10 text-2xl leading-none font-semibold tracking-[-0.03em]">
           Everglow
         </BrandMark>
-        <Invite waitlist={<Waitlist />} />
+        <Invite waitlist={<Waitlist />} startsAsInvite={startsAsInvite} />
       </main>
     </NextIntlClientProvider>
   );
