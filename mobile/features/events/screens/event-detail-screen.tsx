@@ -8,6 +8,7 @@ import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
 import { Spinner } from "@/components/ui/spinner";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
+import { MaxTextScale } from "@/constants/text-scale";
 import { useScreenReader } from "@/hooks/use-screen-reader";
 import { useDeferredValue, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -256,6 +257,7 @@ const EventDetailScreen = () => {
                   fullWidth={false}
                   variant="ghost"
                   className="-ml-2"
+                  maxFontSizeMultiplier={MaxTextScale.bar}
                   onPress={screen.onCancelSelection}
                   disabled={!!screen.busy}
                 />
@@ -266,6 +268,7 @@ const EventDetailScreen = () => {
                   fullWidth={false}
                   variant="ghost"
                   className="-mr-2"
+                  maxFontSizeMultiplier={MaxTextScale.bar}
                   // The word is short: this keeps 44 points for a finger, up and down as in every text button.
                   hitSlop={{ top: 3, bottom: 3, left: 8 }}
                   onPress={screen.onSelectAll}
