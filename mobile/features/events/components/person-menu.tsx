@@ -67,7 +67,7 @@ export const PersonMenu = ({
       {person.isBlockedByCaller ? (
         <MenuAction label={t("menu.unblockPerson")} icon={Prohibit} onPress={onUnblock} />
       ) : (
-        <MenuAction muted label={t("menu.blockPerson")} icon={Prohibit} onPress={onBlock} />
+        <MenuAction label={t("menu.blockPerson")} icon={Prohibit} onPress={onBlock} />
       )}
       {onRemove ? <MenuAction label={t("menu.remove")} icon={UserMinus} onPress={onRemove} /> : null}
     </View>

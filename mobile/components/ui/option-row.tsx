@@ -1,5 +1,6 @@
 import { cn } from "@/lib/cn";
 import { Pressable, Text, View, type PressableProps } from "react-native";
+import { FirstLineMark } from "./first-line-mark";
 
 type OptionRowProps = Omit<PressableProps, "children"> & {
   title: string;
@@ -41,13 +42,15 @@ export const OptionRow = ({
     )}
     {...props}
   >
-    <View
-      className={[
-        "mt-0.5 size-4.5 border-text",
-        multiple ? "rounded-sm" : "rounded-full",
-        selected ? (multiple ? "border-2 bg-text" : "border-5") : "border-2",
-      ].join(" ")}
-    />
+    <FirstLineMark beside={multiple ? "body" : "name"}>
+      <View
+        className={[
+          "size-4.5 border-text",
+          multiple ? "rounded-sm" : "rounded-full",
+          selected ? (multiple ? "border-2 bg-text" : "border-5") : "border-2",
+        ].join(" ")}
+      />
+    </FirstLineMark>
     <View className="flex-1 gap-0.5">
       {/* Radios are a short set of decisions (semibold name); checklists sit under a sheet title and stay body. */}
       <Text className={multiple ? "font-sans text-body text-text" : "font-sans-semibold text-name text-text"}>

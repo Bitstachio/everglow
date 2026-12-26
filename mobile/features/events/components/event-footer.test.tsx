@@ -1,6 +1,6 @@
 import "../testing/native-mocks";
 import { renderWithI18n } from "@/testing/render";
-import { screen, userEvent } from "@testing-library/react-native";
+import { screen, userEvent, within } from "@testing-library/react-native";
 import { MaxTextScale } from "@/constants/text-scale";
 import { EventFooter } from "./event-footer";
 
@@ -50,12 +50,15 @@ const goes = { title: "Invite", accessibilityLabel: "Invite people", onPress: je
 
 test("beside the round button the text stops growing, or the three would overlap", async () => {
   await renderWithI18n(<EventFooter bottomInset={0} {...shutter} save={save} right={goes} />);
-  for (const words of [save.title, "Invite", "▸"]) {
-    expect(screen.getByText(words, { includeHiddenElements: true })).toHaveProp(
-      "maxFontSizeMultiplier",
-      MaxTextScale.bar,
-    );
+  for (const words of [save.title, "Invite"]) {
+    expect(screen.getByText(words)).toHaveProp("maxFontSizeMultiplier", MaxTextScale.bar);
   }
+  // The drawn arrow takes its size from an empty letter, which has to stop with the word.
+  const arrow = within(screen.getByTestId("arrow-forward", { includeHiddenElements: true }));
+  expect(arrow.getByText("\u00a0", { normalizer: (text) => text, includeHiddenElements: true })).toHaveProp(
+    "maxFontSizeMultiplier",
+    MaxTextScale.bar,
+  );
 });
 
 test("an action alone in the footer grows with the phone's text size", async () => {

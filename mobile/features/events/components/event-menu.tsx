@@ -70,7 +70,7 @@ export const EventMenu = ({
           disabled: deleteWaits !== null && !deleteWaits.opensReports,
           onPress: deleteWaits?.opensReports && reports ? reports.onOpen : onDelete,
         },
-      canLeave && { muted: true, label: t("menuSheet.leave"), icon: SignOut, onPress: onLeave },
+      canLeave && { label: t("menuSheet.leave"), icon: SignOut, onPress: onLeave },
     ];
     return (
       <View testID="event-menu">
