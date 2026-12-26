@@ -1,4 +1,5 @@
 import { createApiError } from "@/lib/api/errors";
+import { deferred } from "../testing/fixtures";
 import {
   putEventPhoto,
   uploadEventPhotos,
@@ -64,6 +65,8 @@ beforeEach(() => {
   });
 });
 
+const flush = () => new Promise<void>((resolve) => setImmediate(() => resolve()));
+
 /** Each file's last update, by index. */
 const lastUpdates = (onFile: jest.Mock) => {
   const updates = new Map<number, EventPhotoUpdate>();
@@ -73,6 +76,10 @@ const lastUpdates = (onFile: jest.Mock) => {
 
 const mintedBatchSizes = () =>
   mockCreateUploadUrls.mock.calls.map(([request]) => (request as { body: { files: unknown[] } }).body.files.length);
+
+/** The ids of every confirm so far, one list a request. */
+const confirmed = () =>
+  mockConfirmUploads.mock.calls.map(([request]) => (request as { body: { photoIds: string[] } }).body.photoIds);
 
 test("uploads a large selection in batches of 20, one after another, and develops every file", async () => {
   const onFile = jest.fn();
@@ -86,8 +93,8 @@ test("uploads a large selection in batches of 20, one after another, and develop
     body: { files: Array.from({ length: 20 }, () => ({ contentType: "image/jpeg", sizeBytes: 3 })) },
     throwOnError: true,
   });
-  expect(mockConfirmUploads).toHaveBeenCalledTimes(3);
-  expect(mockConfirmUploads.mock.calls[2][0].body.photoIds).toHaveLength(5);
+  // Each photo is confirmed once.
+  expect(confirmed().flat().sort()).toEqual(Array.from({ length: 45 }, (_, index) => `photo-${index}`).sort());
   expect(lastUpdates(onFile)).toEqual(
     Array.from({ length: 45 }, (_, index) => ({ kind: "uploaded", photoId: `photo-${index}` })),
   );
@@ -130,7 +137,52 @@ test.each([
   expect(updates.slice(0, 20).every((update) => update.kind === "uploaded")).toBe(true);
   expect(updates.slice(20)).toEqual(Array.from({ length: 25 }, () => ({ kind: "failed", reason })));
   expect(mockCreateUploadUrls).toHaveBeenCalledTimes(2);
-  expect(mockConfirmUploads).toHaveBeenCalledTimes(1);
+  expect(confirmed().flat()).toHaveLength(20);
+});
+
+test("a photo is in the event once it has landed, while the rest are still sending", async () => {
+  const sending = photoFiles(20).map(() => deferred<unknown>());
+  put.mockImplementation(async (file) => {
+    await sending[Number(/\d+/.exec(file.uri)![0])]!.promise;
+  });
+  const onFile = jest.fn();
+
+  const run = uploadEventPhotos("event-1", photoFiles(20), { onFile, put });
+  await flush();
+  sending[2]!.resolve(undefined);
+  await flush();
+
+  expect(lastUpdates(onFile)[2]).toEqual({ kind: "uploaded", photoId: "photo-2" });
+  expect(confirmed()).toEqual([["photo-2"]]);
+  sending.forEach(({ resolve }) => resolve(undefined));
+  await expect(run).resolves.toEqual({ total: 20, uploaded: 20, error: null });
+});
+
+test("confirms one request at a time: what lands during one goes together in the next", async () => {
+  const first = deferred<unknown>();
+  mockConfirmUploads.mockImplementationOnce(async (request) => {
+    await first.promise;
+    return confirmAllReady(request);
+  });
+
+  const run = uploadEventPhotos("event-1", photoFiles(6), { put });
+  await flush();
+  expect(confirmed()).toEqual([["photo-0"]]);
+  first.resolve(undefined);
+  await run;
+
+  expect(confirmed()).toEqual([["photo-0"], ["photo-1", "photo-2", "photo-3", "photo-4", "photo-5"]]);
+});
+
+test("a confirm with no answer fails only its own photos when a later one works", async () => {
+  const lost = new TypeError("Network request failed");
+  mockConfirmUploads.mockRejectedValueOnce(lost).mockRejectedValueOnce(lost);
+  const onFile = jest.fn();
+
+  const result = await uploadEventPhotos("event-1", photoFiles(21), { onFile, put });
+
+  expect(result).toEqual({ total: 21, uploaded: 20, error: null });
+  expect(lastUpdates(onFile)[0]).toEqual({ kind: "failed", reason: "connection" });
 });
 
 test("retries a batch once after a storage reservation conflict", async () => {
@@ -251,9 +303,10 @@ test("fails a file refused at its PUT or confirm and carries on with the rest", 
   ]);
   expect(mockConfirmUploads).toHaveBeenCalledWith({
     path: { eventId: "event-1" },
-    body: { photoIds: ["photo-0", "photo-2", "photo-3"] },
+    body: { photoIds: ["photo-0"] },
     throwOnError: true,
   });
+  expect(confirmed().flat()).toEqual(["photo-0", "photo-2", "photo-3"]);
 });
 
 test("fails a file whose connection dropped as connection, so it can be retried", async () => {
@@ -292,7 +345,7 @@ test("retries a confirm whose response was lost, and counts the batch as failed 
     uploaded: 2,
     error: null,
   });
-  expect(mockConfirmUploads).toHaveBeenCalledTimes(2);
+  expect(confirmed()).toEqual([["photo-0"], ["photo-0"], ["photo-1"]]);
 
   mockConfirmUploads.mockReset().mockRejectedValue(new Error("Network unavailable"));
   await expect(uploadEventPhotos("event-1", photoFiles(2), { put })).resolves.toEqual({
@@ -485,7 +538,13 @@ describe("a photo the API refuses for good (PHOTO_REJECTED_MATCHES_REMOVED_IMAGE
   const refusal = () => createApiError("Can't be added", { status: 422, code: "PHOTO_REJECTED_MATCHES_REMOVED_IMAGE" });
 
   test("can't be added, while the rest of its batch develops", async () => {
+    // The second and third land while the first is being confirmed, so one request asks about both.
+    const first = deferred<unknown>();
     mockConfirmUploads
+      .mockImplementationOnce(async (request) => {
+        await first.promise;
+        return confirmAllReady(request);
+      })
       .mockRejectedValueOnce(refusal())
       .mockImplementationOnce(({ body }: { body: { photoIds: string[] } }) =>
         Promise.resolve({
@@ -499,11 +558,13 @@ describe("a photo the API refuses for good (PHOTO_REJECTED_MATCHES_REMOVED_IMAGE
       );
     const onFile = jest.fn();
 
-    const result = await uploadEventPhotos("event-1", photoFiles(3), { onFile, put });
+    const run = uploadEventPhotos("event-1", photoFiles(3), { onFile, put });
+    await flush();
+    first.resolve(undefined);
 
-    expect(result).toEqual({ total: 3, uploaded: 2, error: null });
+    await expect(run).resolves.toEqual({ total: 3, uploaded: 2, error: null });
     // The refusal left the rest pending; confirming again gave their verdicts.
-    expect(mockConfirmUploads).toHaveBeenCalledTimes(2);
+    expect(confirmed()).toEqual([["photo-0"], ["photo-1", "photo-2"], ["photo-1", "photo-2"]]);
     expect(lastUpdates(onFile)).toEqual([
       { kind: "uploaded", photoId: "photo-0" },
       { kind: "failed", reason: "cantAdd" },
@@ -541,7 +602,7 @@ describe("a photo the API refuses for good (PHOTO_REJECTED_MATCHES_REMOVED_IMAGE
 
 describe("a photo already on the roll (DUPLICATE)", () => {
   test("is on the roll as the frame kept, while the rest of its batch develops", async () => {
-    mockConfirmUploads.mockImplementationOnce(({ body }: { body: { photoIds: string[] } }) =>
+    mockConfirmUploads.mockImplementation(({ body }: { body: { photoIds: string[] } }) =>
       Promise.resolve({
         data: {
           data: body.photoIds.map((photoId) =>
@@ -563,7 +624,7 @@ describe("a photo already on the roll (DUPLICATE)", () => {
       { kind: "inEvent", photoId: "photo-0" },
       { kind: "uploaded", photoId: "photo-2" },
     ]);
-    expect(mockConfirmUploads).toHaveBeenCalledTimes(1);
+    expect(confirmed().flat()).toEqual(["photo-0", "photo-1", "photo-2"]);
   });
 
   test("is never minted and sent again when an interrupted upload is reconciled", async () => {
