@@ -405,6 +405,10 @@
       "emptyBody": "Clear or change filters to see the full gallery.",
       "clear": "Clear filters"
     },
+    "emptyViewer": {
+      "title": "No photos yet.",
+      "body": "You’re a viewer. An organizer can let you add photos."
+    },
     "more": "More",
     "share": "Share",
     "previous": "Previous photo",

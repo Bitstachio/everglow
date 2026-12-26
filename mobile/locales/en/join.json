@@ -40,7 +40,8 @@
       "other": "You’re in the event · {{place}}th"
     },
     "joinedNoPlace": "You’re in the event",
-    "already": "You’re already in this event"
+    "already": "You’re already in this event",
+    "alreadyViewer": "You’re in as a viewer. An organizer can let you add photos."
   },
   "notes": {
     "title": "Want a reminder before photos are removed?",

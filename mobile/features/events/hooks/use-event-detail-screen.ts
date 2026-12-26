@@ -134,8 +134,6 @@ export const useEventDetailScreen = () => {
   const whenInFront = useWhenInFront();
   const queue = useUploadQueue(eventId);
   const queueOnline = useQueueOnline();
-  // After joining, or opening an invite you're already on (06.6, 06.7).
-  const arrivalNote = useArrivalNote();
   // 06.6 asks about notes after a join, with the arrival note on its edge instead of under it.
   const [notesAskOpen, setNotesAskOpen] = useState(false);
 
@@ -213,6 +211,9 @@ export const useEventDetailScreen = () => {
   const stageFrameCount = eventPhotoCount(photos.length, event?.photoCount) + uploading.length;
   const stage = event ? eventStage(event, stageFrameCount) : "open";
   const leftBytes = event ? eventStorageLeftBytes(event) : null;
+  // After joining, or opening an invite you're already on (06.6, 06.7).
+  const takesPhotos = stage === "empty" || stage === "open" || stage === "upcoming";
+  const arrivalNote = useArrivalNote(role === "viewer" && takesPhotos);
   const isFull = leftBytes !== null && leftBytes <= 0 && (stage === "open" || stage === "empty");
 
   useEffect(() => {
