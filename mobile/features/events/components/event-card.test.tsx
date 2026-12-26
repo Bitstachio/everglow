@@ -192,7 +192,9 @@ describe("photos picked for the event that aren't in it", () => {
     await renderWithI18n(<EventCard event={event} now={NOW} savedAt="21:40" />);
     await pick(waitingItem("a"), waitingItem("b"));
     expect(screen.getByText("2 photos not uploaded")).toBeOnTheScreen();
-    expect(screen.getByLabelText("Lake weekend, as of 21:40, 2 photos not uploaded")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Lake weekend, as of 21:40" })).toHaveAccessibilityValue({
+      text: "2 photos not uploaded",
+    });
     await act(async () => removeFromQueue(event.id, "a"));
     expect(screen.getByText("1 photo not uploaded")).toBeOnTheScreen();
     await act(async () => retryQueue(event.id));

@@ -8,11 +8,11 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { describeTime } from "../lib/describe-time";
 import { formatEventDay } from "../lib/event-clock";
-import { useQueueOnline, useUploadQueue } from "../lib/upload-queue";
-import { notUploadedCount } from "../lib/upload-queue-view";
 import type { EventResponseDto } from "../types";
 import { getEventCoverCacheKey } from "./event-cover";
 import { ROLE_KEY } from "../lib/role-labels";
+import { useQueueOnline, useUploadQueue } from "../lib/upload-queue";
+import { notUploadedCount } from "../lib/upload-queue-view";
 
 type EventCardProps = {
   event: EventResponseDto;
@@ -99,11 +99,6 @@ export const EventCard = ({ event, onPress, now: clock, savedAt = null, showUnti
   const now = clock ?? new Date();
   const { t } = useTranslation(["home", "common"]);
   const closed = event.galleryState === "CLOSED";
-  const queue = useUploadQueue(event.id);
-  const online = useQueueOnline();
-  // Only an open event's page has the uploads, to send them from.
-  const notUploaded = event.galleryState === "OPEN" ? notUploadedCount(queue, online) : 0;
-  const notUploadedLine = notUploaded > 0 ? t("event.notUploaded", { count: notUploaded }) : null;
 
   const timeText = describeTime(t, event, now);
   const untilText = event.galleryClosesAt
@@ -119,16 +114,20 @@ export const EventCard = ({ event, onPress, now: clock, savedAt = null, showUnti
     .filter(Boolean)
     .join(" · ");
 
+  const queue = useUploadQueue(event.id);
+  const online = useQueueOnline();
+  // Only an open event's page has the uploads, to send them from.
+  const notUploaded = event.galleryState === "OPEN" ? notUploadedCount(queue, online) : 0;
+  const notUploadedLine = notUploaded > 0 ? t("event.notUploaded", { count: notUploaded }) : null;
+
   return (
     <Pressable
       testID="event-card"
       accessibilityRole="button"
-      accessibilityLabel={t("event.label", {
-        title: event.title,
-        status: [timingLine, notUploadedLine].filter(Boolean).join(", "),
-      })}
+      accessibilityLabel={t("event.label", { title: event.title, status: timingLine })}
       onPress={onPress}
       className="mx-5 overflow-hidden rounded-paper border border-line bg-sheet active:opacity-80"
+      accessibilityValue={notUploadedLine ? { text: notUploadedLine } : undefined}
     >
       {event.coverUrl ? <CardBackground coverUrl={event.coverUrl} event={event} /> : null}
       <View className="gap-2 p-4">
