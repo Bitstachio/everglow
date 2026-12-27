@@ -170,12 +170,12 @@ const privacy: LegalDocument = {
     },
     {
       id: "your-rights",
-      source: "docs/moderation.md (intro: PIPEDA, Quebec Law 25); EV-62; EV-203 (CCPA/CPRA)",
+      source: "docs/moderation.md (intro: PIPEDA, Quebec Law 25); docs/notifications.md §7; EV-62; EV-203 (CCPA/CPRA)",
       heading: "Your choices and rights",
       blocks: [
         {
           kind: "p",
-          text: `You can change your profile and notification preferences in the app or your device settings. You can also ask us for a copy of your personal information, to correct or delete it, or to withdraw consent. Email ${mailLink("privacy")} from the address you sign in with. We may need to verify your identity before acting, and we answer within 30 days (or the timeframe required by applicable law).`,
+          text: `You can change your profile in the app, and turn notifications off in your phone's settings. You can also ask us for a copy of your personal information, to correct or delete it, or to withdraw consent. Email ${mailLink("privacy")} from the address you sign in with. We may need to verify your identity before acting, and we answer within 30 days (or the timeframe required by applicable law).`,
         },
         {
           kind: "p",
