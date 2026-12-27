@@ -1,5 +1,6 @@
 import { EdgePrint } from "@/components/ui/edge-print";
 import { Circled } from "@/components/ui/circled";
+import { cn } from "@/lib/cn";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { useCenteredTime } from "./use-centered-time";
@@ -33,15 +34,22 @@ export const EventStatsBar = ({
   circleStock = false,
 }: EventStatsBarProps) => {
   const { stockRef, timeRef, peopleRef, shift, onLayout } = useCenteredTime();
+  const circled = circleTime || circleStock;
 
   return (
     <View testID="event-stats" className="mt-4 border-t border-b border-outline-soft bg-rebate">
-      <View className="min-h-12 flex-row flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 py-2">
+      <View
+        className={cn(
+          "min-h-12 flex-row flex-wrap items-center justify-between gap-x-3 px-5 py-2",
+          circled ? "gap-y-4" : "gap-y-2",
+        )}
+      >
+        {/* The padding is room for the ring, so it never touches what is beside it. */}
         <View
           ref={stockRef}
           testID="event-stats-stock"
           onLayout={onLayout}
-          className="max-w-full shrink-0"
+          className={cn("max-w-full shrink-0", circleStock && "py-1.5 pr-4")}
         >
           <Circled circled={circleStock} margin={RING_MARGIN} strokeWidth={2.5} seed={5}>
             <EdgePrint>{stock}</EdgePrint>
@@ -51,7 +59,7 @@ export const EventStatsBar = ({
           ref={timeRef}
           testID="event-stats-time"
           onLayout={onLayout}
-          className="max-w-full shrink-0"
+          className={cn("max-w-full shrink-0", circleTime && "px-2 py-1.5")}
           style={{ transform: [{ translateX: shift }] }}
         >
           <Circled circled={circleTime} margin={RING_MARGIN} strokeWidth={2.5} seed={7}>

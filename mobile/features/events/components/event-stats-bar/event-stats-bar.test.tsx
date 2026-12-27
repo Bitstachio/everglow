@@ -99,3 +99,10 @@ test("keeps the people cluster intact when it is not interactive", async () => {
     expect.stringMatching(/\bshrink-0\b/),
   );
 });
+
+test("a circled value has room for its ring", async () => {
+  await renderBar({ circleTime: true, circleStock: true });
+
+  expect(screen.getByTestId("event-stats-time")).toHaveProp("className", expect.stringMatching(/\bpx-2 py-1\.5\b/));
+  expect(screen.getByTestId("event-stats-stock")).toHaveProp("className", expect.stringMatching(/\bpy-1\.5 pr-4\b/));
+});
