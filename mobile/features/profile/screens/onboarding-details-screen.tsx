@@ -74,6 +74,7 @@ const OnboardingDetailsScreen = () => {
             accessibilityLabel={t("name.placeholder")}
             value={name}
             onChangeText={setName}
+            saving={isLoading}
             autoFocus={asksForName}
             autoCapitalize="words"
             // No iOS AutoFill: the name comes from the sign-in, and AutoFill's
@@ -96,12 +97,14 @@ const OnboardingDetailsScreen = () => {
             value={username}
             onChangeText={setUsername}
             onBlur={onLeaveUsername}
+            saving={isLoading}
             autoCapitalize="none"
             autoCorrect={false}
             // A new handle: no password-manager bar over the keyboard.
             autoComplete="off"
             textContentType="none"
-            returnKeyType="next"
+            returnKeyType="done"
+            onSubmitEditing={canContinue ? () => void onContinue() : undefined}
             maxLength={60}
             status={
               status ? (
@@ -152,7 +155,12 @@ const OnboardingDetailsScreen = () => {
         </View>
 
         <View className="mt-8.5">
-          <TermsCheck checked={acceptedTerms} onToggle={toggleTerms} accessibilityLabel={t("username.termsA11y")}>
+          <TermsCheck
+            checked={acceptedTerms}
+            onToggle={toggleTerms}
+            accessibilityLabel={t("username.termsA11y")}
+            disabled={isLoading}
+          >
             <Trans
               t={t}
               i18nKey="username.terms"
