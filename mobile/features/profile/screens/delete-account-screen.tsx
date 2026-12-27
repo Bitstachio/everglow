@@ -126,16 +126,22 @@ const DeleteAccountScreen = () => {
         dismissible={!isDeleting}
         waitsToSettle
       >
-        <DialogCard title={t("delete.ask.title")} body={ask.body}>
-          <Button
-            testID="delete-account-confirm"
-            title={t("delete.confirm")}
-            variant="danger"
-            onPress={ask.onConfirm}
-            isLoading={isDeleting}
-          />
-          <Button title={t("delete.ask.cancel")} variant="secondary" onPress={ask.onClose} disabled={isDeleting} />
-        </DialogCard>
+        <DialogCard
+          title={t("delete.ask.title")}
+          body={ask.body}
+          actions={
+            <>
+              <Button
+                testID="delete-account-confirm"
+                title={t("delete.confirm")}
+                variant="danger"
+                onPress={ask.onConfirm}
+                isLoading={isDeleting}
+              />
+              <Button title={t("delete.ask.cancel")} variant="secondary" onPress={ask.onClose} disabled={isDeleting} />
+            </>
+          }
+        />
       </BottomSheet>
     </SafeAreaView>
   );

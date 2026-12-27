@@ -5,6 +5,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SheetFooterContext } from "./sheet-footer";
 import { useBottomSheetMotion } from "./use-bottom-sheet";
 import { SheetRoomContext } from "./use-sheet-room";
 
@@ -74,6 +75,14 @@ export const BottomSheetShell = ({
   const [keptHeight, setKeptHeight] = useState<number | null>(null);
   const keepHeight = useCallback(() => setKeptHeight((kept) => kept ?? (surfaceHeight.current || null)), []);
 
+  // The nested step and the one before it each start at their top, however far the other was scrolled.
+  // A closing sheet keeps the step it shows.
+  const [isNested, setIsNested] = useState(Boolean(onBack));
+  if (visible && isNested !== Boolean(onBack)) {
+    setIsNested(Boolean(onBack));
+    setScrolled(0);
+  }
+
   // Keep the last open header, body and footer mounted through the exit animation so callers that
   // clear children on close don't collapse the closing sheet to an empty stub.
   const [retained, setRetained] = useState<SheetContent>(() =>
@@ -93,14 +102,16 @@ export const BottomSheetShell = ({
   }
   const shownHeader = visible ? header : retained.header;
   const shownChildren = visible ? children : retained.children;
-  const shownFooter = visible ? footer : retained.footer;
+  /** Buttons the content put here itself. They go when the content does. */
+  const [ownButtons, setOwnButtons] = useState<ReactNode>(null);
+  const shownFooter = (visible ? footer : retained.footer) ?? ownButtons;
 
   // Content taller than the sheet may be scrolls, and then a drag on it can't also move the sheet.
   const [bodyHeight, setBodyHeight] = useState(0);
   const [contentHeight, setContentHeight] = useState(0);
   const scrolls = contentHeight > bodyHeight + 1;
   const hasMoreBelow = scrolls && scrolled + bodyHeight < contentHeight - 1;
-  // A nested step is a list that scrolls by itself.
+  // A nested step is a list, dragged to scroll.
   const bodyDrags = !scrolls && !onBack;
 
   const dismiss = dismissible ? onClose : undefined;
@@ -176,6 +187,7 @@ export const BottomSheetShell = ({
               {shownHeader ? <View className="px-4 pb-3 pt-1">{shownHeader}</View> : null}
             </View>
             <ScrollView
+              key={isNested ? "nested" : "first"}
               testID="sheet-body"
               scrollEventThrottle={16}
               onScroll={({ nativeEvent }) => setScrolled(nativeEvent.contentOffset.y)}
@@ -193,7 +205,7 @@ export const BottomSheetShell = ({
               onContentSizeChange={(_, next) => setContentHeight(next)}
             >
               <SheetRoomContext value={{ overflow: contentHeight - bodyHeight, keepHeight }}>
-                {shownChildren}
+                <SheetFooterContext value={setOwnButtons}>{shownChildren}</SheetFooterContext>
               </SheetRoomContext>
             </ScrollView>
             {shownFooter ? (
