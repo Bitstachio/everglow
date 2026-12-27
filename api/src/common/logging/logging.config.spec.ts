@@ -158,7 +158,7 @@ describe("buildLoggerConfig", () => {
       expect(JSON.stringify(lines)).not.toContain("Jane");
     });
 
-    it("writes no completion line for the load balancer's health check at GET /api/v2", async () => {
+    it("writes no completion line for Render's health check at GET /api/v2", async () => {
       const lines = await logLinesFor(ok, { path: "/api/v2" });
 
       expect(lines).toHaveLength(0);
