@@ -10,11 +10,12 @@ test("is a radio choice of gallery length", async () => {
   expect(onPress).toHaveBeenCalledTimes(1);
 });
 
-test("prints the film's name above the number", async () => {
-  await render(<DurationOption days={3} name="Weekend" label="days" accessibilityLabel="Weekend, 3 days" />);
-  expect(screen.getByText("Weekend")).toBeOnTheScreen();
-  expect(screen.getByText("3")).toBeOnTheScreen();
-  expect(screen.getByRole("radio", { name: "Weekend, 3 days" })).not.toBeChecked();
+test("shows only the number and its unit, and grows with the text", async () => {
+  await render(<DurationOption days={3} label="days" accessibilityLabel="3 days, until Fri, 15 Jan" />);
+  const box = screen.getByRole("radio", { name: "3 days, until Fri, 15 Jan" });
+  expect(box).not.toBeChecked();
+  expect(box).toHaveTextContent("3days");
+  expect(box).toHaveProp("className", expect.not.stringMatching(/(^|\s)h-/));
 });
 
 test("dims while a finger is on it", async () => {

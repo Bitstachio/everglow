@@ -160,7 +160,7 @@ describe("06.6 Joining", () => {
     await waitFor(() =>
       expect(mockRouter.replace).toHaveBeenCalledWith({
         pathname: "/events/[id]",
-        params: { id: "roll-1", arrival: "joined", place: "25" },
+        params: { id: "roll-1", arrival: "joined" },
       }),
     );
     expect(mockJoin).toHaveBeenCalledWith({ body: { invitationUrl: "k8Qm2" }, throwOnError: true });
@@ -302,7 +302,13 @@ describe("Refusals", () => {
     mockPreview.mockImplementation(() => refused(404, "NOT_FOUND"));
     await renderScreen();
 
-    expect(await screen.findByText("This invite doesn’t open. Ask whoever sent it for a new one.")).toBeOnTheScreen();
+    expect(
+      await screen.findByText("This invite doesn’t open. Try again later, or ask whoever sent it for a new one."),
+    ).toBeOnTheScreen();
+    // The reason scrolls with large text; what to do next stays in view.
+    const scrolls = within(screen.getByTestId("invite-body"));
+    expect(scrolls.getByText(/^This invite doesn’t open\./)).toBeOnTheScreen();
+    expect(scrolls.queryByRole("button")).not.toBeOnTheScreen();
     expect(stampText("Not valid")).toBeOnTheScreen();
     expect(screen.getByRole("header", { name: "Invite" })).toBeOnTheScreen();
     // Nothing is filled in on an invite that doesn't open.
@@ -434,7 +440,7 @@ describe("Refusals", () => {
       await waitFor(() =>
         expect(mockRouter.replace).toHaveBeenCalledWith({
           pathname: "/events/[id]",
-          params: { id: "roll-1", arrival: "joined", place: "25" },
+          params: { id: "roll-1", arrival: "joined" },
         }),
       );
       expect(mockUnblock).toHaveBeenCalledWith({ path: { userId: "user-sam" }, throwOnError: true });
@@ -488,7 +494,7 @@ describe("When it can't open", () => {
       await press("Back");
       expect(mockRouter.back).toHaveBeenCalled();
     } finally {
-      onlineManager.setOnline(true);
+      await act(async () => onlineManager.setOnline(true));
     }
   });
 });
@@ -544,7 +550,13 @@ describe("Not signed in yet", () => {
     expect(await screen.findByText("Sam & Jo’s wedding")).toBeOnTheScreen();
     expect(screen.getByText("Sam Rivera")).toBeOnTheScreen();
     expect(screen.getByText("Sun, 18 Oct")).toBeOnTheScreen();
-    expect(screen.getByText("Create an account or sign in to join.")).toBeOnTheScreen();
+    expect(screen.getByText("Everyone’s photos from the event go in one gallery. Join to see them.")).toBeOnTheScreen();
+    // What it says scrolls with large text; the two ways in stay in view.
+    const scrolls = within(screen.getByTestId("invite-body"));
+    expect(scrolls.getByText("Create an account or sign in to join.")).toBeOnTheScreen();
+    expect(scrolls.queryByRole("button")).not.toBeOnTheScreen();
+    // The bar every other page has.
+    expect(screen.getByTestId("top-bar-start")).toHaveTextContent("Everglow");
     expect(screen.getByRole("button", { name: "Create an account" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
     expect(screen.queryByLabelText("A sealed invite")).not.toBeOnTheScreen();
@@ -579,7 +591,7 @@ describe("Not signed in yet", () => {
   });
 
   test.each([
-    ["it isn't found", () => refused(404, "NOT_FOUND")],
+    ["Everglow has a problem", () => refused(500, "INTERNAL_ERROR")],
     ["there is no connection", () => Promise.reject(createConnectionError(new Error("Network request failed")))],
   ])("stays sealed when %s", async (_, answer) => {
     mockPublicInvite.mockImplementation(answer);
@@ -593,6 +605,25 @@ describe("Not signed in yet", () => {
     expect(screen.getByLabelText("A sealed invite")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Create an account" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
+  });
+
+  test("an invite that doesn't work says so, and offers no account", async () => {
+    mockPublicInvite.mockImplementation(() => refused(404, "NOT_FOUND"));
+    mockRouter.canGoBack.mockReturnValue(false);
+    await renderScreen();
+
+    expect(
+      await screen.findByText("This invite doesn’t open. Try again later, or ask whoever sent it for a new one."),
+    ).toBeOnTheScreen();
+    expect(stampText("Not valid")).toBeOnTheScreen();
+    expect(mockPublicInvite).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Create an account" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Sign in" })).not.toBeOnTheScreen();
+    // The scanner needs an account.
+    expect(screen.queryByRole("button", { name: "Scan another" })).not.toBeOnTheScreen();
+
+    await userEvent.setup().press(screen.getAllByRole("button", { name: "Back" }).at(-1)!);
+    expect(mockRouter.replace).toHaveBeenCalledWith("/login");
   });
 
   test("a closed event says so, and offers no account", async () => {

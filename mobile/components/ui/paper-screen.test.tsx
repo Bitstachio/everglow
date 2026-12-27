@@ -4,6 +4,24 @@ import { type ReactNode } from "react";
 import { StatusBar } from "react-native";
 import { PaperScreen } from "./paper-screen";
 
+const mockNavBarStack: string[] = [];
+jest.mock("expo-navigation-bar", () => {
+  const { useEffect } = jest.requireActual<typeof import("react")>("react");
+  return {
+    NavigationBar: ({ style }: { style?: string }) => {
+      useEffect(() => {
+        if (!style) return;
+        mockNavBarStack.push(style);
+        return () => {
+          const index = mockNavBarStack.lastIndexOf(style);
+          if (index !== -1) mockNavBarStack.splice(index, 1);
+        };
+      }, [style]);
+      return null;
+    },
+  };
+});
+
 let mockFocused = true;
 // A provider that only shows what it wraps. Read late: the mocks below run before this file's own lines.
 const mockWrap = ({ children = null }: { children?: ReactNode }) => children;
@@ -36,18 +54,22 @@ const clock = () => mounted.mock.lastCall?.[0].barStyle;
 beforeEach(() => {
   mockFocused = true;
   mounted.mockClear();
+  mockNavBarStack.length = 0;
 });
 
 test("the clock is dark on paper, also when an invite link starts the app", async () => {
   await render(<RootLayout />);
   expect(clock()).toBe("dark-content");
+  expect(mockNavBarStack).toEqual(["light", "dark"]);
 });
 
 test("paper behind another screen leaves the clock alone", async () => {
   const view = await render(<PaperScreen>{null}</PaperScreen>);
   const removed = jest.spyOn(StatusBar, "popStackEntry");
   expect(clock()).toBe("dark-content");
+  expect(mockNavBarStack).toEqual(["dark"]);
   mockFocused = false;
   await view.rerender(<PaperScreen>{null}</PaperScreen>);
   expect(removed).toHaveBeenCalledTimes(1);
+  expect(mockNavBarStack).toEqual([]);
 });

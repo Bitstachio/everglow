@@ -48,6 +48,12 @@ const reasonOf = (exception: unknown): string => {
     const code = errorCodeOf(exception);
     const { logMessage }: Partial<ApiErrorDefinition> = code ? API_ERROR_REGISTRY[code] : {};
     reason = Array.isArray(fieldErrors) ? fieldErrors.map(String).join("; ") : (logMessage ?? exception.message);
+    if (exception.getStatus() === Number(HttpStatus.NOT_FOUND)) {
+      reason = reason.replace(
+        /^(Cannot \S+ )([\s\S]+)$/,
+        (_match, prefix: string, url: string) => `${prefix}${redactUrl(url)}`,
+      );
+    }
   } else if (exception instanceof Error) {
     reason = `${exception.name}: ${exception.message}`;
   } else {

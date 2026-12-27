@@ -54,6 +54,16 @@ const openSheet = async (height = 300) => {
   return sheet;
 };
 
+test("is at rest once open, and again only after a new opening, also from halfway closed", async () => {
+  const sheet = await openSheet();
+  expect(sheet.result.current.atRest).toBe(true);
+  await sheet.set(false);
+  await sheet.set(true);
+  expect(sheet.result.current.atRest).toBe(false);
+  await act(async () => last().finish());
+  expect(sheet.result.current.atRest).toBe(true);
+});
+
 test("a second layout before the next render leaves the opening alone", async () => {
   const sheet = await renderSheet();
   const { onLayout } = sheet.result.current;

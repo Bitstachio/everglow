@@ -37,38 +37,37 @@ export const useEditUsernameForm = ({ initialUsername, onSuccess, onLimited }: U
     reset({ username: initialUsername }, { keepDirtyValues: true });
   }, [initialUsername, reset]);
 
-  const onSubmit = () =>
-    form.handleSubmit(async ({ username: raw }) => {
-      const username = normalizeUsername(raw);
-      if (username === normalizeUsername(initialUsername)) {
-        reset({ username });
+  const save = form.handleSubmit(async ({ username: raw }) => {
+    const username = normalizeUsername(raw);
+    if (username === normalizeUsername(initialUsername)) {
+      reset({ username });
+      return;
+    }
+    if (!availability.canSubmit) return;
+
+    form.clearErrors("root");
+    try {
+      await mutation.mutateAsync({ username });
+      reset({ username });
+      onSuccess();
+    } catch (error) {
+      const code = getErrorCode(error);
+      if (code === "USERNAME_TAKEN" || code === "USERNAME_RESERVED") {
+        onTaken();
         return;
       }
-      if (!availability.canSubmit) return;
-
-      if (!start()) return;
-      form.clearErrors("root");
-      try {
-        await mutation.mutateAsync({ username });
-        reset({ username });
-        onSuccess();
-      } catch (error) {
-        const code = getErrorCode(error);
-        if (code === "USERNAME_TAKEN" || code === "USERNAME_RESERVED") {
-          onTaken();
-          return;
-        }
-        if (code === "USERNAME_CHANGE_LIMITED" && onLimited) {
-          onLimited();
-          return;
-        }
-        form.setError("root.server", {
-          message: getErrorMessage(error, t("username.failed")),
-        });
-      } finally {
-        finish();
+      if (code === "USERNAME_CHANGE_LIMITED" && onLimited) {
+        onLimited();
+        return;
       }
-    })();
+      form.setError("root.server", {
+        message: getErrorMessage(error, t("username.failed")),
+      });
+    }
+  });
+  const onSubmit = async () => {
+    if (start()) await save().finally(finish);
+  };
 
   // The save error is read here, where the form lives. A component that is only handed the form isn't
   // redrawn when its state changes: the form stays the same object.

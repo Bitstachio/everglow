@@ -63,6 +63,8 @@
   "picker": {
     "take": "Take a photo",
     "choose": "Choose from Photos",
+    "failed": "Couldn’t open what you picked. Try again.",
+    "failedIos": "Couldn’t open what you picked. If it’s only in iCloud, check your connection and try again.",
     "cropTitle": "Move and scale",
     "cropUse": "Use",
     "cropHint": "Pinch to zoom · drag to move"

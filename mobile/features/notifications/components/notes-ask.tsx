@@ -10,7 +10,7 @@ import { readPushPermission } from "../lib/push";
 type NotesAskProps = {
   /** The person just joined this roll from an invite. */
   justJoined: boolean;
-  /** The arrival note ("You're on the roll · 25th"), printed on the slip's edge. */
+  /** The arrival note ("You’re in the event"), printed on the slip's edge. */
   edge?: string | null;
   /** The slip opened or closed, so the roll can hide its own arrival note meanwhile. */
   onVisibleChange?: (visible: boolean) => void;
@@ -81,10 +81,17 @@ export const NotesAsk = ({ justJoined, edge, onVisibleChange }: NotesAskProps) =
       accessibilityLabel={t("notes.title")}
       dismissible={!isAsking}
     >
-      <DialogCard edge={edgeLabel} title={t("notes.title")} body={t("notes.body")}>
-        <Button title={t("notes.turnOn")} onPress={() => void turnOn()} isLoading={isAsking} />
-        <Button title={t("common:actions.notNow")} variant="ghost" onPress={notNow} disabled={isAsking} />
-      </DialogCard>
+      <DialogCard
+        edge={edgeLabel}
+        title={t("notes.title")}
+        body={t("notes.body")}
+        actions={
+          <>
+            <Button title={t("notes.turnOn")} onPress={() => void turnOn()} isLoading={isAsking} />
+            <Button title={t("common:actions.notNow")} variant="ghost" onPress={notNow} disabled={isAsking} />
+          </>
+        }
+      />
     </BottomSheet>
   );
 };

@@ -18,9 +18,11 @@ import {
   localFileFor,
   removeFromQueue,
   retryQueue,
+  useUnsentPhotoCount,
   type UploadItem,
 } from "./upload-queue";
 import { releaseUploadFile } from "./upload-queue-storage";
+import { act, renderHook } from "@testing-library/react-native";
 import { runAccountCleared } from "@/lib/account-cleared";
 import { onlineManager } from "@tanstack/react-query";
 
@@ -256,6 +258,25 @@ test("cancelled rows disappear while completed rows remain until the tray closes
   expect(getQueueSession("event-1").items.map(({ key }) => key)).toEqual(["a"]);
   close();
   expect(getQueueSession("event-1").items).toEqual([]);
+});
+
+test("counts the photos signing out would drop, across events", async () => {
+  mockUpload.mockImplementationOnce(async (_eventId, _files, { onFile }) => {
+    onFile(0, { kind: "uploaded", photoId: "p" });
+    onFile(1, { kind: "failed", reason: "connection" });
+    onFile(2, { kind: "failed", reason: "closed" });
+  });
+  mockUpload.mockImplementationOnce(() => new Promise(() => undefined));
+  const { result } = await renderHook(() => useUnsentPhotoCount());
+  expect(result.current).toBe(0);
+  await act(async () => {
+    addToQueue("event-1", [item("a"), item("b"), item("c")], () => new Promise(() => undefined));
+    addToQueue("event-2", [item("d"), item("e")], settle);
+    await flush();
+  });
+  expect(result.current).toBe(3);
+  await act(async () => runAccountCleared("signedOut"));
+  expect(result.current).toBe(0);
 });
 
 test("sign-out clears visible history and an old focus cleanup cannot close a new account's tray", async () => {

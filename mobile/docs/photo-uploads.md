@@ -179,7 +179,7 @@ answers, so there it also stays on while the picker is open.
   failures offer Retry inside the tray. Closed/full/rejected files keep their
   reason and removal controls instead of offering a retry that cannot succeed.
 - Each recoverable failure has its own Retry action alongside the tray's bulk
-  Retry. Every failed row can be removed without deleting a server photo.
+  Retry, the page's main button. Every failed row can be removed without deleting a server photo.
   A picked photo whose size cannot be read stays as an unavailable-file row,
   including after restart; it never mints a slot or blocks other picked files.
 - Connection failures stay on the sheet with Retry. While online, retry after
@@ -204,7 +204,8 @@ answers, so there it also stays on while the picker is open.
   described in the shared protocol; a lost mint response has the same limit.
 - Sign-out and account deletion abort upload and API work, remove private local
   queue storage and reject callbacks from the previous run. The next account
-  cannot inherit it.
+  cannot inherit it. The sign-out slip, Delete account and the suspended screen
+  say how many photos that drops (`useUnsentPhotoCount`).
 - An expired session aborts the same work in memory but keeps the account's
   queue and files on disk, scoped to it. When the same account signs back in,
   its unfinished photos return as interrupted with Retry.
