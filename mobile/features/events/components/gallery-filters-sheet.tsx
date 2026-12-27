@@ -5,6 +5,8 @@ import { FilterSheetLabel } from "@/components/ui/filter-sheet-label";
 import { IndexRow } from "@/components/ui/index-row";
 import { OptionRow } from "@/components/ui/option-row";
 import { EdgePrint } from "@/components/ui/edge-print";
+import { cn } from "@/lib/cn";
+import { colorTokens } from "@/theme/tokens";
 import { CalendarBlank } from "phosphor-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -221,10 +223,29 @@ export const GalleryFiltersSheet = ({
       kind="task"
       title={t("gallery.filter.sheetTitle")}
       dismissAccessibilityLabel={t("gallery.filter.dismiss")}
+      footer={
+        <View className="flex-row gap-3">
+          <Button
+            title={t("gallery.filter.reset")}
+            accessibilityLabel={t("gallery.filter.reset")}
+            variant="secondary"
+            onPress={onReset}
+            fullWidth={false}
+            className="flex-1"
+          />
+          <Button
+            title={t("gallery.filter.apply")}
+            accessibilityLabel={t("gallery.filter.apply")}
+            onPress={onApply}
+            fullWidth={false}
+            className="flex-1"
+          />
+        </View>
+      }
     >
       <IndexRow first label={t("gallery.filter.addedBy")} value={addedBySummary} onPress={openAddedBy} />
 
-      <View className="gap-3">
+      <View className="gap-3 pb-2">
         <FilterSheetLabel>{t("gallery.filter.uploaded")}</FilterSheetLabel>
         <View className="flex-row gap-3">
           <View className="flex-1 gap-2">
@@ -233,10 +254,10 @@ export const GalleryFiltersSheet = ({
               accessibilityRole="button"
               accessibilityLabel={t("gallery.filter.uploadedFromA11y")}
               onPress={() => openDay("uploadedFrom")}
-              className="h-12 flex-row items-center gap-2 rounded-paper border border-line bg-ground px-3.5 active:opacity-60"
+              className="min-h-12 flex-row items-center gap-2 rounded-paper border border-line bg-ground px-3.5 py-2 active:opacity-60"
             >
-              <AppIcon icon={CalendarBlank} size="xs" className="text-text-2" />
-              <Text className={`font-sans text-body ${draft.uploadedFrom ? "text-text" : "text-text-2"}`}>
+              <AppIcon icon={CalendarBlank} size="xs" color={colorTokens.text2} />
+              <Text className={cn("shrink font-sans text-body", draft.uploadedFrom ? "text-text" : "text-text-2")}>
                 {draft.uploadedFrom ? displayFilterDay(draft.uploadedFrom) : t("gallery.filter.selectDay")}
               </Text>
             </Pressable>
@@ -247,33 +268,15 @@ export const GalleryFiltersSheet = ({
               accessibilityRole="button"
               accessibilityLabel={t("gallery.filter.uploadedToA11y")}
               onPress={() => openDay("uploadedTo")}
-              className="h-12 flex-row items-center gap-2 rounded-paper border border-line bg-ground px-3.5 active:opacity-60"
+              className="min-h-12 flex-row items-center gap-2 rounded-paper border border-line bg-ground px-3.5 py-2 active:opacity-60"
             >
-              <AppIcon icon={CalendarBlank} size="xs" className="text-text-2" />
-              <Text className={`font-sans text-body ${draft.uploadedTo ? "text-text" : "text-text-2"}`}>
+              <AppIcon icon={CalendarBlank} size="xs" color={colorTokens.text2} />
+              <Text className={cn("shrink font-sans text-body", draft.uploadedTo ? "text-text" : "text-text-2")}>
                 {draft.uploadedTo ? displayFilterDay(draft.uploadedTo) : t("gallery.filter.selectDay")}
               </Text>
             </Pressable>
           </View>
         </View>
-      </View>
-
-      <View className="flex-row gap-3">
-        <Button
-          title={t("gallery.filter.reset")}
-          accessibilityLabel={t("gallery.filter.reset")}
-          variant="secondary"
-          onPress={onReset}
-          fullWidth={false}
-          className="flex-1"
-        />
-        <Button
-          title={t("gallery.filter.apply")}
-          accessibilityLabel={t("gallery.filter.apply")}
-          onPress={onApply}
-          fullWidth={false}
-          className="flex-1"
-        />
       </View>
     </BottomSheet>
   );
