@@ -72,7 +72,7 @@ When an action started from the sheet is in progress (deleting, leaving, saving)
 ### Size and scrolling
 
 - A sheet is as tall as its content, up to about 90% of the screen height, so the screen behind stays visible at the top.
-- When the content is taller than that, the body scrolls. The header and the actions stay visible.
+- When the content is taller than that, the body scrolls. The header and the buttons stay visible. The rows of a menu are its content, so they scroll.
 - Actions sit at the bottom of the sheet, after the content.
 - The sheet respects the bottom safe area.
 - When the keyboard opens, the sheet rises above it and its primary action stays visible.
@@ -241,11 +241,11 @@ One shell draws every sheet. The kind decides the header, and nothing else.
 
 `BottomSheet` in `mobile/components/ui/bottom-sheet/bottom-sheet.tsx`. Pass `kind`.
 
-| `kind`      | Required besides `visible`, `onClose`, and `children` | Header the shell draws                                                          |
-| ----------- | ----------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `"task"`    | `title`                                               | Title, and a back button when this sheet has a nested step                      |
-| `"confirm"` | `accessibilityLabel`                                  | None. The question, the consequence, and the buttons are `children`             |
-| `"action"`  | `accessibilityLabel`                                  | None. Rows, and a context header when the target is not obvious, are `children` |
+| `kind`      | Required besides `visible`, `onClose`, and `children` | Header the shell draws                                                               |
+| ----------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `"task"`    | `title`                                               | Title, and a back button when this sheet has a nested step                           |
+| `"confirm"` | `accessibilityLabel`                                  | None. The question and the consequence are `children`; `DialogCard` adds the buttons |
+| `"action"`  | `accessibilityLabel`                                  | None. Rows, and a context header when the target is not obvious, are `children`      |
 
 `accessibilityLabel` is the sheet's name for assistive tech. On a task sheet the visible title is that name. On a confirm or action sheet it is not shown.
 
@@ -253,7 +253,7 @@ Shared on every kind:
 
 - Grabber at the top. Tap it, or drag the sheet down, to dismiss. The dimmed area and Android back dismiss too. A short drag brings the sheet back up.
 - The sheet drags from anywhere on it, except where the content scrolls: a body taller than the sheet may be, or a nested step (`onBack`), which has its own list. There only the top of the sheet drags.
-- The shell caps the height and scrolls what is under the header. Pass the actions as `footer` when the content can get that tall, on a small phone or with large text: they stay in view, and the content fades out above them while there is more below. Actions inside `children` scroll with the rest. It also lifts the sheet above the keyboard, so content with an input needs no `KeyboardAvoidingView`.
+- The shell caps the height and scrolls what is under the header. Pass the actions as `footer` when the content can get that tall, on a small phone or with large text: they stay in view, and the content fades out above them while there is more below. A dialog puts them there itself: `DialogCard` asks for `actions`, and other content wraps its buttons in `SheetFooter`. Buttons left in `children` scroll with the rest; only the button right under a text field stays there. Why the last try failed goes there too, above the buttons, so that it is never out of view. It also lifts the sheet above the keyboard, so content with an input needs no `KeyboardAvoidingView`.
 - A sheet stands on the bottom of the screen, so when its height changes everything in it moves. Content that is tapped again and again, such as a calendar whose notes follow the day, calls `keepHeight` from `useSheetRoom()`: the sheet then keeps its height until it closes, and what no longer fits scrolls above the footer.
 - `onClosed` runs after the sheet has fully gone. Use it before opening a system picker or another screen.
 - `dismissible={false}` while an action from the sheet is running. Scrim, grabber, swipe, and system back then do nothing. Disable the buttons in the body yourself.
