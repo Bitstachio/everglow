@@ -476,7 +476,7 @@ export const useEventDetailScreen = () => {
   const openFrame = gallery.openFrame;
   const openFrameActions = openFrame && photoActions(openFrame, gallery.rights);
 
-  const reportFrame = (frame: GalleryPhoto) => openReport({ photoId: frame.photo.id, number: String(frame.number) });
+  const reportFrame = (frame: GalleryPhoto) => openReport({ photoId: frame.photo.id });
   const askToBlockOwner = ({ uploader }: GalleryPhoto) => {
     if (!uploader) return;
     setBlockError(null);
