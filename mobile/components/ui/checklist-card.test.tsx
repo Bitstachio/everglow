@@ -32,3 +32,8 @@ test("a reason is a full tap target and shows the finger on it", async () => {
   expect(reason).toHaveStyle({ minHeight: 44 });
   expect(reason).toHaveProp("className", expect.stringContaining("active:"));
 });
+
+test("a head too long for one line puts its number under the title", async () => {
+  await render(<ChecklistCard title="What’s wrong with it" number="Anonymous" options={[]} />);
+  expect(screen.getByText("Anonymous").parent).toHaveProp("className", expect.stringContaining("flex-wrap"));
+});

@@ -17,6 +17,7 @@ import { eventsKeys } from "../api/keys";
 import { moderationKeys } from "@/features/moderation/api/keys";
 import { takeLeftEvent } from "../lib/left-event";
 import { createApiError, createConnectionError, createSignInCheckError } from "@/lib/api/errors";
+import { pressTwice } from "@/testing/press-twice";
 import UploadsScreen from "./uploads-screen";
 import { addToQueue, activateUploadQueues, getQueue, OFFLINE_QUEUE_LIMIT } from "../lib/upload-queue";
 import { runAccountCleared } from "@/lib/account-cleared";
@@ -2568,22 +2569,30 @@ describe("saving and deleting photos", () => {
       accessLevel: "PARTICIPANT",
       title: "You won’t see their photos.",
     },
-  ] as const)("blocking from a photo tells $who what they will see here", async ({ me, by, accessLevel, title }) => {
-    mockUser = { id: me };
-    await renderScreen({
-      event: openEvent({ accessLevel }),
-      participants: [organizer, participant],
-      photos: [buildPhoto({ addedById: by })],
-    });
-    const user = userEvent.setup();
-    await user.press(await screen.findByLabelText(/^Photo 1/));
-    await user.press(within(screen.getByTestId("photo-viewer-dialog")).getByRole("button", { name: "More" }));
-    const menu = screen.getByTestId("photo-menu-dialog", { includeHiddenElements: true });
-    await user.press(within(menu).getByRole("button", { name: /^Block/ }));
-    await act(async () => menu.props.onDismiss?.());
+  ] as const)(
+    "blocking from a photo tells $who what they will see here, and a double tap asks once",
+    async ({ me, by, accessLevel, title }) => {
+      mockUser = { id: me };
+      await renderScreen({
+        event: openEvent({ accessLevel }),
+        participants: [organizer, participant],
+        photos: [buildPhoto({ addedById: by })],
+      });
+      const user = userEvent.setup();
+      await user.press(await screen.findByLabelText(/^Photo 1/));
+      await user.press(within(screen.getByTestId("photo-viewer-dialog")).getByRole("button", { name: "More" }));
+      const menu = screen.getByTestId("photo-menu-dialog", { includeHiddenElements: true });
+      await user.press(within(menu).getByRole("button", { name: /^Block/ }));
+      await act(async () => menu.props.onDismiss?.());
 
-    expect(await screen.findByRole("header", { name: title })).toBeOnTheScreen();
-  });
+      expect(await screen.findByRole("header", { name: title })).toBeOnTheScreen();
+      mockBlock.mockClear();
+      const slip = within(screen.getByTestId("viewer-block-dialog"));
+      await pressTwice(slip.getByRole("button", { name: /^Block/ }));
+      expect(await screen.findByText(/ is blocked$/)).toBeOnTheScreen();
+      expect(mockBlock).toHaveBeenCalledTimes(1);
+    },
+  );
 
   test.each([
     { who: "an organizer", me: "user-1", by: "user-1", event: "open", beside: "Delete for everyone", rows: [] },
@@ -2768,6 +2777,25 @@ describe("people and the menu", () => {
     expect(screen.queryByLabelText("Loading")).not.toBeOnTheScreen();
     expect(screen.getByText("Weekend meetup")).toBeOnTheScreen();
     expect(screen.getByLabelText("Photo 1, by Ada")).toBeOnTheScreen();
+  });
+
+  test("a double tap on Leave leaves once and goes Home, without an error", async () => {
+    mockUser = { id: "user-2" };
+    await renderScreen({ participants: [organizer, participant] });
+    // As the API answers: whoever has left can't leave again.
+    mockLeave
+      .mockResolvedValueOnce({})
+      .mockRejectedValue(createApiError("Not a member", { code: "NOT_A_MEMBER", status: 403 }));
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Event menu" }));
+    await user.press(screen.getByRole("button", { name: "Leave the event" }));
+    const slipClosed = leaveSlipCloser();
+    await pressTwice(await screen.findByRole("button", { name: "Leave the event" }));
+
+    await slipClosed();
+    expect(mockReplace).toHaveBeenCalledWith("/events");
+    expect(screen.queryByRole("alert")).not.toBeOnTheScreen();
+    expect(mockLeave).toHaveBeenCalledTimes(1);
   });
 
   test("Home waits for the leave slip to finish closing", async () => {
@@ -3844,6 +3872,48 @@ describe("chapter 09 gallery", () => {
       await act(async () => answer.reject(createApiError("Signed out", { status: 401 })));
 
       expect(Alert.alert).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("deleting photos one after the other", () => {
+    const FAILED = "One photo couldn’t be deleted. Try again.";
+    const photos = ["third", "second", "first"].map((id) => buildPhoto({ id, addedById: "user-1" }));
+    const deletePhoto = async (user: ReturnType<typeof userEvent.setup>, label: string) => {
+      await user.press(await screen.findByLabelText(label));
+      await user.press(screen.getByRole("button", { name: "Delete for everyone" }));
+      await user.press(await screen.findByRole("button", { name: "Delete it" }));
+    };
+
+    test("a photo that couldn't be deleted is still told when the next one goes through", async () => {
+      await renderScreen({ photos, participants: [organizer] });
+      const answers = [deferred<object>(), deferred<object>()];
+      for (const { promise } of answers) mockRemovePhoto.mockReturnValueOnce(promise);
+      const user = userEvent.setup();
+      await deletePhoto(user, "Photo 3, by You");
+      await deletePhoto(user, "Photo 2, by You");
+      await waitFor(() => expect(mockRemovePhoto).toHaveBeenCalledTimes(2));
+
+      await act(async () => answers[0]!.reject(createApiError("Down", { status: 500 })));
+      expect(await screen.findByText(FAILED)).toBeOnTheScreen();
+      await act(async () => answers[1]!.resolve({}));
+      await waitFor(() =>
+        expect(clients.at(-1)!.getQueryData(eventsKeys.deletingPhotos("event-1"))).toEqual({ photos: [], counted: [] }),
+      );
+      expect(screen.getByText(FAILED)).toBeOnTheScreen();
+    });
+
+    test("a double tap on Delete asks once, and the next photo can go right after", async () => {
+      mockRemovePhoto.mockReturnValue(new Promise(() => {}));
+      await renderScreen({ photos, participants: [organizer] });
+      const user = userEvent.setup();
+      await user.press(await screen.findByLabelText("Photo 3, by You"));
+      await user.press(screen.getByRole("button", { name: "Delete for everyone" }));
+      await pressTwice(await screen.findByRole("button", { name: "Delete it" }));
+      await waitFor(() => expect(mockRemovePhoto).toHaveBeenCalled());
+      expect(mockRemovePhoto).toHaveBeenCalledTimes(1);
+
+      await deletePhoto(user, "Photo 2, by You");
+      await waitFor(() => expect(mockRemovePhoto).toHaveBeenCalledTimes(2));
     });
   });
 
