@@ -5,7 +5,6 @@ import { GreasePencil } from "@/components/ui/grease-pencil";
 import { Monochrome } from "@/components/ui/monochrome";
 import { RetryingPhoto } from "@/components/ui/retrying-photo";
 import { photoPreview } from "@/features/events/lib/photo-preview";
-import { MaxTextScale } from "@/constants/text-scale";
 import type { PhotoResponseDto } from "@/features/events/types";
 import { View } from "react-native";
 
@@ -71,7 +70,6 @@ export const ReportSubject = (props: ReportSubjectProps) => {
         <EdgePrint
           size="frame-label"
           numberOfLines={1}
-          maxFontSizeMultiplier={MaxTextScale.bar}
           className="absolute"
           style={{ left: PRINT.rebate, right: PRINT.rebate, bottom: 5 }}
         >

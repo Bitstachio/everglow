@@ -1,4 +1,3 @@
-import { MaxTextScale } from "@/constants/text-scale";
 // Integration tests compose the real screen with its data hooks.
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -81,8 +80,6 @@ describe("a frame (10.1–10.4)", () => {
     await renderScreen();
     expect(screen.getByRole("header", { name: "Report photo 144" })).toBeOnTheScreen();
     expect(await screen.findByLabelText("▸ 144 · Leila")).toBeOnTheScreen();
-    // The strip under the print doesn't grow with the text.
-    expect(screen.getByText("▸ 144 · Leila")).toHaveProp("maxFontSizeMultiplier", MaxTextScale.bar);
     expect(screen.getByRole("button", { name: "Send report" })).toBeDisabled();
 
     const user = userEvent.setup();
