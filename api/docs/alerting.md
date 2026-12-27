@@ -9,8 +9,8 @@ which lines an alert rule is built on.
 ## 1. Approach
 
 - **Alerts are rules over log events.** The API already writes structured JSON with a stable `event` field
-  (conventions §5). CloudWatch Logs evaluates the rules in §3 against those lines and emails the result (§6). The
-  API holds no alerting code and no vendor SDK, and nothing here depends on the choice of platform.
+  (conventions §5). The rules in §3 belong where the logs are kept, in New Relic (§6). The API holds no alerting code and
+  no vendor SDK, and nothing in §3 depends on the choice of platform.
 - **Error tracking is a separate, later decision.** Grouping and triaging unexpected 5xx (stack traces, release
   tagging) is a different tool for a different job. Until it exists, the `request.unhandled_error` rule below is
   the coarse substitute.
@@ -216,78 +216,40 @@ builds a rule on them and nobody wonders whether one is missing.
 
 1. Add the event name to `ALERT_EVENTS` and to the pinned test next to it, and log it through the constant.
 2. Add a row to §3 with a condition and an action. An alert nobody knows how to act on is noise.
-3. Add the rule to [`infra/moderation-alerts.tf`](../../infra/moderation-alerts.tf) (§6), in the same PR or in
-   one that lands before the event ships.
+3. Add the rule in New Relic (§6) before the event ships.
 4. Never rename an event in §3 without changing its rule there in the same release.
 
 ---
 
 ## 6. How alerts are delivered
 
-The API runs on ECS through Copilot ([`api/copilot/api/manifest.yml`](../copilot/api/manifest.yml)), so its lines
-are already in CloudWatch Logs, in the group Copilot creates for the service: `/copilot/everglow-<env>-api`. The
-rules in §3 are CloudWatch metric filters on that group with an alarm each, in
-[`infra/moderation-alerts.tf`](../../infra/moderation-alerts.tf). Saved Logs Insights queries and a dashboard
-for the same group live in [`infra/api-logs.tf`](../../infra/api-logs.tf); both files share
-`api_log_group_name` and the short name in [`api-log-group.tf`](../../infra/api-log-group.tf). Every alarm
-publishes to the same SNS topic as the photo privacy alerts and the image processor's DLQ alarm
-(`everglow-security-alerts-dev`, [`photo-privacy.tf`](../../infra/photo-privacy.tf)), which emails the addresses
-in `alert_emails`. No vendor and no code in the API.
+The API's log lines are kept in New Relic, and the rules on them belong there, each built from its row in §3. There is
+no alerting code in the API. For each rule:
 
-- **Page or ticket is in the alarm name**, `everglow-<env>-api-page-…` or `…-ticket-…`, so the email's subject says
-  how fast to act. Until a paging service is chosen both arrive as email; subscribing a phone or a pager to the
-  topic later needs no change to the rules.
-- **The email carries no user text.** The description is written in the Terraform: what the alarm means, the §3
-  event to read about, and a console link to the matching lines in the log group. The ids are read there, inside
-  the log platform's access control, never in the mail.
-- **Rules match the `event` field**, and `level` (pino writes it as a number, `50` for error) or another field
-  where §3 says so. Where the urgency depends on the content, the page rule also matches `severity = "page"`.
-- **Heartbeats exist only where the job runs.** `api_jobs_enabled` in `terraform.tfvars` lists the optional jobs
-  the environment switches on; keep it in step with that environment's `*_ENABLED` variables in the manifest. A
-  job switched on there that logs a `*.disabled` line at boot also gets an alarm on that line, so turning it off
-  by mistake is caught on the next deploy. Jobs without a flag always run and are always watched.
-- **Where a metric cannot say what §3 says**, the rule is the nearest count: `event.gallery_close.failed` alarms on
-  three hourly runs in a row with a failure, not on the same `eventId`; the `sensitive` rate limit rule counts
-  lines, not distinct users. The comment on each rule says so.
-- **Cost** is one custom metric and one alarm per rule, about $0.40 a rule a month.
+- **Put page or ticket in its name**, and the environment, so the email's subject says how fast to act.
+- **Keep user text and ids out of the email.** Say what the alert means and which §3 event to read about, and link to
+  the matching lines. The ids are read there, inside the log platform's access control, never in the mail.
+- **Match the `event` field**, and `level` (pino writes it as a number, `50` for error) or another field where §3 says
+  so. Where the urgency depends on the content, the page rule also matches `severity = "page"`.
+- **Match `env`** (`staging` or `production`): each environment gets its own rules.
+- **Watch a heartbeat only where the job runs.** The `*_ENABLED` variables in [`render/`](../render/) say which optional
+  jobs an environment switches on. Where one is on, also alert on its `*.disabled` line, so turning it off by mistake
+  is caught on the next deploy. Jobs without a flag always run.
+
+The alerts on photo reads, on changes to the photo controls and on the image processor don't come from the API's logs.
+They stay on AWS and are emailed from there ([photo-privacy.md](../../docs/photo-privacy.md)).
 
 ### The service itself
 
-A copy that is down logs nothing, and neither does a request that never reached one. So five more alarms, in
-[`infra/api-service-alerts.tf`](../../infra/api-service-alerts.tf), read what AWS measures about the load balancer
-and the ECS service. They go to the same topic with the same names, and cost $0.10 each a month.
+A copy that is down logs nothing, and neither does a request that never reached one. These need a rule on what is
+measured from outside the API:
 
-| Alarm                   | Fires when                                                           | What to do                                                                                                                                         |
-| ----------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `page-no-healthy-copy`  | No copy passed the load balancer's health check for 3 minutes        | Open the service in the ECS console: the stopped tasks say why they stopped.                                                                       |
-| `ticket-unhealthy-copy` | A copy failed the health check for 10 minutes                        | ECS replaces such a copy itself, so a new one fails too or can't start. Look at the same stopped tasks and at the service's events.                |
-| `page-bad-gateway`      | The load balancer answered 502 at least 5 times in 5 minutes         | A copy closed the connection. Look for a crash or a restart in the log group, and for tasks that ran out of memory.                                |
-| `page-gateway-timeout`  | The load balancer answered 504 at least 5 times in 5 minutes         | The API didn't answer in time. Look for slow requests (`responseTime` in the request lines) and check the database and the services the API calls. |
-| `ticket-cpu-high`       | The copies used 80% or more of their CPU, on average, for 15 minutes | Find what is busy in the request lines. If it is ordinary traffic, raise `cpu` or `count` in [`manifest.yml`](../copilot/api/manifest.yml).        |
+| Urgency | When                                                    | What to do                                                                                                                                         |
+| ------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Page    | No copy has answered the health check for 3 minutes     | Open the service in Render: its events say why the copy stopped.                                                                                   |
+| Ticket  | A copy has failed the health check for 10 minutes       | Render restarts such a copy itself, so a new one fails too or can't start. Look at the same events.                                                |
+| Page    | 502 at least 5 times in 5 minutes                       | A copy closed the connection. Look for a crash or a restart in the logs, and for one that ran out of memory.                                       |
+| Page    | 504 at least 5 times in 5 minutes                       | The API didn't answer in time. Look for slow requests (`responseTime` in the request lines) and check the database and the services the API calls. |
+| Ticket  | 80% or more of the CPU used, on average, for 15 minutes | Find what is busy in the request lines. If it is ordinary traffic, raise `plan` or `numInstances` in [`render/`](../render/).                      |
 
-The load balancer's 503 has no alarm: it gives one to every request for a host that isn't ours, such as a scanner's,
-because Copilot sends those to an empty target group. The API's own 5xx are `request.unhandled_error` in §3.
-
-### Applying
-
-The log group belongs to Copilot's stack, so Terraform reads it and never creates it. In a new environment:
-
-1. `copilot svc deploy --env <env>` creates the log group (and sets its retention from the manifest).
-2. Set `api_log_group_name`, `api_service` and `api_jobs_enabled` in `infra/terraform.tfvars` for staging, then `terraform plan`
-   and `terraform apply` from `infra/`. Production uses `production_api_log_group_name`, `production_api_service` and
-   `production_api_jobs_enabled`, which default to the production Copilot service and the jobs that manifest leaves off.
-   Until the group exists, the plan holds no API alerts for that environment and warns
-   (`check "api_log_group_exists"` or `check "production_api_log_group_exists"`) instead of failing. The alarms on the
-   service itself do the same (`check "api_service_found"` or `check "production_api_service_found"`) until Terraform
-   finds its load balancer, target group and ECS service by the tags Copilot gave them.
-
-A heartbeat alarm can fire once right after it is created, because its metric has no history yet; it returns to
-OK after the job's next run. To prove delivery end to end, force one alarm and wait for the email:
-
-```sh
-aws cloudwatch set-alarm-state --alarm-name everglow-staging-api-ticket-report-stale \
-  --state-value ALARM --state-reason "Delivery test"
-```
-
-The alarm returns to its real state at its next evaluation. Deleting the service with Copilot deletes the log
-group and the filters with it; the next `terraform apply` after a redeploy recreates them.
+The API's own 5xx are `request.unhandled_error` in §3.

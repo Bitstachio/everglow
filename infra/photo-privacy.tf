@@ -32,13 +32,7 @@ locals {
     [for photos in local.photo_storage : photos.read_alert_rule_arn],
     [aws_cloudwatch_event_rule.privacy_controls_changed.arn],
   )
-  cloudwatch_alarms = concat(
-    [for photos in local.photo_storage : photos.dlq_alarm_arn],
-    [for alarm in aws_cloudwatch_metric_alarm.api : alarm.arn],
-    [for alarm in aws_cloudwatch_metric_alarm.api_service : alarm.arn],
-    [for alarm in aws_cloudwatch_metric_alarm.production_api : alarm.arn],
-    [for alarm in aws_cloudwatch_metric_alarm.production_api_service : alarm.arn],
-  )
+  cloudwatch_alarms = [for photos in local.photo_storage : photos.dlq_alarm_arn]
 }
 
 # --- CloudTrail: who touched a photo ------------------------------------------
@@ -177,10 +171,9 @@ resource "aws_sns_topic_policy" "security_alerts" {
       },
       {
         # CloudWatch alarms publish as CloudWatch, not EventBridge: the image
-        # processors' DLQ alarms (modules/photo-storage) and the API log alarms
-        # (moderation-alerts.tf). Listed by ARN rather than by a name prefix,
-        # so an alarm made outside Terraform cannot post to the security topic
-        # and pass for one of ours.
+        # processors' DLQ alarms (modules/photo-storage). Listed by ARN rather
+        # than by a name prefix, so an alarm made outside Terraform cannot post
+        # to the security topic and pass for one of ours.
         Sid       = "CloudWatchPublishesOurAlarms"
         Effect    = "Allow"
         Principal = { Service = "cloudwatch.amazonaws.com" }
