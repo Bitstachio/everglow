@@ -307,6 +307,8 @@ The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet;
 
 `H1`, `H2` and `H3` remain for screens not rebuilt yet; they now set Funnel Display (H1, H2) and Funnel Sans SemiBold (H3). Every component can be seen on a device at `everglowmobile://design-kit` in development builds (`?only=<section>` shows one section). Paper components take every string from the caller, so screens pass translated copy.
 
+Funnel Display's lines are lower than its letters, and Android cuts what is outside a text's box. `Display`, `Wordmark` and `DialogCard` add room for tails and accents there, with `titleRoom` (`lib/title-room.ts`), and take it back with their margins. So put a margin on a `View` around a `Display`, and give any other `font-display` text with a line height under 1.2 the same style.
+
 With large text, `Display` stops at 1.9x, so that no word breaks in two on a 360 wide phone. An `IndexRow` never cuts its label: its edge print stops at 2x and someone's own words at 1.9x, and a value that doesn't fit beside the label goes under it.
 
 ### Weight rules

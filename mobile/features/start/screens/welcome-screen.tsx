@@ -35,9 +35,9 @@ const WelcomeScreen = () => {
       <WelcomePhotos />
 
       <View className="gap-3.5 px-5 pb-footer pt-3">
-        <Display dim={t("welcome.titleDim")} className="mb-2">
-          {t("welcome.title")}
-        </Display>
+        <View className="mb-2">
+          <Display dim={t("welcome.titleDim")}>{t("welcome.title")}</Display>
+        </View>
         <Button
           title={t("welcome.createAccount")}
           forward

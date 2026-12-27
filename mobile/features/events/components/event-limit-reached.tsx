@@ -19,7 +19,9 @@ export const EventLimitReached = ({ edge, title, body, children }: EventLimitRea
   <ScrollView className="flex-1" contentContainerClassName="pb-6 pt-4">
     <View className="px-5">
       <EdgePrint>{edge}</EdgePrint>
-      <Display className="mt-3">{title}</Display>
+      <View className="mt-3">
+        <Display>{title}</Display>
+      </View>
       <Text className="mt-3 font-sans text-body text-text-2">{body}</Text>
     </View>
     <View className="mt-8 gap-5.5">{children}</View>

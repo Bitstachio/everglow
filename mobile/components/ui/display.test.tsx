@@ -1,5 +1,7 @@
 import { MaxTextScale } from "@/constants/text-scale";
+import { titleRoom } from "@/lib/title-room";
 import { render, screen } from "@testing-library/react-native";
+import { Platform } from "react-native";
 import { Display, Wordmark } from "./display";
 
 test("renders a screen title as a header, with its dim second line", async () => {
@@ -51,4 +53,19 @@ test("on paper the wordmark is printed in ink", async () => {
   const name = screen.getByRole("header");
   expect(name).toHaveProp("className", expect.stringContaining("text-paper-ink"));
   expect(name).not.toHaveProp("className", expect.stringContaining("text-text"));
+});
+
+test("on Android, titles and the wordmark have room for their tails", async () => {
+  jest.replaceProperty(Platform, "OS", "android");
+  await render(
+    <>
+      <Display>Paste a message?</Display>
+      <Wordmark />
+    </>,
+  );
+  const room = titleRoom();
+  jest.restoreAllMocks();
+  expect(room).toBeDefined();
+  expect(screen.getByText("Paste a message?")).toHaveStyle(room!);
+  expect(screen.getByText("Everglow")).toHaveStyle(room!);
 });
