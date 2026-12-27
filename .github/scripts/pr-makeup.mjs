@@ -54,10 +54,11 @@ const warningsFor = (files) => {
     .filter((file) => APP_CODE.includes(file.kind) && SCRIPT.test(file.path))
     .reduce((sum, file) => sum + file.additions, 0);
   return [
-    code.some((file) => DATABASE.test(file.path)) && "Changes the database",
-    code.some((file) => ACCESS.test(file.path)) && "Changes sign-in or permissions",
-    files.some((file) => INFRASTRUCTURE.test(file.path)) && "Changes infrastructure or GitHub workflows",
-    addedCode >= UNTESTED_LINES && !tested && "App code without tests",
+    code.some((file) => DATABASE.test(file.path)) && "Changes the database: check the schema and its migration",
+    code.some((file) => ACCESS.test(file.path)) && "Changes sign-in or permissions: check who gets access",
+    files.some((file) => INFRASTRUCTURE.test(file.path)) &&
+      "Changes infrastructure or GitHub workflows: check what it runs and what it can access",
+    addedCode >= UNTESTED_LINES && !tested && "Adds app code without tests",
   ].filter(Boolean);
 };
 
@@ -100,8 +101,10 @@ export const describe = (apiFiles) => {
 
   const headline =
     total === 0
-      ? "No changed lines, only files such as images"
-      : `${number(appCode)} of ${number(total)} changed lines are app code`;
+      ? "No lines changed, only files such as images"
+      : appCode === 0
+        ? `No app code changed (${number(total)} changed ${total === 1 ? "line" : "lines"})`
+        : `${number(appCode)} of ${number(total)} changed lines are app code`;
   const warnings = warningsFor(files);
   return [
     MARKER,
@@ -112,7 +115,7 @@ export const describe = (apiFiles) => {
           "",
           ...pie(slices),
           "",
-          "<details><summary>As a table</summary>",
+          "<details><summary>See the numbers</summary>",
           "",
           "| | Lines | Share |",
           "| --- | ---: | ---: |",

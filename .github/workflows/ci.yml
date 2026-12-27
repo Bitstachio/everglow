@@ -118,9 +118,9 @@ jobs:
         run: >-
           bash ../.github/scripts/post-coverage-comment.sh
           everglow-api-coverage
-          "API unit-test coverage"
-          "Unit suite only; controllers are exercised by the integration suite."
-          "Unit=coverage/coverage-summary.json"
+          "API: how much code the unit tests run"
+          "Only unit tests are counted here. The integration tests run separately and cover the controllers."
+          "Unit tests=coverage/coverage-summary.json"
 
   # Its own job: the image installs and builds by itself, so it needn't wait for the tests.
   api-image:
@@ -297,10 +297,10 @@ jobs:
           printf '%s' "$INTEGRATION" > integration.json
           bash .github/scripts/post-coverage-comment.sh \
             everglow-mobile-coverage \
-            "Mobile test coverage" \
-            "Same source files measured by each suite; screens are mostly exercised by the integration suite. Excludes the generated API client." \
-            "Unit=unit.json" \
-            "Integration=integration.json"
+            "Mobile: how much code the tests run" \
+            "Both columns count the same files. The integration tests cover most screens. Generated code isn't counted." \
+            "Unit tests=unit.json" \
+            "Integration tests=integration.json"
 
   functions:
     name: "Photo processing and infra: code and tests"

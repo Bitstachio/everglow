@@ -4,7 +4,9 @@ import { test } from "node:test";
 import { describe, kindOf, MARKER } from "./pr-makeup.mjs";
 
 const file = (filename, additions = 0, deletions = 0) => ({ filename, additions, deletions });
-const warnings = (...files) => [...describe(files).matchAll(/⚠️ (.+)/g)].map((match) => match[1]);
+const fullWarnings = (...files) => [...describe(files).matchAll(/⚠️ (.+)/g)].map((match) => match[1]);
+/** What each warning is about, without what to check. */
+const warnings = (...files) => fullWarnings(...files).map((warning) => warning.split(":")[0]);
 
 const PATHS = {
   Generated: [
@@ -54,6 +56,11 @@ test("says how many of the lines are app code", () => {
   assert.match(comment, /### 1,243 of 1,750 changed lines are app code/);
 });
 
+test("says so when no app code changed", () => {
+  assert.match(describe([file("docs/uploads.md", 1200, 45)]), /### No app code changed \(1,245 changed lines\)\n/);
+  assert.match(describe([file("docs/uploads.md", 1)]), /### No app code changed \(1 changed line\)\n/);
+});
+
 test("draws only the kinds there are, largest first, each in its own color", () => {
   const color = (comment, slice) => JSON.parse(comment.match(/init: (.+)}%%/)[1]).themeVariables[`pie${slice}`];
   const testsFirst = describe([file("api/src/a.ts", 2), file("api/src/a.spec.ts", 8)]);
@@ -71,8 +78,20 @@ test("a very small part is not shown as nothing", () => {
 
 test("only images: no pie", () => {
   const comment = describe([file("mobile/assets/images/icon.png")]);
-  assert.match(comment, /No changed lines/);
+  assert.match(comment, /### No lines changed, only files such as images\n/);
   assert.doesNotMatch(comment, /mermaid/);
+});
+
+test("a warning says what to check", () => {
+  assert.deepEqual(
+    fullWarnings(file("api/prisma/schema.prisma", 1), file("api/src/auth/a.ts", 20), file("infra/main.tf", 1)),
+    [
+      "Changes the database: check the schema and its migration",
+      "Changes sign-in or permissions: check who gets access",
+      "Changes infrastructure or GitHub workflows: check what it runs and what it can access",
+      "Adds app code without tests",
+    ],
+  );
 });
 
 test("warns about the database", () => {
@@ -105,7 +124,7 @@ test("warns about infrastructure and workflows", () => {
 });
 
 test("warns about app code that comes without tests", () => {
-  const untested = ["App code without tests"];
+  const untested = ["Adds app code without tests"];
   assert.deepEqual(warnings(file("api/src/a.ts", 20)), untested);
   assert.deepEqual(warnings(file("admin/app/page.tsx", 20)), untested);
   assert.deepEqual(warnings(file("api/src/a.ts", 20), file("api/src/b.spec.ts", 0, 30)), untested);
