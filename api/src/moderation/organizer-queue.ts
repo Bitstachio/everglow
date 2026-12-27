@@ -4,12 +4,14 @@ import { organizerReviewable } from "./reports.abilities";
 
 /**
  * The event's reports that wait for this organizer's decision: OPEN, with the
- * organizers, and theirs to read in the list (docs/moderation.md §3).
+ * organizers, theirs to read in the list, and not filed by them (organizers
+ * cannot resolve reports they filed themselves; docs/moderation.md §3).
  */
 export const waitingForOrganizer = (organizerId: string, eventId: string): Prisma.ReportWhereInput => ({
   AND: [
     { eventId, status: ReportStatus.OPEN, queue: ReportQueue.ORGANIZERS },
     organizerReviewable(organizerId) as Prisma.ReportWhereInput,
+    { OR: [{ reporterId: null }, { reporterId: { not: organizerId } }] },
   ],
 });
 

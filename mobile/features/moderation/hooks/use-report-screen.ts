@@ -19,7 +19,7 @@ import {
 } from "../lib/reasons";
 import type { ReportReason } from "../types";
 
-type Params = { id: string; photoId?: string; userId?: string; number?: string };
+type Params = { id: string; photoId?: string; userId?: string };
 
 /** What the roll shows once a report is sent (10.4): `reported=frame` and so on. */
 export type ReportedParam = ReportTarget;
@@ -37,7 +37,6 @@ export const useReportScreen = () => {
   const eventId = first(params.id) ?? "";
   const photoId = first(params.photoId);
   const userId = first(params.userId);
-  const photoNumber = Number(first(params.number));
   const target: ReportTarget = photoId ? "frame" : userId ? "person" : "roll";
 
   const [reason, setReason] = useState<ReportReason | null>(null);
@@ -61,7 +60,6 @@ export const useReportScreen = () => {
   // Until the roll call loads, or for someone who has left it.
   const name = subject?.name || t("event:people.unknown");
   const firstName = firstNameOf(name) || name;
-  const number = Number.isInteger(photoNumber) && photoNumber > 0 ? photoNumber : null;
   const serious = reason !== null && goesOnlyToEverglow(reason);
   // The API sends these to Everglow at once: the organizers can't judge them.
   const goesToEverglow = subject?.accessLevel === "ORGANIZER" || event?.galleryState === "CLOSED";
@@ -71,29 +69,21 @@ export const useReportScreen = () => {
 
   const title =
     target === "frame"
-      ? number
-        ? t("top.photo", { number })
-        : t("top.photoNoNumber")
+      ? t("top.photo")
       : target === "person"
         ? t("top.person", { name })
         : event?.title
           ? t("top.event", { title: event.title })
           : t("menu.reportEvent");
 
-  const frameLabel = number
-    ? subject
-      ? t("subject.photo", { number, name: firstName })
-      : t("subject.photoNoName", { number })
-    : name;
-  const subjectLabel = `▸ ${
-    target === "frame"
-      ? frameLabel
-      : target === "person"
-        ? subject?.username
-          ? t("subject.person", { name: firstName, username: subject.username })
-          : firstName
-        : t("subject.event")
-  }`;
+  const subjectLabel =
+    target === "roll"
+      ? t("subject.event")
+      : target === "person" && subject?.username
+        ? t("subject.person", { username: subject.username })
+        : subject
+          ? firstName
+          : null;
 
   // A frame report came from the viewer: going back reopens that frame.
   const backToPhoto = useCallback(

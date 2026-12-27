@@ -7,7 +7,7 @@ How to test the Everglow mobile app by hand: what to check on each screen, which
 | [test-cases.md](test-cases.md)             | Every test case, by area, with steps, expected result and last result |
 | [smoke-suite.md](smoke-suite.md)           | The short pass for every build handed to testers (about 20 minutes)   |
 | [regression-suite.md](regression-suite.md) | The full pass before a release or after a large change (half a day)   |
-| [fixtures.sql](fixtures.sql)               | Local database fixtures: one roll in each lifecycle state             |
+| [fixtures.sql](fixtures.sql)               | Local database fixtures: one event in each lifecycle state            |
 | [runs/](runs/)                             | One file per test run: environment, results, defects found            |
 
 The cases follow the contact-sheet drawings (`design/flow-NN.html`, a local copy; see [AGENTS.md](../../../AGENTS.md)). Each area in `test-cases.md` names the drawing chapter it checks by title. When a drawing and the app disagree, decide which one is right before you log a bug: a drawing can be ahead of the app on purpose (marked "Needs API" or "Later" on the sheet).
@@ -20,18 +20,18 @@ The cases follow the contact-sheet drawings (`design/flow-NN.html`, a local copy
 | ------ | ----------------------------------------------------------------------- | ----------------- |
 | AUTH   | Start and sign in                                                       | Start and sign in |
 | ONB    | Onboarding                                                              | Onboarding        |
-| HOME   | Your rolls                                                              | Home              |
-| NEW    | Start a roll                                                            | Start a roll      |
-| ENV    | Send the envelope                                                       | Send the envelope |
-| JOIN   | Join a roll                                                             | Join a roll       |
-| ROLL   | The roll page, every role and state                                     | The roll          |
+| HOME   | Your events                                                             | Home              |
+| NEW    | Start an event                                                          | Start a roll      |
+| ENV    | Invite people                                                           | Send the envelope |
+| JOIN   | Join an event                                                           | Join a roll       |
+| ROLL   | The event page, every role and state                                    | The roll          |
 | UP     | Add photos                                                              | Add photos        |
 | VIEW   | Look and save                                                           | Look and save     |
 | MOD    | Report and block                                                        | Report and block  |
-| PPL    | People: the roll call                                                   | People            |
-| RUN    | Run the roll (organizers)                                               | Run the roll      |
-| LEAVE  | Leave a roll (non-organizers)                                           | Leave a roll      |
-| YOU    | You: the lab card and account                                           | You               |
+| PPL    | People                                                                  | People            |
+| RUN    | Run the event (organizers)                                              | Run the roll      |
+| LEAVE  | Leave an event (non-organizers)                                         | Leave a roll      |
+| YOU    | You and your account                                                    | You               |
 | X      | Cross-cutting: offline, session, deep links, accessibility, performance | —                 |
 
 **Priority**: **P1** blocks a release (core path, data loss, privacy, safety). **P2** a visible feature is wrong. **P3** polish, copy, rare edge.
@@ -50,9 +50,9 @@ Use an iPhone simulator on iOS 18 for routine runs; it is noticeably quicker tha
 
 ### Test data
 
-Most of the regression suite needs rolls in states that take days to reach. Load [fixtures.sql](fixtures.sql) into the local database (instructions are at the top of the file). It creates, around your account:
+Most of the regression suite needs events in states that take days to reach. Load [fixtures.sql](fixtures.sql) into the local database (instructions are at the top of the file). It creates, around your account:
 
-| Roll                        | Your role              | State                        |
+| Event                       | Your role              | State                        |
 | --------------------------- | ---------------------- | ---------------------------- |
 | QA · Upcoming (organizer)   | Organizer              | Opens in 2 days              |
 | QA · Upcoming (participant) | Participant            | Opens tomorrow               |
@@ -62,13 +62,13 @@ Most of the regression suite needs rolls in states that take days to reach. Load
 | QA · Under review           | Participant            | Open, under review           |
 | QA · Suspended              | Participant            | Open, suspended              |
 
-Rolls that need photos (thumbnails, saving, selection, reports on a frame) use real uploads: add them from the app with the simulator's photo library. Fixture rows have no S3 objects behind them.
+Events that need photos (thumbnails, saving, selection, reports on a photo) use real uploads: add them from the app with the simulator's photo library. Fixture rows have no S3 objects behind them.
 
 Open any screen directly with a deep link instead of scrolling, for example:
 
 ```bash
 xcrun simctl openurl booted "everglowmobile:///events/<eventId>/settings"
-xcrun simctl openurl booted "everglowmobile:///join/<envelope token>"
+xcrun simctl openurl booted "everglowmobile:///join/<invite token>"
 ```
 
 The app caches what it last loaded. After changing rows in the database, relaunch the app (`xcrun simctl terminate booted social.everglow.app`, then open it) before checking the screen.

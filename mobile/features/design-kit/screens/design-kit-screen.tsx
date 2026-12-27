@@ -150,8 +150,8 @@ const DesignKitScreen = () => {
             <IconButton shape="box" accessibilityLabel="Select">
               <AppIcon icon={CheckCircle} size="xs" color={text} />
             </IconButton>
-            <FilterButton iconOnly label="On" accessibilityLabel="Filter" onPress={() => {}} />
-            <FilterButton iconOnly active label="On" accessibilityLabel="Filter" onPress={() => {}} />
+            <FilterButton label="On" accessibilityLabel="Filter" onPress={() => {}} />
+            <FilterButton active label="On" accessibilityLabel="Filter" onPress={() => {}} />
           </View>
         </Section>
 

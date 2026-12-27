@@ -120,3 +120,12 @@ test("the closed-events divider wraps with a gap between its labels", async () =
   expect(closedRow).toHaveProp("className", expect.stringMatching(/\bgap-x-3\b/));
   expect(closedRow).toHaveProp("className", expect.stringMatching(/\bgap-y-1\b/));
 });
+
+test("leaves space above the footer actions so scrolling cards do not touch New event", async () => {
+  mockScreen = home();
+  await render(<EventsScreen />);
+
+  const footer = screen.getByTestId("home-new-event").parent?.parent;
+  expect(footer).toHaveProp("className", expect.stringMatching(/\bpb-footer\b/));
+  expect(footer).toHaveProp("className", expect.stringMatching(/\bpt-3\b/));
+});

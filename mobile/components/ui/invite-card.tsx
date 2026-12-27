@@ -1,3 +1,4 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import { colorTokens } from "@/theme/tokens";
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -98,7 +99,13 @@ export const InviteCard = ({
                 className="min-h-11 flex-row items-center gap-1.5 active:opacity-60"
               >
                 <PaperBox checked={option.checked} />
-                <Text className="font-mono text-edge-print uppercase text-paper-ink">{option.label}</Text>
+                {/* Both boxes stay on one line, so that the note's arrow can point at either. */}
+                <Text
+                  maxFontSizeMultiplier={MaxTextScale.bar}
+                  className="font-mono text-edge-print uppercase text-paper-ink"
+                >
+                  {option.label}
+                </Text>
               </Pressable>
             ))}
           </View>
@@ -124,7 +131,7 @@ export const InviteCard = ({
         {action ? <View className="items-center pt-5">{action}</View> : null}
       </View>
       {stampInMiddle ? (
-        <View testID="invite-stamp-middle" className="flex-1 items-center justify-center pb-4">
+        <View testID="invite-stamp-middle" className="grow items-center justify-center pb-4">
           {stamp}
         </View>
       ) : stamp ? (
@@ -146,7 +153,7 @@ const FLAP_SHADE = [12, 9, 6, 3];
  * once you sign in (06.3); the filled-in `InviteCard` is its front.
  */
 export const InviteCardBack = ({ stamp, accessibilityLabel }: { stamp?: ReactNode; accessibilityLabel: string }) => (
-  <View accessible accessibilityLabel={accessibilityLabel} className="flex-1 overflow-hidden bg-paper">
+  <View accessible accessibilityLabel={accessibilityLabel} className="min-h-52 grow overflow-hidden bg-paper">
     <View className="absolute inset-0">
       <Svg width="100%" height="100%" viewBox="0 0 160 100" preserveAspectRatio="none">
         {/* The side folds, meeting under the flap's point. */}

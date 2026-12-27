@@ -45,7 +45,7 @@ export const useEventSettingsScreen = () => {
   const [deleteVisible, setDeleteVisible] = useState(false);
   const deleteEvent = useDeleteEvent(event, { onDeleted: () => setDeleteVisible(false) });
   const isEventDeleted = deleteEvent.isDeleted;
-  const cover = useChangeEventCover(eventId ?? "", Boolean(event?.coverUrl));
+  const cover = useChangeEventCover(eventId ?? "", event?.title ?? "", Boolean(event?.coverUrl));
   const role = event ? memberRole(event) : "viewer";
   const isOrganizer = role === "organizer";
   const isLoading = eventQuery.isLoading;
@@ -242,7 +242,7 @@ export const useEventSettingsScreen = () => {
       control: form.control,
       isDirty,
       isSubmitting,
-      error: errors.root?.server?.message,
+      saveError: errors.root?.server?.message,
       onSave: onSubmit,
     };
   };
@@ -265,7 +265,11 @@ export const useEventSettingsScreen = () => {
     title: event?.title ?? "",
     subtitle,
     nameValue: event?.title ?? "",
-    coverValue: event?.coverUrl ? t("event:settings.coverChange") : t("event:settings.coverAdd"),
+    coverValue: cover.busy
+      ? t(cover.busy === "uploading" ? "event:settings.coverUploading" : "event:settings.coverRemoving")
+      : event?.coverUrl
+        ? t("event:settings.coverChange")
+        : t("event:settings.coverAdd"),
     noteValue: note || t("event:settings.noteAdd"),
     hasNote: Boolean(note),
     whenValue: scheduleLocked ? t("event:settings.locked", { value: whenValue }) : whenValue,
@@ -274,8 +278,8 @@ export const useEventSettingsScreen = () => {
     invitesValue,
     onBack: () => router.back(),
     onOpenName: () => openTextSheet("title", nameForm),
-    onOpenCover: cover.handleChangeCover,
-    isUpdatingCover: cover.isUpdatingCover,
+    /** Nothing to press while the cover uploads or is removed; the row says which. */
+    onOpenCover: cover.busy ? undefined : cover.handleChangeCover,
     coverCrop: cover.coverCrop,
     onOpenNote: () => openTextSheet("description", noteForm),
     onOpenWhen: canOpenWhen ? openWhen : undefined,
@@ -311,8 +315,8 @@ export const useEventSettingsScreen = () => {
       ...textSheetProps("description", noteForm),
       testID: "edit-note-sheet",
       title: t("event:settings.editNote.title"),
-      // On a short phone the keyboard leaves room for fewer lines above Save.
-      maxLines: windowHeight < 700 ? 3 : 5,
+      // On a short phone a fifth line would push the count under the footer.
+      maxLines: windowHeight < 700 ? 4 : 5,
       lineBreaks: true,
       hint: t("event:settings.editNote.hint"),
       placeholder: t("event:settings.editNote.placeholder"),
