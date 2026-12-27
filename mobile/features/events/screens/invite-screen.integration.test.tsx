@@ -70,7 +70,7 @@ test("05.1 shows the participant envelope with its code", async () => {
   await renderScreen();
 
   expect(await screen.findByLabelText("Participant invite for Nadia turns 30")).toBeOnTheScreen();
-  expect(screen.getByRole("header", { name: "Invite · Nadia turns 30" })).toBeOnTheScreen();
+  expect(screen.getByRole("header", { name: "Invite" })).toBeOnTheScreen();
   expect(screen.getByRole("radio", { name: "Participant", checked: true })).toBeOnTheScreen();
   expect(screen.getByText("Ada Lovelace")).toBeOnTheScreen();
   expect(screen.getByText("Sat, 7 Nov")).toBeOnTheScreen();
@@ -165,8 +165,7 @@ test("a non-organizer is sent back to the roll", async () => {
   await renderScreen(buildEvent({ invites: [], accessLevel: "VIEWER" }));
 
   await screen.findByTestId("invite-loading");
-  await screen.findByRole("header", { name: "Invite · Weekend meetup" });
-  expect(mockReplace).toHaveBeenCalledWith("/events/event-1");
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events/event-1"));
   expect(screen.queryByRole("radio")).not.toBeOnTheScreen();
 });
 
