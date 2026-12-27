@@ -227,7 +227,9 @@ When something doesn't work:
 
 ### Every later deploy
 
-A merge to `main` builds a new version and leaves the old one online. So:
+While deployments are paused (part 4, step 6), a merge builds nothing: turn them on for `main` first.
+
+A merge to `main` then builds a new version and leaves the old one online. So:
 
 1. **If `lib/api/generated/` changed,** check that the API is new enough (part 1, step 2). Deploy the API first.
 2. **If `prisma/migrations/` has something new,** run part 5 again. `migrate status` tells you. Do it before the next step: new code may need the new tables. The old version keeps running on the new tables until every page that came from it is reloaded, so a migration may add things, but may only remove what no version of the last 30 days still uses.
