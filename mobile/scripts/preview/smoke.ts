@@ -72,6 +72,12 @@ const pageScript = (signedIn: boolean) => {
     });
   const options = { childList: true, subtree: true, attributes: true, attributeFilter: ["data-testid"] };
   new MutationObserver(name).observe(document, options);
+  // Maestro scrolls the page in a browser, but only a list inside it moves.
+  window.scroll = ((to: ScrollToOptions) => {
+    let list = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+    while (list && !/auto|scroll/.test(getComputedStyle(list).overflowY)) list = list.parentElement;
+    list?.scrollBy({ top: (to.top ?? 0) - scrollY });
+  }) as typeof window.scroll;
 };
 
 /** The made-up API, with what the flows write: it remembers the profile, the events and the photos. */
