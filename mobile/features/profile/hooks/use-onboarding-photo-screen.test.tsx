@@ -17,11 +17,6 @@ jest.mock("expo-image-picker", () => ({
   launchCameraAsync: () => mockLaunchCamera(),
 }));
 
-const mockPrepare = jest.fn();
-jest.mock("../lib/avatar-image", () => ({
-  prepareAvatarImage: (...args: unknown[]) => mockPrepare(...args),
-}));
-
 const mockUpload = jest.fn();
 jest.mock("../api/mutations", () => ({
   useSetAvatarMutation: () => ({ mutateAsync: mockUpload, isPending: false }),
@@ -33,7 +28,6 @@ jest.mock("react-native/Libraries/Alert/Alert", () => ({
   default: { alert: (...args: unknown[]) => mockAlert(...args) },
 }));
 
-const image = { uri: "file://prepared.jpg", contentType: "image/jpeg" };
 const square = { originX: 750, originY: 1250, width: 1500, height: 1500 };
 
 const renderPicked = async () => {
@@ -50,7 +44,6 @@ beforeEach(() => {
     canceled: false,
     assets: [{ uri: "file://IMG_0042.jpg", width: 3000, height: 4000 }],
   });
-  mockPrepare.mockResolvedValue(image);
   mockUpload.mockResolvedValue({});
 });
 
@@ -67,8 +60,10 @@ test("Use crops the framed square, uploads it, then goes to Home", async () => {
     result.current.crop.onUse(square);
   });
 
-  expect(mockPrepare).toHaveBeenCalledWith({ uri: "file://IMG_0042.jpg", width: 3000, height: 4000 }, square);
-  expect(mockUpload).toHaveBeenCalledWith(image);
+  expect(mockUpload).toHaveBeenCalledWith({
+    photo: { uri: "file://IMG_0042.jpg", width: 3000, height: 4000 },
+    crop: square,
+  });
   expect(mockReplace).toHaveBeenCalledWith("/events");
   expect(result.current.crop.photo).toBeNull();
 });

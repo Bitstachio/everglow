@@ -368,5 +368,9 @@ export const useSetNewEventCoverMutation = () => {
       queryClient.setQueryData(eventsKeys.detail(event.id), event);
       await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
+    // It may have been added without the answer.
+    onError: (error, { eventId }) => {
+      if (isConnectionError(error)) void invalidateEventCaches(queryClient, eventId);
+    },
   });
 };
