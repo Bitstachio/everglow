@@ -12,5 +12,5 @@ export const MaxTextScale = {
   /** The small line at the top of a dialog: often a long name, and the question and the choices need the room. */
   dialogEdge: 1.35,
   /** The word in the round button that adds photos: "On hold", one word per line, still fits inside the circle. */
-  shutterWord: 1.35,
+  shutterWord: 1.3,
 } as const;
