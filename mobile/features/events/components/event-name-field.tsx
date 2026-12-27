@@ -9,6 +9,7 @@ type EventNameFieldProps = Pick<
 > & {
   label: string;
   accessibilityLabel: string;
+  saving?: boolean;
 };
 
 /** Name for a new event: edge-print label and a ruled line that grows to three. */

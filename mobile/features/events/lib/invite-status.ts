@@ -41,6 +41,14 @@ export const closedOn = (event: Pick<EventResponseDto, "deactivatedAt" | "galler
 export const neverOpened = (event: Pick<EventResponseDto, "galleryOpensAt" | "galleryClosesAt">): boolean =>
   event.galleryClosesAt !== null && new Date(event.galleryClosesAt) < new Date(event.galleryOpensAt);
 
+/**
+ * Whether a closed event says that photos are removed when an event closes. Not one that never
+ * opened, or while Everglow looks at it, because then its photos are kept.
+ */
+export const saysPhotosAreRemoved = (
+  event: Pick<EventResponseDto, "galleryOpensAt" | "galleryClosesAt" | "status">,
+): boolean => event.status === "ACTIVE" && !neverOpened(event);
+
 /** The link an invite carries. The API lists invites for organizers only, so anyone else gets none. */
 export const inviteUrl = (event: Pick<EventResponseDto, "invites">, kind: InviteKind): string | null =>
   event.invites.find((invite) => invite.accessLevel === ACCESS_LEVELS[kind])?.invitationUrl ?? null;
