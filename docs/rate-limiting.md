@@ -168,7 +168,7 @@ Both wrong settings fail badly, which is why it is explicit rather than hardcode
 client shares the proxy's address and the whole user base shares one `default` bucket. On with nothing in front:
 any caller sets `X-Forwarded-For` and picks a fresh bucket per request.
 
-It is `1` on AWS, for the load balancer, and `3` on Render. Render does not document its number, so `3` comes from a
+It is `3` in the deployed environments, which run on Render. Render does not document its number, so `3` comes from a
 test, and a change on their side could make it wrong. To check a deployment, send more than 120 requests in a minute to
 `GET /api/v2/events/invites/<any text>/public`, each on its own connection and with a different made-up
 `X-Forwarded-For`. The 121st has to answer 429. If none does, the number is wrong.
