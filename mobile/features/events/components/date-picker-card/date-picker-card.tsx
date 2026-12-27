@@ -30,6 +30,8 @@ export type DatePickerCardProps = {
   onPick: (day: Date) => void;
   /** The first tap chooses the day; later taps do nothing. */
   once?: boolean;
+  /** While the day is being saved, neither it nor the month changes. */
+  locked?: boolean;
 };
 
 const DAY_CLASSES: Record<CalendarDayState, { cell: string; text: string }> = {
@@ -55,18 +57,19 @@ const CELL_HEIGHT = "min-h-[44px]";
 
 const BlankCell = () => <View testID="date-picker-blank" className={`${CELL_HEIGHT} w-1/7`} />;
 
-type DayCellProps = { time: number; state: CalendarDayState; onPick: (time: number) => void };
+type DayCellProps = { time: number; state: CalendarDayState; locked: boolean; onPick: (time: number) => void };
 
 /** One day. Memoized on plain values, so a tap redraws only the days whose look changes. */
-const DayCell = memo(({ time, state, onPick }: DayCellProps) => {
+const DayCell = memo(({ time, state, locked, onPick }: DayCellProps) => {
   const date = new Date(time);
   const name = formatDate(date);
-  const disabled = state === "unavailable";
+  const unavailable = state === "unavailable";
+  const disabled = unavailable || locked;
   const classes = DAY_CLASSES[state];
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={disabled ? i18n.t("when.unavailable", { ns: "create", day: name }) : name}
+      accessibilityLabel={unavailable ? i18n.t("when.unavailable", { ns: "create", day: name }) : name}
       accessibilityState={{ selected: state === "selected", disabled }}
       disabled={disabled}
       onPress={() => onPick(time)}
@@ -83,16 +86,25 @@ const DayCell = memo(({ time, state, onPick }: DayCellProps) => {
 });
 DayCell.displayName = "DayCell";
 
-type MonthGridProps = CalendarOptions & { month: Date; width: number; onPick: (time: number) => void };
+type MonthGridProps = CalendarOptions & {
+  month: Date;
+  width: number;
+  locked: boolean;
+  onPick: (time: number) => void;
+};
 
 // Each month spans the sheet edge to edge with the sheet's own margins inside,
 // so its days line up under the weekdays and months part with a gap as they pass.
-const MonthGrid = ({ month, width, onPick, ...options }: MonthGridProps) => {
+const MonthGrid = ({ month, width, locked, onPick, ...options }: MonthGridProps) => {
   const days = calendarMonth(month, options);
   return (
     <View style={{ width }} className="flex-row flex-wrap px-4">
       {days.map(({ key, date, state }) =>
-        date ? <DayCell key={key} time={date.getTime()} state={state} onPick={onPick} /> : <BlankCell key={key} />,
+        date ? (
+          <DayCell key={key} time={date.getTime()} state={state} locked={locked} onPick={onPick} />
+        ) : (
+          <BlankCell key={key} />
+        ),
       )}
       {Array.from({ length: CELLS - days.length }, (_, i) => (
         <BlankCell key={`pad-${i}`} />
@@ -107,7 +119,17 @@ const MonthGrid = ({ month, width, onPick, ...options }: MonthGridProps) => {
  * `DatePickerSheet` puts it in its own sheet; inside another sheet, show it as
  * a nested step.
  */
-export const DatePickerCard = ({ edge, day, earliest, latest, window, note, onPick, once }: DatePickerCardProps) => {
+export const DatePickerCard = ({
+  edge,
+  day,
+  earliest,
+  latest,
+  window,
+  note,
+  onPick,
+  once,
+  locked = false,
+}: DatePickerCardProps) => {
   const { t } = useTranslation("create");
   const hasNote = Boolean(note);
   const { firstDay, pick, month, months, onPrevious, onNext, pageWidth, strip } = useDatePickerCard({
@@ -164,8 +186,8 @@ export const DatePickerCard = ({ edge, day, earliest, latest, window, note, onPi
           </View>
         </View>
         <View className="flex-row gap-3">
-          <StepButton icon={CaretLeft} label={t("when.previousMonth")} onPress={onPrevious} />
-          <StepButton icon={CaretRight} label={t("when.nextMonth")} onPress={onNext} />
+          <StepButton icon={CaretLeft} label={t("when.previousMonth")} onPress={locked ? undefined : onPrevious} />
+          <StepButton icon={CaretRight} label={t("when.nextMonth")} onPress={locked ? undefined : onNext} />
         </View>
       </View>
 
@@ -182,6 +204,7 @@ export const DatePickerCard = ({ edge, day, earliest, latest, window, note, onPi
         testID="date-picker-months"
         horizontal
         pagingEnabled
+        scrollEnabled={!locked}
         showsHorizontalScrollIndicator={false}
         scrollEventThrottle={16}
         className="-mx-4 mt-1.5"
@@ -193,6 +216,7 @@ export const DatePickerCard = ({ edge, day, earliest, latest, window, note, onPi
               key={index}
               month={shown}
               width={pageWidth}
+              locked={locked}
               selected={day}
               window={window}
               earliest={firstDay}
