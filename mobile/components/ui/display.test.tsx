@@ -1,3 +1,4 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import { render, screen } from "@testing-library/react-native";
 import { Display, Wordmark } from "./display";
 
@@ -23,6 +24,21 @@ test("a roll name on Home is not a header", async () => {
   await render(<Display variant="roll">Nadia turns 30</Display>);
   expect(screen.queryByRole("header")).not.toBeOnTheScreen();
   expect(screen.getByText("Nadia turns 30")).toHaveProp("className", expect.stringContaining("text-title-roll"));
+});
+
+test.each([
+  { variant: "screen", stopsAt: MaxTextScale.title },
+  { variant: "slip", stopsAt: MaxTextScale.title },
+  { variant: "roll", stopsAt: MaxTextScale.title },
+  { variant: "event", stopsAt: MaxTextScale.bigName },
+] as const)("a $variant title stops growing before a word breaks in two", async ({ variant, stopsAt }) => {
+  await render(<Display variant={variant}>Delete your account?</Display>);
+  expect(screen.getByText("Delete your account?")).toHaveProp("maxFontSizeMultiplier", stopsAt);
+});
+
+test("a page can set its title's own limit", async () => {
+  await render(<Display maxFontSizeMultiplier={MaxTextScale.bar}>October</Display>);
+  expect(screen.getByText("October")).toHaveProp("maxFontSizeMultiplier", MaxTextScale.bar);
 });
 
 test("the wordmark is the name alone", async () => {

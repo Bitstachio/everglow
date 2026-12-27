@@ -164,17 +164,21 @@ export const openPasswordChangeTicket = async (ticketUrl: string): Promise<WebBr
 };
 
 /**
- * After a password change the refresh token is often revoked. Returns false when
- * the local session can no longer be refreshed; callers end it through the auth
+ * Whether Auth0 still accepts this session, asked right after the password page
+ * closes. A password change can revoke the refresh token, but the access token on
+ * the phone works until it expires, so this renews it instead of reading it back.
+ * Only a refusal is false. Offline, or with Auth0 out of reach, nothing is known
+ * and the person stays signed in. Callers end a refused session through the auth
  * context (`endExpiredSession`), which also clears the account on this phone.
  */
 export const sessionStillValid = async (): Promise<boolean> => {
   try {
-    const hasValid = await auth0.credentialsManager.hasValidCredentials();
-    if (!hasValid) return false;
-    await auth0.credentialsManager.getCredentials();
+    if (!(await auth0.credentialsManager.hasValidCredentials())) return false;
+    const forceRefresh = true;
+    await auth0.credentialsManager.getCredentials(undefined, undefined, undefined, forceRefresh);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    // The library's own type for a refused refresh token, the same on both platforms.
+    return (error as { type?: string } | undefined)?.type !== "RENEW_FAILED";
   }
 };

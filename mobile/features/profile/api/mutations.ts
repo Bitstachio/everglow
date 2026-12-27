@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/context/auth-context";
 import {
   blocksControllerUnblock,
@@ -11,9 +11,10 @@ import {
   usersControllerUpdateMe,
 } from "@/lib/api/generated";
 import { unwrapEnvelope } from "@/lib/api/envelope";
-import { getErrorCode } from "@/lib/api/errors";
+import { getErrorCode, isConnectionError } from "@/lib/api/errors";
 import { retryOnceOnConflict, uploadImage } from "@/lib/api/upload-image";
-import type { AvatarImage } from "../lib/avatar-image";
+import type { CropRect, PickedImage } from "@/lib/prepare-image";
+import { prepareAvatarImage, type AvatarImage } from "../lib/avatar-image";
 import { profileKeys } from "./keys";
 import type {
   BlockedUserResponseDto,
@@ -23,9 +24,22 @@ import type {
   UserResponseDto,
 } from "../types";
 
+/** A change without an answer may have been made: loads the profile again, without holding up the message. */
+const useReloadProfileIfUnanswered = () => {
+  const { refreshProfile } = useAuth();
+  const queryClient = useQueryClient();
+
+  return (error: unknown) => {
+    if (!isConnectionError(error)) return;
+    void queryClient.invalidateQueries({ queryKey: profileKeys.me() });
+    refreshProfile().catch(() => undefined);
+  };
+};
+
 export const useUpdateProfileMutation = () => {
   const { updateUser } = useAuth();
   const queryClient = useQueryClient();
+  const reloadIfUnanswered = useReloadProfileIfUnanswered();
 
   return useMutation<UserResponseDto, Error, UpdateUserDto>({
     mutationFn: async (body) => {
@@ -36,6 +50,7 @@ export const useUpdateProfileMutation = () => {
       updateUser(user);
       queryClient.setQueryData(profileKeys.me(), user);
     },
+    onError: reloadIfUnanswered,
   });
 };
 
@@ -75,12 +90,14 @@ const uploadAvatar = (image: AvatarImage): Promise<UserResponseDto> =>
     },
   });
 
-/** After an avatar race that survived the retry, show whatever the other device set. */
-const useRefetchUserAfterAvatarConflict = () => {
+/** After an avatar race that survived the retry, or no answer, show whatever is there now. */
+const useRefetchUserAfterAvatarError = () => {
   const { updateUser } = useAuth();
   const queryClient = useQueryClient();
+  const reloadIfUnanswered = useReloadProfileIfUnanswered();
 
   return async (error: unknown) => {
+    reloadIfUnanswered(error);
     if (getErrorCode(error) !== "AVATAR_CHANGED_CONCURRENTLY") return;
     try {
       const { data } = await usersControllerFindMe({ throwOnError: true });
@@ -93,27 +110,35 @@ const useRefetchUserAfterAvatarConflict = () => {
   };
 };
 
+const AVATAR_KEY = ["profile", "avatar"] as const;
+
+/** Whether the profile photo is changing, also when that was started before the page was left and opened again. */
+export const useIsChangingAvatar = () => useIsMutating({ mutationKey: AVATAR_KEY }) > 0;
+
+/** Preparing the photo takes a moment for a large one, so it is part of the upload. */
 export const useSetAvatarMutation = () => {
   const { updateUser } = useAuth();
   const queryClient = useQueryClient();
-  const refetchUserAfterAvatarConflict = useRefetchUserAfterAvatarConflict();
+  const refetchUserAfterAvatarError = useRefetchUserAfterAvatarError();
 
-  return useMutation<UserResponseDto, Error, AvatarImage>({
-    mutationFn: uploadAvatar,
+  return useMutation<UserResponseDto, Error, { photo: PickedImage; crop: CropRect }>({
+    mutationKey: AVATAR_KEY,
+    mutationFn: async ({ photo, crop }) => uploadAvatar(await prepareAvatarImage(photo, crop)),
     onSuccess: (user) => {
       updateUser(user);
       queryClient.setQueryData(profileKeys.me(), user);
     },
-    onError: refetchUserAfterAvatarConflict,
+    onError: refetchUserAfterAvatarError,
   });
 };
 
 export const useRemoveAvatarMutation = () => {
   const { user, updateUser } = useAuth();
   const queryClient = useQueryClient();
-  const refetchUserAfterAvatarConflict = useRefetchUserAfterAvatarConflict();
+  const refetchUserAfterAvatarError = useRefetchUserAfterAvatarError();
 
   return useMutation<void, Error, void>({
+    mutationKey: AVATAR_KEY,
     mutationFn: async () => {
       await retryOnceOnConflict(() => usersControllerRemoveAvatar({ throwOnError: true }));
     },
@@ -123,7 +148,7 @@ export const useRemoveAvatarMutation = () => {
       updateUser(updated);
       queryClient.setQueryData(profileKeys.me(), updated);
     },
-    onError: refetchUserAfterAvatarConflict,
+    onError: refetchUserAfterAvatarError,
   });
 };
 
@@ -156,12 +181,17 @@ export const useUnblockMutation = () => {
       return { previous };
     },
     onError: (_error, userId, context) => {
-      // Put back only this person, in their place: another unblock may have gone through since.
-      queryClient.setQueryData<BlockedUserResponseDto[]>(profileKeys.blocks(), (items) =>
-        context?.previous?.filter(
-          (item) => item.userId === userId || items?.some((left) => left.userId === item.userId),
-        ),
-      );
+      // Put back only this person, before whoever came after them: the list may have changed since.
+      const previous = context?.previous ?? [];
+      const place = previous.findIndex((item) => item.userId === userId);
+      if (place < 0) return;
+      const after = new Set(previous.slice(place + 1).map((item) => item.userId));
+      queryClient.setQueryData<BlockedUserResponseDto[]>(profileKeys.blocks(), (items) => {
+        if (!items || items.some((item) => item.userId === userId)) return items;
+        const next = items.findIndex((item) => after.has(item.userId));
+        const at = next < 0 ? items.length : next;
+        return [...items.slice(0, at), previous[place], ...items.slice(at)];
+      });
     },
     onSettled: async () => {
       // Refetch once the last of several quick unblocks settles, so an earlier refetch can't bring a row back.
