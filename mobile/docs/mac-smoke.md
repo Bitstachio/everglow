@@ -1,6 +1,6 @@
 # Mac smoke (iOS CI)
 
-Mac smoke is the GitHub Actions job that builds the iOS app on a hosted Mac and runs the Maestro smoke suite against the staging API: login, profile, event upload, then sign-out. This page covers how the job runs: triggers, secrets, failure handling, retries, artifacts and caches. The flows themselves, and how to run them on your own simulator, are in [E2E tests (Maestro)](./e2e.md).
+Mac smoke is the GitHub Actions job that builds the iOS app on a hosted Mac and runs the Maestro smoke suite against the staging API: login, profile, account settings, joining with a bad invite, event upload, then sign-out. This page covers how the job runs: triggers, secrets, failure handling, retries, artifacts and caches. The flows themselves, and how to run them on your own simulator, are in [E2E tests (Maestro)](./e2e.md).
 
 Workflow: [`.github/workflows/macos-smoke.yml`](../../.github/workflows/macos-smoke.yml).
 
@@ -37,11 +37,11 @@ Because runs never overlap, two CI runs never delete each other's `Smoke-…` ev
 A run on the Mac takes about half an hour. After a change to a flow, or to a screen that a flow uses, run the same flows in about a minute, from `mobile/`:
 
 ```sh
-pnpm preview smoke               # builds the app for Chrome and runs every flow, side by side
+pnpm preview smoke               # builds the app for Chrome and runs the flows, side by side
 pnpm preview smoke event-upload  # one flow
 ```
 
-It needs Google Chrome and [Maestro](./e2e.md), but no simulator, account or staging. The flows are the same files. The login page, the photo picker and the API are made up ([`smoke.ts`](../scripts/preview/smoke.ts)). The login runs twice: with the email and the password on two pages, as on staging, and with both on one. When a flow fails, its pictures are in `.preview/out/smoke/`. A line such as `no answer: POST /events` means that the made-up API needs that request too. `not deleted: Smoke-…` means that the flow left its event behind, which also fails the run.
+It needs Google Chrome and [Maestro](./e2e.md), but no simulator, account or staging. The flows are the same files, without `join-paste-invalid`, which opens a link that only a phone can. The login page, the photo picker and the API are made up ([`smoke.ts`](../scripts/preview/smoke.ts)). The login runs twice: with the email and the password on two pages, as on staging, and with both on one. When a flow fails, its pictures are in `.preview/out/smoke/`. A line such as `no answer: POST /events` means that the made-up API needs that request too. `not deleted: Smoke-…` means that the flow left its event behind, which also fails the run.
 
 It finds a wrong name, a missing step or a wrong order. It can't check the real Auth0 page, iOS's own popups, keyboard and photo picker, or staging, so a change to the flows still needs one run on the Mac.
 
