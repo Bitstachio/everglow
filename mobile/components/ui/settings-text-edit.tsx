@@ -32,8 +32,9 @@ type SettingsTextEditProps = Pick<
 
 /**
  * Short text setting (a name, a description): ruled field, optional hint and
- * Save. Put it in a `BottomSheet` with the setting's name as the title. An
- * error moves nothing, and the keyboard stays up while it saves.
+ * Save. Put it in a `BottomSheet` with the setting's name as the title: Save
+ * goes in the sheet's footer, above the keyboard. An error moves nothing, and
+ * the keyboard stays up while it saves.
  */
 export const SettingsTextEdit = ({
   value,

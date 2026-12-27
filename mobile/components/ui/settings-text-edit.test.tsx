@@ -1,5 +1,6 @@
 import { renderWithI18n } from "@/testing/render";
-import { screen, userEvent } from "@testing-library/react-native";
+import { screen, userEvent, within } from "@testing-library/react-native";
+import { BottomSheet } from "./bottom-sheet/bottom-sheet";
 import { SettingsTextEdit } from "./settings-text-edit";
 
 const onSave = jest.fn();
@@ -105,4 +106,29 @@ test("the keyboard stays up while it saves", async () => {
     />,
   );
   expect(screen.getByLabelText("Name").props.editable).not.toBe(false);
+});
+
+test("in a sheet, Save is in the footer, so a long text or the keyboard never hides it", async () => {
+  const sheet = (isDirty: boolean) => (
+    <BottomSheet visible onClose={jest.fn()} kind="task" title="Description">
+      <SettingsTextEdit
+        value="Bring a jacket"
+        onChangeText={onChangeText}
+        accessibilityLabel="Description"
+        hint="Shown on the invite."
+        saveLabel="Save"
+        onSave={onSave}
+        isDirty={isDirty}
+        isSubmitting={false}
+      />
+    </BottomSheet>
+  );
+  const { rerender } = await renderWithI18n(sheet(false));
+  const save = () => within(screen.getByTestId("sheet-footer")).getByRole("button", { name: "Save" });
+  expect(save()).toBeDisabled();
+  expect(within(screen.getByTestId("sheet-body")).getByLabelText("Description")).toBeOnTheScreen();
+
+  await rerender(sheet(true));
+  await userEvent.setup().press(save());
+  expect(onSave).toHaveBeenCalledTimes(1);
 });
