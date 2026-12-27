@@ -300,6 +300,7 @@ The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet;
 | A mark beside a first line  | `FirstLineMark` around the circle or box, never a top margin               |
 | "▸" or "›" beside a label   | `ArrowMark`, drawn; `IndexRow` types its own "›"                           |
 | A person on the roll call   | `PersonRow`                                                                |
+| A person and one action     | `PersonActionRow` (Unblock, Let back in)                                   |
 | Any photo                   | `Photo` (expo-image with `className` support)                              |
 | A photo in black and white  | `Photo` inside `Monochrome` (`filter: grayscale` is Android only)          |
 | Native stack header title   | Leave to Expo Router; the navigation theme sets Funnel Sans                |
