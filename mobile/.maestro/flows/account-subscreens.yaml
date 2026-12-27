@@ -25,7 +25,8 @@ tags:
       id: "usage"
     timeout: 30000
 - assertVisible: "(?i).*events.*"
-- tapOn: "(?i)^Back$"
+- tapOn:
+    id: "usage-back"
 
 - extendedWaitUntil:
     visible:
@@ -35,7 +36,8 @@ tags:
 - extendedWaitUntil:
     visible: "(?i)^Blocked$"
     timeout: 30000
-- tapOn: "(?i)^Back$"
+- tapOn:
+    id: "blocked-people-back"
 
 - extendedWaitUntil:
     visible:
@@ -48,7 +50,8 @@ tags:
 - extendedWaitUntil:
     visible: "(?i)Delete your.*"
     timeout: 30000
-- tapOn: "(?i)^Back$"
+- tapOn:
+    id: "delete-account-back"
 
 - extendedWaitUntil:
     visible:
