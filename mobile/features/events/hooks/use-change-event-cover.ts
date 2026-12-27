@@ -1,27 +1,29 @@
-import { useIsMounted } from "@/hooks/use-is-mounted";
 import { usePickPhoto, type PhotoSource } from "@/hooks/use-pick-photo";
-import { getErrorCode, getErrorMessage, isApiError } from "@/lib/api/errors";
+import { useTellIfLeft } from "@/hooks/use-tell-if-left";
+import { getErrorCode, getErrorMessage, isApiError, isConnectionError } from "@/lib/api/errors";
 import type { CropRect, PickedImage } from "@/lib/prepare-image";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
 import { useEventCoverChange, useRemoveEventCoverMutation, useSetEventCoverMutation } from "../api/mutations";
+import { useCantOpenEvent } from "../api/queries";
 
 /**
  * Set, change or remove an event's cover from event settings. The person
  * frames the photo at 16:9 in the cover crop; it is cropped and re-encoded as
  * JPEG on device before upload, which also converts HEIC from the camera roll.
  */
-export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
+export const useChangeEventCover = (eventId: string, title: string, hasCover: boolean) => {
   const { t } = useTranslation(["event", "common"]);
   const setCoverMutation = useSetEventCoverMutation(eventId);
   const removeCoverMutation = useRemoveEventCoverMutation(eventId);
   const busy = useEventCoverChange(eventId);
+  const cantOpenEvent = useCantOpenEvent();
   // The photo being framed in the cover crop.
   const [picked, setPicked] = useState<PickedImage | null>(null);
   const picker = usePickPhoto();
   const inFlight = useRef(false);
-  const isMounted = useIsMounted();
+  const tellIfLeft = useTellIfLeft();
   // A 429 says how long to wait; asking again before then only extends the wait.
   const rateLimitedUntil = useRef(0);
 
@@ -35,7 +37,19 @@ export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
     );
   };
 
-  const run = async (title: string, action: () => Promise<void>) => {
+  /** Without an answer the change may have been made, so it isn't said to have failed. */
+  const failureMessage = (kind: "update" | "remove", error: unknown, away: "" | "Away") =>
+    isConnectionError(error)
+      ? {
+          title: t(`settings.editCover.${kind}Unconfirmed${away}`, { title }),
+          body: t("settings.editCover.unconfirmedBody"),
+        }
+      : {
+          title: t(`settings.editCover.${kind}Failed${away}`, { title }),
+          body: getErrorMessage(error, t("common:actions.tryAgain")),
+        };
+
+  const run = async (kind: "update" | "remove", action: () => Promise<void>) => {
     if (inFlight.current) return;
     if (Date.now() < rateLimitedUntil.current) {
       showRateLimited();
@@ -44,19 +58,17 @@ export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
     inFlight.current = true;
 
     try {
-      await action();
+      await tellIfLeft(action(), (error) =>
+        cantOpenEvent(eventId, error) ? null : failureMessage(kind, error, "Away"),
+      );
     } catch (error) {
-      // The API's 403 also closes settings by itself, once the event says they
-      // are no longer an organizer. This alert is then all that explains it. A
-      // refusal from photo storage carries no code, and stays quiet.
-      const lostAccess = isApiError(error) && error.status === 403 && getErrorCode(error) !== undefined;
-      if (!isMounted() && !lostAccess) return;
       if (getErrorCode(error) === "RATE_LIMIT_EXCEEDED") {
         const seconds = (isApiError(error) && error.retryAfterSeconds) || 60;
         rateLimitedUntil.current = Date.now() + seconds * 1000;
         showRateLimited();
       } else {
-        Alert.alert(title, getErrorMessage(error, t("common:actions.tryAgain")));
+        const message = failureMessage(kind, error, "");
+        Alert.alert(message.title, message.body);
       }
     }
     inFlight.current = false;
@@ -77,12 +89,12 @@ export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
   };
 
   const upload = (photo: PickedImage, crop: CropRect) =>
-    run(t("settings.editCover.updateFailed"), async () => {
+    run("update", async () => {
       await setCoverMutation.mutateAsync({ photo, crop });
     });
 
   const removeCover = () =>
-    run(t("settings.editCover.removeFailed"), async () => {
+    run("remove", async () => {
       await removeCoverMutation.mutateAsync();
     });
 

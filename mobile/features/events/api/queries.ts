@@ -4,16 +4,18 @@ import {
   eventsControllerFindAll,
   eventsControllerFindOne,
   eventsControllerGetParticipants,
+  eventsControllerListBans,
   eventsControllerPreviewInvite,
   photosControllerFindOne,
   photosControllerListPhotos,
   publicInvitesControllerFindOne,
 } from "@/lib/api/generated";
 import { unwrapEnvelope } from "@/lib/api/envelope";
-import { isApiError } from "@/lib/api/errors";
+import { getErrorCode, isApiError } from "@/lib/api/errors";
 import type { GalleryPage } from "./gallery";
 import { eventsKeys } from "./keys";
 import type {
+  EventBanResponseDto,
   EventParticipantResponseDto,
   EventResponseDto,
   InvitePreviewResponseDto,
@@ -48,6 +50,29 @@ export const useEventQuery = (eventId: string | undefined, enabled = true) =>
       return unwrapEnvelope(data);
     },
   });
+
+/** The API's refusals of someone who isn't in the event any more, or once it's gone. */
+const NO_ACCESS_CODES = new Set(["FORBIDDEN", "NOT_FOUND"]);
+
+/**
+ * Asked when a request about an event failed after its page was left: whether
+ * they can't open the event any more. Either the API said so, or they left or
+ * deleted it and Home's list doesn't have it. A list from before the event's own
+ * answer doesn't count: it may miss a new event. Leaving forgets that answer.
+ */
+export const useCantOpenEvent = () => {
+  const queryClient = useQueryClient();
+  return (eventId: string, error: unknown) => {
+    if (NO_ACCESS_CODES.has(getErrorCode(error) ?? "")) return true;
+    const answeredAt = queryClient.getQueryState(eventsKeys.detail(eventId))?.dataUpdatedAt ?? 0;
+    const lists = queryClient
+      .getQueryCache()
+      .findAll({ queryKey: eventsKeys.all })
+      .filter(({ state }) => state.data && state.dataUpdatedAt >= answeredAt)
+      .map(({ state }) => state.data as EventResponseDto[]);
+    return lists.length > 0 && !lists.some((events) => events.some(({ id }) => id === eventId));
+  };
+};
 
 /**
  * The event as Home last listed it, read once as the page opens. The list
@@ -143,6 +168,19 @@ export const useEventParticipantsQuery = (eventId: string | undefined, enabled =
       // OpenAPI currently types `data` as a single participant; runtime returns an array.
       return unwrapEnvelope(data) as unknown as EventParticipantResponseDto[];
     },
+  });
+
+export const fetchRemovedPeople = async (eventId: string, signal?: AbortSignal): Promise<EventBanResponseDto[]> => {
+  const { data } = await eventsControllerListBans({ path: { eventId }, signal, throwOnError: true });
+  return unwrapEnvelope(data).items;
+};
+
+/** The people removed from an event, newest first. The API lists them for organizers only, so ask for no one else. */
+export const useRemovedPeopleQuery = (eventId: string | undefined, enabled: boolean) =>
+  useQuery({
+    queryKey: eventsKeys.removed(eventId ?? ""),
+    enabled: Boolean(eventId) && enabled,
+    queryFn: ({ signal }) => fetchRemovedPeople(eventId!, signal),
   });
 
 /** Whether to ask about an invite again: after a dropped connection or a server error, never after a refusal (4xx). */

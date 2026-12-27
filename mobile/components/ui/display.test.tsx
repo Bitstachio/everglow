@@ -1,4 +1,7 @@
+import { MaxTextScale } from "@/constants/text-scale";
+import { titleRoom } from "@/lib/title-room";
 import { render, screen } from "@testing-library/react-native";
+import { Platform } from "react-native";
 import { Display, Wordmark } from "./display";
 
 test("renders a screen title as a header, with its dim second line", async () => {
@@ -25,6 +28,21 @@ test("a roll name on Home is not a header", async () => {
   expect(screen.getByText("Nadia turns 30")).toHaveProp("className", expect.stringContaining("text-title-roll"));
 });
 
+test.each([
+  { variant: "screen", stopsAt: MaxTextScale.title },
+  { variant: "slip", stopsAt: MaxTextScale.title },
+  { variant: "roll", stopsAt: MaxTextScale.title },
+  { variant: "event", stopsAt: MaxTextScale.bigName },
+] as const)("a $variant title stops growing before a word breaks in two", async ({ variant, stopsAt }) => {
+  await render(<Display variant={variant}>Delete your account?</Display>);
+  expect(screen.getByText("Delete your account?")).toHaveProp("maxFontSizeMultiplier", stopsAt);
+});
+
+test("a page can set its title's own limit", async () => {
+  await render(<Display maxFontSizeMultiplier={MaxTextScale.bar}>October</Display>);
+  expect(screen.getByText("October")).toHaveProp("maxFontSizeMultiplier", MaxTextScale.bar);
+});
+
 test("the wordmark is the name alone", async () => {
   await render(<Wordmark />);
   expect(screen.getByRole("header")).toHaveTextContent("Everglow");
@@ -35,4 +53,19 @@ test("on paper the wordmark is printed in ink", async () => {
   const name = screen.getByRole("header");
   expect(name).toHaveProp("className", expect.stringContaining("text-paper-ink"));
   expect(name).not.toHaveProp("className", expect.stringContaining("text-text"));
+});
+
+test("on Android, titles and the wordmark have room for their tails", async () => {
+  jest.replaceProperty(Platform, "OS", "android");
+  await render(
+    <>
+      <Display>Paste a message?</Display>
+      <Wordmark />
+    </>,
+  );
+  const room = titleRoom();
+  jest.restoreAllMocks();
+  expect(room).toBeDefined();
+  expect(screen.getByText("Paste a message?")).toHaveStyle(room!);
+  expect(screen.getByText("Everglow")).toHaveStyle(room!);
 });

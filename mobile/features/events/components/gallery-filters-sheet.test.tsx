@@ -1,4 +1,5 @@
 import "../testing/native-mocks";
+import { colorTokens } from "@/theme/tokens";
 import { renderWithI18n } from "@/testing/render";
 import { screen, userEvent, within } from "@testing-library/react-native";
 import { useState } from "react";
@@ -83,6 +84,17 @@ test("sets both ends of the range from the calendar, then applies them", async (
   expect(onApply).toHaveBeenCalledWith({ addedByIds: [], uploadedFrom: "2026-11-05", uploadedTo: "2026-11-09" });
 });
 
+test("the date fields and the days react while pressed", async () => {
+  const reacts = expect.stringContaining("active:");
+  const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+  await renderWithI18n(<Filters />);
+
+  expect(from()).toHaveProp("className", reacts);
+  expect(to()).toHaveProp("className", reacts);
+  await user.press(from());
+  expect(screen.getByRole("button", { name: "Thu, 5 Nov" })).toHaveProp("className", reacts);
+});
+
 test("only the days from the gallery's opening to today can be picked", async () => {
   const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
   await renderWithI18n(<Filters />);
@@ -154,6 +166,23 @@ test.each([
     expect(screen.getByRole("button", { name: `${after}, can’t be picked` })).toBeDisabled();
   },
 );
+
+test("tints both upload-date calendar icons with a real color token for native SVG", async () => {
+  await renderWithI18n(<Filters />);
+
+  const icons = screen.getAllByTestId("phosphor-CalendarBlank");
+  expect(icons).toHaveLength(2);
+  for (const icon of icons) {
+    expect(icon).toHaveProp("color", colorTokens.text2);
+  }
+});
+
+test("Reset and Apply stay in view when large text makes the first page scroll", async () => {
+  await renderWithI18n(<Filters />);
+  const footer = within(screen.getByTestId("sheet-footer"));
+  expect(footer.getByRole("button", { name: "Reset" })).toBeOnTheScreen();
+  expect(footer.getByRole("button", { name: "Apply" })).toBeOnTheScreen();
+});
 
 test("Reset and Done stay in view under a long list of people", async () => {
   const people = Array.from({ length: 30 }, (_, i) =>

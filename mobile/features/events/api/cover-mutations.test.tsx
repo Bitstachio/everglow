@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react-native";
 import type { PropsWithChildren } from "react";
-import { createApiError } from "@/lib/api/errors";
+import { createApiError, createConnectionError, isConnectionError } from "@/lib/api/errors";
 import { buildEvent } from "../testing/fixtures";
 import { eventsKeys } from "./keys";
+import { useCantOpenEvent } from "./queries";
 import {
   useEventCoverChange,
   useRemoveEventCoverMutation,
@@ -126,6 +127,39 @@ test.each([
   expect(client.getQueryState(eventsKeys.detail("event-1"))?.isInvalidated).toBe(true);
 });
 
+describe("without an answer", () => {
+  const noAnswer = createConnectionError(new Error("timeout"));
+  const isOld = (client: QueryClient) =>
+    [eventsKeys.detail("event-1"), eventsKeys.list("user-1")].map((key) => client.getQueryState(key)?.isInvalidated);
+
+  test("a confirm or a removal may have worked: the event and Home's list are loaded again", async () => {
+    mockConfirm.mockRejectedValue(noAnswer);
+    mockRemove.mockRejectedValue(noAnswer);
+    const set = setup();
+    const upload = await renderHook(() => useSetEventCoverMutation("event-1"), { wrapper: set.wrapper });
+    await settle(() => expect(upload.result.current.mutateAsync(framed)).rejects.toBe(noAnswer));
+    expect(isOld(set.client)).toEqual([true, true]);
+
+    const removed = setup();
+    const removal = await renderHook(() => useRemoveEventCoverMutation("event-1"), { wrapper: removed.wrapper });
+    await settle(() => expect(removal.result.current.mutateAsync()).rejects.toBe(noAnswer));
+    expect(isOld(removed.client)).toEqual([true, true]);
+  });
+
+  test("asking for the upload link changed nothing, so that failure is certain", async () => {
+    mockCreateUploadUrl.mockReset().mockRejectedValue(noAnswer);
+    const { client, wrapper } = setup();
+    const { result } = await renderHook(() => useSetEventCoverMutation("event-1"), { wrapper });
+    let caught: unknown;
+    await settle(async () => {
+      caught = await result.current.mutateAsync(framed).catch((error: unknown) => error);
+    });
+    expect(isConnectionError(caught)).toBe(false);
+    expect((caught as Error).message).toBe("Network error. Please check your connection.");
+    expect(isOld(client)).toEqual([false, false]);
+  });
+});
+
 test("rejects a file over 5 MB without asking for an upload URL", async () => {
   mockFileSize = 5 * 1024 * 1024 + 1;
   const { wrapper } = setup();
@@ -185,6 +219,22 @@ describe("what is happening to the cover, for a screen opened again meanwhile", 
     expect(change.current).toBeNull();
   });
 
+  test("New event's cover counts for its own event until it is confirmed", async () => {
+    let confirm!: () => void;
+    mockConfirm.mockReturnValue(new Promise((resolve) => (confirm = () => resolve({ data: { data: updatedEvent } }))));
+    const { wrapper } = setup();
+    const form = await renderHook(() => useSetNewEventCoverMutation(), { wrapper });
+    await settle(async () => void form.result.current.mutateAsync({ eventId: "event-1", image }));
+    await form.unmount();
+
+    const change = await changeOf("event-1", wrapper);
+    expect(change.current).toBe("uploading");
+    expect((await changeOf("event-2", wrapper)).current).toBeNull();
+    await settle(async () => confirm());
+    await tick();
+    expect(change.current).toBeNull();
+  });
+
   test("a removal counts until it is done, or fails", async () => {
     let fail!: (reason: Error) => void;
     mockRemove.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
@@ -198,5 +248,40 @@ describe("what is happening to the cover, for a screen opened again meanwhile", 
     await settle(async () => fail(new Error("Offline")));
     await tick();
     expect(change.current).toBeNull();
+  });
+});
+
+describe("whether someone can't open an event any more", () => {
+  const down = createApiError("down", { status: 500 });
+
+  test("Home's list without it says so, also while it waits to be loaded again", async () => {
+    const { client, wrapper } = setup();
+    const { result } = await renderHook(() => useCantOpenEvent(), { wrapper });
+    expect(result.current("event-1", down)).toBe(false);
+    // Leaving forgets the event and loads the list without it.
+    client.removeQueries({ queryKey: eventsKeys.detail("event-1") });
+    client.setQueryData(eventsKeys.list("user-1"), []);
+    expect(result.current("event-1", down)).toBe(true);
+    // As right after a cover change that got no answer.
+    await client.invalidateQueries({ queryKey: eventsKeys.all });
+    expect(result.current("event-1", createConnectionError(new Error("timeout")))).toBe(true);
+    client.removeQueries({ queryKey: eventsKeys.list("user-1") });
+    expect(result.current("event-1", down)).toBe(false);
+  });
+
+  test("a list from before the event was created doesn't", async () => {
+    const { client, wrapper } = setup();
+    client.setQueryData(eventsKeys.list("user-1"), [], { updatedAt: Date.now() - 1000 });
+    const { result } = await renderHook(() => useCantOpenEvent(), { wrapper });
+    expect(result.current("event-1", down)).toBe(false);
+  });
+
+  test.each([
+    [403, "FORBIDDEN", true],
+    [404, "NOT_FOUND", true],
+    [403, "ORGANIZER_ONLY", false],
+  ])("the API's %s %s: %s", async (status, code, expected) => {
+    const { result } = await renderHook(() => useCantOpenEvent(), { wrapper: setup().wrapper });
+    expect(result.current("event-1", createApiError("no", { status, code }))).toBe(expected);
   });
 });

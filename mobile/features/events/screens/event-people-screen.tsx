@@ -20,6 +20,7 @@ import { ROLE_KEY } from "../lib/role-labels";
 import { MemberCapacityBar } from "../components/member-capacity-bar";
 import { PersonMenu } from "../components/person-menu";
 import { RemovePersonDialog } from "../components/remove-person-dialog";
+import { RemovedPeople } from "../components/removed-people";
 import { eventLoadFailed } from "../lib/event-load-failed";
 import { useEventPeopleScreen } from "../hooks/use-event-people-screen";
 
@@ -119,6 +120,8 @@ const EventPeopleScreen = () => {
             );
           })}
         </View>
+
+        <RemovedPeople people={screen.removedPeople} onLetBackIn={(userId) => void screen.onLetBackIn(userId)} />
       </ScrollView>
 
       {sheet === "role" ? (
@@ -169,6 +172,7 @@ const EventPeopleScreen = () => {
             <RemovePersonDialog
               name={screen.person.name || t("event:people.unknown")}
               frameCount={screen.person.photoCount}
+              joining={screen.joining}
               busy={screen.isRemoving}
               onConfirm={screen.onConfirmRemove}
               onCancel={screen.onCancelRemove}

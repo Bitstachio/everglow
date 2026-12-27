@@ -1,12 +1,13 @@
 import { mockSafeAreaInsets } from "../testing/native-mocks";
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, userEvent, waitFor, within } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 // eslint-disable-next-line no-restricted-imports
 import { Alert } from "react-native";
 import EventPeopleScreen from "./event-people-screen";
-import { buildEvent, buildParticipant } from "../testing/fixtures";
+import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
 import { pressTwice } from "@/testing/press-twice";
+import { runAccountCleared } from "@/lib/account-cleared";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
 
 const mockFindOne = jest.fn();
@@ -15,6 +16,9 @@ const mockUpdateAccess = jest.fn();
 const mockRemove = jest.fn();
 const mockBlock = jest.fn();
 const mockUnblock = jest.fn();
+const mockListRemoved = jest.fn();
+const mockLetBackIn = jest.fn();
+const mockBlocks = jest.fn();
 const mockBack = jest.fn();
 
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
@@ -23,6 +27,9 @@ jest.mock("@/lib/api/generated", () => ({
   eventsControllerGetParticipants: (...args: unknown[]) => mockGetParticipants(...args),
   eventsControllerUpdateParticipantAccess: (...args: unknown[]) => mockUpdateAccess(...args),
   eventsControllerRemoveParticipant: (...args: unknown[]) => mockRemove(...args),
+  eventsControllerListBans: (...args: unknown[]) => mockListRemoved(...args),
+  eventsControllerLiftBan: (...args: unknown[]) => mockLetBackIn(...args),
+  blocksControllerList: (...args: unknown[]) => mockBlocks(...args),
   blocksControllerBlock: (...args: unknown[]) => mockBlock(...args),
   blocksControllerUnblock: (...args: unknown[]) => mockUnblock(...args),
 }));
@@ -50,6 +57,9 @@ beforeEach(() => {
   mockGetParticipants.mockReset();
   mockUpdateAccess.mockReset();
   mockBack.mockReset();
+  mockListRemoved.mockReset().mockResolvedValue({ data: { data: { items: [] } } });
+  mockLetBackIn.mockReset().mockResolvedValue({});
+  mockBlocks.mockReset().mockResolvedValue({ data: { data: { items: [] } } });
   mockFindOne.mockResolvedValue({ data: { data: buildEvent({ galleryState: "OPEN" }) } });
   mockGetParticipants.mockResolvedValue({ data: { data: [organizer, grace] } });
   mockUpdateAccess.mockResolvedValue({ data: { data: { ...grace, accessLevel: "ORGANIZER" } } });
@@ -66,7 +76,7 @@ const renderScreen = async () => {
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false, gcTime: 0 } },
   });
   clients.push(client);
-  await render(
+  return render(
     <QueryClientProvider client={client}>
       <EventPeopleScreen />
     </QueryClientProvider>,
@@ -373,6 +383,40 @@ describe("two taps that land together ask the API once", () => {
   });
 });
 
+test("a second person can be unblocked while the first is still being unblocked", async () => {
+  const alan = buildParticipant({ userId: "user-3", name: "Alan Turing", username: "alan", accessLevel: "VIEWER" });
+  const blocked = [grace, alan].map((person) => ({ ...person, isBlockedByCaller: true }));
+  mockGetParticipants.mockResolvedValue({ data: { data: [organizer, ...blocked] } });
+  const answers = { "user-2": deferred<object>(), "user-3": deferred<object>() };
+  mockUnblock
+    .mockReset()
+    .mockImplementation(({ path }: { path: { userId: keyof typeof answers } }) => answers[path.userId].promise);
+  await renderScreen();
+  const user = userEvent.setup();
+  const unblock = async (name: RegExp) => {
+    await user.press(await screen.findByRole("button", { name }));
+    await user.press(await screen.findByRole("button", { name: /^Unblock/ }));
+    await waitFor(() => expect(screen.queryByTestId("person-menu")).not.toBeOnTheScreen());
+  };
+
+  await unblock(/Grace Hopper/);
+  await unblock(/Alan Turing/);
+  // Grace once more, before the answer: her request is already on its way.
+  await unblock(/Grace Hopper/);
+  expect(mockUnblock.mock.calls.map(([{ path }]) => path.userId)).toEqual(["user-2", "user-3"]);
+
+  // Each answer is told, also the first one, which another request came after.
+  answers["user-2"].reject(createConnectionError(new Error("Network request failed")));
+  await waitFor(() => expect(Alert.alert).toHaveBeenCalledTimes(1));
+  answers["user-3"].resolve({});
+  expect(await screen.findByText("Alan Turing is unblocked")).toBeOnTheScreen();
+
+  // Grace's failed, so she can be tried again.
+  mockUnblock.mockResolvedValue({});
+  await unblock(/Grace Hopper/);
+  expect(await screen.findByText("Grace Hopper is unblocked")).toBeOnTheScreen();
+});
+
 test("an event they're not in any more says so, without a Try again that can't help", async () => {
   mockFindOne.mockRejectedValue(createApiError("Forbidden", { status: 403 }));
   await renderScreen();
@@ -380,4 +424,267 @@ test("an event they're not in any more says so, without a Try again that can't h
   expect(await screen.findByRole("header", { name: "You can’t open this event" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Back to your events" })).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
+});
+
+describe("letting removed people back in", () => {
+  const luca = { userId: "gone-1", name: "Luca Moretti", username: "luca.moretti" };
+  const priya = { userId: "gone-2", name: "Priya Nair", username: "priyanair" };
+  const removed = (...items: (typeof luca)[]) => ({ data: { data: { items } } });
+  const button = (person: typeof luca) => ({ name: `Let ${person.name} back in` });
+  const noAnswer = () => createConnectionError(new Error("Network request failed"));
+
+  /** The API as it is: letting someone back in takes them off the list. */
+  const answerWith = (...people: (typeof luca)[]) => {
+    let left = people;
+    mockListRemoved.mockImplementation(async () => removed(...left));
+    const lift = (userId: string) => {
+      left = left.filter((person) => person.userId !== userId);
+    };
+    mockLetBackIn.mockImplementation(async ({ path }: { path: { userId: string } }) => {
+      lift(path.userId);
+      return {};
+    });
+    return { lift };
+  };
+
+  test("an organizer lets someone back in, and is told to send an invite", async () => {
+    answerWith(luca, priya);
+    await renderScreen();
+    const section = within(await screen.findByTestId("removed-people"));
+    expect(section.getByRole("header", { name: "Removed" })).toBeOnTheScreen();
+    expect(section.getByText("Let someone back in, then send them an invite.")).toBeOnTheScreen();
+    expect(section.getByText("@luca.moretti")).toBeOnTheScreen();
+
+    await userEvent.setup().press(screen.getByRole("button", button(luca)));
+
+    expect(await screen.findByText("Luca can join again. Send them an invite.")).toBeOnTheScreen();
+    expect(mockLetBackIn).toHaveBeenCalledWith(
+      expect.objectContaining({ path: { eventId: "event-1", userId: "gone-1" } }),
+    );
+    expect(screen.queryByText("Luca Moretti")).not.toBeOnTheScreen();
+    expect(screen.getByText("Priya Nair")).toBeOnTheScreen();
+  });
+
+  test("the section goes with the last person", async () => {
+    answerWith(luca);
+    await renderScreen();
+    await userEvent.setup().press(await screen.findByRole("button", button(luca)));
+
+    expect(await screen.findByText("Luca can join again. Send them an invite.")).toBeOnTheScreen();
+    expect(screen.queryByTestId("removed-people")).not.toBeOnTheScreen();
+  });
+
+  test("an upcoming event can be joined too, so it has the section", async () => {
+    mockFindOne.mockResolvedValue({ data: { data: buildEvent({ galleryState: "UPCOMING" }) } });
+    answerWith(luca);
+    await renderScreen();
+    expect(await screen.findByRole("button", button(luca))).toBeOnTheScreen();
+  });
+
+  test.each([
+    ["a participant", { accessLevel: "PARTICIPANT" }],
+    ["a viewer", { accessLevel: "VIEWER" }],
+    ["the organizer of a closed event", { galleryState: "CLOSED" }],
+    ["the organizer of an event on hold", { status: "SUSPENDED" }],
+    ["the organizer of an event under review", { status: "UNDER_REVIEW" }],
+  ] as const)("%s sees no section, and the list isn't asked for", async (_, event) => {
+    mockFindOne.mockResolvedValue({ data: { data: buildEvent(event) } });
+    answerWith(luca);
+    await renderScreen();
+
+    expect(await screen.findByText("Grace Hopper")).toBeOnTheScreen();
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByText("Removed")).not.toBeOnTheScreen();
+    expect(mockListRemoved).not.toHaveBeenCalled();
+    expect(mockBlocks).not.toHaveBeenCalled();
+  });
+
+  test("with nobody removed there is no section", async () => {
+    await renderScreen();
+    await waitFor(() => expect(mockListRemoved).toHaveBeenCalled());
+    expect(await screen.findByText("Grace Hopper")).toBeOnTheScreen();
+    expect(screen.queryByText("Removed")).not.toBeOnTheScreen();
+  });
+
+  test("someone you remove moves to the section", async () => {
+    mockRemove.mockReset().mockResolvedValue({ data: {} });
+    await renderScreen();
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: /Grace Hopper/ }));
+    await user.press(await screen.findByRole("button", { name: /^Remove/ }));
+    mockGetParticipants.mockResolvedValue({ data: { data: [organizer] } });
+    mockListRemoved.mockResolvedValue(removed({ userId: "user-2", name: "Grace Hopper", username: "grace" }));
+    await user.press(screen.getAllByRole("button", { name: /^Remove/ }).at(-1)!);
+
+    expect(await screen.findByRole("button", { name: "Let Grace Hopper back in" })).toBeOnTheScreen();
+  });
+
+  test("in a full event it says there has to be room", async () => {
+    const limits = { members: 2, storageBytes: "3221225472" };
+    const event = buildEvent({ galleryState: "OPEN", limits, usage: { members: 2, storageBytes: "0" } });
+    mockFindOne.mockResolvedValue({ data: { data: event } });
+    answerWith(luca);
+    await renderScreen();
+    await userEvent.setup().press(await screen.findByRole("button", button(luca)));
+    expect(await screen.findByText("Luca can join again once there’s room.")).toBeOnTheScreen();
+  });
+
+  test("someone you also blocked has to be unblocked first", async () => {
+    mockBlocks.mockResolvedValue({ data: { data: { items: [luca] } } });
+    answerWith(luca);
+    await renderScreen();
+    const letBackIn = await screen.findByRole("button", button(luca));
+    await waitFor(() => expect(mockBlocks).toHaveBeenCalled());
+    await userEvent.setup().press(letBackIn);
+    expect(await screen.findByText("Luca can join again once you unblock them.")).toBeOnTheScreen();
+  });
+
+  test("two people one after the other: both go out, and each has their own progress and failure", async () => {
+    const { lift } = answerWith(luca, priya);
+    const answers = { "gone-1": deferred<object>(), "gone-2": deferred<object>() };
+    mockLetBackIn.mockImplementation(
+      ({ path }: { path: { userId: keyof typeof answers } }) => answers[path.userId].promise,
+    );
+    await renderScreen();
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", button(luca)));
+    expect(screen.getByRole("button", button(luca))).toBeBusy();
+    expect(screen.getByRole("button", button(priya))).not.toBeBusy();
+    await user.press(screen.getByRole("button", button(priya)));
+    expect(mockLetBackIn.mock.calls.map(([{ path }]) => path.userId)).toEqual(["gone-1", "gone-2"]);
+
+    // The first answer is told too, although another request came after it.
+    await act(async () => answers["gone-1"].reject(createApiError("Server error", { status: 500 })));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t let Luca back in. Try again.");
+    expect(screen.getByRole("button", button(luca))).toBeEnabled();
+    expect(screen.getByRole("button", button(priya))).toBeBusy();
+
+    lift("gone-2");
+    await act(async () => answers["gone-2"].resolve({}));
+    expect(await screen.findByText("Priya can join again. Send them an invite.")).toBeOnTheScreen();
+    expect(screen.queryByText("Priya Nair")).not.toBeOnTheScreen();
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t let Luca back in. Try again.");
+  });
+
+  test("a failure goes away with the next try", async () => {
+    answerWith(luca);
+    mockLetBackIn.mockRejectedValueOnce(createApiError("Server error", { status: 500 }));
+    await renderScreen();
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", button(luca)));
+    expect(await screen.findByRole("alert")).toBeOnTheScreen();
+    expect(Alert.alert).not.toHaveBeenCalled();
+
+    await user.press(screen.getByRole("button", button(luca)));
+    expect(await screen.findByText("Luca can join again. Send them an invite.")).toBeOnTheScreen();
+    expect(screen.queryByRole("alert")).not.toBeOnTheScreen();
+  });
+
+  test("too many at once says how long to wait", async () => {
+    answerWith(luca);
+    mockLetBackIn.mockRejectedValue(
+      createApiError("Too many requests", { status: 429, code: "RATE_LIMIT_EXCEEDED", retryAfterSeconds: 40 }),
+    );
+    await renderScreen();
+    await userEvent.setup().press(await screen.findByRole("button", button(luca)));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Too many at once. Try again in 40 seconds.");
+  });
+
+  test("without an answer the list is loaded again: gone from it, it worked", async () => {
+    const { lift } = answerWith(luca, priya);
+    mockLetBackIn.mockImplementation(async () => {
+      lift("gone-1");
+      throw noAnswer();
+    });
+    await renderScreen();
+    await userEvent.setup().press(await screen.findByRole("button", button(luca)));
+
+    expect(await screen.findByText("Luca can join again. Send them an invite.")).toBeOnTheScreen();
+    expect(screen.queryByText("Luca Moretti")).not.toBeOnTheScreen();
+    expect(screen.queryByRole("alert")).not.toBeOnTheScreen();
+  });
+
+  test.each([
+    ["still on it", () => mockListRemoved.mockResolvedValue(removed(luca))],
+    ["it doesn't load either", () => mockListRemoved.mockRejectedValue(noAnswer())],
+  ])("without an answer the list is loaded again: %s, it failed", async (_, listAnswers) => {
+    answerWith(luca);
+    await renderScreen();
+    const letBackIn = await screen.findByRole("button", button(luca));
+    mockLetBackIn.mockRejectedValue(noAnswer());
+    listAnswers();
+    await userEvent.setup().press(letBackIn);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t let Luca back in. Try again.");
+    expect(mockListRemoved).toHaveBeenCalledTimes(2);
+  });
+
+  test("two taps that land together ask the API once", async () => {
+    answerWith(luca);
+    mockLetBackIn.mockReturnValue(new Promise(() => {}));
+    await renderScreen();
+    await pressTwice(await screen.findByRole("button", button(luca)));
+    await waitFor(() => expect(mockLetBackIn).toHaveBeenCalled());
+    expect(mockLetBackIn).toHaveBeenCalledTimes(1);
+  });
+
+  test("the end of a double tap doesn't let in the person who moves up", async () => {
+    answerWith(luca, priya);
+    await renderScreen();
+    await fireEvent.press(await screen.findByRole("button", button(luca)));
+    await waitFor(() => expect(screen.queryByText("Luca Moretti")).not.toBeOnTheScreen());
+    await fireEvent.press(screen.getByRole("button", button(priya)));
+    expect(mockLetBackIn).toHaveBeenCalledTimes(1);
+
+    // A tap that is meant for them works.
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 600)));
+    await fireEvent.press(screen.getByRole("button", button(priya)));
+    expect(mockLetBackIn).toHaveBeenCalledTimes(2);
+  });
+
+  test("refused because you're no longer an organizer, the section goes", async () => {
+    answerWith(luca);
+    await renderScreen();
+    const letBackIn = await screen.findByRole("button", button(luca));
+    mockLetBackIn.mockRejectedValue(createApiError("Only organizers can do that.", { status: 403 }));
+    mockFindOne.mockResolvedValue({ data: { data: buildEvent({ accessLevel: "PARTICIPANT" }) } });
+    await userEvent.setup().press(letBackIn);
+    await waitFor(() => expect(screen.queryByTestId("removed-people")).not.toBeOnTheScreen());
+  });
+
+  describe("after leaving People before the answers", () => {
+    const leaveWhileSending = async (error: Error) => {
+      answerWith(luca, priya);
+      const answers = [deferred<object>(), deferred<object>()];
+      for (const { promise } of answers) mockLetBackIn.mockReturnValueOnce(promise);
+      const { unmount } = await renderScreen();
+      const user = userEvent.setup();
+      await user.press(await screen.findByRole("button", button(luca)));
+      await user.press(screen.getByRole("button", button(priya)));
+      await unmount();
+      return async () => {
+        for (const { reject } of answers) await act(async () => reject(error));
+      };
+    };
+    const broken = createApiError("Server error", { status: 500 });
+
+    test("one message is enough when both fail", async () => {
+      const fail = await leaveWhileSending(broken);
+      await fail();
+      expect(jest.mocked(Alert.alert).mock.calls).toEqual([["Couldn’t let Luca back in", "Try again."]]);
+    });
+
+    test("nothing is said once they have signed out", async () => {
+      const fail = await leaveWhileSending(broken);
+      runAccountCleared("signedOut");
+      await fail();
+      expect(Alert.alert).not.toHaveBeenCalled();
+    });
+
+    test("nothing is said when it isn't theirs to do any more", async () => {
+      const fail = await leaveWhileSending(createApiError("Only organizers can do that.", { status: 403 }));
+      await fail();
+      expect(Alert.alert).not.toHaveBeenCalled();
+    });
+  });
 });

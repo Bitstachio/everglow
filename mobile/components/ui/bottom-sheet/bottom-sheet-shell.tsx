@@ -3,7 +3,7 @@ import i18n from "@/i18n/instance";
 import { colorTokens } from "@/theme/tokens";
 import { LinearGradient } from "expo-linear-gradient";
 import { NavigationBar } from "expo-navigation-bar";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SheetFooterContext } from "./sheet-footer";
@@ -110,6 +110,11 @@ export const BottomSheetShell = ({
   // Content taller than the sheet may be scrolls, and then a drag on it can't also move the sheet.
   const [bodyHeight, setBodyHeight] = useState(0);
   const [contentHeight, setContentHeight] = useState(0);
+  // The same object until something changes: content that reads it and puts buttons in the footer would go round forever.
+  const room = useMemo(
+    () => ({ height: bodyHeight, overflow: contentHeight - bodyHeight, keepHeight }),
+    [bodyHeight, contentHeight, keepHeight],
+  );
   const scrolls = contentHeight > bodyHeight + 1;
   const hasMoreBelow = scrolls && scrolled + bodyHeight < contentHeight - 1;
   // A nested step is a list, dragged to scroll.
@@ -165,6 +170,9 @@ export const BottomSheetShell = ({
         >
           <View
             testID="sheet-surface"
+            // Android: without it this view holds its content only while it has the drag handlers. Once the content
+            // scrolls it would hand the text field to the view above, which closes the keyboard.
+            collapsable={false}
             pointerEvents={waitsToSettle && !atRest ? "box-only" : "auto"}
             onLayout={({ nativeEvent }) => {
               surfaceHeight.current = nativeEvent.layout.height;
@@ -195,7 +203,6 @@ export const BottomSheetShell = ({
               onScroll={({ nativeEvent }) => setScrolled(nativeEvent.contentOffset.y)}
               // In a sheet that keeps its height the body takes up what is left, so the footer stays at the bottom.
               className={`shrink ${keptHeight === null ? "grow-0" : "grow"}`}
-              contentContainerClassName="gap-6 px-4"
               // Scrolled down, content that gets shorter would be pulled back and move under the finger. It never
               // gets longer than it was: a pull past either end springs back.
               contentContainerStyle={{
@@ -206,9 +213,12 @@ export const BottomSheetShell = ({
               onLayout={({ nativeEvent }) => setBodyHeight(nativeEvent.layout.height)}
               onContentSizeChange={(_, next) => setContentHeight(next)}
             >
-              <SheetRoomContext value={{ overflow: contentHeight - bodyHeight, keepHeight }}>
-                <SheetFooterContext value={setOwnButtons}>{shownChildren}</SheetFooterContext>
-              </SheetRoomContext>
+              {/* Its own view: on a phone, a class for the content next to `contentContainerStyle` is dropped. */}
+              <View className="gap-6 px-4">
+                <SheetRoomContext value={room}>
+                  <SheetFooterContext value={setOwnButtons}>{shownChildren}</SheetFooterContext>
+                </SheetRoomContext>
+              </View>
             </ScrollView>
             {shownFooter ? (
               <View testID="sheet-footer" className="px-4 pt-4">

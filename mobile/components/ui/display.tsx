@@ -1,4 +1,5 @@
 import { MaxTextScale } from "@/constants/text-scale";
+import { titleRoom } from "@/lib/title-room";
 import { type ReactNode } from "react";
 import { Text, type TextProps } from "react-native";
 
@@ -27,18 +28,29 @@ const VARIANT_CLASSES: Record<DisplayVariant, string> = {
   roll: "text-title-roll",
 };
 
-/** Names and titles in Funnel Display. Screen titles are headers for assistive tech. */
+/** How far each title follows the phone's text size: past it, a word such as "account?" breaks in two on a small phone. */
+const VARIANT_LIMITS: Record<DisplayVariant, number> = {
+  event: MaxTextScale.bigName,
+  screen: MaxTextScale.title,
+  slip: MaxTextScale.title,
+  roll: MaxTextScale.title,
+};
+
+/** Names and titles in Funnel Display. Screen titles are headers for assistive tech. Margins go on a view around it (`titleRoom`). */
 export const Display = ({
   children,
   variant = "screen",
   dim,
   tone = "ground",
   className = "",
+  style,
   ...props
 }: DisplayProps) => (
   <Text
     accessibilityRole={variant === "roll" ? undefined : "header"}
+    maxFontSizeMultiplier={VARIANT_LIMITS[variant]}
     className={`font-display ${TONE_CLASSES[tone].title} ${VARIANT_CLASSES[variant]} ${className}`.trim()}
+    style={[titleRoom(), style]}
     {...props}
   >
     {children}
@@ -57,6 +69,7 @@ export const Wordmark = ({ tone = "ground" }: Pick<DisplayProps, "tone">) => (
     accessibilityRole="header"
     maxFontSizeMultiplier={MaxTextScale.bar}
     className={`font-display text-wordmark ${TONE_CLASSES[tone].title}`}
+    style={titleRoom()}
   >
     Everglow
   </Text>

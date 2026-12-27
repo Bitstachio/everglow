@@ -4,9 +4,10 @@ import { useGalleryQuery, type GalleryPage, type SignedPhoto } from "../api/gall
 import { useDeletingPhotos } from "../api/photo-deletes";
 import { uploadingPhotos, summarizeQueue } from "../lib/upload-queue-view";
 import { useAuth } from "@/context/auth-context";
-import { getErrorMessage, isApiError, isConnectionError } from "@/lib/api/errors";
+import { getErrorMessage, isApiError, isOfflineError } from "@/lib/api/errors";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { NOTICE_MS, useNotice } from "@/hooks/use-notice";
+import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { usePullRefresh } from "@/hooks/use-pull-refresh";
 import { useWhenInFront } from "@/hooks/use-when-in-front";
 import { openLegalPage } from "@/lib/website";
@@ -135,6 +136,7 @@ export const useEventDetailScreen = () => {
   const reports = useOrganizerReports(event, { enabled: !leavingEventPreview });
 
   const leaveEventMutation = useLeaveEventMutation();
+  const leave = useOneAtATime();
   const whenInFront = useWhenInFront();
   const queue = useUploadQueue(eventId);
   const queueOnline = useQueueOnline();
@@ -152,6 +154,7 @@ export const useEventDetailScreen = () => {
   const [blockTarget, setBlockTarget] = useState<BlockTarget | null>(null);
   const [blockError, setBlockError] = useState<string | null>(null);
   const blockMutation = useBlockMutation();
+  const block = useOneAtATime();
 
   // Access taken away (403) or the roll gone (404): its frames go too.
   const photosRevoked = isApiError(photosQuery.error) && [403, 404].includes(photosQuery.error.status ?? 0);
@@ -265,7 +268,7 @@ export const useEventDetailScreen = () => {
     askAgainForBlankImages();
     // The roll stays on screen; say the refresh failed instead of leaving.
     if (refreshed.isError) {
-      showNotice(isConnectionError(refreshed.error) ? t("refresh.offline") : t("refresh.failed"));
+      showNotice(isOfflineError(refreshed.error) ? t("refresh.offline") : t("refresh.failed"));
     }
   });
 
@@ -315,7 +318,7 @@ export const useEventDetailScreen = () => {
   const leaveCountsAsYours = event !== null && event.creatorId === user?.id && leaveInvite !== "closed";
 
   const onConfirmLeave = () => {
-    if (!eventId || !event || leavingEventPreview) return;
+    if (!eventId || !event || !leave.start()) return;
     const photosChoice = asksAboutPhotos(leaveFrameCount, leaveInvite === "closed") ? leavePhotos : "KEEP";
     setLeaveError(null);
     // Stop active readers before membership is revoked and their caches are
@@ -336,6 +339,7 @@ export const useEventDetailScreen = () => {
         },
         onError: (error) => {
           // The slip stays up, with the choice still selected, so a refusal can be read and retried.
+          leave.finish();
           setLeftEvent(null);
           setLeaveError(getErrorMessage(error, t("leave.failed")));
         },
@@ -442,7 +446,7 @@ export const useEventDetailScreen = () => {
     if (resume) router.setParams({ resume: undefined });
   }, [resume, router]);
 
-  const openReport = (params: { photoId?: string; userId?: string; number?: string }) => {
+  const openReport = (params: { photoId?: string; userId?: string; from?: "grid" }) => {
     if (eventId) router.navigate({ pathname: "/events/[id]/report", params: { id: eventId, ...params } });
   };
 
@@ -453,7 +457,7 @@ export const useEventDetailScreen = () => {
   };
 
   const onConfirmBlock = () => {
-    if (!blockTarget || blockMutation.isPending) return;
+    if (!blockTarget || !block.start()) return;
     const { userId, name } = blockTarget;
     setBlockError(null);
     blockMutation.mutate(userId, {
@@ -464,6 +468,7 @@ export const useEventDetailScreen = () => {
         showNotice(t("report:block.done", { name }));
       },
       onError: (error) => setBlockError(getErrorMessage(error, t("report:block.failed"))),
+      onSettled: block.finish,
     });
   };
 
@@ -476,7 +481,9 @@ export const useEventDetailScreen = () => {
   const openFrame = gallery.openFrame;
   const openFrameActions = openFrame && photoActions(openFrame, gallery.rights);
 
-  const reportFrame = (frame: GalleryPhoto) => openReport({ photoId: frame.photo.id, number: String(frame.number) });
+  /** `from` the grid, a cancelled report goes back there instead of into the photo. */
+  const reportFrame = (frame: GalleryPhoto, from?: "grid") =>
+    openReport({ photoId: frame.photo.id, ...(from ? { from } : {}) });
   const askToBlockOwner = ({ uploader }: GalleryPhoto) => {
     if (!uploader) return;
     setBlockError(null);
@@ -487,7 +494,7 @@ export const useEventDetailScreen = () => {
     });
   };
 
-  // What each option on a photo in the grid does, from a screen reader's actions.
+  // What each option on a photo in the grid does, from its preview or a screen reader's actions.
   // Read when one is chosen, so every tile keeps the handler it has.
   const photoOptions = useRef<Record<PhotoOption, (frame: GalleryPhoto) => void> | null>(null);
   useLayoutEffect(() => {
@@ -495,7 +502,7 @@ export const useEventDetailScreen = () => {
       save: gallery.onSaveFrame,
       share: gallery.onShareFrame,
       select: gallery.onSelectFrame,
-      report: reportFrame,
+      report: (frame) => reportFrame(frame, "grid"),
       block: askToBlockOwner,
       delete: gallery.onDeleteFrame,
     };

@@ -101,6 +101,7 @@ If you change a hex in `global.css`, change the matching key in `theme/tokens.ts
 | `edge`                                                        | `#a3a3a3`             | Edge print                                       |
 | `leader` / `on-leader`                                        | `#f4f4f4` / `#0e0e0e` | Leader buttons and their labels                  |
 | `leader-pressed`                                              | `#d4d4d4`             | A leader while pressed                           |
+| `pressed` / `paper-pressed`                                   | `#2e2e2e` / `#d3cabd` | An outlined button while pressed, dark / paper   |
 | `pencil`                                                      | `#ff4f6d`             | Grease pencil and error text. Never a fill       |
 | `attention`                                                   | `#f5c542`             | Something waits for the person to check          |
 | `stamp`                                                       | `#e11d48`             | The invite's stamps and seal, on paper           |
@@ -114,6 +115,8 @@ If you change a hex in `global.css`, change the matching key in `theme/tokens.ts
 ## Third-party views and `className`
 
 NativeWind maps `className` on core React Native views only. `expo-image` and `react-native-svg`'s `Svg` ignore it, so a size or position class on them does nothing. Use `Photo` (`components/ui/photo.tsx`, a `styled` wrapper) for images, and put an `Svg` inside a `View` that carries the classes. Transform scale classes (`scale-88`) compile to percentages that native rejects; shrink with padding instead.
+
+On a `ScrollView` or `FlatList`, don't set both a class prop and its style prop: `contentContainerClassName` with `contentContainerStyle`, or `className` with `style`. On a phone the style wins and the whole class is dropped, though the web preview keeps both. Put one of them on a `View` around the content. ESLint checks this.
 
 ## Adding a token
 

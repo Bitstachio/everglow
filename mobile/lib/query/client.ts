@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { MutationCache, QueryClient } from "@tanstack/react-query";
 import { readRetryDelay, shouldRetryRead } from "./retry";
 
 declare module "@tanstack/react-query" {
@@ -14,8 +14,23 @@ declare module "@tanstack/react-query" {
   }
 }
 
+/**
+ * Signing out clears the client, and with it every change still on its way. An
+ * answer to one of those isn't stored any more; whoever sent it still gets it.
+ */
+const makeMutationCache = () => {
+  const cache: MutationCache = new MutationCache({
+    onSuccess: (_data, _variables, _context, mutation) => {
+      if (cache.getAll().some(({ mutationId }) => mutationId === mutation.mutationId)) return;
+      mutation.setOptions({ ...mutation.options, onSuccess: undefined });
+    },
+  });
+  return cache;
+};
+
 export const makeQueryClient = () =>
   new QueryClient({
+    mutationCache: makeMutationCache(),
     defaultOptions: {
       queries: {
         staleTime: 60_000,
