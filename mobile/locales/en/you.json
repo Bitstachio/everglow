@@ -82,6 +82,7 @@
     "body": "Your unique handle on Everglow. You can change it twice every 14 days.",
     "change": "Change to @{{username}}",
     "failed": "Couldn’t change your username. Try again.",
+    "failedAway": "Couldn’t change your username",
     "laterTitle": "You can change it",
     "laterTitleDim": "again on {{date}}.",
     "laterBody": "Usernames change at most twice every 14 days, so people can find each other."

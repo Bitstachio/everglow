@@ -1,6 +1,7 @@
 import { createApiError } from "@/lib/api/errors";
 import { I18nProvider } from "@/providers/i18n-provider";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
+import { Alert } from "react-native";
 import { useProfileCardEdit } from "./use-profile-card-edit";
 
 const mockRefreshProfile = jest.fn();
@@ -129,4 +130,21 @@ test("cancel does not close or reset the username editor while a save is in flig
   await act(() => result.current.cancel());
   expect(result.current.editing).toBeNull();
   expect(result.current.usernameForm.getValues("username")).toBe("ada.lovelace");
+});
+
+test("a username that couldn't be saved after the page was swiped away is said once", async () => {
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  mockCanSubmit = true;
+  let failSave: (error: unknown) => void = () => undefined;
+  mockMutateAsync.mockReturnValue(new Promise<void>((_resolve, reject) => (failSave = reject)));
+  const { result, unmount } = await render();
+  await act(() => result.current.startUsername());
+  await act(() => result.current.usernameForm.setValue("username", "ada.l", { shouldDirty: true }));
+  await act(async () => void result.current.onSaveUsername());
+  await waitFor(() => expect(mockMutateAsync).toHaveBeenCalledTimes(1));
+
+  await unmount();
+  await act(async () => failSave(createApiError("taken", { status: 409, code: "USERNAME_TAKEN" })));
+
+  expect(alert.mock.calls).toEqual([["Couldn’t change your username", expect.stringMatching(/taken/i)]]);
 });

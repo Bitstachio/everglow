@@ -193,19 +193,28 @@ test("the menu reads in sentence case", async () => {
   ]);
 });
 
-test.each([
-  ["fails", createApiError("down", { status: 500 })],
-  ["is turned away for too many requests", createApiError("slow down", { status: 429, code: "RATE_LIMIT_EXCEEDED" })],
-])("says nothing when the upload %s after the screen was left", async (_, error) => {
+test("after the page was left, one message says an upload or a removal failed", async () => {
+  const down = createApiError("down", { status: 500 });
   let fail!: (reason: Error) => void;
-  mockSetAvatar.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
-  const { result, unmount } = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
-  await choose(result, "Choose from Photos");
-  await use(result);
-  expect(mockSetAvatar).toHaveBeenCalledTimes(1);
-  await unmount();
+  const pending = () => new Promise((_resolve, reject) => (fail = reject));
+  mockAvatarUrl = "https://cdn.example.com/avatar.jpg";
+  mockSetAvatar.mockImplementation(pending);
+  mockRemoveAvatar.mockImplementation(pending);
 
-  await act(async () => fail(error));
+  const upload = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
+  await choose(upload.result, "Choose from Photos");
+  await use(upload.result);
+  await upload.unmount();
+  await act(async () => fail(down));
+  expect(alert.mock.calls).toEqual([["Couldn’t change your photo", "Something went wrong. Try again."]]);
 
-  expect(alert).not.toHaveBeenCalled();
+  const removal = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
+  alert.mockClear();
+  await act(async () => removal.result.current.handleChangeAvatar());
+  const buttons = alert.mock.calls[0][2] as AlertButton[];
+  alert.mockClear();
+  await act(async () => void buttons.find(({ text }) => text === "Remove the photo")?.onPress?.());
+  await removal.unmount();
+  await act(async () => fail(down));
+  expect(alert.mock.calls).toEqual([["Couldn’t remove your photo", "Something went wrong. Try again."]]);
 });
