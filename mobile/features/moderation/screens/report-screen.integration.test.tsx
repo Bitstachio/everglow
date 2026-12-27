@@ -136,6 +136,8 @@ describe("a frame (10.1–10.4)", () => {
   });
 
   test("a frame gone since the menu opened says so and keeps the ticket", async () => {
+    // Nobody is known for it, so nothing stands under the photo.
+    mockPhoto = buildPhoto({ id: "photo-144", addedById: null });
     mockReportPhoto.mockRejectedValue(createApiError("Not found", { status: 404 }));
     await renderScreen();
     await user().press(screen.getByRole("checkbox", { name: "Spam" }));
