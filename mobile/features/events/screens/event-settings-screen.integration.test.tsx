@@ -420,7 +420,7 @@ test("the cover's row says it is being removed, and doesn't look switched off", 
   const buttons = alert.mock.calls[0][2] as { text?: string; onPress?: () => void }[];
   await act(async () => void buttons.find(({ text }) => text === "Remove the cover")?.onPress?.());
 
-  const row = screen.getByLabelText("Cover, Removing");
+  const row = await screen.findByLabelText("Cover, Removing");
   expect(row).toBeEnabled();
   expect(row).toHaveProp("className", expect.not.stringContaining("opacity"));
   expect(screen.queryByRole("button", { name: /^Cover/ })).not.toBeOnTheScreen();
