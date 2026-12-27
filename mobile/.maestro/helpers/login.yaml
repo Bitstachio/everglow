@@ -37,31 +37,48 @@ appId: ${APP_ID}
       visible: "Accept"
     commands:
       - tapOn: "Accept"
-# Auth0 New UL: email + password on one page. Do not tap Continue until both are filled —
-# early Continue shows "Password is required", and (?i)password then matches that error text.
+# Auth0 asks for the email first and shows the password on a second page (staging,
+# identifier_first in infra/auth0), or shows both on one page. Send the email only when
+# there is no password field yet: on one page, sending early shows "Password is required",
+# and (?i)password then matches that error text. Enter, not a tap on Continue: the iPhone
+# keyboard can cover that button.
 - runFlow:
     when:
       visible: "Email address"
     commands:
       - tapOn: "Email address"
       - inputText: ${E2E_EMAIL}
+      - runFlow:
+          when:
+            notVisible: "Password"
+          commands:
+            - pressKey: Enter
       - extendedWaitUntil:
           visible: "Password"
           timeout: 30000
       - tapOn: "Password"
       - inputText: ${E2E_PASSWORD}
-      - tapOn: "Continue"
+      - pressKey: Enter
 # iOS sometimes offers to save the password, and its sheet covers the app. It can
 # take half a minute, so wait for whichever comes first.
 - extendedWaitUntil:
-    visible: "Not Now|Your profile"
+    visible: "Not Now|Your profile|Your name"
     timeout: 60000
 - runFlow:
     when:
       visible: "Not Now"
     commands:
       - tapOn: "Not Now"
-# Seeded staging users skip onboarding and land on Events.
+# An account with a profile lands on Events. One without, on a new database or a
+# new Auth0 tenant, lands on sign-up; that makes its profile, once.
+- extendedWaitUntil:
+    visible: "Your profile|Your name"
+    timeout: 60000
+- runFlow:
+    when:
+      visible:
+        id: "onboarding-name"
+    file: sign-up.yaml
 - extendedWaitUntil:
     visible:
       id: "events-profile-button"

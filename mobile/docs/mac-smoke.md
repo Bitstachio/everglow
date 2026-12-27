@@ -36,19 +36,19 @@ Because runs never overlap, two CI runs never delete each other's `Smoke-…` ev
 
 A nightly run belongs to no pull request, so the `report` job opens a GitHub issue with the `mac-smoke` label. While one is open, later failures add nothing. The first nightly that passes closes it. This alert is the one use of GitHub Issues here: work is tracked in Linear.
 
-If the app stops at "Your name" and "Username", the test account has no profile in staging's database. Run `pnpm run seed:staging-e2e` from `api/`, with staging's `DATABASE_URL` and the `E2E_PROVIDER_SUB_…` values set. Those are the accounts' ids in the Auth0 tenant that staging uses.
+If Auth0 says "Callback URL mismatch", the tenant doesn't accept the app's address yet. [`infra/auth0`](../../infra/auth0) has the addresses it needs.
 
 ## Required secrets
 
 | Secret                        | Purpose                                                                            |
 | ----------------------------- | ---------------------------------------------------------------------------------- |
-| `E2E_EMAIL` / `E2E_PASSWORD`  | Seeded Auth0 user for Universal Login                                              |
+| `E2E_EMAIL` / `E2E_PASSWORD`  | Auth0 test user for Universal Login                                                |
 | `EXPO_PUBLIC_API_URL`         | Public HTTPS API (not `localhost`); Auth0 on that API must match the mobile tenant |
 | `EXPO_PUBLIC_AUTH0_DOMAIN`    | Native app Auth0 domain                                                            |
 | `EXPO_PUBLIC_AUTH0_CLIENT_ID` | Native app client id                                                               |
 | `EXPO_PUBLIC_AUTH0_AUDIENCE`  | API audience (same as API `AUTH0_AUDIENCE`)                                        |
 
-Seeded users come from `api` `pnpm run seed:staging-e2e` and skip onboarding.
+The account needs no profile. When it has none, the login flow fills in sign-up once (`helpers/sign-up.yaml`), so a new database or Auth0 tenant needs no seed for it.
 
 Only the steps that use the test account get it: the secrets check, the smoke and the scrub. The others run without it.
 
@@ -56,7 +56,14 @@ To change the Maestro version, set `MAESTRO_VERSION` and `MAESTRO_SHA256` togeth
 
 ## Artifacts and secrets
 
-Artifacts upload `.maestro/results/` (including failures) and are kept for 7 days. The repository is public, so its workflow artifacts are too. Maestro writes every `-e` value into `commands.json`, including `E2E_EMAIL` and `E2E_PASSWORD`, so the workflow runs `pnpm exec tsx scripts/scrub-maestro-results.ts` first. It replaces both values with `***` in text files, deletes any binary file that holds either value, and fails the step if either value is still present. The upload is skipped when the scrub step fails. Pass any new secret you add as a Maestro `-e` value to that step too.
+Each run, failed or not, uploads these files from `.maestro/results/` and keeps them for 7 days:
+
+- `report.xml`, `attempts.json` and the `attempt-N.log` files
+- each flow's `commands.json`, `maestro.log` and `screenshots/`
+
+The list is `UPLOADED` in `scripts/scrub-maestro-results.ts`, which deletes everything else first. To upload another file, add it there. For device logs or screen hierarchies, run the flow on your own simulator.
+
+The repository is public, so its workflow artifacts are too. Maestro writes every `-e` value into `commands.json`, including `E2E_EMAIL` and `E2E_PASSWORD`, so the same script then replaces both values with `***` in text files, deletes any binary file that holds either value, and fails the step if either value is still present. It looks for each value whole and typed in parts, and refuses a value shorter than 8 characters. The upload is skipped when the scrub step fails. Pass any new secret you add as a Maestro `-e` value to that step too.
 
 ## Fail fast
 
