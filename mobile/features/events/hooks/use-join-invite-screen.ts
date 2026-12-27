@@ -109,6 +109,8 @@ export const useJoinInviteScreen = () => {
   }, []);
   // They signed in from this invite: it was asked for while they were signed out.
   const cameFromPaper = publicQuery.isFetched || publicQuery.fetchStatus !== "idle";
+  // From a failed load on, the page is the dark one, also while they try again.
+  const [hasFailed, setHasFailed] = useState(false);
 
   const refusal = ((): JoinRefusal | null => {
     if (notValid) return "NOT_VALID";
@@ -119,6 +121,8 @@ export const useJoinInviteScreen = () => {
 
   // A refusal or a preview is something to show; anything else that failed is a failed load.
   const loadFailure = useLoadFailure(preview, !isAuthenticated || refusal !== null || !!data);
+  const failedNow = isAuthenticated && (hasFailed || loadFailure !== null);
+  if (failedNow !== hasFailed) setHasFailed(failedNow);
 
   const status = ((): "signedOut" | "loading" | "ready" | "refused" | "failed" => {
     if (refusal) return "refused";
@@ -126,7 +130,7 @@ export const useJoinInviteScreen = () => {
     if (data && !alreadyIn) return "ready";
     if (loadFailure) return "failed";
     // What they were looking at stays until their own answer is there.
-    if (cameFromPaper) return "signedOut";
+    if (cameFromPaper && !hasFailed) return "signedOut";
     // Also when they are already in: the event opens in this screen's place, and they never see the invite.
     return "loading";
   })();

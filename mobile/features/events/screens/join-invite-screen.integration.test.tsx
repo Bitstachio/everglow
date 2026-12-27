@@ -863,6 +863,23 @@ describe("Signing in from an invite", () => {
     expect(mockRouter.dismissTo).toHaveBeenCalledWith("/events");
   });
 
+  test("trying again after a failure stays on the dark page until the invite is there", async () => {
+    mockPreview.mockImplementation(() => refused(429, "RATE_LIMIT_EXCEEDED"));
+    await signIn();
+    await screen.findByRole("header", { name: "Couldn’t open the invite" });
+
+    const pending = deferred<unknown>();
+    mockPreview.mockReturnValue(pending.promise);
+    await press("Try again");
+    await wait(20);
+    expect(screen.queryByTestId("invite-paper")).not.toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Back" })).toBeOnTheScreen();
+    expect(await screen.findByLabelText("Opening the invite")).toBeOnTheScreen();
+
+    await act(async () => pending.resolve({ data: { data: buildInvitePreview() } }));
+    expect(await screen.findByRole("button", { name: "Join and add photos" })).toBeEnabled();
+  });
+
   test("a suspended event loses the name the paper had", async () => {
     mockPreview.mockImplementation(() => previewed({ state: "EVENT_SUSPENDED", title: null, host: null }));
     const client = newClient();
