@@ -20,7 +20,7 @@ type EventPageHeaderProps = {
   stage: EventStage;
   now: Date;
   isFull: boolean;
-  /** Undefined while photos are being marked. */
+  /** Undefined while photos are being selected. */
   onPeople?: () => void;
   onOpenRules: () => void;
   /** The gallery's own heading, under the event's. */
@@ -74,7 +74,13 @@ export const EventPageHeader = ({
       t(`band.${time.kind}`)
     );
 
-  const sub = event.galleryClosesAt ? t("sub.until", { when: formatEventDay(event, event.galleryClosesAt) }) : null;
+  const subText = (closesAt: string) => {
+    const when = formatEventDay(event, closesAt);
+    if (stage === "upcoming") return t("sub.upcoming", { opens: formatEventDay(event, event.galleryOpensAt), when });
+    // Suspended: its photos are hidden, so nothing is said about them.
+    return t(stage === "suspended" ? "sub.untilOnly" : "sub.until", { when });
+  };
+  const sub = event.galleryClosesAt ? subText(event.galleryClosesAt) : null;
 
   return (
     <View>

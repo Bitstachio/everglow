@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useMutation, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import {
   eventsControllerConfirmCoverUpload,
   eventsControllerCreate,
@@ -15,9 +15,11 @@ import {
   eventsControllerUpdateParticipantAccess,
 } from "@/lib/api/generated";
 import { unwrapEnvelope } from "@/lib/api/envelope";
-import { isApiError } from "@/lib/api/errors";
+import { isApiError, isConnectionError } from "@/lib/api/errors";
 import { isConflict, retryOnceOnConflict, uploadImage } from "@/lib/api/upload-image";
-import type { CoverImage } from "../lib/cover-image";
+import type { CropRect, PickedImage } from "@/lib/prepare-image";
+import { prepareCoverImage, type CoverImage } from "../lib/cover-image";
+import { moderationKeys } from "@/features/moderation/api/keys";
 import { profileKeys } from "@/features/profile/api/keys";
 import { extractInvitationToken } from "../lib/invite";
 import { forgetQueue } from "../lib/upload-queue";
@@ -37,6 +39,8 @@ const invalidateEventCaches = (queryClient: QueryClient, eventId: string) =>
     queryClient.invalidateQueries({ queryKey: eventsKeys.detail(eventId) }),
     queryClient.invalidateQueries({ queryKey: eventsKeys.photos(eventId) }),
     queryClient.invalidateQueries({ queryKey: eventsKeys.participants(eventId) }),
+    // Ending the event or removing someone settles reports too, or hands them to Everglow.
+    queryClient.invalidateQueries({ queryKey: moderationKeys.reports(eventId) }),
   ]);
 
 /** Refused because it's no longer theirs to do, or the person has left: what's on screen is old, so load it again. */
@@ -86,11 +90,15 @@ export const useJoinEventMutation = () => {
       return unwrapEnvelope(data);
     },
     onSuccess: async (event, body) => {
-      // The invite's preview no longer holds: the caller is on the roll now. Nor does the event's own
-      // refusal, if they were removed from it before.
-      queryClient.removeQueries({ queryKey: eventsKeys.invitePreview(extractInvitationToken(body.invitationUrl)) });
-      void queryClient.resetQueries({ queryKey: eventsKeys.detail(event.id) });
-      await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
+      // The invite's preview no longer holds: the caller is in the event now.
+      queryClient.removeQueries({
+        queryKey: eventsKeys.invitePreview(extractInvitationToken(body.invitationUrl) ?? body.invitationUrl),
+      });
+      // The event opens from this answer at once and loads again behind it. It also replaces the
+      // event's refusal, if they were removed from it before.
+      await showSaved<EventResponseDto>(queryClient, eventsKeys.detail(event.id), () => event);
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.detail(event.id) });
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
   });
 };
@@ -265,23 +273,44 @@ const uploadEventCover = (eventId: string, image: CoverImage): Promise<EventResp
  * A 409 that survived the retry means another organizer keeps changing the
  * cover, and a 403 means the caller is no longer an organizer. Either way the
  * event on screen is stale: refetch it, and the members so the settings screen
- * notices a lost role.
+ * notices a lost role. Without an answer the change may have been made: it is
+ * loaded again behind the message, which doesn't wait for a slow connection.
  */
 const useRefreshEventAfterCoverError = (eventId: string) => {
   const queryClient = useQueryClient();
 
   return async (error: unknown) => {
+    if (isConnectionError(error)) void invalidateEventCaches(queryClient, eventId);
     if (!isConflict(error) && !(isApiError(error) && error.status === 403)) return;
     await invalidateEventCaches(queryClient, eventId);
   };
 };
 
+const setCoverKey = (eventId: string) => ["events", eventId, "setCover"];
+/** New event's cover is one hook for any event, so its event is in the variables. */
+const setNewCoverKey = ["events", "setNewCover"];
+type NewEventCover = { eventId: string; image: CoverImage };
+const removeCoverKey = (eventId: string) => ["events", eventId, "removeCover"];
+
+/** What is happening to an event's cover, also when it was started before the screen was left and opened again. */
+export const useEventCoverChange = (eventId: string): "uploading" | "removing" | null => {
+  const uploading = useIsMutating({ mutationKey: setCoverKey(eventId) });
+  const uploadingNew = useIsMutating({
+    mutationKey: setNewCoverKey,
+    predicate: ({ state }) => (state.variables as NewEventCover | undefined)?.eventId === eventId,
+  });
+  const removing = useIsMutating({ mutationKey: removeCoverKey(eventId) });
+  return uploading || uploadingNew ? "uploading" : removing ? "removing" : null;
+};
+
+/** Preparing the photo takes a moment for a large one, so it is part of the upload. */
 export const useSetEventCoverMutation = (eventId: string) => {
   const queryClient = useQueryClient();
   const refreshEventAfterCoverError = useRefreshEventAfterCoverError(eventId);
 
-  return useMutation<EventResponseDto, Error, CoverImage>({
-    mutationFn: (image) => uploadEventCover(eventId, image),
+  return useMutation<EventResponseDto, Error, { photo: PickedImage; crop: CropRect }>({
+    mutationKey: setCoverKey(eventId),
+    mutationFn: async ({ photo, crop }) => uploadEventCover(eventId, await prepareCoverImage(photo, crop)),
     onSuccess: async (event) => {
       queryClient.setQueryData(eventsKeys.detail(eventId), event);
       await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
@@ -295,6 +324,7 @@ export const useRemoveEventCoverMutation = (eventId: string) => {
   const refreshEventAfterCoverError = useRefreshEventAfterCoverError(eventId);
 
   return useMutation<void, Error, void>({
+    mutationKey: removeCoverKey(eventId),
     mutationFn: async () => {
       await retryOnceOnConflict(() => eventsControllerRemoveCover({ path: { eventId }, throwOnError: true }));
     },
@@ -331,7 +361,8 @@ export const useRegenerateInviteMutation = (eventId: string) => {
 export const useSetNewEventCoverMutation = () => {
   const queryClient = useQueryClient();
 
-  return useMutation<EventResponseDto, Error, { eventId: string; image: CoverImage }>({
+  return useMutation<EventResponseDto, Error, NewEventCover>({
+    mutationKey: setNewCoverKey,
     mutationFn: ({ eventId, image }) => uploadEventCover(eventId, image),
     onSuccess: async (event) => {
       queryClient.setQueryData(eventsKeys.detail(event.id), event);

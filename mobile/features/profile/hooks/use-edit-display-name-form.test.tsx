@@ -24,6 +24,7 @@ const Probe = ({ initialName = "Ada", onSuccess = jest.fn() }: { initialName?: s
           error={fieldState.error?.message ?? errors.root?.server?.message}
           saveLabel="Save"
           onSave={onSubmit}
+          onSubmitEditing={onSubmit}
           isDirty={isDirty}
           isSubmitting={isSubmitting}
         />
@@ -99,6 +100,22 @@ test("saves once and ignores typing while the request is pending", async () => {
   await user.paste(screen.getByLabelText("Display Name"), "Grace Hopper");
   expect(screen.getByLabelText("Display Name")).toHaveDisplayValue("Grace");
   await user.press(screen.getByRole("button", { name: "Save" }));
+  expect(mockSave).toHaveBeenCalledTimes(1);
+  await act(async () => finish());
+});
+
+test("a second Return while the name is being saved doesn't open the field again", async () => {
+  let finish!: () => void;
+  mockSave.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+  await renderWithI18n(<Probe />);
+  const user = await fillName("Grace");
+  const field = screen.getByLabelText("Display Name");
+  // Not `fireEvent`: it would wait for the save to end.
+  const pressReturn = () => act(async () => void field.props.onSubmitEditing());
+  await pressReturn();
+  await pressReturn();
+  await user.paste(field, "Grace Hopper");
+  expect(field).toHaveDisplayValue("Grace");
   expect(mockSave).toHaveBeenCalledTimes(1);
   await act(async () => finish());
 });

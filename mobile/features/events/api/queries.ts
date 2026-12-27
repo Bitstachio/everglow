@@ -7,6 +7,7 @@ import {
   eventsControllerPreviewInvite,
   photosControllerFindOne,
   photosControllerListPhotos,
+  publicInvitesControllerFindOne,
 } from "@/lib/api/generated";
 import { unwrapEnvelope } from "@/lib/api/envelope";
 import { isApiError } from "@/lib/api/errors";
@@ -17,6 +18,7 @@ import type {
   EventResponseDto,
   InvitePreviewResponseDto,
   PhotoResponseDto,
+  PublicInviteResponseDto,
 } from "../types";
 
 export const useEventsQuery = (userId: string | undefined) =>
@@ -46,6 +48,17 @@ export const useEventQuery = (eventId: string | undefined, enabled = true) =>
       return unwrapEnvelope(data);
     },
   });
+
+/** Asked later: whether Home's list is loaded and no longer has the event, as after leaving or deleting it. */
+export const useLeftHomesList = (eventId: string) => {
+  const queryClient = useQueryClient();
+  return () => {
+    const lists = queryClient
+      .getQueriesData<EventResponseDto[]>({ queryKey: eventsKeys.all })
+      .flatMap(([, events]) => (events ? [events] : []));
+    return lists.length > 0 && !lists.some((events) => events.some(({ id }) => id === eventId));
+  };
+};
 
 /**
  * The event as Home last listed it, read once as the page opens. The list
@@ -143,6 +156,10 @@ export const useEventParticipantsQuery = (eventId: string | undefined, enabled =
     },
   });
 
+/** Whether to ask about an invite again: after a dropped connection or a server error, never after a refusal (4xx). */
+const retryInvite = (failureCount: number, error: unknown) =>
+  failureCount < 2 && !(isApiError(error) && (error.status ?? 500) < 500);
+
 /**
  * The invite behind an invite token. Previews share join's rate limit
  * budget, so a refusal (4xx) is never retried and a return to the app doesn't
@@ -156,9 +173,27 @@ export const useInvitePreviewQuery = (token: string | undefined) =>
     enabled: Boolean(token),
     gcTime: 0,
     refetchOnWindowFocus: false,
-    retry: (failureCount, error) => failureCount < 2 && !(isApiError(error) && (error.status ?? 500) < 500),
+    retry: retryInvite,
     queryFn: async ({ signal }): Promise<InvitePreviewResponseDto> => {
       const { data } = await eventsControllerPreviewInvite({ path: { token: token! }, signal, throwOnError: true });
+      return unwrapEnvelope(data);
+    },
+  });
+
+/**
+ * What an invite says to someone who isn't signed in: the event's name, day and
+ * host, and whether it has closed. It doesn't say whether the invite lets them
+ * add photos. Asked for like the preview: each opening asks again.
+ */
+export const usePublicInviteQuery = (token: string | undefined) =>
+  useQuery({
+    queryKey: eventsKeys.publicInvite(token ?? ""),
+    enabled: Boolean(token),
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    retry: retryInvite,
+    queryFn: async ({ signal }): Promise<PublicInviteResponseDto> => {
+      const { data } = await publicInvitesControllerFindOne({ path: { token: token! }, signal, throwOnError: true });
       return unwrapEnvelope(data);
     },
   });

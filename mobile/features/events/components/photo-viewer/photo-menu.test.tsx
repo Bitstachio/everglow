@@ -61,6 +61,24 @@ test("someone else's frame can be reported and its owner blocked", async () => {
   expect(onBlock).toHaveBeenCalledTimes(1);
 });
 
+test("an organizer's menu reads Report, Block, Delete, and only Delete is red", async () => {
+  await renderWithI18n(
+    <PhotoMenu
+      frame={{ photo: buildPhoto(), number: 1, by: "Leila", uploader: null, deleted: false, isNew: false }}
+      name="Leila"
+      isOwn={false}
+      canDelete
+      onDelete={jest.fn()}
+      onReport={jest.fn()}
+      onBlock={jest.fn()}
+    />,
+  );
+  const rows = ["Report this photo", "Block Leila", "Delete Leila’s photo"];
+  expect(screen.getAllByRole("button").map((row) => row.props.accessibilityLabel)).toEqual(rows);
+  const colors = rows.map((row) => (screen.getByText(row).props.className as string).split(" ").at(-1));
+  expect(colors).toEqual(["text-text", "text-text", "text-pencil"]);
+});
+
 test("your own frame offers neither report nor block", async () => {
   await renderWithI18n(
     <PhotoMenu

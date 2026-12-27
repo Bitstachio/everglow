@@ -33,8 +33,8 @@ export const useOnboardingPhotoScreen = () => {
     try {
       const photo = await picker.pick(source);
       if (photo) setPicked(photo);
-    } catch {
-      Alert.alert(t("photo.failedTitle"), t("common:actions.tryAgain"));
+    } catch (err) {
+      Alert.alert(t("photo.failedTitle"), getErrorMessage(err, t("common:actions.tryAgain")));
     }
   };
 

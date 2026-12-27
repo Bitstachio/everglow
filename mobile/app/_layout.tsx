@@ -1,3 +1,4 @@
+import { NavigationBar } from "expo-navigation-bar";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
@@ -32,6 +33,7 @@ const RootLayout = () => (
           <NotificationsProvider />
           {/* Before the screens: the last one mounted wins, and paper asks for a dark one. */}
           <StatusBar style="light" />
+          <NavigationBar style="light" />
           <RootNavigator />
         </AppThemeProvider>
       </AuthProvider>
@@ -53,7 +55,7 @@ const RootNavigator = () => {
       <Stack.Screen name="onboarding" options={{ animation: "fade" }} />
       {/* Shown once the account is gone and its session cleared. */}
       <Stack.Screen name="account-deleted" options={{ animation: "fade", gestureEnabled: false }} />
-      {/* An invite opens here signed out too, sealed until sign-in. */}
+      {/* An invite opens here signed out too, with the two ways in. */}
       <Stack.Screen name="join/[token]" />
       <Stack.Protected guard={__DEV__}>
         <Stack.Screen name="design-kit" />

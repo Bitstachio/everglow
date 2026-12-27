@@ -4,7 +4,7 @@
     "name": "Name",
     "namePlaceholder": "Sam & Jo’s wedding",
     "nameA11y": "Event name",
-    "editA11y": "When it happens: {{when}}. Change",
+    "editA11y": "When it starts: {{when}}. Change",
     "days": {
       "today": "Today",
       "tomorrow": "Tomorrow"
@@ -18,22 +18,14 @@
   "duration": {
     "heading": "Duration",
     "unit": "days",
-    "names": {
-      "3": "Weekend",
-      "7": "A week",
-      "14": "Two weeks",
-      "30": "A month"
-    },
-    "days": "{{count}} days",
-    "a11y": "{{name}}, {{count}} days",
-    "removed": "Photos kept until <value>{{closes}}</value>"
+    "a11y": "{{count}} days, until {{closes}}",
+    "kept": "Photos kept until <value>{{closes}}</value>, then deleted for everyone"
   },
   "when": {
     "heading": "When",
-    "edge": "When it happens",
+    "edge": "When it starts",
     "previousMonth": "Previous month",
     "nextMonth": "Next month",
-    "set": "Set {{day}}",
     "unavailable": "{{day}}, can’t be picked"
   },
   "cover": {
@@ -56,7 +48,7 @@
   },
   "failed": "The event didn’t open. Try again.",
   "leave": {
-    "edge": "Not loaded yet",
+    "edge": "Not created yet",
     "title": "Throw this event away?",
     "body": "Nothing has been created. You can start again any time.",
     "keep": "Keep editing",
@@ -79,6 +71,8 @@
       "FREE_other": "A free account runs {{count}} events at a time."
     },
     "frees": "Once an event closes, a spot opens.",
+    "left_one": "One event you’re no longer in still counts until it closes.",
+    "left_other": "{{count}} events you’re no longer in still count until they close.",
     "back": "Back to your events"
   }
 }

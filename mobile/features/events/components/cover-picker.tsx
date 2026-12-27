@@ -1,4 +1,5 @@
 import { AppIcon } from "@/components/ui/app-icon";
+import { ArrowMark } from "@/components/ui/arrow-mark";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { Photo } from "@/components/ui/photo";
 import { Spinner } from "@/components/ui/spinner";
@@ -66,7 +67,7 @@ export const CoverPicker = ({
           <>
             <Photo source={{ uri }} contentFit="cover" className="absolute inset-0 h-full w-full" />
             <View className="absolute inset-y-0 right-0 justify-center bg-scrim px-4">
-              <Text className="font-mono-semibold text-text-button text-text">›</Text>
+              <ArrowMark shape="open" textClass="text-text-button" color={colorTokens.text} />
             </View>
           </>
         ) : (
@@ -77,7 +78,7 @@ export const CoverPicker = ({
                 {emptyLabel}
               </Text>
             </View>
-            <Text className="font-mono-semibold text-text-button text-text">›</Text>
+            <ArrowMark shape="open" textClass="text-text-button" color={colorTokens.text} />
           </>
         )}
       </Pressable>

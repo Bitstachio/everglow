@@ -151,7 +151,7 @@ describe("opening the app offline", () => {
     expect(mockReadSnapshot).toHaveBeenCalledWith({ sub: "auth0|ada" });
     expect(result.current.identity).toEqual(ada);
     expect(queryClient.getQueryData(["events"])).toEqual([{ id: "event-1", title: "Sam & Jo’s wedding" }]);
-    expect(screen.queryByRole("header", { name: "The lab is out\nof reach." })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("header", { name: "Can’t reach\nEverglow." })).not.toBeOnTheScreen();
   });
 
   test("when Auth0 can't say who it is offline, the saved identity stands in", async () => {
@@ -516,12 +516,12 @@ test("opening the app offline with nothing saved keeps the session and offers to
   mockGetUserProfile.mockRejectedValueOnce(offline()).mockResolvedValueOnce(profile);
   await renderProvider();
 
-  expect(await screen.findByRole("header", { name: "The lab is out\nof reach." })).toBeOnTheScreen();
+  expect(await screen.findByRole("header", { name: "Can’t reach\nEverglow." })).toBeOnTheScreen();
   expect(screen.getByText("App")).toBeOnTheScreen();
 
   fireEvent.press(screen.getByRole("button", { name: "Try again" }));
   await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events"));
-  expect(screen.queryByText("The lab is out")).not.toBeOnTheScreen();
+  expect(screen.queryByText(/Can’t reach/)).not.toBeOnTheScreen();
 });
 
 test("a retry that is still offline stays on can't connect", async () => {
@@ -529,7 +529,7 @@ test("a retry that is still offline stays on can't connect", async () => {
   await renderProvider();
   fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
   await waitFor(() => expect(mockGetUserProfile).toHaveBeenCalledTimes(2));
-  expect(screen.getByRole("header", { name: "The lab is out\nof reach." })).toBeOnTheScreen();
+  expect(screen.getByRole("header", { name: "Can’t reach\nEverglow." })).toBeOnTheScreen();
   expect(mockReplace).not.toHaveBeenCalled();
 });
 

@@ -16,13 +16,14 @@ export const ONBOARDING_NAME_MIN_LENGTH = 2;
 
 /**
  * The first onboarding step: your name, a username, and the terms. The name
- * comes prefilled from the sign-in when there is one. The username is
- * lowercased as you type; the rule is checked on the phone first, then
- * availability after a short pause. The rule is shown only once the username
- * breaks it. A taken or reserved username offers free ones built from your
- * name. Continue sends name, username and accepted terms together, which
- * completes onboarding, then goes on to the photo. If onboarding was already
- * done, it goes on too.
+ * comes prefilled from the sign-in when there is one. The username starts as
+ * one made from the name and follows it until the person edits it or picks
+ * another. It is lowercased as you type; the rule is checked on the phone
+ * first, then availability after a short pause. The rule is shown only once
+ * the username breaks it. A taken or reserved username offers free ones built
+ * from your name. The terms show from the start, unticked. Continue sends
+ * name, username and accepted terms together, which completes onboarding, then
+ * goes on to the photo. If onboarding was already done, it goes on too.
  */
 export const useOnboardingDetailsScreen = () => {
   const { t } = useTranslation(["onboarding", "common"]);
@@ -34,9 +35,8 @@ export const useOnboardingDetailsScreen = () => {
 
   const { view, onLeaveField, onTaken } = useUsernameView(username, availability);
 
-  // Once shown, the terms stay: typing on must not take them away and bring them back with every check.
-  const [termsReached, setTermsReached] = useState(acceptedTerms);
-  if (view.kind === "available" && !termsReached) setTermsReached(true);
+  // A name from the sign-in needs no keyboard over the username and the terms.
+  const [asksForName] = useState(!trimmedName);
 
   const hasName = trimmedName.length >= ONBOARDING_NAME_MIN_LENGTH;
   const canContinue = hasName && view.kind === "available" && acceptedTerms && !isLoading;
@@ -69,10 +69,10 @@ export const useOnboardingDetailsScreen = () => {
   return {
     name,
     setName,
+    asksForName,
     username,
     normalized,
     view,
-    showTerms: termsReached,
     acceptedTerms,
     isLoading,
     canContinue,

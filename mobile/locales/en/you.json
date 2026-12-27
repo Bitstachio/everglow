@@ -18,6 +18,7 @@
     "blocked": "Blocked people",
     "terms": "Terms of use",
     "privacy": "Privacy",
+    "contact": "Contact us",
     "childSafety": "Child safety",
     "signOut": "Sign out",
     "delete": "Delete account"
@@ -40,9 +41,16 @@
     },
     "comingSoon": "Additional plans will be coming soon to the app."
   },
+  "unsent": {
+    "signOut_one": "{{count}} photo is still waiting to be added, and won’t be if you sign out.",
+    "signOut_other": "{{count}} photos are still waiting to be added, and won’t be if you sign out.",
+    "delete_one": "{{count}} photo is still waiting to be added, and won’t be.",
+    "delete_other": "{{count}} photos are still waiting to be added, and won’t be."
+  },
   "signOut": {
     "title": "Sign out?",
     "body": "Your events and photos stay. Sign in again any time.",
+    "bodyUnsent": "Everything else stays. Sign in again any time.",
     "confirm": "Sign out"
   },
   "editCard": {
@@ -87,7 +95,7 @@
     "edge": "Blocked",
     "edgeCount": "Blocked · {{count}}",
     "title": "Blocked",
-    "body": "You don’t see each other’s photos, except in events one of you organizes.",
+    "body": "You don’t see each other’s photos. In an event one of you organizes, the organizer still sees the other’s.",
     "empty": "You haven’t blocked anyone.",
     "noProfile": "No profile",
     "unblock": "Unblock",
@@ -100,22 +108,35 @@
     "titleDim": "account?",
     "photosEdge": "Your photos on other events",
     "keep": "Leave them",
-    "keepBody": "They stay until each event closes, unsigned",
+    "keepBody": "They stay until each event closes, without your name",
     "remove": "Delete them",
     "removeBody": "Removed for everyone now",
     "eventsEdge": "Events you organize alone",
-    "eventsBody": "An event you organize alone goes to its longest-standing member. One with no one else on it is deleted with its photos, unless Everglow is reviewing it.",
-    "eventStays": "Stays with the people on it",
-    "eventDeleted": "Deleted · no one else on it",
-    "eventKept": "Kept while Everglow reviews it",
+    "eventStays": "Stays. Someone else in it takes over.",
+    "eventDeleted": "Deleted with its photos. No one else is in it.",
+    "eventKept": "Kept while Everglow reviews it.",
     "kept": "Reports about you or by you, and copies of reported photos, are kept for up to a year for safety and legal reasons, then removed.",
     "confirm": "Delete my account",
     "note": "Can’t be undone · sign-in is removed too",
     "choose": "Choose what happens to your photos first",
+    "choiceFixed": "You can’t change this now. Deleting may already have started.",
+    "ask": {
+      "title": "Delete your account?",
+      "keep": "The photos you added stay in their events until each one closes, without your name.",
+      "remove": "Every photo you added is removed for everyone.",
+      "event": "{{title}} is deleted with its photos.",
+      "events_one": "{{count}} event is deleted with its photos.",
+      "events_other": "{{count}} events are deleted with their photos.",
+      "eventsUnknown": "Events with no one else in them are deleted with their photos, unless Everglow is reviewing them.",
+      "final": "This can’t be undone.",
+      "cancel": "Keep my account"
+    },
     "failedTitle": "Couldn’t delete your account",
     "unavailableTitle": "Can’t delete your account right now",
-    "failedBody": "The deletion started but didn’t finish. Try again to finish it.",
+    "unavailableAgainBody": "Deleting accounts isn’t working right now. Try again later.",
+    "failedBody": "Deleting may already have started. Try again.",
     "unconfirmedTitle": "We couldn’t confirm your account was deleted",
+    "noAnswerBody": "Deleting may already have started. Check your connection and try again.",
     "unconfirmedBody": "You were signed out first. Sign in again to check. If your account is still there, delete it again."
   },
   "deleted": {
@@ -123,15 +144,21 @@
     "stampSub": "Account",
     "title": "Your account",
     "titleDim": "is deleted.",
-    "body": "Thanks for the photos. You can start again any time.",
+    "kept": "Any photos you left in events stay until each event closes, without your name.",
+    "removed": "The photos you added were removed for everyone.",
     "start": "Back to the start",
     "apple": "Signed in with Apple? In Settings, open your Apple ID, then Sign in with Apple, and remove Everglow if it’s still there."
   },
+  "contact": {
+    "noMailTitle": "Couldn’t open a mail app",
+    "noMailBody": "We copied the address, so you can write from somewhere else: {{address}}"
+  },
   "suspended": {
-    "edge": "Account suspended",
     "title": "Your account is",
-    "titleDim": "on hold.",
-    "body": "You can’t join, add or change anything while Everglow reviews it. You can still delete your account.",
+    "titleDim": "suspended.",
+    "body": "You can’t join, add or change anything. You can still delete your account.",
+    "contactBody": "If you think we got it wrong, write to us.",
+    "contact": "Email",
     "signOut": "Sign out",
     "delete": "Delete my account"
   }

@@ -19,11 +19,11 @@ The page opens from what the app already has. Home's copy of the event
 caller's own role, while the event, its people and its photos are asked for
 together. Empty tiles hold the photos' place, so nothing moves when they land.
 Home's copy also stays when the event can't be reached, with the reason where
-the photos would be; a 403 or 404 replaces it with the error state. Only an
+the photos would be; a 403 or 404 replaces it with "You can't open this event". Only an
 event Home doesn't list waits behind a spinner, which has a Back button.
 
 Applying a filter keeps the last photos on screen, with a spinner in place of
-the count, until the new ones arrive. Nothing can be opened or marked until
+the count, until the new ones arrive. Nothing can be opened or selected until
 then, since a photo may be about to go. Offline it says there is no connection
 instead. A filter that fails to load says so, with Try again and Clear filters
 and no count; "No matching photos" is only for a filter that was answered. The refresh spinner follows a pull only (`usePullRefresh`): reloads
@@ -136,17 +136,25 @@ original that fails or stalls exposes Retry, which renews its URL through the
 single photo endpoint and writes it into the contact sheet's cache before
 reloading it.
 
-Long-press, or the frame's Mark accessibility action, starts selection in place: the cover, event details and contact
+Select beside Filter, a long press, or a photo's Select accessibility action starts selection in place: the cover, event details and contact
 sheet keep their layout and scroll position while the top and bottom controls
 switch to selection actions. The people link is inactive during selection.
+Select shows for everyone who sees photos, since each of them can be saved and
+shared; it is off while a filter's photos load or a save runs. Select and Filter
+are icons, so they stay beside the title when text is larger. While a filter is
+on, the funnel is filled and says "On": without a word, photos would seem to be
+missing. People read "selected", never "marked".
 Saving, sharing and deleting end it the same way (`unmark()` in
-`use-event-gallery.ts`): a photo loses its mark when the action is done with
-it, and selection ends with the last mark. What didn't save, what the server
+`use-event-gallery.ts`): a photo is deselected when the action is done with
+it, and selection ends with the last one. What didn't save, what the server
 wouldn't delete, and everything when the share sheet is closed without picking
-an app stays marked, to try again. Cancel always ends it.
+an app stays selected, to try again. Cancel always ends it.
+Every photo in the grid offers a screen reader what the open photo does: Save,
+Share, Select, Report, Block and Delete, as far as they are allowed. The rules
+and the words are the same list as More on the open photo (`lib/photo-options.ts`).
 Each photo gets its own handwritten pencil ring, seeded from its id: the seed
 varies the starting point, direction, lean, contour and overlap, and the same
-photo draws the same ring each time it's marked or scrolled back into view.
+photo draws the same ring each time it's selected or scrolled back into view.
 The shared ring generator fits the entire stroke inside its bounds, including
 wide text rings. Geometry tests exercise 10,000 variants across eight sizes.
 Guests can delete only their own selected photos; hosts can delete any.
@@ -155,7 +163,7 @@ names the number that will actually be removed for everyone. The photos leave
 the page, its counts and the selection at the tap. The server is then asked
 for each of them through the existing endpoint, four at a time, and the event
 is read again once at the end. A photo the server refuses comes back in its
-place, marked again unless the filter changed in between, with a notice; one
+place, selected again unless the filter changed in between, with a notice; one
 that was already gone counts as deleted. `api/photo-deletes.ts` keeps the photos on their way out beside the
 lists they are in, so reading a list again in between can't bring one back,
 and deleting goes on when the page closes. Each photo leaves the counts the
@@ -165,8 +173,8 @@ held, and the event page says so in its notice the next time it opens.
 Offline they all come back at once. Optional batch deletion is EV-174.
 
 Save all excludes the caller's own photos by default. Save requests add-only
-Photos permission. Downloads use the listed link while it is under 10 minutes
-old (links live 15), renew it through the single-photo endpoint when it is
+Photos permission, and a refusal is an alert that offers Open Settings.
+Downloads use the listed link while it is under 10 minutes old (links live 15), renew it through the single-photo endpoint when it is
 older, and try once more with a renewed link when a fresh-looking one is
 refused; there is no extra read per photo. Each download owns a unique
 temporary file with its original media extension. Photos receives that file
@@ -174,14 +182,15 @@ through `Asset.create`; success and failure both reclaim temporary files.
 Progress counts attempted photos and can be stopped; result copy reports the
 successful count. A save of several frames remembers what it saved: "Retry N
 unsaved", or Save all again, saves only the rest, and the row can be
-dismissed. The row leaves out photos that are still marked: Save does the same
+dismissed. The row leaves out photos that are still selected: Save does the same
 for them. Saving one frame from the viewer takes it off that list but never
 clears the rest. A frame that answers 404 was deleted: it leaves the list and
 the contact sheet instead of failing on every retry.
 
 On Android the app asks for the camera, and on Android 12 and older for writing
-to storage. It never reads the library: the system's own picker hands over the
-photos someone chooses, and saving on Android 13 and later needs no permission.
+to storage when it saves. It never reads the library: the system's own picker
+hands over the photos someone chooses, and saving on Android 13 and later needs
+no permission. On an iPhone it asks only to add to Photos, when saving.
 Expo's plugins add the microphone, the media reads and the photo location by
 themselves, so `android.blockedPermissions` in `app.json` takes them out of the
 built app. A feature that needs one has to remove it from that list.
@@ -210,6 +219,8 @@ reference is the chapter 09 flow in the linked Everglow design artifact.
 
 The chapter 09 viewer uses a compact mono name and 24-hour timestamp without an
 avatar, a five-frame thumbnail strip, and Save / Share / More text actions.
+More reads Report, Block, Delete. On your own photo it would hold only Delete,
+so Delete stands in its place; it asks first, like the row does.
 That strip scrolls the whole gallery and each frame is a control. Landscape
 originals stay uncropped with letterboxing. The frame menu uses a thumbnail
 summary and trailing action icons; its delete label distinguishes the caller’s
