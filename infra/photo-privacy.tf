@@ -13,8 +13,8 @@
 #                the rules, in a separate log bucket
 #   SNS          the topic every alert is emailed through
 #   EventBridge  emails an alert when a bucket policy, a key, the trail, an
-#                image processor's code or configuration, or its role's trust
-#                or permissions change
+#                image processor's code or configuration, its role's trust or
+#                permissions, or an API user's keys or permissions change
 
 data "aws_caller_identity" "current" {}
 
@@ -26,7 +26,7 @@ locals {
 
   # Every photo-storage instance (photos.tf). The trail, the topic and the
   # control-change alert below cover each one listed here.
-  photo_storage = [module.photos_dev, module.photos_staging]
+  photo_storage = [module.photos_dev, module.photos_staging, module.photos_production]
 
   alert_rules = concat(
     [for photos in local.photo_storage : photos.read_alert_rule_arn],
@@ -36,6 +36,8 @@ locals {
     [for photos in local.photo_storage : photos.dlq_alarm_arn],
     [for alarm in aws_cloudwatch_metric_alarm.api : alarm.arn],
     [for alarm in aws_cloudwatch_metric_alarm.api_service : alarm.arn],
+    [for alarm in aws_cloudwatch_metric_alarm.production_api : alarm.arn],
+    [for alarm in aws_cloudwatch_metric_alarm.production_api_service : alarm.arn],
   )
 }
 
@@ -211,16 +213,20 @@ resource "aws_sns_topic_subscription" "security_alerts_email" {
 # under its name is CreateFunction. The SQS mapping invokes the unqualified
 # function, so versions and aliases cannot swap the code it runs.
 #
-# The roles allowed to read photos (each image processor's, and the staging
+# The roles allowed to read photos (each image processor's, and each hosted
 # API's task role) count the same way: who can assume them and what they may
 # do. A Copilot deploy that changes the task role's policies alerts too.
+#
+# So do the IAM users the API signs in as. Whoever holds a user's access key
+# reads photos as the API, which the read alert lets through, so a new key is
+# the event to notice.
 #
 # Lambda logs functionName as the caller passed it (a name, a full ARN or a
 # partial ARN), so it is matched by suffix. IAM takes only the role name.
 # Terraform deploys of the processor call UpdateFunctionCode and alert too.
 resource "aws_cloudwatch_event_rule" "privacy_controls_changed" {
   name        = "everglow-privacy-controls-changed-dev"
-  description = "A bucket policy, KMS key, CloudTrail trail, an image processor function, or a role that may read photos was changed"
+  description = "A bucket policy, KMS key, CloudTrail trail, an image processor function, or a role or user that may read photos was changed"
 
   event_pattern = jsonencode({
     "detail-type" = ["AWS API Call via CloudTrail"]
@@ -248,6 +254,15 @@ resource "aws_cloudwatch_event_rule" "privacy_controls_changed" {
             "PutRolePermissionsBoundary", "DeleteRolePermissionsBoundary",
           ]
           requestParameters = { roleName = flatten([for photos in local.photo_storage : photos.trusted_role_names]) }
+        },
+        {
+          eventSource = ["iam.amazonaws.com"]
+          eventName = [
+            "CreateAccessKey", "UpdateAccessKey", "CreateLoginProfile", "UpdateLoginProfile",
+            "PutUserPolicy", "DeleteUserPolicy", "AttachUserPolicy", "DetachUserPolicy", "AddUserToGroup",
+            "PutUserPermissionsBoundary", "DeleteUserPermissionsBoundary",
+          ]
+          requestParameters = { userName = flatten([for photos in local.photo_storage : photos.trusted_user_names]) }
         },
       ]
     }

@@ -73,6 +73,10 @@ jest.mock("expo-router", () => ({
     navigate: (...args: unknown[]) => mockNavigate(...args),
     replace: (...args: unknown[]) => mockReplace(...args),
   },
+  useFocusEffect: (callback: () => void | (() => void)) => {
+    const { useEffect } = jest.requireActual<typeof import("react")>("react");
+    useEffect(callback, [callback]);
+  },
 }));
 
 const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});

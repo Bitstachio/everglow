@@ -12,18 +12,22 @@ import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { BlockDialog } from "@/features/moderation/components/block-dialog";
 import { colorTokens } from "@/theme/tokens";
 import { Trans, useTranslation } from "react-i18next";
-import { ScrollView, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { UserPlus } from "phosphor-react-native";
 import { ChangeRoleDialog } from "../components/change-role-dialog";
 import { ROLE_KEY } from "../lib/role-labels";
 import { MemberCapacityBar } from "../components/member-capacity-bar";
 import { PersonMenu } from "../components/person-menu";
 import { RemovePersonDialog } from "../components/remove-person-dialog";
+import { RemovedPeople } from "../components/removed-people";
+import { eventLoadFailed } from "../lib/event-load-failed";
 import { useEventPeopleScreen } from "../hooks/use-event-people-screen";
 
 /** People on this event. Tap someone else for their actions; your own row stays still. */
 const EventPeopleScreen = () => {
   const { t } = useTranslation(["event", "common", "report"]);
+  const insets = useSafeAreaInsets();
   const screen = useEventPeopleScreen();
   // Read on its own: calling `screen.onOpenPerson` would tie every row to the whole hook result,
   // and redraw them all each time a sheet opens or a role is picked.
@@ -38,18 +42,18 @@ const EventPeopleScreen = () => {
   if (screen.loadFailure) {
     return (
       <ScreenState
-        state="error"
-        title={t("event:people.loadFailed")}
-        message={screen.loadFailure.message}
-        offline={screen.loadFailure.offline}
-        onRetry={screen.onRetryLoad}
-        retrying={screen.retryingLoad}
-        onBack={screen.onBack}
+        {...eventLoadFailed({
+          failure: screen.loadFailure,
+          title: t("event:people.loadFailed"),
+          onRetry: screen.onRetryLoad,
+          retrying: screen.retryingLoad,
+          onBack: screen.onBack,
+        })}
       />
     );
   }
 
-  if (screen.isLoading) return <ScreenState state="loading" />;
+  if (screen.isLoading) return <ScreenState state="loading" onBack={screen.onBack} />;
 
   const shared = {
     testID: "people-person-sheet",
@@ -95,6 +99,9 @@ const EventPeopleScreen = () => {
         {screen.memberLimit !== null ? (
           <MemberCapacityBar used={screen.memberCount} limit={screen.memberLimit} />
         ) : null}
+        {screen.showFull ? (
+          <Text className="mt-3 font-sans text-body text-text-2">{t("event:people.full")}</Text>
+        ) : null}
 
         <View className="mt-8">
           {screen.participants.map((participant) => {
@@ -113,6 +120,8 @@ const EventPeopleScreen = () => {
             );
           })}
         </View>
+
+        <RemovedPeople people={screen.removedPeople} onLetBackIn={(userId) => void screen.onLetBackIn(userId)} />
       </ScrollView>
 
       {sheet === "role" ? (
@@ -135,6 +144,7 @@ const EventPeopleScreen = () => {
             <PersonMenu
               person={screen.person}
               roleLabel={t(ROLE_KEY[screen.person.accessLevel])}
+              showsPhotoCount={screen.showsPhotoCount}
               onChangeRole={screen.canChangeRole ? screen.onChangeRole : undefined}
               onReport={screen.onReportPerson}
               onBlock={screen.onBlockPerson}
@@ -149,32 +159,29 @@ const EventPeopleScreen = () => {
           {...shared}
           kind="confirm"
           accessibilityLabel={
-            sheet === "block" ? t("report:block.title") : t("event:remove.title", { name: personName.split(" ")[0] })
+            sheet === "block"
+              ? t("report:block.edge", { name: personName })
+              : t("event:remove.title", { name: personName.split(" ")[0] })
           }
         >
           {sheet === "block" && screen.blocking ? (
-            <BlockDialog
-              name={screen.blocking.name}
-              busy={screen.blocking.busy}
-              error={screen.blocking.error}
-              onConfirm={screen.onConfirmBlock}
-              onCancel={screen.onCancelBlock}
-            />
+            <BlockDialog {...screen.blocking} onConfirm={screen.onConfirmBlock} onCancel={screen.onCancelBlock} />
           ) : null}
 
           {sheet === "remove" && screen.person ? (
             <RemovePersonDialog
               name={screen.person.name || t("event:people.unknown")}
               frameCount={screen.person.photoCount}
+              joining={screen.joining}
               busy={screen.isRemoving}
               onConfirm={screen.onConfirmRemove}
-              onCancel={screen.onBackToPerson}
+              onCancel={screen.onCancelRemove}
             />
           ) : null}
         </BottomSheet>
       )}
 
-      {screen.notice ? <Notice message={screen.notice} className="bottom-8" /> : null}
+      {screen.notice ? <Notice message={screen.notice} style={{ bottom: insets.bottom + 24 }} /> : null}
       <FilmGrain />
     </SafeAreaView>
   );

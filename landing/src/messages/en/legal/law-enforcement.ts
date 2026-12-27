@@ -6,7 +6,7 @@ const lawEnforcement: LegalDocument = {
   title: "Law enforcement requests",
   description:
     "How police and courts send Everglow preservation requests and legal process, and what we can give to victims.",
-  updated: "2026-11-02",
+  updated: "2026-12-23",
   intro: [
     `This page is for police, prosecutors and courts. Send every request to ${mailLink("legal")}. For child safety, see also [Child safety](/child-safety).`,
   ],
@@ -18,7 +18,7 @@ const lawEnforcement: LegalDocument = {
       blocks: [
         {
           kind: "p",
-          text: "Everglow removes a roll's photos when the roll closes, days or weeks after it opens, and deletes reports and their evidence a year after they close. If you may need records, send a preservation request first. See the [retention schedule](/privacy#retention).",
+          text: "Everglow removes an event's photos when the event closes, days or weeks after it opens, and deletes reports and their evidence a year after they close. If you may need records, send a preservation request first. See the [retention schedule](/privacy#retention).",
         },
       ],
     },
@@ -29,13 +29,11 @@ const lawEnforcement: LegalDocument = {
       blocks: [
         {
           kind: "p",
-          text: "We preserve records on a request from a government entity under 18 U.S.C. §2703(f), or the Canadian equivalent, for 90 days, and for another 90 days if you renew it. Preserved records are kept out of our normal deletion until the hold ends.",
-          pending:
-            "Confirm with the lawyer how Canadian preservation demands and orders (Criminal Code s. 487.012) are handled.",
+          text: "We preserve records on a request from a government entity under 18 U.S.C. §2703(f) for 90 days, and for another 90 days if you renew it. On a Canadian preservation demand or order, we preserve them for as long as it says. Preserved records are kept out of our normal deletion until the hold ends.",
         },
         {
           kind: "p",
-          text: "Include: your agency, name, title and contact details; the username, roll name or invite link, and the dates you are interested in; and the legal basis for the request.",
+          text: "Include: your agency, name, title and contact details; the username, event name or invite link, and the dates you are interested in; and the legal basis for the request.",
         },
       ],
     },
@@ -46,12 +44,11 @@ const lawEnforcement: LegalDocument = {
       blocks: [
         {
           kind: "p",
-          text: "We give the content of an account, such as its photos, only in response to valid legal process, such as a search warrant or a court order, as the US Stored Communications Act requires. Other records, such as account details, need the legal process the law requires for them.",
+          text: "We give the content of an account, such as its photos, only in response to valid legal process, such as a search warrant or a court order, as Canadian law and the US Stored Communications Act require. Other records, such as account details, need the legal process the law requires for them.",
         },
         {
           kind: "p",
-          text: "Requests from outside the United States may need to come through a mutual legal assistance treaty or a US court.",
-          pending: "Confirm the wording for Canadian production orders and foreign requests with the lawyer.",
+          text: "Requests from outside Canada and the United States may need to come through a mutual legal assistance treaty.",
         },
       ],
     },
@@ -64,8 +61,8 @@ const lawEnforcement: LegalDocument = {
           kind: "list",
           items: [
             "Account details: name, username, profile photo, when the account was created and accepted the terms. Email addresses and passwords are held by our sign-in provider, Auth0, not by Everglow.",
-            "Rolls the account is or was on, and its role on them.",
-            "Photos, only while their roll is open, or as evidence attached to a report.",
+            "Events the account is or was in, and its role in them.",
+            "Photos, only while their event is open, or as evidence attached to a report.",
             "Reports, blocks, bans and suspensions, within the retention schedule.",
             "Records of photo uploads and downloads with IP addresses, for a year.",
           ],

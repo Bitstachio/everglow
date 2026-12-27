@@ -5,11 +5,14 @@ import { FilterSheetLabel } from "@/components/ui/filter-sheet-label";
 import { IndexRow } from "@/components/ui/index-row";
 import { OptionRow } from "@/components/ui/option-row";
 import { EdgePrint } from "@/components/ui/edge-print";
+import { cn } from "@/lib/cn";
+import { colorTokens } from "@/theme/tokens";
 import { CalendarBlank } from "phosphor-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { formatDate } from "@/lib/format-date";
 import { calendarDayIn } from "@/lib/time-zone";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import {
   galleryUploadedWindow,
   isEveryoneAddedBySelected,
@@ -80,6 +83,16 @@ export const GalleryFiltersSheet = ({
   /** Added by ids when the pane opened — back restores this. */
   const [addedByBaseline, setAddedByBaseline] = useState<string[]>([]);
 
+  // The event's days, which can be a day off the phone's.
+  const today = calendarDayIn(new Date(), timezone);
+  /** The day tapped in the calendar, until Set puts it in the draft. */
+  const [pickedDay, setPickedDay] = useState(today);
+  const openDay = (field: UploadedDayField) => {
+    const chosen = draft[field];
+    setPickedDay(chosen ? parseFilterDay(chosen) : today);
+    setPanel(field);
+  };
+
   // Reset the nested pane when the sheet closes.
   if (!visible && panel !== "root") setPanel("root");
 
@@ -123,8 +136,27 @@ export const GalleryFiltersSheet = ({
         kind="task"
         title={t("gallery.filter.addedBy")}
         dismissAccessibilityLabel={t("gallery.filter.dismiss")}
+        footer={
+          <View className="flex-row gap-3">
+            <Button
+              title={t("gallery.filter.reset")}
+              accessibilityLabel={t("gallery.filter.reset")}
+              variant="secondary"
+              onPress={onResetAddedBy}
+              fullWidth={false}
+              className="flex-1"
+            />
+            <Button
+              title={t("gallery.filter.addedByDone")}
+              accessibilityLabel={t("gallery.filter.addedByDone")}
+              onPress={() => setPanel("root")}
+              fullWidth={false}
+              className="flex-1"
+            />
+          </View>
+        }
       >
-        <ScrollView testID="gallery-filters-uploaders" style={{ maxHeight: 420 }} bounces={uploaders.length > 8}>
+        <View testID="gallery-filters-uploaders" className="pb-2">
           {uploaders.map((participant, index) => {
             const label = labelFor(participant);
             return (
@@ -143,24 +175,6 @@ export const GalleryFiltersSheet = ({
               />
             );
           })}
-        </ScrollView>
-
-        <View className="flex-row gap-3">
-          <Button
-            title={t("gallery.filter.reset")}
-            accessibilityLabel={t("gallery.filter.reset")}
-            variant="secondary"
-            onPress={onResetAddedBy}
-            fullWidth={false}
-            className="flex-1"
-          />
-          <Button
-            title={t("gallery.filter.addedByDone")}
-            accessibilityLabel={t("gallery.filter.addedByDone")}
-            onPress={() => setPanel("root")}
-            fullWidth={false}
-            className="flex-1"
-          />
         </View>
       </BottomSheet>
     );
@@ -169,9 +183,6 @@ export const GalleryFiltersSheet = ({
   if (panel !== "root") {
     const isFrom = panel === "uploadedFrom";
     const onChangeDay = isFrom ? onChangeUploadedFrom : onChangeUploadedTo;
-    // The event's days, which can be a day off the phone's.
-    const today = calendarDayIn(new Date(), timezone);
-    const chosen = draft[panel];
     return (
       <BottomSheet
         testID="gallery-filters-day-sheet"
@@ -182,17 +193,23 @@ export const GalleryFiltersSheet = ({
         kind="task"
         title={isFrom ? t("gallery.filter.uploadedFromTitle") : t("gallery.filter.uploadedToTitle")}
         dismissAccessibilityLabel={t("gallery.filter.dismiss")}
+        footer={
+          <Button
+            testID="date-picker-set"
+            title={t("gallery.filter.setDay", { day: formatDate(pickedDay) })}
+            onPress={() => {
+              onChangeDay(formatFilterDay(pickedDay));
+              setPanel("root");
+            }}
+          />
+        }
       >
         <DatePickerCard
-          day={chosen ? parseFilterDay(chosen) : today}
+          day={pickedDay}
           earliest={calendarDayIn(new Date(galleryOpensAt), timezone)}
           latest={today}
-          windowFor={(day) => galleryUploadedWindow(draft, panel, day)}
-          setLabel={(day) => t("gallery.filter.setDay", { day })}
-          onSet={(day) => {
-            onChangeDay(formatFilterDay(day));
-            setPanel("root");
-          }}
+          window={galleryUploadedWindow(draft, panel, pickedDay)}
+          onPick={setPickedDay}
         />
       </BottomSheet>
     );
@@ -206,10 +223,29 @@ export const GalleryFiltersSheet = ({
       kind="task"
       title={t("gallery.filter.sheetTitle")}
       dismissAccessibilityLabel={t("gallery.filter.dismiss")}
+      footer={
+        <View className="flex-row gap-3">
+          <Button
+            title={t("gallery.filter.reset")}
+            accessibilityLabel={t("gallery.filter.reset")}
+            variant="secondary"
+            onPress={onReset}
+            fullWidth={false}
+            className="flex-1"
+          />
+          <Button
+            title={t("gallery.filter.apply")}
+            accessibilityLabel={t("gallery.filter.apply")}
+            onPress={onApply}
+            fullWidth={false}
+            className="flex-1"
+          />
+        </View>
+      }
     >
       <IndexRow first label={t("gallery.filter.addedBy")} value={addedBySummary} onPress={openAddedBy} />
 
-      <View className="gap-3">
+      <View className="gap-3 pb-2">
         <FilterSheetLabel>{t("gallery.filter.uploaded")}</FilterSheetLabel>
         <View className="flex-row gap-3">
           <View className="flex-1 gap-2">
@@ -217,11 +253,11 @@ export const GalleryFiltersSheet = ({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t("gallery.filter.uploadedFromA11y")}
-              onPress={() => setPanel("uploadedFrom")}
-              className="h-12 flex-row items-center gap-2 rounded-paper border border-line bg-ground px-3.5"
+              onPress={() => openDay("uploadedFrom")}
+              className="min-h-12 flex-row items-center gap-2 rounded-paper border border-line bg-ground px-3.5 py-2 active:opacity-60"
             >
-              <AppIcon icon={CalendarBlank} size="xs" className="text-text-2" />
-              <Text className={`font-sans text-body ${draft.uploadedFrom ? "text-text" : "text-text-2"}`}>
+              <AppIcon icon={CalendarBlank} size="xs" color={colorTokens.text2} />
+              <Text className={cn("shrink font-sans text-body", draft.uploadedFrom ? "text-text" : "text-text-2")}>
                 {draft.uploadedFrom ? displayFilterDay(draft.uploadedFrom) : t("gallery.filter.selectDay")}
               </Text>
             </Pressable>
@@ -231,34 +267,16 @@ export const GalleryFiltersSheet = ({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t("gallery.filter.uploadedToA11y")}
-              onPress={() => setPanel("uploadedTo")}
-              className="h-12 flex-row items-center gap-2 rounded-paper border border-line bg-ground px-3.5"
+              onPress={() => openDay("uploadedTo")}
+              className="min-h-12 flex-row items-center gap-2 rounded-paper border border-line bg-ground px-3.5 py-2 active:opacity-60"
             >
-              <AppIcon icon={CalendarBlank} size="xs" className="text-text-2" />
-              <Text className={`font-sans text-body ${draft.uploadedTo ? "text-text" : "text-text-2"}`}>
+              <AppIcon icon={CalendarBlank} size="xs" color={colorTokens.text2} />
+              <Text className={cn("shrink font-sans text-body", draft.uploadedTo ? "text-text" : "text-text-2")}>
                 {draft.uploadedTo ? displayFilterDay(draft.uploadedTo) : t("gallery.filter.selectDay")}
               </Text>
             </Pressable>
           </View>
         </View>
-      </View>
-
-      <View className="flex-row gap-3">
-        <Button
-          title={t("gallery.filter.reset")}
-          accessibilityLabel={t("gallery.filter.reset")}
-          variant="secondary"
-          onPress={onReset}
-          fullWidth={false}
-          className="flex-1"
-        />
-        <Button
-          title={t("gallery.filter.apply")}
-          accessibilityLabel={t("gallery.filter.apply")}
-          onPress={onApply}
-          fullWidth={false}
-          className="flex-1"
-        />
       </View>
     </BottomSheet>
   );

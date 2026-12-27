@@ -1,0 +1,23 @@
+# The issue tracker's database on your own machine. Made-up data and a throwaway password only.
+name: everglow-admin
+
+services:
+  work-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: work
+      POSTGRES_USER: work
+      POSTGRES_PASSWORD: work
+    ports:
+      # This machine only.
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - work-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U work -d work"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+volumes:
+  work-db:

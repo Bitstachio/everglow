@@ -150,3 +150,45 @@ jobs:
           done
           echo "Staging did not answer /api/v2."
           exit 1
+
+  # Nobody watches a deploy that runs after a merge. One open issue says that
+  # they fail, until one works again. Reporting must never fail the run:
+  # production is only offered a commit whose staging run succeeded.
+  report:
+    name: Report the deploy result
+    needs: deploy
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      actions: read # the failed step's name
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RESULT: ${{ needs.deploy.result }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open, update or close the issue
+        run: |
+          # By label, not by title: only people with access can set one.
+          issue="$(gh issue list --label staging-deploy --state open --limit 1 --json number --jq '.[0].number // empty')"
+          if [ "$RESULT" = "success" ]; then
+            [ -z "$issue" ] || gh issue close "$issue" --comment "A staging deploy worked again, at $GITHUB_SHA: $RUN_URL"
+            exit 0
+          fi
+
+          step="$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
+            --jq '[.jobs[].steps[]? | select(.conclusion == "failure") | .name][0] // empty')" || step=""
+          text="The staging deploy of $GITHUB_SHA failed at \"${step:-Deploy}\": $RUN_URL"
+          if [ -n "$issue" ]; then
+            # Every merge to the API deploys: say it again only when another step fails than last time.
+            last="$(gh issue view "$issue" --json body,comments \
+              --jq '[.body, .comments[].body | select(startswith("The staging deploy of "))] | last // empty')" || last=""
+            [[ "$last" == *" failed at \"${step:-Deploy}\": "* ]] || gh issue comment "$issue" --body "$text"
+          else
+            gh label create staging-deploy --force --color d73a4a --description "Deploys of the API to staging fail"
+            gh issue create --label staging-deploy --title "API deploys to staging fail" \
+              --body "$text. Staging may still run an older version. This issue closes by itself when a deploy works."
+          fi

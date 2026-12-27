@@ -1,6 +1,6 @@
 import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { gaveUpOnImage, RetryingPhoto } from "./retrying-photo";
+import { askAgainForBlankImages, gaveUpOnImage, RetryingPhoto } from "./retrying-photo";
 
 afterEach(() => onlineManager.setOnline(true));
 
@@ -435,6 +435,86 @@ describe("fallback", () => {
       await view.unmount();
       jest.useRealTimers();
     }
+  });
+});
+
+describe("asking again", () => {
+  const original = { uri: "https://bucket/full.jpg", cacheKey: "photo:again:original" };
+  const preview = (id: string) => (
+    <RetryingPhoto
+      testID="preview"
+      uri={`https://bucket/${id}.webp`}
+      cacheKey={`photo:${id}:thumbnail`}
+      fallback={original}
+      mayBeLate={false}
+    />
+  );
+  const failFallbackForGood = async () => {
+    for (const delay of [1500, 3000, 5000]) {
+      await fail();
+      await act(async () => {
+        jest.advanceTimersByTime(delay);
+      });
+    }
+    await fail();
+  };
+
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  test("starts with the image itself when neither it nor its fallback loaded", async () => {
+    const view = await render(preview("again"));
+    await failForGood();
+    await failFallbackForGood();
+    expect(screen.queryByTestId("preview")).not.toBeOnTheScreen();
+
+    await act(async () => askAgainForBlankImages());
+
+    expect(screen.getByTestId("preview").props.source[0].uri).toBe("https://bucket/again.webp");
+    await view.unmount();
+  });
+
+  test("counts for images scrolled out of sight too", async () => {
+    const view = await render(<RetryingPhoto testID="preview" uri="https://bucket/away.webp" mayBeLate={false} />);
+    await failForGood();
+    await view.unmount();
+
+    askAgainForBlankImages();
+    const back = await render(<RetryingPhoto testID="preview" uri="https://bucket/away.webp" mayBeLate={false} />);
+
+    expect(screen.getByTestId("preview")).toBeOnTheScreen();
+    await back.unmount();
+  });
+
+  test("leaves a fallback on screen alone", async () => {
+    const view = await render(preview("kept"));
+    await failForGood();
+    await fireEvent(screen.getByTestId("preview"), "display");
+
+    await act(async () => askAgainForBlankImages());
+
+    expect(screen.getByTestId("preview").props.source).toEqual([original]);
+    await view.unmount();
+  });
+
+  test("leaves a fallback on screen alone when the viewer gave up on the image too", async () => {
+    const viewer = await render(
+      <RetryingPhoto
+        testID="preview"
+        uri="https://bucket/both.webp"
+        cacheKey="photo:both:thumbnail"
+        mayBeLate={false}
+      />,
+    );
+    await failForGood();
+    await viewer.unmount();
+    const view = await render(preview("both"));
+    await fireEvent(screen.getByTestId("preview"), "display");
+
+    await act(async () => askAgainForBlankImages());
+
+    expect(screen.getByTestId("preview").props.source).toEqual([original]);
+    await view.unmount();
   });
 });
 

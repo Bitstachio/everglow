@@ -11,7 +11,7 @@ The Terraform is in `infra/`: each environment's bucket, bucket policy, key and 
 | Bucket policy | Denies `s3:GetObject` to everyone except the API and the image processor's Lambda session, admins included. An explicit Deny beats any Allow.                   | `aws_s3_bucket_policy.photos`  |
 | KMS key       | New photos are encrypted with a key only the API and image processor may use. Admins can manage the key but not decrypt with it.                      | `aws_kms_key.photos`           |
 | CloudTrail    | Records every read and write of a photo, and every write to the account's configuration, in `everglow-audit-logs-dev` for a year. | `aws_cloudtrail.photos_access` |
-| Alerts        | Emails when anyone but the API or image processor reads or tries to read a photo, or when a bucket policy, a key, the trail, the image processor function or its role changes.               | `aws_cloudwatch_event_rule.*`  |
+| Alerts        | Emails when anyone but the API or image processor reads or tries to read a photo, or when a bucket policy, a key, the trail, the image processor function or its role, or an API user's access keys or permissions change. | `aws_cloudwatch_event_rule.*`  |
 
 **Moderators look at evidence through the API, not through a link.** `GET /admin/reports/:reportId/evidence` streams the object with `Cache-Control: no-store`. To S3 that read is the API, which the read alert allowlists, so S3 cannot say who looked. The API can: each request carries the moderator's token and writes one `report.evidence.viewed` line with their id, which is itself an alert (a page for child safety; [alerting.md](../api/docs/alerting.md)). A presigned URL would have been anyone's for five minutes once copied, with no record of who opened it or how often, so moderation no longer presigns.
 
@@ -24,8 +24,9 @@ The Terraform is in `infra/`: each environment's bucket, bucket policy, key and 
 - rewriting the bucket policy,
 - rewriting the key policy,
 - turning off the trail,
-- changing the image processor's code or configuration (`CreateFunction`, `UpdateFunctionCode`, `UpdateFunctionConfiguration`, which covers layers, environment and role), or
-- changing who can assume its role or what the role may do (`UpdateAssumeRolePolicy`, `PutRolePolicy`, `DeleteRolePolicy`, `AttachRolePolicy`, `DetachRolePolicy`, and the permissions boundary calls).
+- changing the image processor's code or configuration (`CreateFunction`, `UpdateFunctionCode`, `UpdateFunctionConfiguration`, which covers layers, environment and role),
+- changing who can assume its role or what the role may do (`UpdateAssumeRolePolicy`, `PutRolePolicy`, `DeleteRolePolicy`, `AttachRolePolicy`, `DetachRolePolicy`, and the permissions boundary calls), or
+- creating or reactivating an access key for an IAM user the API signs in as, or changing what that user may do (`CreateAccessKey`, `UpdateAccessKey`, `PutUserPolicy`, `AttachUserPolicy` and the like).
 
 Each one is itself alerted. Applying Terraform that redeploys the image processor calls `UpdateFunctionCode`, so a deploy raises the same alert as a bucket policy change.
 
@@ -59,9 +60,15 @@ In dev:
 
 In staging (`everglow-photos-staging`, the same module and controls as dev):
 
-- **The API has no access key.** It runs as the Copilot service's ECS task role, and the bucket policy and key trust that role under any session name (ECS names each session after its task). The role's S3 rights come from the addon in `api/copilot/api/addons/`. The read alert matches callers by the role that issued their session, so a person assuming any other role, or the processor's role outside Lambda, still alerts.
+- **Two identities are trusted while the API moves to Render.** On Render it signs in as the IAM user `everglow-api-staging`, with an access key. On Copilot it runs as the service's ECS task role, with no key, and the bucket policy and key trust that role under any session name (ECS names each session after its task). The role's S3 rights come from the addon in `api/copilot/api/addons/`. The read alert matches callers by the role that issued their session, so a person assuming any other role, or the processor's role outside Lambda, still alerts.
 - **Changes to the task role alert** like changes to the processor's role, since it is on the allowlist. A Copilot deploy that changes its policies sends one.
 - **Every object expires after 30 days.** Staging holds test data; its database keeps the rows, so an older photo shows as missing.
+
+In production (`everglow-photos-production`, the same module and controls as staging):
+
+- **The API signs in with an access key,** as the IAM user `everglow-api-production`. Render's Hobby plan can't give a service an AWS role. The key opens only this bucket, is kept only in Render and is replaced every 90 days ([infra/README.md](../infra/README.md#the-hosted-apis-access-keys)).
+- **A leaked key is the main risk.** Whoever holds it reads photos as the API, so the read alert stays silent until the key is disabled. CloudTrail still records each read and its IP address.
+- **Objects are kept until the API deletes them.** Production is not test data.
 
 Production, before launch (EV-37):
 

@@ -3,6 +3,7 @@ import { AccountDeletionPhotoPolicy, Prisma, User } from "generated/prisma/clien
 import { PinoLogger } from "nestjs-pino";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { ApiException } from "src/common/errors/api.exception";
+import { recordAdminAction } from "src/moderation/admin-audit";
 import { subjectUsernameScrubbable } from "src/moderation/evidence/subject-username";
 import { findReportedEventIds, lockEvents } from "src/moderation/report-closure";
 import { isRequiredRelationViolation, isUniqueConstraintViolation } from "src/prisma/prisma.errors";
@@ -123,8 +124,11 @@ export class UsersService {
       data.username = this.requireWritableUsername(dto.username);
     }
     // Saving the username you already have is not a change and costs nothing.
+    // Drop it from the write payload too so a concurrent save cannot overwrite
+    // a newer username written by another request without checking the limit.
     const newUsername =
       data.username !== undefined && data.username !== current.details.username ? data.username : null;
+    if (!newUsername) delete data.username;
 
     try {
       const updated = await this.prisma.$transaction(async (tx) => {
@@ -217,12 +221,23 @@ export class UsersService {
    * anything, then claims the row and runs the saga. An account whose
    * deletion already started may call it again: the saga resumes with the
    * photo choice it started with.
+   *
+   * @param moderatorId Who deletes it for the person (PlatformAccountDeletionService). Their audit entry is saved
+   *   with the claim that starts the deletion. Going on with one that stopped adds none.
    */
-  async remove(id: string, photoPolicy: AccountDeletionPhotoPolicy): Promise<void> {
+  async remove(id: string, photoPolicy: AccountDeletionPhotoPolicy, moderatorId?: string): Promise<void> {
     const user = await this.getById(id);
     await this.preflight.assertCanFinish(user);
 
-    const claimed = await claimDeletionForRequest(this.prisma, id, photoPolicy);
+    const claimed = moderatorId
+      ? await this.prisma.$transaction(async (tx) => {
+          const claim = await claimDeletionForRequest(tx, id, photoPolicy);
+          if (claim && !user.deletionStartedAt) {
+            await recordAdminAction(tx, { action: "ACCOUNT_DELETED", actorId: moderatorId, targetUserId: id });
+          }
+          return claim;
+        })
+      : await claimDeletionForRequest(this.prisma, id, photoPolicy);
     if (!claimed) {
       // Gone: another pass finished it in the meantime, which is what was asked.
       if (!(await this.userExists(id))) return;
@@ -235,9 +250,10 @@ export class UsersService {
         event: user.deletionStartedAt ? "user.account.deletion_resumed" : "user.account.deletion_started",
         userId: id,
         photoPolicy: claimed.deletionPhotoPolicy,
+        moderatorId,
         audit: true,
       },
-      user.deletionStartedAt ? "Account deletion saga resumed by its owner" : "Account deletion saga started",
+      user.deletionStartedAt ? "Account deletion saga resumed by a request" : "Account deletion saga started",
     );
 
     await this.completeAccountDeletion(claimed);
@@ -438,7 +454,10 @@ export class UsersService {
     // A row mid-deletion is returned as it is: JwtAuthGuard refuses it with
     // ACCOUNT_DELETION_IN_PROGRESS on every route but DELETE /users/me, which
     // resumes the deletion.
-    if (existing) return existing;
+    if (existing) {
+      await this.assertNotIssuedBeforePriorDeletion(sub, existing, issuedAt);
+      return existing;
+    }
 
     return this.provisionUnlessTombstoned(sub, issuedAt);
   }
@@ -451,7 +470,10 @@ export class UsersService {
   async findByProviderSub(sub: string, issuedAt?: number): Promise<User | null> {
     const existing = await this.prisma.user.findUnique({ where: { providerSub: sub } });
     // Mid-deletion rows are JwtAuthGuard's to refuse, as in resolveByProviderSub.
-    if (existing) return existing;
+    if (existing) {
+      await this.assertNotIssuedBeforePriorDeletion(sub, existing, issuedAt);
+      return existing;
+    }
 
     const tombstone = await this.prisma.deletedProviderSub.findUnique({
       where: { providerSubHash: hashProviderSub(sub) },
@@ -460,6 +482,25 @@ export class UsersService {
       this.rejectTombstoned(tombstone.formerUserId);
     }
     return null;
+  }
+
+  /**
+   * Social connections reuse the same Auth0 `sub` after deletion and re-signup.
+   * Once the new account row exists, a JWT minted before the prior deletion
+   * must still be rejected as ACCOUNT_DELETED. Only tokens issued before the
+   * current row existed (or missing `iat`) check the tombstone, so a new
+   * account's first token (minted just before JIT creation) costs one extra
+   * lookup per request until it is renewed; renewed tokens pay no extra query.
+   */
+  private async assertNotIssuedBeforePriorDeletion(sub: string, existing: User, issuedAt?: number): Promise<void> {
+    if (issuedAt !== undefined && (!existing.createdAt || issuedAt * 1000 >= existing.createdAt.getTime())) return;
+
+    const tombstone = await this.prisma.deletedProviderSub.findUnique({
+      where: { providerSubHash: hashProviderSub(sub) },
+    });
+    if (tombstone && !isIssuedAfterDeletion(issuedAt, tombstone.deletedAt)) {
+      this.rejectTombstoned(tombstone.formerUserId);
+    }
   }
 
   private rejectTombstoned(formerUserId: string): never {
@@ -585,7 +626,10 @@ export class UsersService {
       include: userWithDetailsInclude,
     });
 
-    if (existing) return existing;
+    if (existing) {
+      await this.assertNotIssuedBeforePriorDeletion(sub, existing, issuedAt);
+      return existing;
+    }
 
     const tombstone = await this.prisma.deletedProviderSub.findUnique({
       where: { providerSubHash: hashProviderSub(sub) },

@@ -1,4 +1,13 @@
-import { getAccessToken, isTokenRenewalOffline, logoutFromAuth0 } from "./auth0";
+import {
+  getAccessToken,
+  getSignedInIdentity,
+  hasValidSession,
+  isTokenRenewalOffline,
+  isUserCancellation,
+  loginWithUniversalLogin,
+  logoutFromAuth0,
+  sessionStillValid,
+} from "./auth0";
 
 const mockSteps: string[] = [];
 const mockGetCredentials = jest.fn();
@@ -7,25 +16,63 @@ const mockNetInfoFetch = jest.fn();
 const mockRevoke = jest.fn();
 const mockClearSession = jest.fn();
 const mockClearCredentials = jest.fn();
+const mockAuthorize = jest.fn();
+const mockSaveCredentials = jest.fn();
 
 jest.mock("react-native-auth0", () => ({
   __esModule: true,
   default: jest.fn().mockImplementation(() => ({
     auth: { revoke: (...args: unknown[]) => mockRevoke(...args) },
-    webAuth: { clearSession: (...args: unknown[]) => mockClearSession(...args) },
+    webAuth: {
+      authorize: (...args: unknown[]) => mockAuthorize(...args),
+      clearSession: (...args: unknown[]) => mockClearSession(...args),
+    },
     credentialsManager: {
-      getCredentials: () => mockGetCredentials(),
+      getCredentials: (...args: unknown[]) => mockGetCredentials(...args),
       hasValidCredentials: () => mockHasValidCredentials(),
       clearCredentials: () => mockClearCredentials(),
+      saveCredentials: (...args: unknown[]) => mockSaveCredentials(...args),
     },
   })),
-  parseIdToken: jest.fn(),
+  parseIdToken: (idToken: string) => ({ sub: idToken, email: "ada@example.com", name: "Ada" }),
 }));
 jest.mock("expo-web-browser", () => ({ openAuthSessionAsync: jest.fn() }));
 jest.mock("@react-native-community/netinfo", () => ({
   __esModule: true,
   default: { fetch: () => mockNetInfoFetch() },
 }));
+
+type LibraryError = new (error: { name: string; message: string; code: string }) => Error;
+const { CredentialsManagerError } = jest.requireActual<{ CredentialsManagerError: LibraryError }>(
+  "react-native-auth0/lib/commonjs/core/models/CredentialsManagerError",
+);
+
+/** The library's own error for a code its iOS or Android side rejects with, so its mapping is tested too. */
+const nativeError = (code: string) => new CredentialsManagerError({ name: code, message: code, code });
+
+/** The login is over: Auth0 refused the refresh token, or there is none. */
+const SESSION_OVER = [
+  ["iOS, a refused refresh token", "invalid_grant"],
+  ["Android, a refused refresh token", "RENEW_FAILED"],
+  ["no refresh token", "NO_REFRESH_TOKEN"],
+  ["no credentials", "NO_CREDENTIALS"],
+  ["a session past its limit", "SESSION_EXPIRED"],
+];
+
+/** Nothing is known about the login. */
+const NO_ANSWER = [
+  ["iOS, a server error", "server_error"],
+  ["iOS, Auth0 unavailable", "temporarily_unavailable"],
+  ["iOS, too many requests", "too_many_requests"],
+  ["iOS, a timeout, no network or an error page", "a0.sdk.internal_error.plain"],
+  ["iOS, an empty answer", "a0.sdk.internal_error.empty"],
+  ["iOS, an unknown error", "a0.sdk.internal_error.unknown"],
+  ["Android, a server error or too many requests", "API_ERROR"],
+  ["Android, a timeout or no network", "NO_NETWORK"],
+  ["Android, anything else", "CREDENTIAL_MANAGER_ERROR"],
+  ["renewed credentials that can't be saved", "STORE_FAILED"],
+  ["a code the library doesn't know", "something_new"],
+];
 
 const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
 
@@ -40,9 +87,33 @@ beforeEach(() => {
   mockNetInfoFetch.mockResolvedValue({ isConnected: true, isInternetReachable: true });
 });
 
-describe("getAccessToken", () => {
-  const renewFailed = () => Object.assign(new Error("Renew failed"), { code: "renewFailed" });
+describe("signing in", () => {
+  // The person picks the way in on Auth0's page; the app can't tell them apart until the login comes back.
+  test.each([
+    ["an email", "auth0|ada"],
+    ["Apple", "apple|001234.abc"],
+    ["Google", "google-oauth2|123"],
+  ])("with %s asks for a login that can be renewed, and saves it", async (_way, sub) => {
+    const credentials = { accessToken: "access", idToken: sub, refreshToken: "refresh-1" };
+    mockAuthorize.mockResolvedValue(credentials);
 
+    await expect(loginWithUniversalLogin()).resolves.toEqual({ sub, email: "ada@example.com", name: "Ada" });
+
+    expect(mockAuthorize.mock.calls[0][0].scope.split(" ")).toContain("offline_access");
+    expect(mockSaveCredentials).toHaveBeenCalledWith(credentials);
+  });
+
+  test("closing the page saves nothing", async () => {
+    mockAuthorize.mockRejectedValue(Object.assign(new Error("Closed"), { code: "USER_CANCELLED" }));
+
+    const error = await loginWithUniversalLogin().catch((caught: unknown) => caught);
+
+    expect(isUserCancellation(error)).toBe(true);
+    expect(mockSaveCredentials).not.toHaveBeenCalled();
+  });
+});
+
+describe("getAccessToken", () => {
   test("returns the stored token", async () => {
     await expect(getAccessToken()).resolves.toBe("access");
   });
@@ -53,19 +124,44 @@ describe("getAccessToken", () => {
     expect(mockGetCredentials).not.toHaveBeenCalled();
   });
 
-  test("a renewal that fails offline throws, so nothing goes out without a token", async () => {
-    mockGetCredentials.mockRejectedValue(renewFailed());
-    mockNetInfoFetch.mockResolvedValue({ isConnected: false, isInternetReachable: false });
-
-    const error = await getAccessToken().catch((caught: unknown) => caught);
-
-    expect(isTokenRenewalOffline(error)).toBe(true);
-  });
-
-  test("a renewal Auth0 refuses while online leaves the request to the API, as before", async () => {
-    mockGetCredentials.mockRejectedValue(renewFailed());
+  test.each(SESSION_OVER)("%s leaves the request to the API, whose 401 ends the session", async (_what, code) => {
+    mockGetCredentials.mockRejectedValue(nativeError(code));
     await expect(getAccessToken()).resolves.toBeNull();
   });
+
+  test.each(NO_ANSWER)("%s throws, so nothing goes out without a token", async (_what, code) => {
+    mockGetCredentials.mockRejectedValue(nativeError(code));
+
+    const online = await getAccessToken().catch((caught: unknown) => caught);
+    expect(online).toBeInstanceOf(Error);
+    expect(isTokenRenewalOffline(online)).toBe(false);
+
+    mockNetInfoFetch.mockResolvedValue({ isConnected: false, isInternetReachable: false });
+    const offline = await getAccessToken().catch((caught: unknown) => caught);
+    expect(isTokenRenewalOffline(offline)).toBe(true);
+  });
+
+  test("a phone that can't say whether credentials are stored throws too", async () => {
+    mockHasValidCredentials.mockRejectedValue(new Error("Storage"));
+    await expect(getAccessToken()).rejects.toThrow("The session can't be renewed right now");
+  });
+});
+
+describe("getSignedInIdentity", () => {
+  test.each(SESSION_OVER)("%s is nobody", async (_what, code) => {
+    mockGetCredentials.mockRejectedValue(nativeError(code));
+    await expect(getSignedInIdentity()).resolves.toBeNull();
+  });
+
+  test.each(NO_ANSWER)("%s is not known", async (_what, code) => {
+    mockGetCredentials.mockRejectedValue(nativeError(code));
+    await expect(getSignedInIdentity()).resolves.toBeUndefined();
+  });
+});
+
+test("a phone that can't say whether credentials are stored keeps the session", async () => {
+  mockHasValidCredentials.mockRejectedValue(new Error("Storage"));
+  await expect(hasValidSession()).resolves.toBe(true);
 });
 
 test("signing out revokes the refresh token at Auth0 before forgetting it on the phone", async () => {
@@ -104,4 +200,34 @@ test("a session without a refresh token has nothing to revoke", async () => {
   expect(mockRevoke).not.toHaveBeenCalled();
   expect(mockSteps).toEqual(["clearSession", "clearCredentials"]);
   expect(warn).not.toHaveBeenCalled();
+});
+
+describe("sessionStillValid", () => {
+  /** As the library does: the stored token comes back untouched unless a renewal is forced. */
+  const renewalAnswers = (error: Error | null) =>
+    mockGetCredentials.mockImplementation(async (_scope, _minTtl, _parameters, forceRefresh) => {
+      if (forceRefresh && error) throw error;
+      return { accessToken: "access" };
+    });
+
+  test.each(SESSION_OVER)("%s ends the session while the access token still works", async (_what, code) => {
+    renewalAnswers(nativeError(code));
+    await expect(getAccessToken()).resolves.toBe("access");
+    await expect(sessionStillValid()).resolves.toBe(false);
+  });
+
+  test("a renewal that goes through keeps the session", async () => {
+    renewalAnswers(null);
+    await expect(sessionStillValid()).resolves.toBe(true);
+  });
+
+  test.each(NO_ANSWER)("%s says nothing, so the session stays", async (_what, code) => {
+    renewalAnswers(nativeError(code));
+    await expect(sessionStillValid()).resolves.toBe(true);
+  });
+
+  test("no stored credentials is no session", async () => {
+    mockHasValidCredentials.mockResolvedValue(false);
+    await expect(sessionStillValid()).resolves.toBe(false);
+  });
 });

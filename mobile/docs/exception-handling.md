@@ -47,6 +47,11 @@ On every failed response:
 2. If the code is **`ACCOUNT_SUSPENDED`**, call the handler registered via
    `setSuspendedHandler` (auth context reloads the account and opens the
    suspended screen, once).
+   A login that can't be renewed never gets this far unless Auth0 refused it: the
+   request interceptor fails the request first, with `createConnectionError`
+   offline or `createSignInCheckError` online. Both are `isConnectionError`
+   (nothing was refused, try again); use `isOfflineError` to pick the words. See
+   [Opening the app](../../docs/authentication.md#12-opening-the-app).
 3. Reject with **`toApiError(error)`** so callers always see an `ApiError`
    (or a safe wrapper), never a raw Axios error.
 
@@ -140,8 +145,20 @@ A request can finish after the person has left the screen. Code after
 `await mutateAsync()` still runs then, so ask `useIsMounted()`
 (`hooks/use-is-mounted.ts`) before an alert or anything that opens, or
 `navigation.isFocused()` before navigating. Callbacks given to `mutate()`
-already stay quiet once the screen is gone. The one alert that does follow the
-person is a failed account deletion: without it they would think it went through.
+already stay quiet once the screen is gone.
+
+A change they would think went through is different. If its page can be left while
+it runs, send it through `useTellIfLeft()` (`hooks/use-tell-if-left.ts`): while the
+page is there the failure is the page's to show, and after that one alert says it,
+naming the event if there is one. It covers event covers, the profile photo, the
+username, ending an event, reports and decisions on them. A message about a
+report never says who or what it was about. Unblocking someone (`use-unblock.ts`)
+and a failed account deletion have their own alerts, which follow the person too.
+
+When a change got no answer (`isConnectionError`), it may have been made. Say that
+it isn't known, not that it failed, and load what it changed again. A step before
+the change itself, such as sending the file, can only have failed: `uploadImage`
+turns those into an ordinary error.
 
 Form submit feedback lives in form hooks; see [Forms](./forms.md). Screens
 must not call `Alert` directly where ESLint bans it under `features/**/screens/**`.
@@ -202,6 +219,10 @@ The placeholder is `ScreenState` with `common:crash` for the edge and title, and
 `common:error.generic` for the message. `error.message` is never shown. The
 error is written with `console.error` for the device log. Sending it to a crash
 reporter is [EV-395](https://linear.app/mehrshadfb/issue/EV-395).
+
+An address with no page opens [`app/+not-found.tsx`](../app/+not-found.tsx): the
+same full-page message, with a way Home. A damaged invite link doesn't get there;
+it opens as an invite that isn't valid.
 
 Not caught here: event handlers, timers, stray promises, and native crashes.
 Those stay in the caller (`onError`, `try/catch`) or a crash reporter. Do not

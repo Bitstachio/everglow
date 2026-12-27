@@ -1,0 +1,24 @@
+# The manifest for the "production" environment.
+# Read the full specification for the "Environment" type at:
+#  https://aws.github.io/copilot-cli/docs/manifest/environment/
+
+# Your environment name will be used in naming your resources like VPC, cluster, etc.
+name: production
+type: Environment
+
+# Import your own VPC and subnets or configure how they should be created.
+# network:
+#   vpc:
+#     id:
+
+# Add the issued ACM certificate for api.everglow.social here before the
+# first production service deploy. DNS stays at Namecheap. The environment
+# can be created before that certificate exists.
+# http:
+#   public:
+#     certificates:
+#       - arn:aws:acm:us-east-1:<account>:certificate/<id>
+
+# Configure observability for your environment resources.
+observability:
+  container_insights: false

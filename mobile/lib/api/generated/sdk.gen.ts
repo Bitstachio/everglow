@@ -137,6 +137,9 @@ import type {
   PlatformModerationControllerDeleteEventData,
   PlatformModerationControllerDeleteEventErrors,
   PlatformModerationControllerDeleteEventResponses,
+  PlatformModerationControllerDeleteUserData,
+  PlatformModerationControllerDeleteUserErrors,
+  PlatformModerationControllerDeleteUserResponses,
   PlatformModerationControllerEditEventData,
   PlatformModerationControllerEditEventErrors,
   PlatformModerationControllerEditEventResponses,
@@ -1069,6 +1072,24 @@ export const accountLookupControllerSearch = <ThrowOnError extends boolean = fal
     url: "/api/v2/admin/users",
     ...options,
   });
+
+/**
+ * Delete an account for the person it belongs to (platform moderators)
+ *
+ * For someone who asks for it and can't use the app. The same deletion as DELETE /users/me, for good. When it can't finish, 503 ACCOUNT_DELETION_UNAVAILABLE and nothing is changed. When it stops halfway, the hourly job finishes it, and calling again resumes it. 204 also when it is being deleted already. A platform moderator, the caller included, can't be deleted here (403 CANNOT_DELETE_MODERATOR). 403 CANNOT_DECIDE_OWN_CASE and OWN_REPORT_WAITS as for suspending an account.
+ */
+export const platformModerationControllerDeleteUser = <ThrowOnError extends boolean = false>(
+  options: Options<PlatformModerationControllerDeleteUserData, ThrowOnError>,
+): RequestResult<
+  PlatformModerationControllerDeleteUserResponses,
+  PlatformModerationControllerDeleteUserErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).delete<
+    PlatformModerationControllerDeleteUserResponses,
+    PlatformModerationControllerDeleteUserErrors,
+    ThrowOnError
+  >({ url: "/api/v2/admin/users/{userId}", ...options });
 
 /**
  * Get an account in context (platform moderators)

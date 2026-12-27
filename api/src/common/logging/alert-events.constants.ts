@@ -69,6 +69,8 @@ export const ALERT_EVENTS = {
   NOTIFICATION_RETENTION_RUN_FAILED: "notification.retention.run_failed",
   DAILY_TOTALS_RUN_COMPLETED: "totals.daily.run_completed",
   DAILY_TOTALS_RUN_FAILED: "totals.daily.run_failed",
+  REQUEST_KEY_RETENTION_RUN_COMPLETED: "request_key.retention.run_completed",
+  REQUEST_KEY_RETENTION_RUN_FAILED: "request_key.retention.run_failed",
 } as const;
 
 export type AlertEvent = (typeof ALERT_EVENTS)[keyof typeof ALERT_EVENTS];

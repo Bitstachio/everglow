@@ -58,12 +58,12 @@ The CTA form posts `{ "email" }` to `NEXT_PUBLIC_WAITLIST_URL`. Set that as a **
 
 Local override: put `NEXT_PUBLIC_WAITLIST_URL=http://127.0.0.1:8787` in `landing/.env.local` while running `pnpm --dir workers/waitlist dev`.
 
-## Invite page (`/join/<token>`)
+## Invite page (`/join?code=<token>`)
 
-Invite links open here for people without the app. GitHub Pages can't send every `/join/…` address to one page, so `src/app/not-found.tsx` (built as `404.html`) reads the token in the browser and shows the invite. On any other address it says the page wasn't found.
+Invite links open here for people without the app. The site is static, so the page (`src/app/join/page.tsx`) reads the token in the browser and shows the invite.
 
-- The event's details come from the API's public invite route. Its metadata is the same for every invite and names no event.
-- The answer's status is 404, which browsers ignore but chat apps may not: link previews need a host that can rewrite `/join/*` with a 200.
+- The token is in the query because GitHub Pages can only answer `/join/<token>` with `404.html` and a 404, and chat apps show no link preview for a 404. Older links have that form, so `src/app/not-found.tsx` shows the same page for them. On any other address it says the page wasn't found.
+- The event's details come from the API's public invite route. The preview's words and picture (`public/invite-preview.png`) are the same for every invite and name no event. A preview per event needs a host that runs code.
 - **Open in the app** uses the app's own scheme (`everglowmobile://join/<token>`).
 
 Set these as repository variables, like the waitlist's. All are optional:
@@ -75,6 +75,10 @@ Set these as repository variables, like the waitlist's. All are optional:
 | `NEXT_PUBLIC_PLAY_STORE_URL` | No Google Play link                              |
 
 With neither store set, the page offers the waitlist instead.
+
+## Link previews
+
+Every page has a title, a description and a picture for chat apps and social networks. The pages of the site use `public/share-preview.png` through `src/lib/site-metadata.ts`; the invite page has its own. Neither picture names an event. `/` is a page of its own that sends people on to `/en`, because `redirect()` in a static export writes an error page without a title. Check a change in the files of `out/`, not only in `pnpm dev`.
 
 ## Waitlist (Resend + Cloudflare Worker)
 
@@ -99,7 +103,7 @@ pnpm install
 # paste the segment id into wrangler.toml [vars].RESEND_SEGMENT_ID
 pnpm exec wrangler login
 pnpm exec wrangler secret put RESEND_API_KEY   # paste the API key when prompted
-pnpm deploy
+pnpm run deploy
 ```
 
 Note the worker URL Wrangler prints (e.g. `https://everglow-waitlist.<account>.workers.dev`). You can later attach a custom route like `https://waitlist.everglow.social` in the Cloudflare dashboard.
@@ -120,6 +124,10 @@ Tests (nothing is sent to Resend):
 pnpm --dir landing/workers/waitlist test
 ```
 
+A merge doesn't deploy the worker. After a change to it, someone with access to the Cloudflare account runs `pnpm run deploy` again.
+
+**Limit on sends.** One visitor address can send the form 20 times a minute, so that people who share a connection can all sign up. Over that the worker answers 429 with `rate_limited`, and the form asks to try again in a moment. The limit is the `[[ratelimits]]` block in `wrangler.toml` ([Cloudflare's docs](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)): the period can only be 10 or 60 seconds, and each Cloudflare location counts for itself, so it is approximate. `wrangler dev` has the limit too.
+
 ### 3. Point the landing page at the worker
 
 1. GitHub repo → **Settings → Secrets and variables → Actions → Variables**.
@@ -133,6 +141,7 @@ pnpm --dir landing/workers/waitlist test
 | `RESEND_API_KEY`           | Cloudflare Worker secret                     | Server-side Resend auth                                        |
 | `RESEND_SEGMENT_ID`        | Worker `wrangler.toml` `[vars]`              | Waitlist segment to add contacts to                            |
 | `ALLOWED_ORIGINS`          | Worker `[vars]`                              | CORS allow-list (defaults include everglow.social + localhost) |
+| `RATE_LIMITER`             | Worker `[[ratelimits]]`                      | How often one visitor address can send the form                |
 | `NEXT_PUBLIC_WAITLIST_URL` | GitHub Actions variable + local `.env.local` | Browser POST target (public URL only)                          |
 
 ## Notes

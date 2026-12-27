@@ -2,7 +2,10 @@ import { Button } from "@/components/ui/button";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { Circled } from "@/components/ui/circled";
 import { PencilNote } from "@/components/ui/pencil-note";
+import { BottomFade } from "@/components/ui/bottom-fade";
 import { AddPhotosButton } from "@/components/ui/add-photos-button";
+import { MaxTextScale } from "@/constants/text-scale";
+import { colorTokens } from "@/theme/tokens";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 
@@ -61,23 +64,10 @@ export type FooterAction = {
   forward?: boolean;
 };
 
-const FADE_HEIGHT = 64;
-
-// Fade the sheet into the opaque control area so photos never sit behind the actions.
-const BottomFade = () => (
-  <View
-    pointerEvents="none"
-    className="absolute left-0 right-0"
-    style={{
-      bottom: "100%",
-      height: FADE_HEIGHT,
-      experimental_backgroundImage: "linear-gradient(to bottom, rgba(14,14,14,0) 0%, rgba(14,14,14,1) 100%)",
-    }}
-  />
-);
-
-const TextAction = ({ action }: { action: FooterAction }) => (
+/** Beside the round button its text stops growing, or it would cover that button. `alone` it has the whole row. */
+const TextAction = ({ action, alone = false }: { action: FooterAction; alone?: boolean }) => (
   <Button
+    maxFontSizeMultiplier={alone ? undefined : MaxTextScale.bar}
     variant="ghost"
     fullWidth={false}
     title={action.title}
@@ -128,9 +118,10 @@ export const EventFooter = ({ bottomInset, status, ...props }: EventFooterProps 
   if (props.kind === "none") return null;
 
   return (
-    <View pointerEvents="box-none" className="absolute bottom-0 left-0 right-0 bg-ground pt-3">
-      <BottomFade />
-      <View style={{ paddingBottom: bottomInset + 8 }}>
+    <View pointerEvents="box-none" className="absolute bottom-0 left-0 right-0 bg-ground pb-footer pt-3">
+      {/* The photos fade into the opaque control area, so they never sit behind the actions. */}
+      <BottomFade color={colorTokens.ground} className="bottom-full h-[64px]" />
+      <View style={{ paddingBottom: bottomInset }}>
         {status}
         {props.kind === "shutter" ? (
           <>
@@ -181,11 +172,11 @@ export const EventFooter = ({ bottomInset, status, ...props }: EventFooterProps 
           />
         ) : null}
 
-        {props.kind === "viewer" ? <ActionBar left={<TextAction action={props.save} />} /> : null}
+        {props.kind === "viewer" ? <ActionBar left={<TextAction action={props.save} alone />} /> : null}
 
         {props.kind === "text" ? (
           <View className="flex-row justify-end px-3 pb-4">
-            <TextAction action={props.action} />
+            <TextAction action={props.action} alone />
           </View>
         ) : null}
       </View>

@@ -1,6 +1,7 @@
 import type { TFunction } from "i18next";
 import type { EventResponseDto } from "../types";
 import { formatEventDay } from "./event-clock";
+import { eventStatus } from "./event-page";
 import { eventTime } from "./events";
 
 /** The timing line of an event, in the `home` copy. */
@@ -12,7 +13,7 @@ export const describeTime = (t: TFunction<"home">, event: EventResponseDto, now:
     case "closesOn":
       return t("time.until", { date: formatEventDay(event, descriptor.iso, now) });
     case "open":
-      return t("time.open");
+      return t(`event.status.${eventStatus(event)}`);
     case "opensOn":
       return t("time.opensAt", { when: formatEventDay(event, descriptor.day, now) });
     case "closedOn":

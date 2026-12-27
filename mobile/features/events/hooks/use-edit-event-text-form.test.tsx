@@ -28,7 +28,8 @@ const TextFormProbe = ({ field, initialText }: { field: EventTextField; initialT
           onChangeText={input.onChange}
           onBlur={input.onBlur}
           accessibilityLabel="Text"
-          error={fieldState.error?.message ?? form.formState.errors.root?.server?.message}
+          error={fieldState.error?.message}
+          saveError={form.formState.errors.root?.server?.message}
           saveLabel="Save"
           onSave={onSubmit}
           isDirty={form.formState.isDirty}
@@ -110,7 +111,7 @@ describe("the name", () => {
   });
 });
 
-describe("the note for guests", () => {
+describe("the description", () => {
   test("is saved trimmed", async () => {
     await renderNote();
     const user = userEvent.setup();
@@ -130,12 +131,14 @@ describe("the note for guests", () => {
     expect(mockMutateAsync).toHaveBeenCalledWith({ description: null });
   });
 
-  test("says its own error when the save fails", async () => {
+  test("says its own error when the save fails, until something is typed", async () => {
     mockMutateAsync.mockRejectedValueOnce(new Error("Network unavailable"));
     await renderNote();
     const user = userEvent.setup();
     await user.paste(screen.getByLabelText("Text"), " please");
     await save(user);
-    expect(await screen.findByText("Couldn’t update the note. Try again.")).toBeOnTheScreen();
+    expect(await screen.findByText("Couldn’t update the description. Try again.")).toBeOnTheScreen();
+    await user.paste(screen.getByLabelText("Text"), "Dress warm");
+    expect(screen.queryByText("Couldn’t update the description. Try again.")).toBeNull();
   });
 });
