@@ -92,4 +92,4 @@ Migrations run before the new copy starts, so for a few minutes the old code wor
 
 Work that no request waits for goes through `trackBackgroundWork` (`src/common/shutdown/background-work.ts`). `runScheduledJob` and the notification sender already do this. Close anything such work uses in `onApplicationShutdown`, after `backgroundWorkDone()`. `onModuleDestroy` is too early: it runs while requests are still being answered.
 
-`GET /api/v2` says only that the process answers. It does not check the database on purpose: if it did, a database outage would make ECS stop every copy.
+`GET /api/v2` says only that the process answers. It does not check the database on purpose: if it did, a database outage would make ECS stop every copy, and Render restart it. So `healthCheckPath` in `render/*.yaml` stays on it too. Whether the database answers is `GET /api/v2/health/database`, for an uptime check from outside ([alerting.md](./alerting.md#the-database-asked-from-outside)).

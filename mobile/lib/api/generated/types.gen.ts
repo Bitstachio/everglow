@@ -5405,3 +5405,31 @@ export type MetricsControllerAppHealthResponses = {
 
 export type MetricsControllerAppHealthResponse =
   MetricsControllerAppHealthResponses[keyof MetricsControllerAppHealthResponses];
+
+export type HealthControllerGetDatabaseHealthData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v2/health/database";
+};
+
+export type HealthControllerGetDatabaseHealthErrors = {
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+  /**
+   * The database does not answer
+   */
+  503: unknown;
+};
+
+export type HealthControllerGetDatabaseHealthError =
+  HealthControllerGetDatabaseHealthErrors[keyof HealthControllerGetDatabaseHealthErrors];
+
+export type HealthControllerGetDatabaseHealthResponses = {
+  /**
+   * The database answers
+   */
+  200: unknown;
+};
