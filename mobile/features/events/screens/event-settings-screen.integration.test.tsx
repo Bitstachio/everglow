@@ -17,6 +17,7 @@ const mockFindOne = jest.fn();
 const mockGetParticipants = jest.fn();
 const mockUpdate = jest.fn();
 const mockRemove = jest.fn();
+const mockRemoveCover = jest.fn();
 const mockDismissAll = jest.fn();
 const mockReplace = jest.fn();
 const mockLimits = jest.fn();
@@ -34,6 +35,7 @@ jest.mock("@/lib/api/generated", () => ({
   eventsControllerFindOne: (...args: unknown[]) => mockFindOne(...args),
   eventsControllerGetParticipants: (...args: unknown[]) => mockGetParticipants(...args),
   eventsControllerUpdate: (...args: unknown[]) => mockUpdate(...args),
+  eventsControllerRemoveCover: (...args: unknown[]) => mockRemoveCover(...args),
   eventsControllerRemove: (...args: unknown[]) => mockRemove(...args),
   usersControllerGetMyLimits: (...args: unknown[]) => mockLimits(...args),
   reportsControllerListReports: (...args: unknown[]) => mockListReports(...args),
@@ -81,6 +83,12 @@ const memberReport = (id: string, reportedUserId: string) => ({
   updatedAt: "2026-11-01T12:00:00.000Z",
 });
 
+const settings = (client: QueryClient) => (
+  <QueryClientProvider client={client}>
+    <EventSettingsScreen />
+  </QueryClientProvider>
+);
+
 const renderScreen = async (
   event = buildEvent(),
   participants = [buildParticipant()],
@@ -95,11 +103,7 @@ const renderScreen = async (
   mockLimits.mockResolvedValue(limits());
   mockListReports.mockResolvedValue({ data: { data: { items: reports, nextCursor: null } } });
   mockUpdate.mockResolvedValue({ data: { data: event } });
-  await render(
-    <QueryClientProvider client={client}>
-      <EventSettingsScreen />
-    </QueryClientProvider>,
-  );
+  await render(settings(client));
   return client;
 };
 
@@ -405,6 +409,44 @@ test("offers remove when the roll already has a cover", async () => {
   await userEvent.setup().press(await screen.findByRole("button", { name: "Cover, Change" }));
   const buttons = alert.mock.calls[0][2] as { text?: string }[];
   expect(buttons.map((button) => button.text)).toContain("Remove the cover");
+});
+
+test("the cover's row says it is being removed, and doesn't look switched off", async () => {
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  let finish!: () => void;
+  mockRemoveCover.mockReturnValue(new Promise<object>((resolve) => (finish = () => resolve({}))));
+  await renderScreen(buildEvent({ galleryState: "OPEN", coverUrl: "https://cdn.example.com/cover.jpg" }));
+  await userEvent.setup().press(await screen.findByRole("button", { name: "Cover, Change" }));
+  const buttons = alert.mock.calls[0][2] as { text?: string; onPress?: () => void }[];
+  await act(async () => void buttons.find(({ text }) => text === "Remove the cover")?.onPress?.());
+
+  const row = await screen.findByLabelText("Cover, Removing");
+  expect(row).toBeEnabled();
+  expect(row).toHaveProp("className", expect.not.stringContaining("opacity"));
+  expect(screen.queryByRole("button", { name: /^Cover/ })).not.toBeOnTheScreen();
+
+  await act(async () => finish());
+  expect(await screen.findByRole("button", { name: /^Cover/ })).toBeOnTheScreen();
+});
+
+test("the cover's row still says it is being removed after leaving settings and coming back", async () => {
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  let finish!: () => void;
+  mockRemoveCover.mockReturnValue(new Promise<object>((resolve) => (finish = () => resolve({}))));
+  const client = await renderScreen(
+    buildEvent({ galleryState: "OPEN", coverUrl: "https://cdn.example.com/cover.jpg" }),
+  );
+  await userEvent.setup().press(await screen.findByRole("button", { name: "Cover, Change" }));
+  const buttons = alert.mock.calls[0][2] as { text?: string; onPress?: () => void }[];
+  await act(async () => void buttons.find(({ text }) => text === "Remove the cover")?.onPress?.());
+
+  await screen.unmount();
+  await render(settings(client));
+  expect(await screen.findByLabelText("Cover, Removing")).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: /^Cover/ })).not.toBeOnTheScreen();
+
+  await act(async () => finish());
+  expect(await screen.findByRole("button", { name: /^Cover/ })).toBeOnTheScreen();
 });
 
 test("opens when and film slips while upcoming", async () => {

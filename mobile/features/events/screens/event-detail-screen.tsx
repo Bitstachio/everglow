@@ -4,6 +4,7 @@ import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { Notice } from "@/components/ui/notice";
+import { RefreshControl } from "@/components/ui/refresh-control";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
 import { Spinner } from "@/components/ui/spinner";
@@ -12,7 +13,7 @@ import { MaxTextScale } from "@/constants/text-scale";
 import { useScreenReader } from "@/hooks/use-screen-reader";
 import { useDeferredValue, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { RefreshControl, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { NotesAsk } from "@/features/notifications/components/notes-ask";
 import { BlockOwnerSheet } from "../components/photo-viewer/block-owner-sheet";
@@ -423,6 +424,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
           {screen.deleteTargets?.length ? (
             <GalleryDeleteDialog
               count={screen.deleteTargets.length}
+              othersStay={screen.othersStay}
               onCancel={screen.onCancelDelete}
               onConfirm={screen.onConfirmDelete}
             />

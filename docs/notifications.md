@@ -120,8 +120,8 @@ One member can report many photos, so report pushes are grouped, per organizer a
   `SKIPPED`, as `nothing_waiting` or `nothing_new`; one whose reports another push counts is `superseded`.
 - **One notification on the phone.** Each push replaces the event's earlier one ("20 reports to check"), through the
   type's `replaceKey`.
-- **Counted when it is sent,** from what that organizer would find waiting: OPEN, in the organizers' queue, and
-  theirs to read ([moderation.md §3](./moderation.md#3-who-handles-a-report)). A photo the reports hide is said in
+- **Counted when it is sent,** from what that organizer would find waiting: OPEN, in the organizers' queue,
+  theirs to read, and not filed by them ([moderation.md §3](./moderation.md#3-who-handles-a-report)). A photo the reports hide is said in
   the same push, not in one of its own. A report that goes to the platform sends the organizers nothing.
 - **No table.** The outbox rows are the state: when the first report a push is for was filed (`since`), how many
   pushes came before it in the round (`step`), and the lease it is being sent under (`sendingUntil`). A report that

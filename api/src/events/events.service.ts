@@ -33,6 +33,7 @@ import { UpdateEventDto } from "./dto/update-event.dto";
 import {
   accessLevelOnJoin,
   lockEventAndMember,
+  lockMembership,
   MEMBER_PHOTOS,
   MemberPhotos,
   recordRoleChange,
@@ -238,6 +239,8 @@ export class EventsService {
           assertNotHeldByPlatform(held);
           if (held.galleryOpensAt) this.eventPlanService.assertGalleryNotClosed({ ...event, ...held });
         }
+        // Read once a removal of this person that is still being saved is done.
+        await lockMembership(tx, event.id, callerId);
         const currentBan = await tx.eventBan.findUnique({
           where: { eventId_userId: { eventId: event.id, userId: callerId } },
         });
