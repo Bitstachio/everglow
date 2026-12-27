@@ -1,7 +1,7 @@
 import { onAccountCleared } from "@/lib/account-cleared";
 import * as beforeSignOut from "@/lib/before-sign-out";
 import { onBeforeSignOut } from "@/lib/before-sign-out";
-import { toApiError } from "@/lib/api/errors";
+import { createSignInCheckError, toApiError } from "@/lib/api/errors";
 import { clearPendingInvite, savePendingInvite, takePendingInvite } from "@/lib/pending-invite";
 import { renderWithI18n } from "@/testing/render";
 import { I18nProvider } from "@/providers/i18n-provider";
@@ -546,6 +546,68 @@ test("a retry answered with an error stays on can't connect, and works once Ever
   expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
 });
 
+describe("a login that can't be checked at launch", () => {
+  const unchecked = () => createSignInCheckError(new Error("Auth0 is busy"));
+
+  test("opens the saved session, like a launch offline", async () => {
+    mockStoredIdentity.mockResolvedValue(undefined);
+    mockGetUserProfile.mockRejectedValue(unchecked());
+    mockReadSnapshot.mockReturnValue(savedSession());
+
+    const { result } = await renderAuth();
+
+    await waitFor(() => expect(result.current.user).toEqual(profile));
+    expect(result.current.identity).toEqual(ada);
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(mockClearLocalCredentials).not.toHaveBeenCalled();
+  });
+
+  test("with nothing saved offers to try again, and goes on once Auth0 answers", async () => {
+    mockGetUserProfile.mockRejectedValueOnce(unchecked()).mockResolvedValue(profile);
+    await renderProvider();
+
+    fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
+
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events"));
+    expect(mockClearLocalCredentials).not.toHaveBeenCalled();
+  });
+
+  test("never leaves the person stuck: they can sign in again, and unfinished uploads stay", async () => {
+    const reasons: string[] = [];
+    const stop = onAccountCleared((reason) => reasons.push(reason));
+    try {
+      mockGetUserProfile.mockRejectedValue(unchecked());
+      await renderProvider();
+
+      fireEvent.press(await screen.findByRole("button", { name: "Sign in again" }));
+
+      await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: "/login", params: { signedOut: "1" } }));
+      expect(mockClearLocalCredentials).toHaveBeenCalledTimes(1);
+      expect(reasons).toEqual(["sessionExpired"]);
+      expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
+    } finally {
+      stop();
+    }
+  });
+
+  test("a retry that finds no network says that instead", async () => {
+    mockGetUserProfile.mockRejectedValueOnce(unchecked()).mockRejectedValue(offline());
+    await renderProvider();
+
+    fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByText("No connection")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Sign in again" })).not.toBeOnTheScreen();
+  });
+
+  test("an identity that couldn't be read is asked for again once the profile has loaded", async () => {
+    mockStoredIdentity.mockResolvedValueOnce(undefined).mockResolvedValue(ada);
+    mockGetUserProfile.mockResolvedValue(profile);
+    const { result } = await renderAuth();
+    await waitFor(() => expect(result.current.identity).toEqual(ada));
+  });
+});
+
 test("a retry whose session is refused goes to the welcome", async () => {
   mockGetUserProfile.mockRejectedValueOnce(offline()).mockImplementationOnce(async () => {
     mockUnauthorized?.();
@@ -610,6 +672,25 @@ test("a 401 clears the account but tells local stores the session expired, so th
   }
 });
 
+test("two requests refused at once end the session as one does", async () => {
+  const reasons: string[] = [];
+  const stop = onAccountCleared((reason) => reasons.push(reason));
+  try {
+    mockGetUserProfile.mockResolvedValue(profile);
+    await renderProvider();
+    await screen.findByText("App");
+    await act(async () => {
+      mockUnauthorized?.();
+      mockUnauthorized?.();
+    });
+    const welcome = [{ pathname: "/login", params: { signedOut: "1" } }];
+    await waitFor(() => expect(mockReplace.mock.calls).toEqual([welcome, welcome]));
+    expect(reasons).toEqual(["sessionExpired", "sessionExpired"]);
+  } finally {
+    stop();
+  }
+});
+
 test("an account being deleted is cleared for good, and the welcome says it is being deleted", async () => {
   const reasons: string[] = [];
   const stop = onAccountCleared((reason) => reasons.push(reason));
@@ -654,6 +735,36 @@ test("a deliberate sign-out clears the account for good", async () => {
   } finally {
     stop();
   }
+});
+
+test("a login page that fails says so, and the next try signs in", async () => {
+  mockHasValidSession.mockResolvedValue(false);
+  mockGetUserProfile.mockResolvedValue(profile);
+  mockLogin.mockRejectedValueOnce(new Error("Auth0 is busy"));
+  const { result } = await renderAuth();
+
+  let failure: unknown;
+  await act(() => result.current.login().catch((error: unknown) => (failure = error)));
+  expect(failure).toEqual(new Error("Auth0 is busy"));
+  expect(result.current.isLoading).toBe(false);
+
+  await act(() => result.current.login());
+  expect(result.current.identity).toEqual(ben);
+  expect(mockReplace).toHaveBeenLastCalledWith("/events");
+});
+
+test("a login that can't be used right after signing in offers to try again, and goes on", async () => {
+  await renderSignedOut();
+  mockGetUserProfile
+    .mockRejectedValueOnce(createSignInCheckError(new Error("Auth0 is busy")))
+    .mockResolvedValue(profile);
+
+  fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
+  fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
+
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events"));
+  expect(mockLogin).toHaveBeenCalledTimes(1);
+  expect(mockClearLocalCredentials).not.toHaveBeenCalled();
 });
 
 test("signing in says so when Everglow answers with an error", async () => {

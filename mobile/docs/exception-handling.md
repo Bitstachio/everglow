@@ -47,6 +47,11 @@ On every failed response:
 2. If the code is **`ACCOUNT_SUSPENDED`**, call the handler registered via
    `setSuspendedHandler` (auth context reloads the account and opens the
    suspended screen, once).
+   A login that can't be renewed never gets this far unless Auth0 refused it: the
+   request interceptor fails the request first, with `createConnectionError`
+   offline or `createSignInCheckError` online. Both are `isConnectionError`
+   (nothing was refused, try again); use `isOfflineError` to pick the words. See
+   [Opening the app](../../docs/authentication.md#12-opening-the-app).
 3. Reject with **`toApiError(error)`** so callers always see an `ApiError`
    (or a safe wrapper), never a raw Axios error.
 

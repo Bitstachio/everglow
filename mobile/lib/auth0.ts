@@ -59,13 +59,31 @@ export const loginWithUniversalLogin = async (options?: { signup?: boolean }): P
   return identityFrom(credentials.idToken);
 };
 
-/** The identity in the stored credentials, or null when there is no usable session. */
-export const getSignedInIdentity = async (): Promise<SignedInIdentity | null> => {
+/**
+ * The answers that mean the login is over, by the library's own `type`. It is the
+ * same on both platforms: iOS passes on Auth0's code (`invalid_grant`) and Android
+ * its own (`RENEW_FAILED`), and the library reads both as RENEW_FAILED. An Auth0
+ * outage, a rate limit, a timeout or no network comes as another type.
+ */
+const SESSION_OVER_TYPES = new Set(["RENEW_FAILED", "NO_REFRESH_TOKEN", "NO_CREDENTIALS", "SESSION_EXPIRED"]);
+
+/**
+ * The one rule for a failed renewal: true only when the login is over. Any other
+ * error says nothing about the session, so the person stays signed in.
+ */
+const isSessionOver = (error: unknown): boolean =>
+  SESSION_OVER_TYPES.has((error as { type?: string } | undefined)?.type ?? "");
+
+/**
+ * The identity in the stored credentials. Null when there is no usable session,
+ * and undefined when Auth0 couldn't say: offline, or a renewal that got no answer.
+ */
+export const getSignedInIdentity = async (): Promise<SignedInIdentity | null | undefined> => {
   try {
     const credentials = await auth0.credentialsManager.getCredentials();
     return credentials.idToken ? identityFrom(credentials.idToken) : null;
-  } catch {
-    return null;
+  } catch (error) {
+    return isSessionOver(error) ? null : undefined;
   }
 };
 
@@ -95,6 +113,7 @@ export const logoutFromAuth0 = async (): Promise<void> => {
 };
 
 const RENEWAL_OFFLINE = "TokenRenewalOffline";
+const RENEWAL_UNANSWERED = "TokenRenewalUnanswered";
 
 /** True for the error `getAccessToken` throws when the token can't be renewed without a network. */
 export const isTokenRenewalOffline = (error: unknown): boolean =>
@@ -111,38 +130,31 @@ const isOffline = async (): Promise<boolean> => {
 
 /**
  * Return a valid access token, transparently refreshing it via the stored
- * refresh token when expired. Returns null when there is no usable session.
+ * refresh token when expired. Returns null when the login is over.
  *
- * A renewal that fails while the phone is offline throws instead (see
- * `isTokenRenewalOffline`): sent without a token, the request could reach the
- * API on a patchy network, answer 401 and sign the person out for no reason.
+ * A renewal that fails for any other reason throws, online or not (see
+ * `isTokenRenewalOffline`): sent without a token, the request would answer 401
+ * and sign the person out because Auth0 was busy or the network was patchy.
  */
 export const getAccessToken = async (): Promise<string | null> => {
-  let hasValid: boolean;
   try {
-    hasValid = await auth0.credentialsManager.hasValidCredentials();
-  } catch {
-    return null;
-  }
-  if (!hasValid) return null;
-  try {
+    if (!(await auth0.credentialsManager.hasValidCredentials())) return null;
     const credentials = await auth0.credentialsManager.getCredentials();
     return credentials?.accessToken ?? null;
   } catch (error) {
-    if (await isOffline()) {
-      throw Object.assign(new Error("The session can't be renewed offline", { cause: error }), {
-        name: RENEWAL_OFFLINE,
-      });
-    }
-    return null;
+    if (isSessionOver(error)) return null;
+    throw Object.assign(new Error("The session can't be renewed right now", { cause: error }), {
+      name: (await isOffline()) ? RENEWAL_OFFLINE : RENEWAL_UNANSWERED,
+    });
   }
 };
 
+/** Whether credentials are stored on this phone. When the phone can't say, the person stays signed in. */
 export const hasValidSession = async (): Promise<boolean> => {
   try {
     return await auth0.credentialsManager.hasValidCredentials();
   } catch {
-    return false;
+    return true;
   }
 };
 
@@ -178,7 +190,6 @@ export const sessionStillValid = async (): Promise<boolean> => {
     await auth0.credentialsManager.getCredentials(undefined, undefined, undefined, forceRefresh);
     return true;
   } catch (error) {
-    // The library's own type for a refused refresh token, the same on both platforms.
-    return (error as { type?: string } | undefined)?.type !== "RENEW_FAILED";
+    return !isSessionOver(error);
   }
 };
