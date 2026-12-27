@@ -230,6 +230,24 @@ test.each([
   );
 });
 
+test.each([
+  ["the server took too long", lostAnswer()],
+  ["the server couldn't be reached", toApiError({ response: { status: 504 } })],
+])("%s: says it couldn't be confirmed, not that it failed", async (_case, error) => {
+  mockDelete.mockRejectedValueOnce(error);
+  const { result } = await render();
+  await act(() => result.current.onChoosePhotos("KEEP"));
+  await act(async () => result.current.ask.onConfirm());
+  expect(alert.mock.calls).toEqual([
+    [
+      "We couldn’t confirm your account was deleted",
+      "Deleting may already have started. Check your connection and try again.",
+    ],
+  ]);
+  expect(mockLogout).not.toHaveBeenCalled();
+  expect(result.current.isDeleting).toBe(false);
+});
+
 test("a failed delete says so, stays signed in and can be tried again", async () => {
   mockDelete.mockRejectedValueOnce(new Error("Offline"));
   const { result } = await render();
@@ -277,7 +295,7 @@ test("stays deleting while Auth0 clears the session, so the leader can't be pres
   expect(mockDelete).toHaveBeenCalledTimes(1);
 });
 
-test("still says a delete failed after the screen was left, so it can't pass for done", async () => {
+test("still says so after the screen was left, so it can't pass for done", async () => {
   let fail!: (reason: Error) => void;
   mockDelete.mockReturnValueOnce(new Promise((_resolve, reject) => (fail = reject)));
   const { result, unmount } = await render();
@@ -287,7 +305,7 @@ test("still says a delete failed after the screen was left, so it can't pass for
 
   await act(async () => fail(toApiError({ request: {} })));
 
-  expect(alert).toHaveBeenCalledWith("Couldn’t delete your account", undefined);
+  expect(alert).toHaveBeenCalledWith("We couldn’t confirm your account was deleted", expect.any(String));
 });
 
 describe("the question before it", () => {
@@ -427,6 +445,19 @@ describe("once a deletion may have started", () => {
     const { result } = await failWith(lostAnswer());
     mockDelete.mockRejectedValueOnce(toApiError({ response: { status: 429, data: { code: "RATE_LIMIT_EXCEEDED" } } }));
     await act(async () => result.current.ask.onConfirm());
+    expect(result.current).toMatchObject({ photos: "DELETE", choiceFixed: true });
+  });
+
+  test("deletion being unavailable after it doesn't say that nothing was deleted", async () => {
+    const { result } = await failWith(lostAnswer());
+    mockDelete.mockRejectedValueOnce(
+      toApiError({ response: { status: 503, data: { code: "ACCOUNT_DELETION_UNAVAILABLE" } } }),
+    );
+    await act(async () => result.current.ask.onConfirm());
+    expect(alert).toHaveBeenLastCalledWith(
+      "Can’t delete your account right now",
+      "Deleting accounts isn’t working right now. Try again later.",
+    );
     expect(result.current).toMatchObject({ photos: "DELETE", choiceFixed: true });
   });
 
