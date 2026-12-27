@@ -4,9 +4,7 @@ variable "environment" {
 }
 
 # The API's identity. Only it and the image processor may read photos (the
-# bucket policy) and use the photos key (the key policy). Name it with an IAM
-# user (dev, whose key is in api/.env, and the API on Render), a role (the
-# Copilot service's task role), or both.
+# bucket policy) and use the photos key (the key policy).
 variable "api_users" {
   description = "IAM users the API runs as. The bucket policy matches each by unique_id, so a deleted and recreated user with the same name is not trusted."
   type = list(object({
@@ -14,21 +12,10 @@ variable "api_users" {
     name      = string
     unique_id = string
   }))
-  default = []
-}
-
-variable "api_roles" {
-  description = "IAM roles the API runs as, such as the Copilot service's task role. Every session of the role counts as the API: ECS names each session after its task, so it can't be pinned to one name. Matched by unique_id like api_users, so a replaced role is not trusted until the next apply."
-  type = list(object({
-    arn       = string
-    name      = string
-    unique_id = string
-  }))
-  default = []
 
   validation {
-    condition     = length(var.api_users) + length(var.api_roles) > 0
-    error_message = "Give the API at least one identity, in api_users or api_roles."
+    condition     = length(var.api_users) > 0
+    error_message = "Give the API at least one IAM user."
   }
 }
 
