@@ -8,7 +8,7 @@ type UploadQueueRowProps = {
   eventId: string | undefined;
   /** The file, with what its thumb shows. */
   entry: UploadItem & Omit<PhotoPreview, "uri">;
-  /** No network: what waits is waiting for that, not for its turn. */
+  /** No network: what waits, or didn't take, says so. */
   offline: boolean;
   onRetry: (key: string) => void;
   onRemove: (key: string) => void;
@@ -33,7 +33,8 @@ export const UploadQueueRow = ({ eventId, entry, offline, onRetry, onRemove }: U
         return t(offline ? "queue.row.waitingOffline" : "queue.row.waiting");
       case "failed":
         return t(
-          status.reason === "connection"
+          // Says offline only while the phone is: it may be Everglow or the login that didn't answer.
+          status.reason === "connection" && offline
             ? "queue.row.offline"
             : status.reason === "missing"
               ? "queue.row.missing"

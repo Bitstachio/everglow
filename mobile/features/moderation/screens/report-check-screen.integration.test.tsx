@@ -104,6 +104,8 @@ const removeTheFrame = async () => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockEvent.timezone = "UTC";
+  mockEvent.galleryState = "OPEN";
+  mockEvent.status = "ACTIVE";
   mockParticipants[1] = { ...mockParticipants[1], photoCount: 0 };
   mockParams.mockReturnValue({ id: "event-1", key: "frame:photo-144" });
   mockResolve.mockResolvedValue({ data: { data: report({ status: "ACTIONED" }), meta: {} } });
@@ -604,6 +606,24 @@ test("10.9 removing the person confirms on 11.4's slip and sends what happens to
   expect(mockResolve).toHaveBeenCalledWith(
     expect.objectContaining({ body: { action: "REMOVE_MEMBER", photos: "DELETE" } }),
   );
+});
+
+test.each([
+  ["an open", { galleryState: "OPEN" }, /^They leave the event now, .* Organizers can let them back in from People\.$/],
+  [
+    "a closed",
+    { galleryState: "CLOSED" },
+    /^They leave the event now, .* The event has closed, so they can’t join again\.$/,
+  ],
+  // People doesn't list who to let back in until the hold ends.
+  ["an on-hold", { status: "UNDER_REVIEW" }, /^They leave the event now, and the reported photo is removed\.$/],
+] as const)("in %s event, removing the person says whether they can come back", async (_, state, body) => {
+  Object.assign(mockEvent, state);
+  mockListReports.mockImplementation(() => listed([report({ reason: "SPAM" })]));
+  await renderWithClient(<ReportCheckScreen />);
+  await userEvent.setup().press(await screen.findByRole("button", { name: "Remove Marcus from the event" }));
+
+  expect(await screen.findByText(body)).toBeOnTheScreen();
 });
 
 test("a serious report is sent to Everglow, not kept", async () => {

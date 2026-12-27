@@ -17,6 +17,7 @@ import { InviteCard } from "@/components/ui/invite-card";
 import { ChecklistCard } from "@/components/ui/checklist-card";
 import { OptionRow } from "@/components/ui/option-row";
 import { PencilNote } from "@/components/ui/pencil-note";
+import { PersonActionRow } from "@/components/ui/person-action-row";
 import { PersonRow } from "@/components/ui/person-row";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
@@ -265,6 +266,15 @@ const DesignKitScreen = () => {
               roleLabel="Removed"
               gone
               avatar={<Avatar userId="dan" name="Dan Ruiz" uri={null} />}
+            />
+            <PersonActionRow
+              avatar={<Avatar userId="dan" name="Dan Ruiz" uri={null} />}
+              name="Dan Ruiz"
+              detail={<EdgePrint uppercase={false}>@dan.ruiz</EdgePrint>}
+              actionLabel="Let back in"
+              actionA11y="Let Dan Ruiz back in"
+              onAction={() => undefined}
+              wraps
             />
           </View>
           <View accessibilityRole="radiogroup">

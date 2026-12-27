@@ -4,6 +4,7 @@ import {
   eventsControllerFindAll,
   eventsControllerFindOne,
   eventsControllerGetParticipants,
+  eventsControllerListBans,
   eventsControllerPreviewInvite,
   photosControllerFindOne,
   photosControllerListPhotos,
@@ -14,6 +15,7 @@ import { getErrorCode, isApiError } from "@/lib/api/errors";
 import type { GalleryPage } from "./gallery";
 import { eventsKeys } from "./keys";
 import type {
+  EventBanResponseDto,
   EventParticipantResponseDto,
   EventResponseDto,
   InvitePreviewResponseDto,
@@ -166,6 +168,19 @@ export const useEventParticipantsQuery = (eventId: string | undefined, enabled =
       // OpenAPI currently types `data` as a single participant; runtime returns an array.
       return unwrapEnvelope(data) as unknown as EventParticipantResponseDto[];
     },
+  });
+
+export const fetchRemovedPeople = async (eventId: string, signal?: AbortSignal): Promise<EventBanResponseDto[]> => {
+  const { data } = await eventsControllerListBans({ path: { eventId }, signal, throwOnError: true });
+  return unwrapEnvelope(data).items;
+};
+
+/** The people removed from an event, newest first. The API lists them for organizers only, so ask for no one else. */
+export const useRemovedPeopleQuery = (eventId: string | undefined, enabled: boolean) =>
+  useQuery({
+    queryKey: eventsKeys.removed(eventId ?? ""),
+    enabled: Boolean(eventId) && enabled,
+    queryFn: ({ signal }) => fetchRemovedPeople(eventId!, signal),
   });
 
 /** Whether to ask about an invite again: after a dropped connection or a server error, never after a refusal (4xx). */
