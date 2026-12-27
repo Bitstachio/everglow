@@ -162,7 +162,7 @@ const privacy: LegalDocument = {
           kind: "list",
           items: [
             "reports by you or about you, with related moderation evidence and technical logs, for the retention periods above;",
-            "a hashed (non-plain-text) record of your sign-in identifier to prevent suspended or banned accounts from bypassing enforcement if they return;",
+            "a hashed (non-plain-text) record of your sign-in identifier. We keep it for everyone for 30 days, so that an old session can't bring the deleted account back. If you were suspended or banned from an event, we keep it for at least a year, so that this still applies if you sign in again with the same Apple or Google account;",
             "de-identified moderation audit records showing how safety decisions were made.",
           ],
         },
