@@ -13,7 +13,7 @@ services:
     region: virginia
     numInstances: 1
     healthCheckPath: /api/v2
-    # A deploy has to wait for its migrations, so Render starts none by itself.
+    # A deploy has to wait for its migrations, so Render starts none for a new commit. A change to this file still does.
     autoDeployTrigger: "off"
     # Longer than STOP_DEADLINE_MS in src/app.server.ts, so the API ends by itself first.
     maxShutdownDelaySeconds: 30

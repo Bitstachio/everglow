@@ -56,9 +56,11 @@ To create a service:
 1. **Migrate its database first.** Render deploys as soon as the service exists, and it runs no migrations.
 2. **Create the Blueprint** in Render's dashboard from this repository, with `api/render/staging.yaml` or `api/render/production.yaml` as the Blueprint Path.
 3. **Enter the values it asks for.** They are the secrets in the table above and the client ids. For `AUTH0_ADMIN_CLIENT_ID`, `not-set` keeps everyone out of `/admin`.
-4. **Set Auto Sync to No** in the Blueprint's settings. Otherwise a merge that changes the file can redeploy the service before its migrations have run.
+4. **For production, set Auto Sync to No** in the Blueprint's settings. Otherwise a merge that changes the file can redeploy the service before its migrations have run.
 
-To change a setting later, merge the change and then use Manual Sync. A sync puts back anything the file sets that was changed in the dashboard. It never asks for a new `sync: false` value: set that one in the dashboard.
+Auto Sync is on for staging: a merged change to `render/staging.yaml` makes Render deploy by itself, without waiting for the migrations. So a PR that adds a migration doesn't also change that file.
+
+To change a setting later, merge the change, and for production then use Manual Sync. A sync puts back anything the file sets that was changed in the dashboard. It never asks for a new `sync: false` value: set that one in the dashboard.
 
 ## What happens when you merge
 
@@ -67,7 +69,7 @@ To change a setting later, merge the change and then use Manual Sync. A sync put
 3. When the change counts, GitHub Actions starts the staging deploy against `api-staging`.
 4. Staging applies migrations, has Render deploy that commit, waits until it is live, and checks that the API answers. If the migrations can't be applied, for example because the database doesn't answer, the job tries five times in a little under a minute of waiting and then stops before it deploys: the version that was running stays up, and Render is not asked for anything. A deploy that fails on Render leaves the old version running too.
 
-Render starts no deploy by itself (`autoDeployTrigger: "off"`), because it runs no migrations. One started by hand in its dashboard skips them as well.
+Render starts no deploy for a new commit by itself (`autoDeployTrigger: "off"`), because it runs no migrations. Only a change to `render/staging.yaml` does that ([Render](#render)). A deploy started by hand in its dashboard skips them as well.
 
 A staging deploy from `main` that fails opens a GitHub issue labelled `staging-deploy`, with the run, the commit and the step that failed. A later failure adds a comment only when another step fails than last time, and the next deploy that works closes it. A cancelled run changes nothing.
 
