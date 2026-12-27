@@ -4,8 +4,9 @@ import { ARRIVAL_NOTE_MS, useArrivalNote } from "./use-arrival-note";
 
 let mockParams: { arrival?: string } = {};
 const mockSetParams = jest.fn();
+const mockNavigation = { setParams: (...args: unknown[]) => mockSetParams(...args) };
 jest.mock("expo-router", () => ({
-  router: { setParams: (...args: unknown[]) => mockSetParams(...args) },
+  useNavigation: () => mockNavigation,
   useLocalSearchParams: () => mockParams,
 }));
 
