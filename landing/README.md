@@ -13,7 +13,7 @@ pnpm lint
 
 ## Deploy (GitHub Pages)
 
-Pushes to `main` that touch `landing/**` run [`.github/workflows/deploy-landing.yml`](../.github/workflows/deploy-landing.yml). Manual runs: Actions → **Deploy landing to Pages** → **Run workflow**.
+Pushes to `main` that touch `landing/**` run [`.github/workflows/deploy-landing.yml`](../.github/workflows/deploy-landing.yml). Manual runs: Actions → **Deploy: website** → **Run workflow**.
 
 `basePath` and `assetPrefix` stay empty because the site is served at the apex custom domain, not under `/everglow`.
 
@@ -132,7 +132,7 @@ A merge doesn't deploy the worker. After a change to it, someone with access to 
 
 1. GitHub repo → **Settings → Secrets and variables → Actions → Variables**.
 2. Add `NEXT_PUBLIC_WAITLIST_URL` = the worker URL (no trailing slash).
-3. Redeploy the landing site (push to `main` that touches `landing/`, or run **Deploy landing to Pages**).
+3. Redeploy the landing site (push to `main` that touches `landing/`, or run **Deploy: website**).
 
 ### Worker env summary
 

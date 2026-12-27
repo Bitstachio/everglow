@@ -1,5 +1,5 @@
 # How this job runs (triggers, secrets, retries, caches): mobile/docs/mac-smoke.md
-name: Mac smoke
+name: "Phone test: iPhone"
 
 on:
   # Nightly on main. 08:00 UTC is the middle of the night in North America,
@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   login-ios:
-    name: Maestro login (iOS)
+    name: Run the tests
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'schedule' && github.repository == 'Bitstachio/everglow') ||

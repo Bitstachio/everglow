@@ -4,7 +4,7 @@
 # Push to main only (plus a manual run). Not pull_request: this job reads the
 # secrets of the api-staging environment, and fork PRs must not. Docs and
 # markdown under api/ do not trigger a deploy; the image never includes them.
-name: Deploy API to staging
+name: "Deploy: API to staging"
 
 on:
   push:
