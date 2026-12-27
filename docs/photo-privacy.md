@@ -35,7 +35,7 @@ Logs and alerts name people by opaque ids, object keys (which contain the upload
 
 | Record | Where | Holds | Kept | Set in |
 | --- | --- | --- | --- | --- |
-| API logs | CloudWatch Logs, `/copilot/everglow-<env>-api` | User, event, report and photo ids, request method and path, error details. No headers, bodies, emails or tokens ([logging conventions](../api/docs/logging-conventions.md)). | 90 days | `logging.retention` in `api/copilot/api/manifest.yml` |
+| API logs | CloudWatch Logs, `/copilot/everglow-<env>-api` | User, event, report and photo ids, request method and path, error details. No headers, bodies, emails or tokens ([logging conventions](../api/docs/logging-conventions.md)). | 30 days | `logging.retention` in `api/copilot/api/manifest.yml` |
 | Image processor logs | CloudWatch Logs, `/aws/lambda/everglow-image-processor-dev` | Bucket and object keys of the photos it processed, and its errors | 14 days | `aws_cloudwatch_log_group.image_processor` |
 | Failed photo notifications | SQS, `everglow-photo-uploads-dlq-dev` | The S3 notification: bucket, object key, and the uploader's IP address as S3 recorded it | 14 days | `aws_sqs_queue.photo_uploads_dlq` |
 | CloudTrail | S3, `everglow-audit-logs-dev` | Every read and write of a photo object (key, caller, IP address, time) and every configuration write in the account | 365 days, then expired | `aws_s3_bucket_lifecycle_configuration.audit_logs` |
