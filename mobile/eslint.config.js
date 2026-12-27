@@ -40,6 +40,15 @@ const featureHookPatterns = ["../hooks/*", "../hooks/**", "../../hooks/*", "../.
 const generatedApiMessage =
   "Import API types from the feature types.ts file and call the API through feature api/ hooks.";
 
+// On a phone react-native-css keeps only the style of these pairs and drops the class. The web build keeps both.
+const STYLE_DROPS_CLASS = [
+  ["contentContainerClassName", "contentContainerStyle"],
+  ["columnWrapperClassName", "columnWrapperStyle"],
+  ["ListHeaderComponentClassName", "ListHeaderComponentStyle"],
+  ["ListFooterComponentClassName", "ListFooterComponentStyle"],
+  ["className", "style", ":matches([name.name=/(ScrollView|List)$/], [name.property.name=/(ScrollView|List)$/])"],
+];
+
 // Level 1 — codebase conventions (all linted app source).
 const codebaseConventionRules = {
   "func-style": ["error", "expression"],
@@ -52,6 +61,10 @@ const codebaseConventionRules = {
       selector: "FunctionExpression",
       message: "Use an arrow function instead of the function keyword.",
     },
+    ...STYLE_DROPS_CLASS.map(([className, style, element = ""]) => ({
+      selector: `JSXOpeningElement${element}:has(> JSXAttribute[name.name="${className}"]):has(> JSXAttribute[name.name="${style}"])`,
+      message: `On a phone \`${style}\` drops \`${className}\` here. Put one of them on a View around the content. See docs/theme.md.`,
+    })),
   ],
   // Filenames only (not directories) so Expo Router `(groups)` stay valid.
   "local/kebab-case-filename": "error",

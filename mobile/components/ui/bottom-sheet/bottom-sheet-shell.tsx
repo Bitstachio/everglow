@@ -200,7 +200,6 @@ export const BottomSheetShell = ({
               onScroll={({ nativeEvent }) => setScrolled(nativeEvent.contentOffset.y)}
               // In a sheet that keeps its height the body takes up what is left, so the footer stays at the bottom.
               className={`shrink ${keptHeight === null ? "grow-0" : "grow"}`}
-              contentContainerClassName="gap-6 px-4"
               // Scrolled down, content that gets shorter would be pulled back and move under the finger. It never
               // gets longer than it was: a pull past either end springs back.
               contentContainerStyle={{
@@ -211,9 +210,12 @@ export const BottomSheetShell = ({
               onLayout={({ nativeEvent }) => setBodyHeight(nativeEvent.layout.height)}
               onContentSizeChange={(_, next) => setContentHeight(next)}
             >
-              <SheetRoomContext value={room}>
-                <SheetFooterContext value={setOwnButtons}>{shownChildren}</SheetFooterContext>
-              </SheetRoomContext>
+              {/* Its own view: on a phone, a class for the content next to `contentContainerStyle` is dropped. */}
+              <View className="gap-6 px-4">
+                <SheetRoomContext value={room}>
+                  <SheetFooterContext value={setOwnButtons}>{shownChildren}</SheetFooterContext>
+                </SheetRoomContext>
+              </View>
             </ScrollView>
             {shownFooter ? (
               <View testID="sheet-footer" className="px-4 pt-4">

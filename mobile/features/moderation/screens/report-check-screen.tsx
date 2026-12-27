@@ -195,11 +195,11 @@ const ReportCheckScreen = () => {
         key={ready ? "report" : "waiting"}
         testID="report-check-page"
         className="flex-1"
-        contentContainerClassName="px-5 pb-6"
-        contentContainerStyle={{ paddingTop: PAGE_TOP }}
         onLayout={ready ? picture.onPageLayout : undefined}
       >
-        {body}
+        <View className="px-5 pb-6" style={{ paddingTop: PAGE_TOP }}>
+          {body}
+        </View>
       </ScrollView>
       {actions ? <View className="gap-2.5 px-5 pb-footer pt-3">{actions}</View> : null}
       <FilmGrain />

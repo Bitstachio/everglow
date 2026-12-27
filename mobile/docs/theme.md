@@ -116,6 +116,8 @@ If you change a hex in `global.css`, change the matching key in `theme/tokens.ts
 
 NativeWind maps `className` on core React Native views only. `expo-image` and `react-native-svg`'s `Svg` ignore it, so a size or position class on them does nothing. Use `Photo` (`components/ui/photo.tsx`, a `styled` wrapper) for images, and put an `Svg` inside a `View` that carries the classes. Transform scale classes (`scale-88`) compile to percentages that native rejects; shrink with padding instead.
 
+On a `ScrollView` or `FlatList`, don't set both a class prop and its style prop: `contentContainerClassName` with `contentContainerStyle`, or `className` with `style`. On a phone the style wins and the whole class is dropped, though the web preview keeps both. Put one of them on a `View` around the content. ESLint checks this.
+
 ## Adding a token
 
 1. Add the value to `@theme` in `app/global.css`.
