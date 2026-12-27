@@ -145,12 +145,17 @@ const privacy: LegalDocument = {
     },
     {
       id: "deleting-your-account",
-      source: "docs/account-deletion.md §6a, “No grace period”; docs/authentication.md §6; docs/moderation.md §7, §8",
+      source:
+        "docs/account-deletion.md §6a, “No grace period”; docs/authentication.md §6, §10; api/src/users/apple-identity-revocation.service.ts; docs/moderation.md §7, §8",
       heading: "Deleting your account",
       blocks: [
         {
           kind: "p",
-          text: `You can delete your account at any time in the app, under You. If you can't use the app, email ${mailLink("privacy")} from the address you sign in with, and we will delete it after verifying your identity. This can't be undone. Your name, username, profile photo, device tokens and sign-in credentials are deleted, connected third-party sign-ins (such as Sign in with Apple) are revoked, and you leave every event. You choose whether photos you added to active events are deleted immediately or stay until those events close, no longer linked to you. An event only you organize passes to another member, or is deleted if nobody else is on it.`,
+          text: `You can delete your account at any time in the app, under You. If you can't use the app, email ${mailLink("privacy")} from the address you sign in with, and we will delete it after verifying your identity. This can't be undone. Your name, username, profile photo, device tokens and sign-in credentials are deleted, and you leave every event. You choose whether photos you added to active events are deleted immediately or stay until those events close, no longer linked to you. An event only you organize passes to another member, or is deleted if nobody else is on it.`,
+        },
+        {
+          kind: "p",
+          text: "If you signed in with Apple, we also ask Apple to end Everglow's access. If that doesn't work, we still delete your account, and you can remove Everglow in your Apple ID settings. We don't do this for Google: you can end that connection in your Google account settings.",
         },
         { kind: "p", text: "For safety and legal reasons, some records outlive your account:" },
         {
