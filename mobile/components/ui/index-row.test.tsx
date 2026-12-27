@@ -64,18 +64,6 @@ test("a long value truncates and keeps the label whole", async () => {
   expect(screen.getByText(/Bring a jacket!/)).toHaveProp("className", expect.stringContaining("flex-1"));
 });
 
-test("a row named by a roll's title shortens the title and leaves its state whole", async () => {
-  await render(
-    <IndexRow truncate="label" label="Leo’s first birthday at the lake house" value="Deleted · no one else on it" />,
-  );
-  expect(screen.getByText("Leo’s first birthday at the lake house")).toHaveProp("numberOfLines", 1);
-  expect(screen.getByText("Leo’s first birthday at the lake house")).toHaveProp(
-    "className",
-    expect.stringContaining("flex-1"),
-  );
-  expect(screen.getByText("Deleted · no one else on it")).toHaveProp("className", expect.stringContaining("shrink"));
-});
-
 test("a row that can't be used yet reads as disabled, with the reason as its value", async () => {
   await render(<IndexRow muted disabled label="Delete the event" value="After it closes" />);
   expect(screen.getByLabelText("Delete the event, After it closes")).toBeDisabled();

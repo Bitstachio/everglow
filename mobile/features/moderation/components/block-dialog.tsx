@@ -50,14 +50,17 @@ export const BlockDialog = ({
       edge={t("block.edge", { name })}
       title={t(titleKey({ youOrganize, theyOrganize, photosGone }))}
       body={t("block.body")}
-    >
-      {error ? (
-        <Text accessibilityRole="alert" className="font-sans text-body text-pencil">
-          {error}
-        </Text>
-      ) : null}
-      <Button title={t("block.confirm", { name: first })} variant="danger" isLoading={busy} onPress={onConfirm} />
-      <Button title={t("common:actions.cancel")} variant="secondary" disabled={busy} onPress={onCancel} />
-    </DialogCard>
+      actions={
+        <>
+          {error ? (
+            <Text accessibilityRole="alert" className="font-sans text-body text-pencil">
+              {error}
+            </Text>
+          ) : null}
+          <Button title={t("block.confirm", { name: first })} variant="danger" isLoading={busy} onPress={onConfirm} />
+          <Button title={t("common:actions.cancel")} variant="secondary" disabled={busy} onPress={onCancel} />
+        </>
+      }
+    />
   );
 };

@@ -27,12 +27,6 @@ type IndexRowProps = {
    * stay edge print.
    */
   preserveCase?: boolean;
-  /**
-   * Which side gives way when both don't fit. A setting's value (a name, a
-   * note) shortens by default; `label` for a row named by a roll's title, so
-   * its state stays whole.
-   */
-  truncate?: "label" | "value";
 };
 
 /**
@@ -51,12 +45,10 @@ export const IndexRow = ({
   danger = false,
   action = false,
   preserveCase = false,
-  truncate = "value",
 }: IndexRowProps) => {
   const tone = danger ? "pencil" : muted ? "edge" : "text";
   const arrow = Boolean(onPress) && !action;
   const hasRightContent = Boolean(value || picture);
-  const capLabel = truncate === "value" && hasRightContent;
   const hasValueText = Boolean(value && !picture);
   const className = [
     "flex-row items-center justify-between gap-4 border-b border-line py-4.25",
@@ -68,7 +60,7 @@ export const IndexRow = ({
     .join(" ");
   const content = (
     <>
-      <EdgePrint tone={tone} numberOfLines={1} className={capLabel ? "max-w-[50%] shrink-0" : "min-w-0 flex-1"}>
+      <EdgePrint tone={tone} numberOfLines={1} className={hasRightContent ? "max-w-[50%] shrink-0" : "min-w-0 flex-1"}>
         {label}
       </EdgePrint>
       {/* Taller than a line of text, so its margins keep the row at its height. */}
@@ -82,11 +74,7 @@ export const IndexRow = ({
           {value}
         </Text>
       ) : hasValueText ? (
-        <EdgePrint
-          tone={tone}
-          numberOfLines={onPress ? 1 : undefined}
-          className={truncate === "value" ? "min-w-0 flex-1 text-right" : "shrink"}
-        >
+        <EdgePrint tone={tone} numberOfLines={onPress ? 1 : undefined} className="min-w-0 flex-1 text-right">
           {valueNeedsYou ? <Text className="text-attention">{value}</Text> : value}
         </EdgePrint>
       ) : null}
