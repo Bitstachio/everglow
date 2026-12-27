@@ -8,18 +8,15 @@ import { Stamp } from "@/components/ui/stamp";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { isLaunchScreenUp } from "@/components/launch-screen";
 import type { TFunction } from "i18next";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { AccessibilityInfo, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { EventInvite } from "../components/event-invite";
-import { useJoinInviteScreen, type JoinRefusal } from "../hooks/use-join-invite-screen";
+import { SLOW_AFTER_MS, useJoinInviteScreen, type JoinRefusal } from "../hooks/use-join-invite-screen";
 
 /** The ring drawn around the seal's words, the same one every time. */
 const SEAL_SEED = 3;
-
-/** Most invites load sooner than this, and need no spinner. */
-const SPINNER_AFTER_MS = 800;
 
 /** A fade isn't movement, so it stays with Reduce Motion on. */
 const FADE_IN = FadeIn.duration(200).reduceMotion(ReduceMotion.Never);
@@ -126,6 +123,7 @@ const JoinInviteScreen = () => {
     onJoin,
     onUnblockAndJoin,
     isAuthLoading,
+    isPaperSlow,
     isCreating,
     isSigningIn,
     onCreateAccount,
@@ -147,10 +145,25 @@ const JoinInviteScreen = () => {
   const [afterDark, setAfterDark] = useState(dark);
   if (dark && !afterDark) setAfterDark(true);
 
+  // The paper stays as it was while it waits, so a screen reader has to be told.
+  const waitingFor = isPaperSlow ? t("invite.labelLoading") : null;
+  useEffect(() => {
+    if (waitingFor) AccessibilityInfo.announceForAccessibilityWithOptions(waitingFor, { queue: true });
+  }, [waitingFor]);
+
   if (status === "signedOut") {
     return (
       <InvitePaper afterDark={afterDark}>
-        <TopBar tone="paper" left={<Wordmark tone="paper" />} />
+        <TopBar
+          tone="paper"
+          left={
+            isPaperSlow ? (
+              <BackButton accessibilityLabel={t("open.back")} onPress={onBack} tone="paper" />
+            ) : (
+              <Wordmark tone="paper" />
+            )
+          }
+        />
         <InviteBody>
           {publicInvite ? (
             <EventInvite
@@ -210,7 +223,7 @@ const JoinInviteScreen = () => {
       <ScreenState
         state="loading"
         label={t("invite.labelLoading")}
-        spinnerAfterMs={SPINNER_AFTER_MS}
+        spinnerAfterMs={SLOW_AFTER_MS}
         onBack={onBack}
         backLabel={t("open.back")}
       />

@@ -9,7 +9,7 @@ import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react
 import { act, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 // Observe the native alert boundary without replacing screen hooks.
 // eslint-disable-next-line no-restricted-imports
-import { Alert, StatusBar } from "react-native";
+import { AccessibilityInfo, Alert, StatusBar } from "react-native";
 import JoinInviteScreen from "./join-invite-screen";
 import { buildEvent, buildInvitePreview, deferred } from "../testing/fixtures";
 import type { InvitePreviewResponseDto, PublicInviteResponseDto } from "../types";
@@ -825,6 +825,42 @@ describe("Signing in from an invite", () => {
     expect(screen.getByTestId("invite-paper")).toBe(paper);
     expect(screen.getByText("Tue, 17 Nov")).toBeOnTheScreen();
     expect(screen.queryByText("Sam Rivera")).not.toBeOnTheScreen();
+  });
+
+  /** Signed in from the paper with `way`, in the new screen the auth context opens for the same invite. */
+  const signIn = async (way: "Sign in" | "Create an account" = "Sign in") => {
+    const client = newClient(Infinity);
+    const { rerender } = await renderScreen(client);
+    await screen.findByText("Sam Rivera");
+    await press(way);
+    mockAuth = signedIn;
+    await rerender(app(client, "again"));
+  };
+  const wait = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+
+  test.each([
+    { way: "Sign in", other: "Create an account" },
+    { way: "Create an account", other: "Sign in" },
+  ] as const)("a slow answer after $way gets Back and a loading sign on that button", async ({ way, other }) => {
+    const says = jest.spyOn(AccessibilityInfo, "announceForAccessibilityWithOptions").mockImplementation(() => {});
+    mockPreview.mockReturnValue(new Promise(() => {}));
+    await signIn(way);
+    // A normal answer is there before this, so neither flickers.
+    await wait(400);
+    expect(screen.queryByRole("button", { name: "Back" })).not.toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: way })).not.toBeBusy();
+    expect(says).not.toHaveBeenCalled();
+
+    expect(await screen.findByRole("button", { name: "Back" })).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: way })).toBeBusy();
+    expect(screen.getByRole("button", { name: other })).not.toBeBusy();
+    expect(screen.getByText("Sam Rivera")).toBeOnTheScreen();
+    expect(says).toHaveBeenCalledTimes(1);
+    expect(says).toHaveBeenCalledWith("Opening the invite", { queue: true });
+
+    mockRouter.canGoBack.mockReturnValue(false);
+    await press("Back");
+    expect(mockRouter.dismissTo).toHaveBeenCalledWith("/events");
   });
 
   test("a suspended event loses the name the paper had", async () => {

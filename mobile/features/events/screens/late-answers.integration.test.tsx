@@ -1,7 +1,7 @@
 import { createApiError } from "@/lib/api/errors";
 import { goBack, openOver, pathInFront, renderRoutes, settle } from "@/testing/render-routes";
 import { act, screen, userEvent, waitFor } from "@testing-library/react-native";
-import type { Href } from "expo-router";
+import { router, type Href } from "expo-router";
 // Observe the native alert boundary without replacing screen hooks.
 // eslint-disable-next-line no-restricted-imports
 import { Alert } from "react-native";
@@ -12,6 +12,7 @@ import JoinInviteScreen from "./join-invite-screen";
 const mockPreview = jest.fn();
 const mockJoin = jest.fn();
 const mockDeactivate = jest.fn();
+let mockSignedIn = true;
 const mockEvent = buildEvent({ id: "event-1", galleryState: "OPEN", photoCount: 148 });
 const mockParticipants = [buildParticipant({ userId: "me", accessLevel: "ORGANIZER" })];
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
@@ -19,11 +20,18 @@ jest.mock("@/lib/api/generated", () => ({
   eventsControllerPreviewInvite: () => mockPreview(),
   eventsControllerJoin: () => mockJoin(),
   eventsControllerDeactivate: () => mockDeactivate(),
+  publicInvitesControllerFindOne: () =>
+    Promise.resolve({ data: { data: { title: "Picnic", date: "2026-10-18", hostName: "Sam Rivera" } } }),
   eventsControllerFindOne: () => Promise.resolve({ data: { data: mockEvent } }),
   eventsControllerGetParticipants: () => Promise.resolve({ data: { data: mockParticipants } }),
 }));
 jest.mock("@/context/auth-context", () => ({
-  useAuth: () => ({ isAuthenticated: true, isOnboarded: true, isSuspended: false, user: { id: "me" } }),
+  useAuth: () => ({
+    isAuthenticated: mockSignedIn,
+    isOnboarded: mockSignedIn,
+    isSuspended: false,
+    user: mockSignedIn ? { id: "me" } : null,
+  }),
 }));
 jest.mock("@/hooks/use-reduce-motion", () => ({ useReduceMotion: () => true }));
 // The real router reads the safe area through its context, which the shared native mocks leave out.
@@ -64,6 +72,7 @@ const ended = { data: { data: buildEvent({ id: "event-1", galleryState: "CLOSED"
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockSignedIn = true;
   mockPreview.mockReset().mockResolvedValue({ data: { data: buildInvitePreview() } });
   mockJoin.mockReset();
   mockDeactivate.mockReset();
@@ -107,6 +116,31 @@ describe("a join that is answered late", () => {
     await goBack();
     expect(alert).toHaveBeenCalledTimes(1);
   });
+});
+
+test("Back from an invite that is slow after signing in leaves it, also when its answer comes later", async () => {
+  const answer = deferred<unknown>();
+  mockPreview.mockReturnValue(answer.promise);
+  mockSignedIn = false;
+  await renderRoutes({ ...routes, login: Blank }, "/login");
+  await openOver("/join/k8Qm2");
+  await screen.findByText("Sam Rivera");
+  // As the auth context opens the waiting invite once they are in.
+  mockSignedIn = true;
+  await act(async () => {
+    router.dismissAll();
+    router.replace("/join/k8Qm2");
+  });
+
+  await userEvent.setup().press(await screen.findByRole("button", { name: "Back" }));
+  await settle();
+  expect(pathInFront()).toBe("/events");
+
+  await act(async () =>
+    answer.resolve({ data: { data: buildInvitePreview({ state: "ALREADY_A_MEMBER", eventId: "event-1" }) } }),
+  );
+  await settle();
+  expect(pathInFront()).toBe("/events");
 });
 
 describe("an early end that is answered late", () => {

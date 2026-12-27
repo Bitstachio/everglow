@@ -1,6 +1,7 @@
 import { LAUNCH_LIMIT_MS, useHoldLaunch } from "@/components/launch-screen";
 import { useAuth } from "@/context/auth-context";
 import { useUnblockMutation } from "@/features/profile/api/mutations";
+import { useAfter } from "@/hooks/use-after";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useWhenInFront } from "@/hooks/use-when-in-front";
@@ -31,6 +32,12 @@ const REFUSAL_CODES: readonly string[] = [
   "ORGANIZER_BLOCKED_BY_CALLER",
   "EVENT_MEMBER_LIMIT_REACHED",
 ];
+
+/** Most invites load sooner than this. A slower one shows that it is loading, and a way back. */
+export const SLOW_AFTER_MS = 800;
+
+/** The way in they chose last. The app opens the invite in a new screen after sign-in, which can't know it. */
+let cameInBy: "create" | "signIn" = "create";
 
 const isNotFound = (error: unknown) => isApiError(error) && error.status === 404;
 
@@ -125,6 +132,8 @@ export const useJoinInviteScreen = () => {
   })();
   // Opened by a link, the launch screen stays until it's known what to show.
   useHoldLaunch(status === "loading");
+  // Signed in, on the paper they came from, and still no answer.
+  const isPaperSlow = useAfter(SLOW_AFTER_MS, status === "signedOut" && isAuthenticated);
 
   const joinNow = () => {
     if (!token) return finish();
@@ -157,6 +166,7 @@ export const useJoinInviteScreen = () => {
     if (!start()) return;
     if (token) savePendingInvite(token);
     setTapped(way);
+    cameInBy = way;
     try {
       await open();
     } catch (error) {
@@ -217,8 +227,9 @@ export const useJoinInviteScreen = () => {
       });
     },
     isAuthLoading,
-    isCreating: isAuthLoading && tapped !== "signIn",
-    isSigningIn: isAuthLoading && tapped === "signIn",
+    isPaperSlow,
+    isCreating: (isAuthLoading && tapped !== "signIn") || (isPaperSlow && cameInBy === "create"),
+    isSigningIn: (isAuthLoading && tapped === "signIn") || (isPaperSlow && cameInBy === "signIn"),
     onCreateAccount: enter("create", signup),
     onSignIn: enter("signIn", login),
     onRetry: () => void preview.refetch(),

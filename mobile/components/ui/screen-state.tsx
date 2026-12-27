@@ -5,8 +5,9 @@ import { FilmGrain } from "@/components/ui/film-grain";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { Spinner } from "@/components/ui/spinner";
 import { BackButton, CloseButton, TopBar } from "@/components/ui/top-bar";
+import { useAfter } from "@/hooks/use-after";
 import i18n from "@/i18n/instance";
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 
 type Loading = {
@@ -60,14 +61,7 @@ const LeaveButton = ({
 };
 
 /** Its children, once `ms` have passed. */
-const After = ({ ms, children }: { ms: number; children: ReactNode }) => {
-  const [due, setDue] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setDue(true), ms);
-    return () => clearTimeout(timer);
-  }, [ms]);
-  return due ? children : null;
-};
+const After = ({ ms, children }: { ms: number; children: ReactNode }) => (useAfter(ms) ? children : null);
 
 /**
  * Loading and a failed load, the same on every screen that loads data: a
