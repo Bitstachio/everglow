@@ -9,10 +9,22 @@ An older pattern is one long-lived branch per deploy target (`staging`, `product
 We keep a single shipping line: `main`. **GitHub Environments** are the gates on that line, not separate histories. Each environment (`api-staging`, `api-production`) carries its own rules and deploy credentials:
 
 - Staging can deploy without a human so `main` always has a live place to poke at.
-- Production requires a reviewer in the Actions run, so a bad merge cannot walk straight into live traffic.
-- Each environment gets a **dedicated, narrowly scoped AWS deploy role**, not the team's broad devops access. The job assumes that role to push the image, run migrations, and update the service.
+- Production requires a reviewer in the Actions run, so a bad merge cannot walk straight into live traffic. It isn't deployed yet and has no deploy job.
+- Each environment gets **its own secrets, with only the rights a deploy needs**. Only a job on `main` that names the environment can read them.
 
-The running app does not read its config from GitHub. **AWS holds the API's environment variables and secrets** (things like the database URL). The GitHub Environment only holds what the deploy job needs to talk to AWS.
+The running app does not read its config from GitHub. **Render holds the API's environment variables and secrets.** The GitHub Environment only holds what the deploy job needs.
+
+### What the deploy job needs
+
+Three secrets on the `api-staging` environment (repository Settings → Environments), not repository secrets:
+
+| Secret                   | What it is                                                                                                                                                                       |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`           | Staging's Postgres, the same database the service on Render uses, for the migrations                                                                                             |
+| `RENDER_DEPLOY_HOOK_URL` | The service's [deploy hook](https://render.com/docs/deploy-hooks), under Settings → Deploy Hook. It can only start a deploy of this one service                                  |
+| `RENDER_API_KEY`         | A [Render API key](https://render.com/docs/api-keys) for the workspace with one permission, Deploys → Deployment information: Read. The job asks it whether the deploy has ended |
+
+If one is missing, the job stops before it changes the database or the service. `.github/scripts/render-deploy.mjs` starts the deploy and waits for it.
 
 ## Secrets
 
@@ -45,7 +57,7 @@ To check an environment, delete a test account that signed up with an email and 
 
 ## Render
 
-The API is moving from AWS to Render. It still runs on AWS, and everything else on this page describes that. `render/staging.yaml` and `render/production.yaml` each describe one Render service, and each is a [Blueprint](https://render.com/docs/infrastructure-as-code) of its own, so production can be created later than staging.
+The API runs on Render. `render/staging.yaml` and `render/production.yaml` each describe one Render service, and each is a [Blueprint](https://render.com/docs/infrastructure-as-code) of its own, so production can be created later than staging.
 
 To create a service:
 
@@ -61,11 +73,9 @@ To change a setting later, merge the change and then use Manual Sync. A sync put
 1. A pull request lands on `main` (with API changes, or a manual workflow run).
 2. The staging workflow watches `api/`, but it excludes the whole `api/docs/` tree and other markdown under `api/`, so a docs-only merge does not redeploy. The directory is excluded as well as `*.md` so images or other files under `api/docs/` do not trigger a deploy either.
 3. When the change counts, GitHub Actions starts the staging deploy against `api-staging`.
-4. Staging applies migrations, deploys the service, and checks that the API answers. If the migrations can't be applied, for example because the database doesn't answer, the job tries five times in a little under a minute of waiting and then stops before it deploys: the version that was running stays up, and nothing is sent to ECS.
-5. Only after staging succeeds is the same commit offered for `api-production`. That job does not start until staging has passed, and it still waits for someone with access to sign off.
-6. After approval, production deploys the same way staging did.
+4. Staging applies migrations, has Render deploy that commit, waits until it is live, and checks that the API answers. If the migrations can't be applied, for example because the database doesn't answer, the job tries five times in a little under a minute of waiting and then stops before it deploys: the version that was running stays up, and Render is not asked for anything. A deploy that fails on Render leaves the old version running too.
 
-Nothing is promoted by hand outside that chain. Staging is automatic. Production is deliberate, and it only opens on a commit whose staging deploy succeeded.
+Render starts no deploy by itself (`autoDeployTrigger: "off"`), because it runs no migrations. One started by hand in its dashboard skips them as well.
 
 A staging deploy from `main` that fails opens a GitHub issue labelled `staging-deploy`, with the run, the commit and the step that failed. A later failure adds a comment only when another step fails than last time, and the next deploy that works closes it. A cancelled run changes nothing.
 
