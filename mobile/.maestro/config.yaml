@@ -11,7 +11,6 @@ executionOrder:
     - "Events avatar opens the lab card and Back returns home"
     - "Account settings opens Usage, Blocked people and Delete account"
     - "Join scanner validates paste input and deep link shows Not valid"
-    # Last: a run can leave these two out by their tags. Leave out both or only the
-    # sign-out, because a flow after one that is left out runs even when the login fails.
     - "Start an event, add a photo, then delete the event"
+    # Last, because it ends the session the others use.
     - "Sign out returns to Welcome"
