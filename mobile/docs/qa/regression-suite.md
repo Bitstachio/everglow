@@ -54,7 +54,7 @@ Run the join-refusal block from [fixtures.sql](fixtures.sql) first.
 
 ### 8. People and running the event (A as organizer, B as participant)
 
-**PPL-01**, **PPL-02**, **PPL-03**, **PPL-04**, **PPL-05**, PPL-06, **PPL-07**, PPL-08,
+**PPL-01**, **PPL-02**, **PPL-03**, **PPL-04**, **PPL-05**, PPL-06, **PPL-07**, PPL-08, **PPL-09**,
 **RUN-01**, **RUN-02**, **RUN-03**, **RUN-04**, **RUN-05**, RUN-06, **RUN-07**, **RUN-08**, **RUN-09**, RUN-10, RUN-11,
 **LEAVE-01**, **LEAVE-02**, **LEAVE-03**
 
