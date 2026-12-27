@@ -75,7 +75,13 @@ const RootNavigator = () => {
         <Stack.Screen name="events/create" />
         {/* The scanner. The invite is above, open to everyone. */}
         <Stack.Screen name="join/index" />
-        <Stack.Screen name="events/[id]/index" />
+        <Stack.Screen
+          name="events/[id]/index"
+          // From an invite to an event they are already in: there was no page to slide over.
+          options={({ route }) => ({
+            animation: (route.params as { arrival?: string } | undefined)?.arrival === "already" ? "fade" : "default",
+          })}
+        />
         <Stack.Screen name="events/[id]/invite" />
         <Stack.Screen name="events/[id]/uploads" />
         {/* These two rise over the event and close with their X. */}
