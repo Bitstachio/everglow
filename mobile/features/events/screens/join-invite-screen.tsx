@@ -11,7 +11,7 @@ import { useAfter } from "@/hooks/use-after";
 import type { TFunction } from "i18next";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { AccessibilityInfo, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { AccessibilityInfo, Platform, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { EventInvite } from "../components/event-invite";
 import { SLOW_AFTER_MS, useJoinInviteScreen, type JoinRefusal } from "../hooks/use-join-invite-screen";
@@ -157,7 +157,10 @@ const JoinInviteScreen = () => {
   // The paper stays as it was while it waits, so a screen reader has to be told.
   const waitingFor = isPaperSlow ? t("invite.labelLoading") : null;
   useEffect(() => {
-    if (waitingFor) AccessibilityInfo.announceForAccessibilityWithOptions(waitingFor, { queue: true });
+    if (!waitingFor) return;
+    // On iOS after what is being read, such as the page that just opened.
+    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibilityWithOptions(waitingFor, { queue: true });
+    else AccessibilityInfo.announceForAccessibility(waitingFor);
   }, [waitingFor]);
 
   if (status === "signedOut") {
