@@ -64,12 +64,7 @@ const EventSettingsScreen = () => {
             preserveCase
             onPress={screen.onOpenName}
           />
-          <IndexRow
-            label={t("event:settings.cover")}
-            value={screen.coverValue}
-            disabled={screen.isUpdatingCover}
-            onPress={screen.onOpenCover}
-          />
+          <IndexRow label={t("event:settings.cover")} value={screen.coverValue} onPress={screen.onOpenCover} />
           <IndexRow
             label={t("event:settings.note")}
             value={screen.noteValue}
@@ -171,11 +166,11 @@ const EventSettingsScreen = () => {
         kind="confirm"
         accessibilityLabel={t("settings.deleteEvent.title")}
         dismissible={!deleteEvent.isDeleting}
+        waitsToSettle
       >
         <DeleteEventDialog
           edge={deleteEvent.edge}
           body={deleteEvent.body}
-          confirmLabel={deleteEvent.confirmLabel}
           error={deleteEvent.error}
           isDeleting={deleteEvent.isDeleting}
           onConfirm={deleteEvent.onConfirm}

@@ -197,6 +197,13 @@ test("names the roll, sets when it happens and the film, then opens it", async (
   await waitFor(() => expect(mockLimits).toHaveBeenCalledTimes(2));
 });
 
+test("a long name wraps while it is typed, and Return still goes on to the description", async () => {
+  await renderScreen();
+  const field = screen.getByLabelText("Event name");
+  expect(field).toHaveProp("multiline", true);
+  expect(field).toHaveProp("submitBehavior", "submit");
+});
+
 const whenField = (day: string) => screen.findByRole("button", { name: `When it starts: ${day}. Change` });
 const calendar = () => screen.queryByTestId("date-picker-months", { includeHiddenElements: true });
 
@@ -344,16 +351,32 @@ test("tries again after a lost answer with the same key, and adds the cover once
   expect(mockConfirmCover).toHaveBeenCalledTimes(1);
 });
 
-test("sends the description", async () => {
+test("the field being typed in is scrolled above the keyboard", async () => {
+  await renderScreen();
+  jest.spyOn(TextInput.State, "currentlyFocusedInput").mockReturnValue({
+    measureLayout: (_content: unknown, report: (...box: number[]) => void) => report(0, 400, 350, 112),
+  } as unknown as ReturnType<typeof TextInput.State.currentlyFocusedInput>);
+  jest.mocked(ScrollView.prototype as unknown as { getInnerViewRef: jest.Mock }).getInnerViewRef.mockReturnValue({});
+  const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo").mockImplementation(() => {});
+
+  await fireEvent(screen.getByLabelText("Event name"), "layout", {
+    nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 300 } },
+  });
+
+  expect(scrollTo).toHaveBeenCalledWith({ y: 400 + 112 + 16 - 300 });
+  jest.restoreAllMocks();
+});
+
+test("sends the description, with its line breaks", async () => {
   await renderScreen();
   const user = userEvent.setup();
   await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
-  await user.paste(screen.getByLabelText("Description, optional"), "Weekend in Lisbon");
+  await user.paste(screen.getByLabelText("Description, optional"), "Weekend in Lisbon.\nBring a jacket.");
 
   await user.press(screen.getByRole("button", { name: "Create the event" }));
   await waitFor(() =>
     expect(mockCreate).toHaveBeenCalledWith({
-      body: expect.objectContaining({ description: "Weekend in Lisbon" }),
+      body: expect.objectContaining({ description: "Weekend in Lisbon.\nBring a jacket." }),
       throwOnError: true,
     }),
   );

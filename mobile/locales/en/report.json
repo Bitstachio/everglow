@@ -13,7 +13,7 @@
   },
   "ticket": {
     "photo": "What’s wrong with it",
-    "person": "What’s wrong with {{name}}",
+    "person": "What did {{name}} do",
     "event": "What’s wrong with it",
     "anonymous": "Anonymous",
     "everglow": "Goes straight to Everglow",
@@ -69,6 +69,9 @@
   "block": {
     "edge": "Block {{name}}",
     "title": "You won’t see each other’s photos.",
+    "titleYouOrganize": "They won’t see your photos.",
+    "titleTheyOrganize": "You won’t see their photos.",
+    "titleBothOrganize": "You’ll still see each other’s photos here.",
     "body": "They aren’t told. In an event one of you organizes, the organizer still sees the other’s photos.",
     "confirm": "Block {{name}}",
     "done": "{{name}} is blocked",

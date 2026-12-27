@@ -78,7 +78,8 @@
     "edge": "{{range}}",
     "edgeCut": "{{range}} · ended early",
     "edgeNeverOpened": "Set for {{date}} · never opened",
-    "whoWasThere": "Who was there"
+    "whoWasThere": "Who was there",
+    "photosRemoved": "Photos are removed when an event closes."
   },
   "notice": {
     "reviewEdge": "Under review",
@@ -106,6 +107,8 @@
     "cover": "Cover",
     "coverChange": "Change",
     "coverAdd": "Add",
+    "coverUploading": "Uploading",
+    "coverRemoving": "Removing",
     "editCover": {
       "menuTitle": "Cover",
       "remove": "Remove the cover",
@@ -142,11 +145,13 @@
       "edge_one": "Closed {{date}} · {{count}} person",
       "edge_other": "Closed {{date}} · {{count}} people",
       "title": "Delete the event?",
-      "body_one": "The name, dates and people go too. The photos were already removed when it closed.",
-      "body_other": "The name, dates and people go too, for all {{count}} people. The photos were already removed when it closed.",
-      "bodyNeverOpened_one": "The name, dates and people go too.",
-      "bodyNeverOpened_other": "The name, dates and people go too, for all {{count}} people.",
-      "confirm": "Delete {{title}}",
+      "body_one": "The event disappears. Its photos were already removed when it closed.",
+      "body_other": "The event disappears for all {{count}} people. Its photos were already removed when it closed.",
+      "bodyPhotosLeft_one": "The event disappears, and its photos are removed.",
+      "bodyPhotosLeft_other": "The event disappears for all {{count}} people, and its photos are removed.",
+      "bodyNeverOpened_one": "The event disappears.",
+      "bodyNeverOpened_other": "The event disappears for all {{count}} people.",
+      "confirm": "Delete the event",
       "cancel": "Keep it",
       "failed": "Couldn’t delete the event. Try again."
     },
@@ -161,7 +166,6 @@
     },
     "editNote": {
       "title": "Description",
-      "label": "A line for guests · optional",
       "placeholder": "Bring a jacket, we’re on the roof",
       "a11y": "Description, optional",
       "hint": "Leave it blank to remove it.",
@@ -313,7 +317,7 @@
       "offline": "{{count}} didn’t take · offline",
       "waitingOffline": "{{count}} waiting · offline",
       "didntTake": "{{count}} didn’t take",
-      "noRoom": "{{count}} didn’t fit · the event is full",
+      "noRoom": "{{count}} didn’t fit · event full",
       "closed": "{{count}} didn’t make it · event closed",
       "cantAdd": "{{count}} can’t be added"
     },
@@ -377,8 +381,8 @@
     "edge": "Closed {{when}}",
     "title_one": "{{count}} photo didn’t make it.",
     "title_other": "{{count}} photos didn’t make it.",
-    "body_one": "The event closed while they were sending. The other one got in before it did.",
-    "body_other": "The event closed while they were sending. The other {{count}} got in before it did.",
+    "body_one": "The event closed while it was sending.",
+    "body_other": "The event closed while they were sending.",
     "bodyNone_one": "The event closed before it was sent.",
     "bodyNone_other": "The event closed before they were sent.",
     "ok": "Ok"
@@ -439,6 +443,8 @@
     "deleteTitle_other": "Delete {{count}} photos for everyone?",
     "deleteBody_one": "Only this photo is removed. Everyone in the event stops seeing it. This can’t be undone.",
     "deleteBody_other": "Only these photos are removed. Everyone in the event stops seeing them. This can’t be undone.",
+    "deleteOthersStay_one": "You can only delete your own. The other one stays.",
+    "deleteOthersStay_other": "You can only delete your own. The other {{count}} stay.",
     "deleted_one": "Photo deleted.",
     "deleted_other": "{{count}} photos deleted.",
     "deleteFailed_one": "One photo couldn’t be deleted. Try again.",

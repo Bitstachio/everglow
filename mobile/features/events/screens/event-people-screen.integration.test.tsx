@@ -122,7 +122,14 @@ test.each([
   expect(within(screen.getByTestId("person-menu")).getByText(meta)).toBeOnTheScreen();
 });
 
-test("blocking says that an organizer still sees the other's photos, not that both still do", async () => {
+test.each([
+  { who: "neither", you: "PARTICIPANT", they: "PARTICIPANT", title: "You won’t see each other’s photos." },
+  { who: "only you", you: "ORGANIZER", they: "PARTICIPANT", title: "They won’t see your photos." },
+  { who: "only they", you: "PARTICIPANT", they: "ORGANIZER", title: "You won’t see their photos." },
+  { who: "both", you: "ORGANIZER", they: "ORGANIZER", title: "You’ll still see each other’s photos here." },
+] as const)("blocking says what is true when $who organize the event", async ({ you, they, title }) => {
+  mockFindOne.mockResolvedValue({ data: { data: buildEvent({ galleryState: "OPEN", accessLevel: you }) } });
+  mockGetParticipants.mockResolvedValue({ data: { data: [organizer, { ...grace, accessLevel: they }] } });
   await renderScreen();
   const user = userEvent.setup();
   await user.press(await screen.findByRole("button", { name: /Grace Hopper/ }));
@@ -131,12 +138,30 @@ test("blocking says that an organizer still sees the other's photos, not that bo
   expect(within(block).getByText("Block")).toHaveProp("className", expect.not.stringContaining("text-edge"));
   await user.press(block);
 
-  expect(screen.getByRole("header", { name: "You won’t see each other’s photos." })).toBeOnTheScreen();
+  expect(screen.getByRole("header", { name: title })).toBeOnTheScreen();
   expect(
     screen.getByText(
       "They aren’t told. In an event one of you organizes, the organizer still sees the other’s photos.",
     ),
   ).toBeOnTheScreen();
+});
+
+test.each([
+  { state: "a closed event", event: { galleryState: "CLOSED" }, title: "You won’t see each other’s photos." },
+  { state: "a suspended event", event: { status: "SUSPENDED" }, title: "You won’t see each other’s photos." },
+  {
+    state: "an upcoming event",
+    event: { galleryState: "UPCOMING" },
+    title: "You’ll still see each other’s photos here.",
+  },
+] as const)("blocking another organizer says what is true in $state", async ({ event, title }) => {
+  mockFindOne.mockResolvedValue({ data: { data: buildEvent({ accessLevel: "ORGANIZER", ...event }) } });
+  mockGetParticipants.mockResolvedValue({ data: { data: [organizer, { ...grace, accessLevel: "ORGANIZER" }] } });
+  await renderScreen();
+  const user = userEvent.setup();
+  await user.press(await screen.findByRole("button", { name: /Grace Hopper/ }));
+  await user.press(await screen.findByRole("button", { name: "Block" }));
+  expect(screen.getByRole("header", { name: title })).toBeOnTheScreen();
 });
 
 test.each([
