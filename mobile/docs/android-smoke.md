@@ -19,7 +19,7 @@ Workflow: [`.github/workflows/android-smoke.yml`](../../.github/workflows/androi
 | `workflow_dispatch` | By hand on any branch: `gh workflow run android-smoke.yml --ref <branch>`                   |
 | `pull_request`      | When the `android-smoke` label is added, and on each push or reopen while the PR carries it |
 
-Nightly `schedule` runs are left off until a manual `workflow_dispatch` run passes. Then use 10:00 UTC (`0 10 * * *`): the Mac nightly starts at 08:00 and stops after 75 minutes at most, so neither has to wait for the other.
+Nightly `schedule` runs are left off until a manual `workflow_dispatch` run passes. Then use another time than the Mac nightly (08:00 UTC), such as 10:00 UTC (`0 10 * * *`). GitHub can start scheduled runs hours late, so the two can still overlap; the later one then waits for the other.
 
 ```sh
 gh workflow run android-smoke.yml --ref <branch-with-workflow>
