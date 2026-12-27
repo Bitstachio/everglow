@@ -118,7 +118,15 @@ To go back, unset it and deploy.
 
 `POST /admin/users/:userId/unsuspend` with the `suspendedAt` that `GET /admin/users/:userId` shows, then restore the account's events one by one: until then they stay suspended and their photos are kept. 204 means the person isn't suspended any more.
 
-An old report may name an account that has since been deleted. Use that id, with `suspendedAt: null`: the suspension is lifted from what the deletion left behind, or from the account the person signed in to since. 404 means nothing under that id can be lifted: the person's new account was suspended for something else, or the deletion is too long ago to trace. To find the new account, search the logs for `user.account.suspension_carried_over` with the old id as `formerUserId`: `userId` is the new account. Check why that one is suspended before you lift it.
+An old report may name an account that has since been deleted. Use that id, with `suspendedAt: null`: the suspension is lifted from what the deletion left behind, or from the account the person signed in to since. 404 means nothing under that id can be lifted: the person's new account was suspended for something else, or the deletion is too long ago to trace. To find the new account, ask the database:
+
+```sql
+SELECT u.id, u."suspendedAt" < u."createdAt" AS carried_over FROM "User" u
+JOIN "DeletedProviderSub" d ON d."providerSubHash" = encode(sha256(convert_to(u."providerSub", 'UTF8')), 'hex')
+WHERE d."formerUserId" = '<old user id>';
+```
+
+`carried_over` is true when the suspension came from the old account, false when the new one was suspended for something else, and empty when it isn't suspended. No row means the person hasn't signed in again, or the record of the deletion is gone. If the person came back in the last 30 days, the logs still say so: search for `user.account.suspension_carried_over` with the old id as `formerUserId`, and `userId` is the new account. Check why that one is suspended before you lift it.
 
 ## Someone asks by email to delete their account
 
