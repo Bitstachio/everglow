@@ -1,3 +1,4 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import { colorTokens } from "@/theme/tokens";
 import { LockSimple, Plus } from "phosphor-react-native";
 import { Pressable, Text, View, type PressableProps } from "react-native";
@@ -43,12 +44,12 @@ export const AddPhotosButton = ({
     >
       <View className="size-15 items-center justify-center rounded-full bg-leader px-1">
         {word ? (
+          // Not `adjustsFontSizeToFit`: on iPhone only the letters shrink, not the line height, until they are tiny.
           <Text
-            numberOfLines={word.split(" ").length}
-            adjustsFontSizeToFit
+            maxFontSizeMultiplier={MaxTextScale.shutterWord}
             className="text-center font-mono-semibold text-edge-print uppercase text-on-leader"
           >
-            {word}
+            {word.replaceAll(" ", "\n")}
           </Text>
         ) : (
           <AppIcon icon={locked ? LockSimple : Plus} size="md" color={colorTokens.onLeader} />

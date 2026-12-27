@@ -1,3 +1,4 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { AddPhotosButton } from "./add-photos-button";
 
@@ -33,12 +34,12 @@ test("carries a word in place of the plus when adding is stopped, and still pres
 });
 
 test.each([
-  ["Full", 1],
-  ["On hold", 2],
-])("allows one line per word and shrinks %s to fit inside the circular disc", async (word, lines) => {
+  ["Full", "Full"],
+  ["On hold", "On\nhold"],
+])("large text stops growing before %s leaves the circle, one line per word", async (word, lines) => {
   await render(<AddPhotosButton accessibilityLabel={`Event ${word}`} word={word} onPress={jest.fn()} />);
-  const statusWord = screen.getByText(word);
-  expect(statusWord).toHaveProp("numberOfLines", lines);
-  expect(statusWord).toHaveProp("adjustsFontSizeToFit", true);
-  expect(statusWord).toHaveProp("className", expect.stringMatching(/(^| )text-center( |$)/));
+  const shown = screen.getByText(word);
+  expect(shown).toHaveProp("children", lines);
+  expect(shown).toHaveProp("maxFontSizeMultiplier", MaxTextScale.shutterWord);
+  expect(shown).not.toHaveProp("adjustsFontSizeToFit", true);
 });
