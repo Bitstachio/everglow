@@ -177,10 +177,17 @@ const AccountSettingsScreen = () => {
         kind="confirm"
         accessibilityLabel={t("signOut.title")}
       >
-        <DialogCard edge={email} title={t("signOut.title")} body={signOutBody}>
-          <Button title={t("signOut.confirm")} onPress={onConfirmSignOut} />
-          <Button title={t("common:actions.cancel")} variant="secondary" onPress={onCloseSignOut} />
-        </DialogCard>
+        <DialogCard
+          edge={email}
+          title={t("signOut.title")}
+          body={signOutBody}
+          actions={
+            <>
+              <Button title={t("signOut.confirm")} onPress={onConfirmSignOut} />
+              <Button title={t("common:actions.cancel")} variant="secondary" onPress={onCloseSignOut} />
+            </>
+          }
+        />
       </BottomSheet>
 
       <PhotoCropModal {...edit.avatarCrop} shape="round" />
