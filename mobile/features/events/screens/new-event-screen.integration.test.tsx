@@ -2,7 +2,7 @@ import "../testing/native-mocks";
 // The integration harness supplies the real data provider.
 // eslint-disable-next-line no-restricted-imports
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createApiError } from "@/lib/api/errors";
+import { createApiError, createConnectionError } from "@/lib/api/errors";
 import { renderWithI18n } from "@/testing/render";
 import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
 // Observe the native alert boundary without replacing screen hooks.
@@ -334,7 +334,18 @@ test("loads the roll even when its first frame didn't take", async () => {
   expect(screen.queryByText("The event didn’t open. Try again.")).not.toBeOnTheScreen();
 });
 
-test("a cover that fails after the form was left is said by name, and nothing opens", async () => {
+test.each([
+  [
+    "a cover that fails",
+    new Error("Refused"),
+    ["Couldn’t add a cover to Nadia turns 30", "The event is ready. Add the cover from its settings."],
+  ],
+  [
+    "a cover without an answer",
+    createConnectionError(new Error("timeout")),
+    ["We couldn’t confirm the cover of Nadia turns 30 was added", "The event is ready. Check its cover in settings."],
+  ],
+])("%s after the form was left is said by name, and nothing opens", async (_case, error, words) => {
   const confirm = deferred<never>();
   const created = buildEvent({ id: "roll-1", title: "Nadia turns 30" });
   mockCreate.mockResolvedValue({ data: { data: created } });
@@ -351,13 +362,31 @@ test("a cover that fails after the form was left is said by name, and nothing op
 
   mockInFront = false;
   await screen.unmount();
-  await act(async () => confirm.reject(new Error("Network unavailable")));
+  await act(async () => confirm.reject(error));
 
   await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
-  expect(jest.mocked(Alert.alert).mock.calls).toEqual([
-    ["Couldn’t add a cover to Nadia turns 30", "The event is ready. Add the cover from its settings."],
-  ]);
+  expect(jest.mocked(Alert.alert).mock.calls).toEqual([words]);
   expect(mockReplace).not.toHaveBeenCalled();
+});
+
+test("a cover without an answer isn't said to have failed, and the event is loaded again", async () => {
+  mockConfirmCover.mockRejectedValue(createConnectionError(new Error("timeout")));
+  await renderScreen();
+  await chooseCover();
+  await screen.findByRole("button", { name: "Change the cover" });
+  const user = userEvent.setup();
+  await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
+  mockFindAll.mockClear();
+  await user.press(screen.getByRole("button", { name: "Create the event" }));
+
+  await waitFor(() =>
+    expect(Alert.alert).toHaveBeenCalledWith(
+      "We couldn’t confirm the cover was added",
+      "The event is ready. Check its cover in settings.",
+    ),
+  );
+  // Once for the new event, once for its cover.
+  expect(mockFindAll).toHaveBeenCalledTimes(2);
 });
 
 test("tries again after a lost answer with the same key, and adds the cover once", async () => {

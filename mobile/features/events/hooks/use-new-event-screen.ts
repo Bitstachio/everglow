@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useTellIfLeft } from "@/hooks/use-tell-if-left";
 import i18n from "@/i18n/instance";
+import { isConnectionError } from "@/lib/api/errors";
 import { Alert, Keyboard, type TextInput } from "react-native";
 import { useSetNewEventCoverMutation } from "../api/mutations";
 import { useCantOpenEvent } from "../api/queries";
@@ -47,14 +48,24 @@ export const useNewEventScreen = () => {
     onCreated: async (event) => {
       leave.allowLeave();
       if (cover) {
+        const failure = (error: unknown) =>
+          isConnectionError(error)
+            ? {
+                title: t("cover.unconfirmedTitle"),
+                away: t("cover.unconfirmedAway", { title: event.title }),
+                body: t("cover.unconfirmed"),
+              }
+            : {
+                title: t("cover.didntTakeTitle"),
+                away: t("cover.didntTakeAway", { title: event.title }),
+                body: t("cover.didntTake"),
+              };
         try {
           await tellIfLeft(setCoverMutation.mutateAsync({ eventId: event.id, image: cover }), (error) =>
-            cantOpenEvent(event.id, error)
-              ? null
-              : { title: t("cover.didntTakeAway", { title: event.title }), body: t("cover.didntTake") },
+            cantOpenEvent(event.id, error) ? null : { title: failure(error).away, body: failure(error).body },
           );
-        } catch {
-          Alert.alert(t("cover.didntTakeTitle"), t("cover.didntTake"));
+        } catch (error) {
+          Alert.alert(failure(error).title, failure(error).body);
         }
       }
       if (navigation.isFocused()) router.replace(`/events/${event.id}/invite?ready=1`);
