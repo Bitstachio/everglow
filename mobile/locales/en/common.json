@@ -27,6 +27,12 @@
     "screenTitle": "This screen stopped",
     "rootTitle": "Everglow stopped"
   },
+  "notFound": {
+    "edge": "Not found",
+    "title": "This page doesn’t exist",
+    "message": "The link may be old, or part of it is missing.",
+    "home": "Back to Everglow"
+  },
   "a11y": {
     "characterCount": "{{count}} of {{max}} characters"
   },

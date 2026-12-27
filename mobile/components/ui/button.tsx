@@ -1,6 +1,7 @@
 import { AppIcon } from "@/components/ui/app-icon";
 import { ArrowMark } from "@/components/ui/arrow-mark";
 import { Spinner } from "@/components/ui/spinner";
+import { MaxTextScale } from "@/constants/text-scale";
 import i18n from "@/i18n/instance";
 import { colorTokens, type ColorTokenName } from "@/theme/tokens";
 import { Warning } from "phosphor-react-native";
@@ -36,7 +37,7 @@ type ButtonProps = Omit<PressableProps, "children" | "style"> & {
   forward?: boolean;
   /** Surface the button sits on. `paper` for the invite. Default: ground. */
   tone?: ButtonTone;
-  /** Only where the label can't grow without a limit: a value of `MaxTextScale`. */
+  /** Only where the label has even less room, such as beside the round button: a value of `MaxTextScale`. */
   maxFontSizeMultiplier?: number;
 };
 
@@ -81,7 +82,7 @@ const GHOST_HIT_SLOP = { top: 3, bottom: 3 };
  * Full-width action bar with a centered mono uppercase label. It never changes
  * size while it works: loading replaces the label with the spinner and keeps
  * the size the button had while idle. A long label (a name) or large system
- * text takes a second line, and the bar grows.
+ * text takes more lines and is never cut, and the bar grows.
  */
 export const Button = ({
   title,
@@ -94,7 +95,7 @@ export const Button = ({
   disabled = false,
   className = "",
   accessibilityLabel,
-  maxFontSizeMultiplier,
+  maxFontSizeMultiplier = MaxTextScale.button,
   onLayout,
   ...props
 }: ButtonProps) => {
@@ -142,7 +143,6 @@ export const Button = ({
         <View className="shrink flex-row items-center gap-3">
           {leadingIcon ? <AppIcon icon={leadingIcon} size="sm" color={tint} /> : null}
           <Text
-            numberOfLines={2}
             maxFontSizeMultiplier={maxFontSizeMultiplier}
             className={`shrink text-center font-mono-semibold uppercase ${labelClass}`}
           >

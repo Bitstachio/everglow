@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { MaxTextScale } from "@/constants/text-scale";
+import { fireEvent, render, screen, within } from "@testing-library/react-native";
 import { Button } from "./button";
 
 test("renders the title and forwards presses", async () => {
@@ -37,9 +38,9 @@ test("puts the label back when loading ends", async () => {
   expect(screen.queryByLabelText("Loading")).not.toBeOnTheScreen();
 });
 
-test("a long name takes a second line and the button grows with it", async () => {
+test("a long name takes as many lines as it needs and the button grows with it", async () => {
   await render(<Button title="Delete Alexandra and Christopher’s wedding weekend" variant="danger" />);
-  expect(screen.getByText(/^Delete/)).toHaveProp("numberOfLines", 2);
+  expect(screen.getByText(/^Delete/).props.numberOfLines).toBeUndefined();
   expect(screen.getByText(/^Delete/)).toHaveProp("className", expect.stringMatching(/(^| )shrink( |$)/));
   expect(screen.getByRole("button")).toHaveProp("className", expect.stringContaining("min-h-14.5"));
   expect(screen.getByRole("button")).not.toHaveProp("className", expect.stringMatching(/(^| )h-/));
@@ -71,6 +72,19 @@ test("the forward mark is decorative and stays with the label", async () => {
   expect(screen.getByRole("button", { name: "Create the event" })).toHaveProp(
     "className",
     expect.stringContaining("justify-center"),
+  );
+});
+
+test.each([
+  { limit: undefined, stopsAt: MaxTextScale.button },
+  { limit: MaxTextScale.bar, stopsAt: MaxTextScale.bar },
+])("with limit $limit the label and its arrow both stop growing at $stopsAt", async ({ limit, stopsAt }) => {
+  await render(<Button title="Join" forward maxFontSizeMultiplier={limit} />);
+  expect(screen.getByText("Join")).toHaveProp("maxFontSizeMultiplier", stopsAt);
+  const arrow = screen.getByTestId("arrow-forward", { includeHiddenElements: true });
+  expect(within(arrow).getByText("\u00a0", { includeHiddenElements: true, normalizer: (text) => text })).toHaveProp(
+    "maxFontSizeMultiplier",
+    stopsAt,
   );
 });
 

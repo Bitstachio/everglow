@@ -105,7 +105,7 @@ Rules for the hook:
 - **Always pass `defaultValues`.** `isDirty` and `reset()` are meaningless without them.
 - **Use `mode: "onTouched"`.** Errors appear after a field is blurred rather than on the first keystroke. `onSubmit` is acceptable for short forms; avoid `onChange`, which shows an error while the user is still typing.
 - **`await mutateAsync`, don't use `mutate`.** `formState.isSubmitting` only stays true while the submit handler's promise is pending, so a fire-and-forget `mutate` leaves the button enabled mid-request.
-- Error feedback belongs here: `setError("root.server", …)` with `getErrorMessage`, so it shows beside the field. ESLint blocks `Alert` in `features/**/screens/**`.
+- Error feedback belongs here: `setError("root.server", …)` with `getErrorMessage`, so it shows where the person is: a sheet's `saveError` is above Save. ESLint blocks `Alert` in `features/**/screens/**`.
 
 Screen hooks return a flat object of values and handlers. When a screen owns a form, `form` is one entry in that object. Do not flatten React Hook Form's internals into the screen hook return.
 
@@ -114,8 +114,8 @@ Screen hooks return a flat object of values and handlers. When a screen owns a f
 The component takes `control` and the values it shows. It stays presentational, which is also required by ESLint: `features/**/components/**` cannot import feature `hooks/` or `api/`.
 
 ```tsx
-export const EventTextSheet = ({ visible, onClose, title, control, error, onSave, ...edit }: EventTextSheetProps) => (
-  <BottomSheet visible={visible} onClose={onClose} kind="task" title={title}>
+export const EventTextSheet = ({ visible, onClose, title, control, onSave, ...edit }: EventTextSheetProps) => (
+  <BottomSheet visible={visible} onClose={onClose} kind="task" title={title} dismissible={!edit.isSubmitting}>
     <Controller
       control={control}
       name="text"
@@ -126,7 +126,7 @@ export const EventTextSheet = ({ visible, onClose, title, control, error, onSave
           onChangeText={field.onChange}
           onBlur={field.onBlur}
           onSubmitEditing={onSave}
-          error={fieldState.error?.message ?? error}
+          error={fieldState.error?.message}
           onSave={onSave}
         />
       )}
@@ -243,7 +243,8 @@ const Probe = ({ initialName = "Ada", onSuccess = jest.fn() }) => {
           value={field.value}
           onChangeText={field.onChange}
           accessibilityLabel="Display Name"
-          error={fieldState.error?.message ?? errors.root?.server?.message}
+          error={fieldState.error?.message}
+          saveError={errors.root?.server?.message}
           saveLabel="Save"
           onSave={onSubmit}
           isDirty={isDirty}

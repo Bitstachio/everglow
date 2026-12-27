@@ -154,6 +154,8 @@ test("labels a new roll for today with the plan's default film", async () => {
 
   expect(screen.getByText("Name")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Add a cover" })).toBeOnTheScreen();
+  // With large text it takes a second line.
+  expect(screen.getByText("Add a cover").props.numberOfLines).toBeUndefined();
   expect(screen.getByRole("button", { name: "When it starts: Today. Change" })).toBeOnTheScreen();
   expect(screen.getAllByRole("radio").map((box) => box.props.accessibilityLabel)).toEqual([
     "3 days, until Tue, 3 Nov",

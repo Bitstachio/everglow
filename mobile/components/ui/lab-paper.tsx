@@ -18,9 +18,9 @@ export const Paper = ({ children, className = "" }: PaperProps) => (
   <View className={`rounded-paper bg-paper px-5 pb-5 pt-5 shadow-paper ${className}`.trim()}>{children}</View>
 );
 
-/** The printed head of a paper: what it is on the left, its number on the right, a rule beneath. */
+/** The printed head of a paper: what it is on the left, its number on the right, or under it when both don't fit, a rule beneath. */
 export const PaperHead = ({ title, number }: { title: string; number?: string }) => (
-  <View className="flex-row items-baseline justify-between border-b-2 border-paper-ink pb-2">
+  <View className="flex-row flex-wrap items-baseline justify-between gap-x-3 border-b-2 border-paper-ink pb-2">
     <Text className="font-mono-semibold text-edge-print uppercase text-paper-ink">{title}</Text>
     {number ? <Text className="font-mono text-edge-print uppercase text-paper-ink-2">{number}</Text> : null}
   </View>
