@@ -9,14 +9,14 @@ type EventLimitReachedProps = {
   /** "Limit reached." */
   title: string;
   /** What the plan runs, and which event frees a spot and when. */
-  body: ReactNode;
+  body: string;
   /** An event card for each event in use. */
   children: ReactNode;
 };
 
 /** Every event the plan allows is running: shown instead of the new-event form. */
 export const EventLimitReached = ({ edge, title, body, children }: EventLimitReachedProps) => (
-  <ScrollView className="flex-1" contentContainerClassName="pb-6 pt-5">
+  <ScrollView className="flex-1" contentContainerClassName="pb-6 pt-4">
     <View className="px-5">
       <EdgePrint>{edge}</EdgePrint>
       <Display className="mt-3">{title}</Display>

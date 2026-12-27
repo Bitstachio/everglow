@@ -1,3 +1,4 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import { type ReactNode } from "react";
 import { Text, type TextProps } from "react-native";
 
@@ -52,7 +53,11 @@ export const Display = ({
 
 /** The name alone, in the header. No mark beside it. `paper` prints it in ink. */
 export const Wordmark = ({ tone = "ground" }: Pick<DisplayProps, "tone">) => (
-  <Text accessibilityRole="header" className={`font-display text-wordmark ${TONE_CLASSES[tone].title}`}>
+  <Text
+    accessibilityRole="header"
+    maxFontSizeMultiplier={MaxTextScale.bar}
+    className={`font-display text-wordmark ${TONE_CLASSES[tone].title}`}
+  >
     Everglow
   </Text>
 );

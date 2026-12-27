@@ -12,14 +12,15 @@
     "event": "The whole event"
   },
   "ticket": {
-    "photo": "What’s wrong with this photo",
-    "person": "What’s wrong with {{name}}",
-    "event": "What’s wrong with this event",
+    "photo": "What’s wrong with it",
+    "person": "What did {{name}} do",
+    "event": "What’s wrong with it",
     "anonymous": "Anonymous",
     "everglow": "Goes straight to Everglow",
     "footer": {
-      "photo": "The organizers see what was reported, never who reported it. You stop seeing this photo right away.",
-      "person": "The organizers see what was reported, never who reported it.",
+      "organizers": "The organizers see what was reported, never who reported it.",
+      "everglow": "This report goes to Everglow. {{name}} won’t see it, and the organizers never see who reported it.",
+      "photoHidden": "You stop seeing this photo right away.",
       "event": "Reports about an event go to Everglow. The organizers are not told who reported it."
     },
     "notePlaceholder": "What happened",
@@ -67,8 +68,11 @@
   },
   "block": {
     "edge": "Block {{name}}",
-    "title": "You won’t see each other.",
-    "body": "{{name}}’s photos disappear for you on every event, and yours for them. They aren’t told. Inside events {{name}} organizes, you’ll still see each other.",
+    "title": "You won’t see each other’s photos.",
+    "titleYouOrganize": "They won’t see your photos.",
+    "titleTheyOrganize": "You won’t see their photos.",
+    "titleBothOrganize": "You’ll still see each other’s photos here.",
+    "body": "They aren’t told. In an event one of you organizes, the organizer still sees the other’s photos.",
     "confirm": "Block {{name}}",
     "done": "{{name}} is blocked",
     "failed": "Didn’t block. Try again."
@@ -83,7 +87,7 @@
     "reportEvent": "Report this event",
     "remove": "Remove from the event",
     "reports": "Reports",
-    "reportsToCheck": "Reports · {{count}} to check"
+    "toCheck": "{{count}} to check"
   },
   "person": {
     "username": "@{{username}}",
@@ -92,8 +96,7 @@
     "photos_other": "{{count}} photos"
   },
   "check": {
-    "top": "Reports · {{count}} to check",
-    "topNone": "Reports",
+    "top": "Reports",
     "title_one": "{{count}} to check",
     "title_other": "{{count}} to check",
     "titleDim": "in your event.",
@@ -105,7 +108,7 @@
     "edge_one": "{{count}} report · {{reason}}",
     "edge_other": "{{count}} reports · {{reason}}",
     "hidden": "hidden",
-    "withEverglow": "with Everglow",
+    "withEverglow": "With Everglow",
     "done": "Done · {{count}} this week"
   },
   "reasonShort": {
@@ -134,21 +137,31 @@
     "topPerson_one": "{{name}} · {{count}} report",
     "topPerson_other": "{{name}} · {{count}} reports",
     "tapToLook": "Tap to look",
-    "photoGone": "Deleted",
+    "photoGone": "This photo can’t be shown.",
     "lookLabel": "The reported photo, blurred. Tap to look.",
     "lookedLabel": "The reported photo.",
-    "reason": "Reason",
+    "loadFailed": "Didn’t load. Tap to try again.",
+    "loadFailedLabel": "The reported photo didn’t load. Tap to try again.",
+    "reason_one": "Reason",
+    "reason_other": "Reasons",
     "reasonValue": "{{reason}} · {{count}}",
     "addedBy": "Added by",
-    "addedByValue": "{{name}} · {{time}}",
+    "addedAt": "When",
     "person": "Reported",
     "note": "Note",
+    "notes_one": "Note",
+    "notes_other": "Notes",
     "removePhoto": "Remove the photo",
     "removePerson": "Remove {{name}} from the event",
     "keepPhoto": "Keep it, it’s fine",
     "keepPerson": "Keep them, it’s fine",
-    "keepSeverePhoto": "Keep hands this to Everglow’s safety team. The photo stays hidden until they decide.",
-    "keepSeverePerson": "Keep hands this to Everglow’s safety team to decide.",
+    "sendToEverglow": "Send to Everglow",
+    "closeReport_one": "Close the report",
+    "closeReport_other": "Close the reports",
+    "everglowDecidesPhoto": "If you send it to Everglow, their safety team decides. The photo stays hidden until then.",
+    "everglowDecides": "If you send it to Everglow, their safety team decides.",
+    "someWithEverglow_one": "{{count}} report is with Everglow. They decide that one.",
+    "someWithEverglow_other": "{{count}} reports are with Everglow. They decide those.",
     "failed": "Didn’t go through. Try again.",
     "gone": "Already handled."
   },

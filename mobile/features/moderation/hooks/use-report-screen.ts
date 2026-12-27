@@ -63,6 +63,11 @@ export const useReportScreen = () => {
   const firstName = firstNameOf(name) || name;
   const number = Number.isInteger(photoNumber) && photoNumber > 0 ? photoNumber : null;
   const serious = reason !== null && goesOnlyToEverglow(reason);
+  // The API sends these to Everglow at once: the organizers can't judge them.
+  const goesToEverglow = subject?.accessLevel === "ORGANIZER" || event?.galleryState === "CLOSED";
+  // Until the event and the person are known, the ticket can't say who gets the report.
+  const destinationKnown =
+    target === "roll" || Boolean(event && participantsQuery.data && (target === "person" || photo));
 
   const title =
     target === "frame"
@@ -162,11 +167,15 @@ export const useReportScreen = () => {
     })),
     dividerAfter: lastOrganizerReason(target),
     // A serious reason's "Goes straight to Everglow" divider already says where it goes.
-    footer: serious
-      ? undefined
-      : target === "frame" && isOrganizer
-        ? t("ticket.footer.person")
-        : t(`ticket.footer.${REPORT_TARGET_COPY_KEY[target]}`),
+    footer:
+      serious || !destinationKnown
+        ? undefined
+        : target === "roll"
+          ? t("ticket.footer.event")
+          : [
+              goesToEverglow ? t("ticket.footer.everglow", { name: firstName }) : t("ticket.footer.organizers"),
+              ...(target === "frame" && !isOrganizer ? [t("ticket.footer.photoHidden")] : []),
+            ].join(" "),
     reason,
     serious,
     note,

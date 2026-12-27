@@ -1,4 +1,6 @@
+import { ArrowMark } from "@/components/ui/arrow-mark";
 import { EdgePrint } from "@/components/ui/edge-print";
+import { colorTokens } from "@/theme/tokens";
 import { Pressable, Text, View } from "react-native";
 
 type WhenFieldProps = {
@@ -27,7 +29,7 @@ export const WhenField = ({ heading, when, accessibilityLabel, disabled = false,
       style={{ height: 56 }}
     >
       <Text className="font-display text-input-line text-text">{when}</Text>
-      <Text className="font-mono-semibold text-text-button text-text">›</Text>
+      <ArrowMark shape="open" textClass="text-text-button" color={colorTokens.text} />
     </Pressable>
   </View>
 );

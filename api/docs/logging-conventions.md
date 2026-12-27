@@ -68,7 +68,7 @@ Rules:
 - **Never log secrets or credentials**, not even masked/partial. If auth fails, log the principal id, not the
   submitted password or the bearer token. An invite token is a credential too: anyone holding it can join. Name
   an invite by `inviteTokenHash` (`src/common/logging/redact-url.ts`); the access log's URL already shows
-  `/events/invites/sha256:<hash>/preview`, and the invite 404's reason carries the same hash.
+  `/events/invites/sha256:<hash>/preview`. Unmatched invite paths use the same hash in the URL and 404 reason; neither includes query strings.
 - **Never log the Auth0 subject (`providerSub`)** where a hash will do. Deleted subjects are kept only as
   `hashProviderSub` (the tombstone), so the Management API's error lines log `providerSubHash`, the same SHA-256,
   and can still be matched to a deletion.
@@ -78,7 +78,10 @@ Rules:
 - **A catalogue message with a name or username in it needs a `logMessage`** (`ApiErrorDefinition`), because the
   message is logged as `errorReason`. `api-error-codes.spec.ts` fails when one is missing.
 - **An error's message can hold data too.** Prisma writes the values of a query it refuses into the message, so
-  every `err` field goes through `withoutQuery`, which keeps the call and the reason and drops the query.
+  every `err` field goes through `sanitizeError`, which keeps the call and the reason and drops the query.
+  Auth0 Management errors keep only their type, status, message, error codes and stack frames. Without a body
+  message, use the status line; without a response, use timeout or the network code. Response payloads and cause
+  text never enter the log.
 - **Log keys, not values, when describing changes.** See `update()` in `UsersService`: it logs
   `fields: Object.keys(dto)` (e.g. `["username","name"]`), never the new values.
 - If you add a new sensitive field anywhere in the app, add it to `REDACT_PATHS`.

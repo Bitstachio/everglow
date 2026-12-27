@@ -24,10 +24,12 @@ test("fills the envelope in with the roll", async () => {
   expect(screen.getByText("QR")).toBeOnTheScreen();
 });
 
-test("leaves From off when no one filled it in", async () => {
-  await renderWithI18n(<EventInvite {...roll} admits="participant" />);
+test("leaves From and Photos until off when no one filled them in", async () => {
+  await renderWithI18n(<EventInvite {...roll} pickUpBy={undefined} />);
 
+  expect(screen.getByText("Date")).toBeOnTheScreen();
   expect(screen.queryByText("From")).not.toBeOnTheScreen();
+  expect(screen.queryByText("Photos until")).not.toBeOnTheScreen();
 });
 
 test.each(["participant", "viewer"] as const)("an open %s envelope prints nothing by its code", async (admits) => {
@@ -59,11 +61,23 @@ test("with onSelect the boxes are radio buttons that pick the envelope", async (
   expect(screen.getByText("they add photos too", { includeHiddenElements: true })).toBeOnTheScreen();
 });
 
-test("without onSelect, or sealed, the boxes are only printed", async () => {
+test("without onSelect, or sealed, there are no boxes", async () => {
   const { rerender } = await renderWithI18n(<EventInvite {...roll} admits="participant" />);
-  expect(screen.queryByRole("radio")).not.toBeOnTheScreen();
+  expect(screen.queryByText("Participant")).not.toBeOnTheScreen();
 
   await rerender(<EventInvite {...roll} admits="participant" sealed note="they add photos too" onSelect={jest.fn()} />);
   expect(screen.queryByRole("radio")).not.toBeOnTheScreen();
   expect(screen.queryByText("they add photos too", { includeHiddenElements: true })).not.toBeOnTheScreen();
+});
+
+test.each([
+  { where: "an organizer's own invite", leadName: false },
+  { where: "an invite someone opens", leadName: true },
+])("$where has room for a long event name and a long host name", async ({ leadName }) => {
+  const title = "Sofia & Jonas’ wedding weekend in Lisbon and Sintra";
+  await renderWithI18n(
+    <EventInvite {...roll} title={title} from="Alexandria Montgomery-Fitzgerald" leadName={leadName} />,
+  );
+  expect(screen.getByText(title)).toHaveProp("numberOfLines", 3);
+  expect(screen.getByText("Alexandria Montgomery-Fitzgerald")).toHaveProp("numberOfLines", 2);
 });

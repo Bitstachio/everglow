@@ -16,12 +16,13 @@ type SettingsTextEditProps = Pick<
   | "autoCapitalize"
   | "autoComplete"
 > & {
-  /** Optional edge label above the ruled line. */
-  label?: string;
   /** A line under the field, only when it says something the field doesn’t. */
   hint?: string;
   /** Field validation or server error, printed under the line where there is always room for it. */
   error?: string;
+  /** For a value that is often longer than one line: see `RuledInput`. */
+  maxLines?: number;
+  lineBreaks?: boolean;
   saveLabel: string;
   onSave: () => void;
   isDirty: boolean;
@@ -29,12 +30,11 @@ type SettingsTextEditProps = Pick<
 };
 
 /**
- * Short text setting (a name, a note): optional label, ruled field, optional hint
- * and Save. Put it in a `BottomSheet` with the setting's name as the title. An
+ * Short text setting (a name, a description): ruled field, optional hint and
+ * Save. Put it in a `BottomSheet` with the setting's name as the title. An
  * error moves nothing, and the keyboard stays up while it saves.
  */
 export const SettingsTextEdit = ({
-  label,
   value,
   hint,
   error,
@@ -52,7 +52,6 @@ export const SettingsTextEdit = ({
   return (
     <View>
       <View className="gap-1.5">
-        {label ? <EdgePrint>{label}</EdgePrint> : null}
         <RuledInput
           size="line"
           value={value}
@@ -60,7 +59,7 @@ export const SettingsTextEdit = ({
           maxLength={maxLength}
           // The sheet is only this field, so the keyboard comes up with it.
           autoFocus
-          returnKeyType="done"
+          returnKeyType={input.lineBreaks ? "default" : "done"}
           {...input}
         />
         {/* As tall as one line of the error (in points), so nothing under it moves when there is one. */}

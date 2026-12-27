@@ -19,7 +19,7 @@ jest.mock("../hooks/use-profile-card", () => ({
   useProfileCard: () => ({
     firstName: "Maya",
     card: {
-      title: "Profile · joined Oct 2026",
+      title: "Joined Oct 2026",
       fields: [{ label: "Name", value: "Maya Chen" }],
       accessibilityLabel: "Your profile: Maya Chen, @maya.chen",
     },
@@ -30,11 +30,9 @@ jest.mock("../api/mutations", () => ({
   useSetAvatarMutation: () => ({ mutateAsync: jest.fn(), isPending: false }),
 }));
 
-const mockLibraryPermission = jest.fn();
 const mockCameraPermission = jest.fn();
 const mockLaunchLibrary = jest.fn();
 jest.mock("expo-image-picker", () => ({
-  requestMediaLibraryPermissionsAsync: () => mockLibraryPermission(),
   requestCameraPermissionsAsync: () => mockCameraPermission(),
   launchImageLibraryAsync: (options: unknown) => mockLaunchLibrary(options),
   launchCameraAsync: jest.fn(),
@@ -59,7 +57,6 @@ const renderStep = () =>
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockLibraryPermission.mockResolvedValue({ granted: true });
   mockCameraPermission.mockResolvedValue({ granted: true });
 });
 
@@ -141,4 +138,11 @@ test("Skip goes to the invite that brought them, when there is one", async () =>
   await renderStep();
   await user.press(screen.getByRole("button", { name: "Skip" }));
   expect(mockReplace).toHaveBeenCalledWith("/join/k8Qm2");
+});
+
+test("places the card and heading in a scroll view above the pinned actions", async () => {
+  await renderStep();
+  const scroll = screen.getByTestId("onboarding-photo-scroll");
+  expect(scroll).toContainElement(screen.getByRole("header", { name: "Add a face\nto the name." }));
+  expect(scroll).not.toContainElement(screen.getByRole("button", { name: "Take a photo" }));
 });
