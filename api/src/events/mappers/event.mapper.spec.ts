@@ -60,7 +60,7 @@ describe("EventMapper", () => {
         timezone: "UTC",
         creatorId: event.creatorId,
         accessLevel: AccessLevel.ORGANIZER,
-        invitationUrl: `${EVENT_INVITATION_BASE_URL}/${inviteToken}`,
+        invitationUrl: `${EVENT_INVITATION_BASE_URL}?code=${inviteToken}`,
         invites: [],
         coverUrl,
         status: "ACTIVE",
@@ -195,9 +195,9 @@ describe("EventMapper", () => {
       ];
 
       expect(EventMapper.toResponseDto(event, null, limits, usage, 0, AccessLevel.ORGANIZER, invites).invites).toEqual([
-        { accessLevel: AccessLevel.PARTICIPANT, invitationUrl: `${EVENT_INVITATION_BASE_URL}/${inviteToken}` },
-        { accessLevel: AccessLevel.VIEWER, invitationUrl: `${EVENT_INVITATION_BASE_URL}/viewer-token` },
-        { accessLevel: AccessLevel.ORGANIZER, invitationUrl: `${EVENT_INVITATION_BASE_URL}/org-token` },
+        { accessLevel: AccessLevel.PARTICIPANT, invitationUrl: `${EVENT_INVITATION_BASE_URL}?code=${inviteToken}` },
+        { accessLevel: AccessLevel.VIEWER, invitationUrl: `${EVENT_INVITATION_BASE_URL}?code=viewer-token` },
+        { accessLevel: AccessLevel.ORGANIZER, invitationUrl: `${EVENT_INVITATION_BASE_URL}?code=org-token` },
       ]);
     });
 
@@ -224,7 +224,7 @@ describe("EventMapper", () => {
       const linkFor = (accessLevel: AccessLevel | undefined, changes: Partial<typeof event> = {}) =>
         EventMapper.toResponseDto({ ...event, ...changes }, null, limits, usage, 0, accessLevel as AccessLevel)
           .invitationUrl;
-      const link = `${EVENT_INVITATION_BASE_URL}/${inviteToken}`;
+      const link = `${EVENT_INVITATION_BASE_URL}?code=${inviteToken}`;
       const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
 
       it("goes to organizers and participants only, and to nobody whose role isn't known", () => {
@@ -299,7 +299,7 @@ describe("EventMapper", () => {
         title: "Summer BBQ",
         timezone: "UTC",
         date: "2026-09-15",
-        invitationUrl: `${EVENT_INVITATION_BASE_URL}/${inviteToken}`,
+        invitationUrl: `${EVENT_INVITATION_BASE_URL}?code=${inviteToken}`,
         accessLevel: AccessLevel.VIEWER,
         galleryState: "OPEN",
         galleryOpensAt: event.galleryOpensAt,

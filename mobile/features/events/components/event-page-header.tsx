@@ -20,7 +20,7 @@ type EventPageHeaderProps = {
   stage: EventStage;
   now: Date;
   isFull: boolean;
-  /** Undefined while photos are being marked. */
+  /** Undefined while photos are being selected. */
   onPeople?: () => void;
   onOpenRules: () => void;
   /** The gallery's own heading, under the event's. */

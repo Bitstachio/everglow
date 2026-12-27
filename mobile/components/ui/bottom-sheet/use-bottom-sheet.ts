@@ -52,6 +52,8 @@ export const useBottomSheetMotion = ({ visible, onDismiss, onClosed, draggable }
   const measured = height > 0;
 
   if (visible && !presented) setPresented(true);
+  // Opened again while it is still closing, it has to come to rest again.
+  if (!visible && atRest) setAtRest(false);
 
   const onLayout = ({ nativeEvent }: LayoutChangeEvent) => {
     // From the ref, not `measured`: a second layout can come before the render that knows the first,
@@ -127,5 +129,5 @@ export const useBottomSheetMotion = ({ visible, onDismiss, onClosed, draggable }
     [position, height],
   );
 
-  return { presented, position, shown, onLayout, panHandlers: pan.panHandlers };
+  return { presented, atRest, position, shown, onLayout, panHandlers: pan.panHandlers };
 };

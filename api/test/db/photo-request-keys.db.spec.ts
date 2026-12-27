@@ -313,4 +313,37 @@ describeDbSuite("photo request keys")("photo request keys against Postgres", () 
 
     expect(await held()).toEqual({ photos: 4, bytes: 4 * FILE_BYTES });
   });
+
+  it("refuses a cross-event expired key replay without locking or modifying the other event's photo", async () => {
+    const otherEventId = await createEvent(a);
+    try {
+      await addMember(a, otherEventId, uploader, "PARTICIPANT");
+      const [file] = files(1);
+      const [photoId] = await reservedLongAgo([file]);
+      const before = await a.photo.findUniqueOrThrow({ where: { id: photoId }, select: { createdAt: true } });
+
+      // Hold FOR UPDATE on Event A's photo while Event B replays the same requestKey:
+      // Event B must fail with UPLOAD_REQUEST_KEY_USED immediately without blocking on Event A's lock.
+      let release!: () => void;
+      const locked = new Promise<void>((resolve) => {
+        void a.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT 1 FROM "Photo" WHERE "id" = ${photoId}::uuid FOR UPDATE`;
+          resolve();
+          await new Promise<void>((done) => (release = done));
+        });
+      });
+      await locked;
+      try {
+        const replay = serviceOn(b).createUploadSlots(otherEventId, uploader, [file]);
+        expect(await outcomeOf(replay)).toBe("UPLOAD_REQUEST_KEY_USED");
+      } finally {
+        release();
+      }
+
+      const after = await a.photo.findUniqueOrThrow({ where: { id: photoId }, select: { createdAt: true } });
+      expect(after.createdAt.getTime()).toBe(before.createdAt.getTime());
+    } finally {
+      await a.event.deleteMany({ where: { id: otherEventId } });
+    }
+  });
 });

@@ -25,6 +25,7 @@ const SheetHarness = ({ onClose, isSubmitting }: { onClose: () => void; isSubmit
       accessibilityLabel="Event name"
       saveLabel="Save"
       maxLength={100}
+      maxLines={3}
       control={form.control}
       isDirty
       isSubmitting={isSubmitting}

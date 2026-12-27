@@ -22,13 +22,17 @@ test("a small roll hides a frame after two reports, a larger one after three", (
   expect(hideThreshold(4)).toBe(3);
 });
 
-test("reports on one frame are one decision, with the reason given most", () => {
+test("reports on one frame are one decision, with every reason, the most given first", () => {
   const [group, ...rest] = groupOpenReports(
     [report({ reason: "NUDITY_OR_SEXUAL" }), report({ reason: "NUDITY_OR_SEXUAL" }), report({ reason: "SPAM" })],
     24,
   );
   expect(rest).toHaveLength(0);
-  expect(group).toMatchObject({ kind: "frame", reason: "NUDITY_OR_SEXUAL", reasonCount: 2, hidden: true });
+  expect(group).toMatchObject({ kind: "frame", hidden: true });
+  expect(group.reasons).toEqual([
+    { reason: "NUDITY_OR_SEXUAL", count: 2 },
+    { reason: "SPAM", count: 1 },
+  ]);
   expect(group.reports).toHaveLength(3);
 });
 

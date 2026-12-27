@@ -11,7 +11,7 @@ import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
 import { useRemoveEventParticipantMutation, useUpdateParticipantAccessMutation } from "../api/mutations";
 import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
-import { memberRole } from "../lib/event-page";
+import { memberRole, photosGone } from "../lib/event-page";
 import { inviteState, isFullOfPeople } from "../lib/invite-status";
 import type { AccessLevel, EventParticipantResponseDto, MemberPhotos } from "../types";
 
@@ -106,6 +106,8 @@ export const useEventPeopleScreen = () => {
     showFull: isOrganizer && event !== null && inviteState(event) === "open" && isFullOfPeople(event),
     sheet: openSheet,
     person,
+    // An organizer still sees the photos of someone they blocked.
+    showsPhotoCount: !(event && photosGone(event)) && (role === "organizer" || !person?.isBlockedByCaller),
     draftAccess: draftAccess ?? person?.accessLevel ?? "PARTICIPANT",
     canChangeRole: canManagePerson,
     canRemovePerson: canManagePerson && person?.accessLevel !== "ORGANIZER",
@@ -113,7 +115,14 @@ export const useEventPeopleScreen = () => {
     isChangingRole: updateAccessMutation.isPending,
     blocking:
       openSheet === "block" && person
-        ? { name: person.name || t("event:people.unknown"), busy: blockMutation.isPending, error: blockError }
+        ? {
+            name: person.name || t("event:people.unknown"),
+            youOrganize: isOrganizer,
+            theyOrganize: person.accessLevel === "ORGANIZER",
+            photosGone: event !== null && photosGone(event),
+            busy: blockMutation.isPending,
+            error: blockError,
+          }
         : null,
     notice,
     onBack: () => router.back(),
@@ -190,7 +199,7 @@ export const useEventPeopleScreen = () => {
     onCancelBlock: () => {
       if (blockMutation.isPending) return;
       setBlockError(null);
-      setSheet("person");
+      closeSheet();
     },
     onConfirmRemove: (photos: MemberPhotos) => {
       if (!person || !removing.start()) return;
@@ -210,6 +219,9 @@ export const useEventPeopleScreen = () => {
         },
       );
     },
-    onBackToPerson: () => setSheet("person"),
+    onCancelRemove: () => {
+      if (removeParticipantMutation.isPending) return;
+      closeSheet();
+    },
   };
 };
