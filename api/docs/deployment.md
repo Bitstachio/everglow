@@ -86,4 +86,4 @@ Migrations run before the new copy starts, so for a few minutes the old code wor
 
 Work that no request waits for goes through `trackBackgroundWork` (`src/common/shutdown/background-work.ts`). `runScheduledJob` and the notification sender already do this. Close anything such work uses in `onApplicationShutdown`, after `backgroundWorkDone()`. `onModuleDestroy` is too early: it runs while requests are still being answered.
 
-`GET /api/v2` says only that the process answers. It does not check the database on purpose: if it did, Render would restart every copy during a database outage.
+`GET /api/v2` says only that the process answers. It does not check the database on purpose: if it did, Render would restart every copy during a database outage. So `healthCheckPath` in `render/*.yaml` stays on it. Whether the database answers is `GET /api/v2/health/database`, for an uptime check from outside ([alerting.md](./alerting.md#the-database-asked-from-outside)).

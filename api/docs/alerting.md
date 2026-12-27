@@ -200,6 +200,7 @@ builds a rule on them and nobody wonders whether one is missing.
 | `photo.upload_slots.rejected` at `info`                                                                                                                               | info  | A confirm found missing or mismatched uploads and released their slots: a client problem, handled.                                                                              |
 | `photo.upload_slots.repeated`                                                                                                                                         | info  | A phone asked for upload URLs again, usually because it lost the answer, and got the photos it had already reserved.                                                            |
 | `report.created`, `report.moved_to_platform`, `report.listed`, `report.viewed`, `admin.audit_log.listed`, `user.listed`, `user.viewed`, `user.events.listed`, `event.listed`, `event.viewed`, `event.members.listed`, `report.resolved`, `report.retention.open_closed`, `event.memberless.deleted`, `event.review.lifted`, `user.block.created`, `user.block.removed` | info  | Audit records of moderation working as designed, with the identities the alert lines leave out. The alerts are `report.escalated`, logged next to `report.created` or `report.moved_to_platform` when a report needs the platform owner, `report.stale` and the removal deadlines. |
+| `database.check.failed`, `database.check.recovered`                                                                                                                   | error, info | One line when the database stops answering the uptime check's question and one when it is back (§6). The uptime check is the alert.                                             |
 | `plan.limit_refusal.count_failed` | error | A refused plan limit was not counted for the admin dashboard (docs/event-quotas.md, "Counting refusals"). The person got the right answer; only the number is one short. |
 | `notification.expo.request_failed`                                                                                                                                   | warn  | Expo refused or did not answer one push request; its notifications are retried with backoff. The alert is `notification.given_up`, when the retries run out. |
 | `notification.failed`, `notification.render_failed`                                                                                                                  | info, error | One notification every phone refused (`error` names Expo's code), or whose stored data no longer renders. Per item; a pattern shows on the send heartbeat's `failed` count. |
@@ -267,6 +268,27 @@ and the ECS service. They go to the same topic with the same names, and cost $0.
 
 The load balancer's 503 has no alarm: it gives one to every request for a host that isn't ours, such as a scanner's,
 because Copilot sends those to an empty target group. The API's own 5xx are `request.unhandled_error` in §3.
+
+### The database, asked from outside
+
+`GET /api/v2/health/database` ([`src/health/`](../src/health)) says whether the database answers right now: 200, or 503
+when it doesn't within 3 seconds. It is for an uptime check that runs outside the API's own host, which also notices
+when the API can't be reached at all. It needs no sign-in and says nothing else: a 503 has the generic `INTERNAL_ERROR`
+code.
+
+- **Not for the host's own health check.** That stays on `GET /api/v2`, which doesn't ask the database. A host restarts
+  a copy that fails its check, and a restart doesn't bring a database back
+  ([deployment.md](./deployment.md#behind-renders-proxy)).
+- **Safe to call by anyone.** An answer is given again for 5 seconds, and each copy sends one `SELECT 1` at a time, so
+  many callers cost no more than one. The global rate limit per address applies.
+- **What a 503 means.** A request that needs the database would fail too: the database is down, unreachable, or every
+  connection of that copy was in use for 3 seconds. Look at the database provider's status page and dashboard first,
+  then at `database.check.failed`, whose `err` says why, or `timedOut` that no answer came.
+- **How often to ask.** Each check wakes a database that sleeps when idle, as Neon's does after 5 minutes. A check
+  every 5 minutes or less keeps it awake, and its compute hours are counted all month. Ask often where the database
+  is always awake anyway, and rarely where it is meant to sleep.
+- **Quiet in the logs.** The requests have no line of their own; the two events above are logged when the answer
+  changes.
 
 ### Applying
 

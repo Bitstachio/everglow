@@ -9,9 +9,11 @@ import { once } from "node:events";
 import { type AddressInfo, connect, createServer, type Server, type Socket } from "node:net";
 import { ConfigService } from "@nestjs/config";
 import { PrismaPg } from "@prisma/adapter-pg";
+import { PinoLogger } from "nestjs-pino";
 import { PrismaClient } from "generated/prisma/client";
 import { databasePool } from "src/prisma/database-pool";
 import { DATABASE_CONNECT_TIMEOUT_MS, DATABASE_QUERY_TIMEOUT_MS } from "src/prisma/database-pool.constants";
+import { DATABASE_CHECK_TIMEOUT_MS, DatabaseHealthService } from "src/health/database-health.service";
 import { PrismaService } from "src/prisma/prisma.service";
 import { dbUrl, describeDbSuite } from "./helpers";
 
@@ -88,6 +90,17 @@ describeDbSuite("database timeouts")("a database that stops answering", () => {
     expect(stuck.ms).toBeLessThan(DATABASE_QUERY_TIMEOUT_MS + SLACK_MS);
 
     await expect(prisma.$queryRaw`SELECT 1 AS one`).resolves.toEqual([{ one: 1 }]);
+  });
+
+  it("tells the uptime check that it doesn't answer, before the query itself gives up", async () => {
+    const logger = { setContext: jest.fn(), info: jest.fn(), error: jest.fn() } as unknown as PinoLogger;
+    await expect(new DatabaseHealthService(prisma, logger).isAnswering()).resolves.toBe(true);
+    wire.silence();
+
+    const startedAt = Date.now();
+    await expect(new DatabaseHealthService(prisma, logger).isAnswering()).resolves.toBe(false);
+    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(DATABASE_CHECK_TIMEOUT_MS - 50);
+    expect(Date.now() - startedAt).toBeLessThan(DATABASE_QUERY_TIMEOUT_MS);
   });
 
   it("never hands a request the connection of a transaction that may still be open", async () => {
