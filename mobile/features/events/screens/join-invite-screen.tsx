@@ -104,7 +104,7 @@ const InviteBody = ({ children }: { children: ReactNode }) => (
  * its date and how long its photos stay, or, returned and dimmed, why
  * it doesn't admit them. Until that is known the page is plain and dark, never
  * an empty invite. Signed out, it shows the name, host and day with the
- * two ways in, and is sealed (06.3) while those load or when they can't. An
+ * two ways in, and is sealed (06.3) when those take long or can't load. An
  * invite that doesn't work says so before anyone makes an account for it.
  */
 const JoinInviteScreen = () => {
@@ -190,7 +190,7 @@ const JoinInviteScreen = () => {
             forward
             onPress={onCreateAccount}
             isLoading={isCreating}
-            disabled={isAuthLoading}
+            disabled={isAuthLoading || !isSignedOut}
           />
           <Button
             tone="paper"
@@ -198,7 +198,7 @@ const JoinInviteScreen = () => {
             variant="secondary"
             onPress={onSignIn}
             isLoading={isSigningIn}
-            disabled={isAuthLoading}
+            disabled={isAuthLoading || !isSignedOut}
           />
         </View>
       </InvitePaper>

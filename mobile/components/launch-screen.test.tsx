@@ -1,7 +1,7 @@
 import { renderWithI18n } from "@/testing/render";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import * as SplashScreen from "expo-splash-screen";
-import { LaunchCurtain, LaunchScreen, useHoldLaunch } from "./launch-screen";
+import { isLaunchScreenUp, LaunchCurtain, LaunchScreen, useHoldLaunch } from "./launch-screen";
 
 let mockPathname = "/";
 jest.mock("expo-router", () => ({ usePathname: () => mockPathname }));
@@ -96,7 +96,10 @@ test.each([
   expect(screen.getByRole("progressbar")).toBeOnTheScreen();
 
   await rerender(opened(then));
+  // Still up as it starts to fade.
+  expect(isLaunchScreenUp()).toBe(true);
   await act(async () => jest.advanceTimersByTime(400));
+  expect(isLaunchScreenUp()).toBe(false);
   expect(screen.queryByRole("progressbar")).not.toBeOnTheScreen();
 });
 

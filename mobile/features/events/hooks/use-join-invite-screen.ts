@@ -1,4 +1,4 @@
-import { useHoldLaunch } from "@/components/launch-screen";
+import { LAUNCH_LIMIT_MS, useHoldLaunch } from "@/components/launch-screen";
 import { useAuth } from "@/context/auth-context";
 import { useUnblockMutation } from "@/features/profile/api/mutations";
 import { useLoadFailure } from "@/hooks/use-load-failure";
@@ -44,8 +44,8 @@ const backToEvents = () => router.dismissTo("/events");
  * When the invite doesn't admit them, it says why (06.8–06.13).
  *
  * Signed out, it shows what the invite says to anyone: the event's name, host
- * and day, or that it doesn't work. It's sealed (06.3) until that loads, and
- * stays sealed when it can't. The invite waits through sign-in and onboarding
+ * and day, or that it doesn't work. When that takes long or can't load, it's
+ * sealed (06.3), so signing in never has to wait. The invite waits through sign-in and onboarding
  * (`lib/pending-invite.ts`), and the auth context opens it again once they're in.
  */
 export const useJoinInviteScreen = () => {
@@ -55,7 +55,7 @@ export const useJoinInviteScreen = () => {
   const { isAuthenticated, isOnboarded, isSuspended, isLoading: isAuthLoading, login, signup } = useAuth();
   const canOpen = isAuthenticated && isOnboarded && !isSuspended;
   const preview = useInvitePreviewQuery(canOpen ? token : undefined);
-  const publicQuery = usePublicInviteQuery(isAuthenticated ? undefined : token);
+  const publicQuery = usePublicInviteQuery(token, !isAuthenticated);
   const publicInvite = publicQuery.data;
   const join = useJoinEventMutation();
   const unblock = useUnblockMutation();
@@ -84,8 +84,27 @@ export const useJoinInviteScreen = () => {
     whenInFront(() => router.replace({ pathname: "/events/[id]", params: { id: alreadyIn, arrival: "already" } }));
   }, [alreadyIn, whenInFront]);
 
+  // An invite that doesn't open is asked for again when the connection returns. Until that answers, it still doesn't.
+  const answer = isAuthenticated ? preview : publicQuery;
+  const [notValid, setNotValid] = useState(false);
+  if (answer.data || answer.isError) {
+    const doesNotOpen = isNotFound(answer.error);
+    if (doesNotOpen !== notValid) setNotValid(doesNotOpen);
+  }
+
+  // Signed out, the first answer is waited for, as long as a launch may take. The envelope then stays until there is one.
+  const asksPublic = publicQuery.isPending && publicQuery.fetchStatus === "fetching" && publicQuery.failureCount === 0;
+  const [sealed, setSealed] = useState(false);
+  if (!isAuthenticated && !asksPublic && !sealed) setSealed(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setSealed(true), LAUNCH_LIMIT_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  // They signed in from this invite: it was asked for while they were signed out.
+  const cameFromPaper = publicQuery.isFetched || publicQuery.fetchStatus !== "idle";
+
   const refusal = ((): JoinRefusal | null => {
-    if (isNotFound(isAuthenticated ? preview.error : publicQuery.error)) return "NOT_VALID";
+    if (notValid) return "NOT_VALID";
     if (!isAuthenticated) return publicInvite?.galleryState === "CLOSED" ? "EVENT_GALLERY_CLOSED" : null;
     if (!data || data.state === "JOINABLE" || data.state === "ALREADY_A_MEMBER") return null;
     return data.state;
@@ -96,9 +115,11 @@ export const useJoinInviteScreen = () => {
 
   const status = ((): "signedOut" | "loading" | "ready" | "refused" | "failed" => {
     if (refusal) return "refused";
-    if (!isAuthenticated) return "signedOut";
+    if (!isAuthenticated) return sealed ? "signedOut" : "loading";
     if (data && !alreadyIn) return "ready";
     if (loadFailure) return "failed";
+    // What they were looking at stays until their own answer is there.
+    if (cameFromPaper) return "signedOut";
     // Also when they are already in: the event opens in this screen's place, and they never see the invite.
     return "loading";
   })();
