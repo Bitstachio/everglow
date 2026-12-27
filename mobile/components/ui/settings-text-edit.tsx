@@ -1,3 +1,4 @@
+import { SheetFooter } from "@/components/ui/bottom-sheet/sheet-footer";
 import { Button } from "@/components/ui/button";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { RuledInput } from "@/components/ui/ruled-input";
@@ -84,9 +85,9 @@ export const SettingsTextEdit = ({
 
       {hint ? <Text className="mt-4 font-sans text-body text-text-2">{hint}</Text> : null}
 
-      <View className="mt-6">
+      <SheetFooter>
         <Button title={saveLabel} onPress={onSave} isLoading={isSubmitting} disabled={isSubmitting || !isDirty} />
-      </View>
+      </SheetFooter>
     </View>
   );
 };

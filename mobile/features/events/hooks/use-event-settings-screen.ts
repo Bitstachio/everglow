@@ -311,8 +311,7 @@ export const useEventSettingsScreen = () => {
       ...textSheetProps("description", noteForm),
       testID: "edit-note-sheet",
       title: t("event:settings.editNote.title"),
-      // On a short phone the keyboard leaves room for fewer lines above Save.
-      maxLines: windowHeight < 700 ? 3 : 5,
+      maxLines: 5,
       lineBreaks: true,
       hint: t("event:settings.editNote.hint"),
       placeholder: t("event:settings.editNote.placeholder"),
