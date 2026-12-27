@@ -6,15 +6,45 @@ import { PencilNote } from "@/components/ui/pencil-note";
 import { ScreenState } from "@/components/ui/screen-state";
 import { Stamp } from "@/components/ui/stamp";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
+import { isLaunchScreenUp } from "@/components/launch-screen";
+import { useAfter } from "@/hooks/use-after";
 import type { TFunction } from "i18next";
-import { type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { AccessibilityInfo, Platform, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { EventInvite } from "../components/event-invite";
-import { useJoinInviteScreen, type JoinRefusal } from "../hooks/use-join-invite-screen";
+import { SLOW_AFTER_MS, useJoinInviteScreen, type JoinRefusal } from "../hooks/use-join-invite-screen";
 
 /** The ring drawn around the seal's words, the same one every time. */
 const SEAL_SEED = 3;
+
+/** A fade isn't movement, so it stays with Reduce Motion on. */
+const FADE_MS = 200;
+const FADE_IN = FadeIn.duration(FADE_MS).reduceMotion(ReduceMotion.Never);
+
+/**
+ * The invite's paper with everything on it. After the dark page it fades in
+ * over the same dark, unless the launch screen is fading out over it. While the
+ * paper stays, what is on it changes without a fade. It takes no press before
+ * it is fully there.
+ */
+const InvitePaper = ({ afterDark, children }: { afterDark: boolean; children: ReactNode }) => {
+  const [fades] = useState(() => afterDark && !isLaunchScreenUp());
+  const isThere = useAfter(FADE_MS, fades) || !fades;
+  return (
+    <View className="flex-1 bg-ground">
+      <Animated.View
+        testID="invite-paper"
+        entering={fades ? FADE_IN : undefined}
+        pointerEvents={isThere ? "auto" : "none"}
+        style={{ flex: 1 }}
+      >
+        <PaperScreen>{children}</PaperScreen>
+      </Animated.View>
+    </View>
+  );
+};
 
 type RefusalFacts = {
   organizer: string | null;
@@ -78,8 +108,9 @@ const InviteBody = ({ children }: { children: ReactNode }) => (
 /**
  * 06.4–06.13 The invite someone opens before joining: whose event it is,
  * its date and how long its photos stay, or, returned and dimmed, why
- * it doesn't admit them. Signed out, it shows the name, host and day with the
- * two ways in, and is sealed (06.3) while those load or when they can't. An
+ * it doesn't admit them. Until that is known the page is plain and dark, never
+ * an empty invite. Signed out, it shows the name, host and day with the
+ * two ways in, and is sealed (06.3) when those take long or can't load. An
  * invite that doesn't work says so before anyone makes an account for it.
  */
 const JoinInviteScreen = () => {
@@ -101,6 +132,7 @@ const JoinInviteScreen = () => {
     onJoin,
     onUnblockAndJoin,
     isAuthLoading,
+    isPaperSlow,
     isCreating,
     isSigningIn,
     onCreateAccount,
@@ -118,10 +150,32 @@ const JoinInviteScreen = () => {
   // An invite that doesn't open, or leads to a suspended event, has no name to print.
   const refusedEdge = refusal === "NOT_VALID" || !named ? t("refused.edgeUnnamed") : named.title;
 
+  const dark = status === "loading" || status === "failed";
+  const [afterDark, setAfterDark] = useState(dark);
+  if (dark && !afterDark) setAfterDark(true);
+
+  // The paper stays as it was while it waits, so a screen reader has to be told.
+  const waitingFor = isPaperSlow ? t("invite.labelLoading") : null;
+  useEffect(() => {
+    if (!waitingFor) return;
+    // On iOS after what is being read, such as the page that just opened.
+    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibilityWithOptions(waitingFor, { queue: true });
+    else AccessibilityInfo.announceForAccessibility(waitingFor);
+  }, [waitingFor]);
+
   if (status === "signedOut") {
     return (
-      <PaperScreen>
-        <TopBar tone="paper" left={<Wordmark tone="paper" />} />
+      <InvitePaper afterDark={afterDark}>
+        <TopBar
+          tone="paper"
+          left={
+            isPaperSlow ? (
+              <BackButton accessibilityLabel={t("open.back")} onPress={onBack} tone="paper" />
+            ) : (
+              <Wordmark tone="paper" />
+            )
+          }
+        />
         <InviteBody>
           {publicInvite ? (
             <EventInvite
@@ -161,7 +215,7 @@ const JoinInviteScreen = () => {
             forward
             onPress={onCreateAccount}
             isLoading={isCreating}
-            disabled={isAuthLoading}
+            disabled={isAuthLoading || !isSignedOut}
           />
           <Button
             tone="paper"
@@ -169,10 +223,22 @@ const JoinInviteScreen = () => {
             variant="secondary"
             onPress={onSignIn}
             isLoading={isSigningIn}
-            disabled={isAuthLoading}
+            disabled={isAuthLoading || !isSignedOut}
           />
         </View>
-      </PaperScreen>
+      </InvitePaper>
+    );
+  }
+
+  if (status === "loading") {
+    return (
+      <ScreenState
+        state="loading"
+        label={t("invite.labelLoading")}
+        spinnerAfterMs={SLOW_AFTER_MS}
+        onBack={onBack}
+        backLabel={t("open.back")}
+      />
     );
   }
 
@@ -192,7 +258,7 @@ const JoinInviteScreen = () => {
   }
 
   return (
-    <PaperScreen>
+    <InvitePaper afterDark={afterDark}>
       <TopBar
         tone="paper"
         title={refused ? refusedEdge : undefined}
@@ -201,7 +267,7 @@ const JoinInviteScreen = () => {
 
       <InviteBody>
         <EventInvite
-          dimmed={status !== "ready"}
+          dimmed={!!refused}
           title={named?.title ?? ""}
           leadName={!refused}
           from={publicInvite?.from}
@@ -211,13 +277,11 @@ const JoinInviteScreen = () => {
           stamp={
             refused ? (
               <Stamp title={refused.stamp} tone="pencil" size={refusalStampSize(width, height)} />
-            ) : status === "ready" ? (
+            ) : (
               <Stamp title={t("open.stamp")} subtitle={t("open.stampBy", { organizer: organizerName })} />
-            ) : undefined
+            )
           }
-          accessibilityLabel={
-            named ? t("invite.label", { title: named.title }) : refused ? refusedEdge : t("invite.labelLoading")
-          }
+          accessibilityLabel={named ? t("invite.label", { title: named.title }) : refusedEdge}
         />
 
         {refused ? (
@@ -259,12 +323,12 @@ const JoinInviteScreen = () => {
               title={isViewerInvite ? t("open.joinViewer") : t("open.joinParticipant")}
               forward
               onPress={onJoin}
-              isLoading={isJoining || status === "loading"}
+              isLoading={isJoining}
             />
           </>
         )}
       </View>
-    </PaperScreen>
+    </InvitePaper>
   );
 };
 
