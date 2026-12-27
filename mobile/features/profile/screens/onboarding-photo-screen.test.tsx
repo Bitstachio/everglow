@@ -1,3 +1,4 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import { savePendingInvite } from "@/lib/pending-invite";
 import "@/testing/photo-cropper-mock";
 import { renderWithI18n } from "@/testing/render";
@@ -125,6 +126,13 @@ test("says how to allow the camera when it was refused", async () => {
   );
 });
 
+test("large text stops growing before Skip covers the step", async () => {
+  await renderStep();
+  for (const words of ["Step 2 of 2", "Skip"]) {
+    expect(screen.getByText(words)).toHaveProp("maxFontSizeMultiplier", MaxTextScale.bar);
+  }
+});
+
 test("Skip goes straight to Home", async () => {
   const user = userEvent.setup();
   await renderStep();
@@ -138,4 +146,11 @@ test("Skip goes to the invite that brought them, when there is one", async () =>
   await renderStep();
   await user.press(screen.getByRole("button", { name: "Skip" }));
   expect(mockReplace).toHaveBeenCalledWith("/join/k8Qm2");
+});
+
+test("places the card and heading in a scroll view above the pinned actions", async () => {
+  await renderStep();
+  const scroll = screen.getByTestId("onboarding-photo-scroll");
+  expect(scroll).toContainElement(screen.getByRole("header", { name: "Add a face\nto the name." }));
+  expect(scroll).not.toContainElement(screen.getByRole("button", { name: "Take a photo" }));
 });

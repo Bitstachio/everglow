@@ -1,9 +1,11 @@
 import "../testing/native-mocks";
 import { colorTokens } from "@/theme/tokens";
 import { renderWithI18n } from "@/testing/render";
-import { screen, userEvent } from "@testing-library/react-native";
+import { screen, userEvent, within } from "@testing-library/react-native";
 import { useState } from "react";
 import { clampGalleryUploadedRange, DEFAULT_GALLERY_FILTERS, type GalleryFilters } from "../lib/gallery-filters";
+import { buildParticipant } from "../testing/fixtures";
+import type { EventParticipantResponseDto } from "../types";
 import { GalleryFiltersSheet } from "./gallery-filters-sheet";
 
 jest.mock("@/hooks/use-reduce-motion", () => ({ useReduceMotion: () => true }));
@@ -17,11 +19,13 @@ const Filters = ({
   galleryOpensAt = new Date(2026, 10, 3, 18).toISOString(),
   // The phone's own zone unless a test puts the event elsewhere.
   timezone = Intl.DateTimeFormat().resolvedOptions().timeZone,
+  participants = [],
 }: {
   from?: string | null;
   to?: string | null;
   galleryOpensAt?: string;
   timezone?: string;
+  participants?: EventParticipantResponseDto[];
 }) => {
   const [draft, setDraft] = useState<GalleryFilters>({
     ...DEFAULT_GALLERY_FILTERS,
@@ -32,7 +36,7 @@ const Filters = ({
     <GalleryFiltersSheet
       visible
       draft={draft}
-      participants={[]}
+      participants={participants}
       galleryOpensAt={galleryOpensAt}
       timezone={timezone}
       onClose={jest.fn()}
@@ -78,6 +82,17 @@ test("sets both ends of the range from the calendar, then applies them", async (
 
   await user.press(screen.getByRole("button", { name: "Apply" }));
   expect(onApply).toHaveBeenCalledWith({ addedByIds: [], uploadedFrom: "2026-11-05", uploadedTo: "2026-11-09" });
+});
+
+test("the date fields and the days react while pressed", async () => {
+  const reacts = expect.stringContaining("active:");
+  const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+  await renderWithI18n(<Filters />);
+
+  expect(from()).toHaveProp("className", reacts);
+  expect(to()).toHaveProp("className", reacts);
+  await user.press(from());
+  expect(screen.getByRole("button", { name: "Thu, 5 Nov" })).toHaveProp("className", reacts);
 });
 
 test("only the days from the gallery's opening to today can be picked", async () => {
@@ -162,11 +177,18 @@ test("tints both upload-date calendar icons with a real color token for native S
   }
 });
 
-test("enables nested scrolling for the Added by uploader list inside the sheet", async () => {
+test("Reset and Done stay in view under a long list of people", async () => {
+  const people = Array.from({ length: 30 }, (_, i) =>
+    buildParticipant({ userId: `user-${i}`, name: `Guest ${i}`, photoCount: 1 }),
+  );
   const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
-  await renderWithI18n(<Filters />);
-
+  await renderWithI18n(<Filters participants={people} />);
   await user.press(screen.getByRole("button", { name: /Added by/ }));
 
-  expect(screen.getByTestId("gallery-filters-uploaders")).toHaveProp("nestedScrollEnabled", true);
+  const body = within(screen.getByTestId("sheet-body"));
+  const footer = within(screen.getByTestId("sheet-footer"));
+  expect(body.getByRole("checkbox", { name: /Guest 29/ })).toBeOnTheScreen();
+  expect(footer.getByRole("button", { name: "Reset" })).toBeOnTheScreen();
+  await user.press(footer.getByRole("button", { name: "Done" }));
+  expect(screen.getByRole("button", { name: "Apply" })).toBeOnTheScreen();
 });

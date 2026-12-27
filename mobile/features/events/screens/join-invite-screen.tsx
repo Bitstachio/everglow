@@ -7,8 +7,9 @@ import { ScreenState } from "@/components/ui/screen-state";
 import { Stamp } from "@/components/ui/stamp";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import type { TFunction } from "i18next";
+import { type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, useWindowDimensions, View } from "react-native";
+import { ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { EventInvite } from "../components/event-invite";
 import { useJoinInviteScreen, type JoinRefusal } from "../hooks/use-join-invite-screen";
 
@@ -67,11 +68,19 @@ const refusalCopy = (
  */
 const refusalStampSize = (width: number, height: number) => Math.round(Math.min(width * 0.6, height * 0.3));
 
+/** The invite and what is said about it. With large text it scrolls, so the buttons below stay in view. */
+const InviteBody = ({ children }: { children: ReactNode }) => (
+  <ScrollView testID="invite-body" className="flex-1" contentContainerClassName="grow" alwaysBounceVertical={false}>
+    {children}
+  </ScrollView>
+);
+
 /**
  * 06.4–06.13 The invite someone opens before joining: whose event it is,
  * its date and how long its photos stay, or, returned and dimmed, why
  * it doesn't admit them. Signed out, it shows the name, host and day with the
- * two ways in, and is sealed (06.3) while those load or when they can't.
+ * two ways in, and is sealed (06.3) while those load or when they can't. An
+ * invite that doesn't work says so before anyone makes an account for it.
  */
 const JoinInviteScreen = () => {
   const { t } = useTranslation(["join", "common"]);
@@ -79,6 +88,7 @@ const JoinInviteScreen = () => {
   const {
     status,
     refusal,
+    isSignedOut,
     publicInvite,
     invite,
     organizer,
@@ -111,10 +121,8 @@ const JoinInviteScreen = () => {
   if (status === "signedOut") {
     return (
       <PaperScreen>
-        <View className="h-11 flex-row items-center px-5">
-          <Wordmark tone="paper" />
-        </View>
-        <View className="flex-1">
+        <TopBar tone="paper" left={<Wordmark tone="paper" />} />
+        <InviteBody>
           {publicInvite ? (
             <EventInvite
               {...publicInvite}
@@ -142,10 +150,11 @@ const JoinInviteScreen = () => {
                 {t("sealed.title")}
               </Display>
             )}
+            <Text className="mt-2 font-sans text-body text-paper-ink">{t("sealed.what")}</Text>
             <Text className="mt-2 font-sans text-body text-paper-ink-2">{t("sealed.body")}</Text>
           </View>
-        </View>
-        <View className="gap-2.5 px-5 pb-1">
+        </InviteBody>
+        <View className="gap-2.5 px-5 pb-footer">
           <Button
             tone="paper"
             title={t("sealed.createAccount")}
@@ -190,7 +199,7 @@ const JoinInviteScreen = () => {
         left={<BackButton accessibilityLabel={t("open.back")} onPress={onBack} tone="paper" />}
       />
 
-      <View className="flex-1">
+      <InviteBody>
         <EventInvite
           dimmed={status !== "ready"}
           title={named?.title ?? ""}
@@ -216,9 +225,9 @@ const JoinInviteScreen = () => {
             <Text className="font-display text-title-sheet text-paper-ink">{refused.message}</Text>
           </View>
         ) : null}
-      </View>
+      </InviteBody>
 
-      <View className="gap-2.5 px-5 pb-1">
+      <View className="gap-2.5 px-5 pb-footer">
         {refusal === "ORGANIZER_BLOCKED_BY_CALLER" ? (
           <>
             <Button
@@ -236,11 +245,11 @@ const JoinInviteScreen = () => {
               disabled={isJoining}
             />
           </>
+        ) : refusal && isSignedOut ? (
+          // Signed out, there are no events to go back to, and scanning needs an account.
+          <Button tone="paper" title={t("open.back")} variant="secondary" onPress={onBack} />
         ) : refusal === "NOT_VALID" ? (
           <Button tone="paper" title={t("refused.scanAnother")} variant="secondary" forward onPress={onScanAnother} />
-        ) : refusal && publicInvite ? (
-          // Signed out, there are no events to go back to.
-          <Button tone="paper" title={t("open.back")} variant="secondary" onPress={onBack} />
         ) : refusal ? (
           <Button tone="paper" title={t("open.backToEvents")} variant="secondary" onPress={onBackToEvents} />
         ) : (

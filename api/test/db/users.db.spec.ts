@@ -15,6 +15,7 @@ import { randomUUID } from "crypto";
 import { PrismaClient } from "generated/prisma/client";
 import { ApiException } from "src/common/errors/api.exception";
 import { UsersService } from "src/users/users.service";
+import { hashProviderSub } from "src/users/deleted-provider-sub";
 import { USERNAME_CHANGE_LIMIT } from "src/users/users.constants";
 
 const url = process.env.DB_TEST_DATABASE_URL;
@@ -160,6 +161,71 @@ describeDb("users against Postgres", () => {
       expect(await a.user.count({ where: { providerSub: sub } })).toBe(1);
     } finally {
       await Promise.all(clients.map((client) => client.$disconnect()));
+    }
+  });
+
+  it("still rejects a pre-deletion JWT after a social-login user re-registers with the same sub", async () => {
+    const sub = `${SUB_PREFIX}resignup-${randomUUID()}`;
+    const providerSubHash = hashProviderSub(sub);
+    const deletedAt = new Date(Date.now() - 10 * 60 * 1000);
+    const preDeletionIat = Math.floor(deletedAt.getTime() / 1000) - 60;
+    const postResignupIat = Math.floor(Date.now() / 1000) + 5;
+    const svc = serviceOn(a);
+
+    try {
+      await a.deletedProviderSub.create({
+        data: { providerSubHash, formerUserId: randomUUID(), deletedAt },
+      });
+
+      // Re-signup with a fresh token succeeds and provisions a new User row.
+      const recreated = await svc.resolveByProviderSub(sub, postResignupIat);
+      expect(recreated.providerSub).toBe(sub);
+
+      // A stale pre-deletion token must still be rejected on both app and dashboard lookups.
+      await expect(svc.resolveByProviderSub(sub, preDeletionIat)).rejects.toMatchObject({ code: "ACCOUNT_DELETED" });
+      await expect(svc.findByProviderSub(sub, preDeletionIat)).rejects.toMatchObject({ code: "ACCOUNT_DELETED" });
+
+      // Fresh token continues to work.
+      await expect(svc.resolveByProviderSub(sub, postResignupIat)).resolves.toMatchObject({ id: recreated.id });
+    } finally {
+      await a.deletedProviderSub.deleteMany({ where: { providerSubHash } });
+    }
+  });
+
+  it("does not overwrite a concurrent username change when saving a stale unchanged username", async () => {
+    const id = randomUUID();
+    const original = `u${id.slice(0, 8)}`;
+    const renamed = `${original}.new`;
+    await a.user.create({
+      data: { id, providerSub: `${SUB_PREFIX}${id}`, details: { create: { username: original, name: "Before" } } },
+    });
+    const b = newClient();
+    // Intercept after `getOnboardedById` reads `original` so `b` commits the rename before `a` writes.
+    let intercepted = false;
+    const delayed = a.$extends({
+      query: {
+        user: {
+          async findUnique({ args, query }) {
+            const result = await query(args);
+            if (!intercepted) {
+              intercepted = true;
+              await serviceOn(b).update(id, { username: renamed });
+            }
+            return result;
+          },
+        },
+      },
+    }) as unknown as PrismaClient;
+
+    try {
+      await serviceOn(delayed).update(id, { username: original, name: "After" });
+
+      const details = await a.userDetails.findUniqueOrThrow({ where: { userId: id } });
+      expect(details.name).toBe("After");
+      expect(details.username).toBe(renamed);
+      expect(await a.usernameChange.count({ where: { userId: id } })).toBe(1);
+    } finally {
+      await b.$disconnect();
     }
   });
 });

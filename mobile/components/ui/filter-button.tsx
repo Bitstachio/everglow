@@ -1,39 +1,39 @@
 import { AppIcon } from "@/components/ui/app-icon";
 import { EdgePrint } from "@/components/ui/edge-print";
+import { IconButton } from "@/components/ui/icon-button";
+import { MaxTextScale } from "@/constants/text-scale";
 import { colorTokens } from "@/theme/tokens";
 import { Funnel } from "phosphor-react-native";
-import { Pressable } from "react-native";
 
 type FilterButtonProps = {
+  /** The word beside the funnel while a filter is on: "On". */
   label: string;
   onPress: () => void;
-  /** Defaults to `label`. Keep this stable (e.g. "Filter") when the visible label adds "· On". */
-  accessibilityLabel?: string;
+  /** What the button is for, the same whether a filter is on or not: "Filter". */
+  accessibilityLabel: string;
   active?: boolean;
   testID?: string;
 };
 
-/** Bordered funnel control that opens a filter sheet. Active when a filter is applied. */
-export const FilterButton = ({
-  label,
-  onPress,
-  accessibilityLabel = label,
-  active = false,
-  testID,
-}: FilterButtonProps) => (
-  <Pressable
+/**
+ * Opens a filter sheet: a funnel in a box. While a filter is on, the funnel is
+ * filled and the label shows, or things would seem to be missing.
+ */
+export const FilterButton = ({ label, onPress, accessibilityLabel, active = false, testID }: FilterButtonProps) => (
+  <IconButton
+    shape="box"
     testID={testID}
-    accessibilityRole="button"
     accessibilityLabel={accessibilityLabel}
     accessibilityState={{ selected: active }}
-    hitSlop={8}
     onPress={onPress}
-    className={[
-      "h-9 flex-row items-center gap-1.5 rounded-paper border px-3 active:bg-sheet",
-      active ? "border-text" : "border-outline-soft",
-    ].join(" ")}
+    className={active ? "border-text" : ""}
   >
-    <AppIcon icon={Funnel} size="xs" color={active ? colorTokens.text : colorTokens.edge} />
-    <EdgePrint tone={active ? "text" : "edge"}>{label}</EdgePrint>
-  </Pressable>
+    <AppIcon icon={Funnel} size="xs" weight={active ? "fill" : "regular"} color={colorTokens.text} />
+    {active ? (
+      // No larger than a title it may stand beside.
+      <EdgePrint tone="text" maxFontSizeMultiplier={MaxTextScale.titleRow}>
+        {label}
+      </EdgePrint>
+    ) : null}
+  </IconButton>
 );

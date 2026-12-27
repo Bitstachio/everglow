@@ -55,12 +55,13 @@ describeDb("the caller lookup against Postgres", () => {
   it("finds the account of a token in one query, with what the guard refuses on", async () => {
     const id = await createUser(client, SUB_PREFIX);
     const suspendedAt = new Date("2026-06-10T12:00:00.000Z");
-    const { providerSub } = await client.user.update({ where: { id }, data: { suspendedAt } });
+    const { providerSub, createdAt } = await client.user.update({ where: { id }, data: { suspendedAt } });
     const none = {} as never;
     const users = new UsersService(client as never, none, none, none, none, none, quietLogger() as never);
+    const issuedAfterCreate = Math.ceil(createdAt.getTime() / 1000) + 1;
 
     queries = 0;
-    await expect(users.resolveByProviderSub(providerSub)).resolves.toMatchObject({
+    await expect(users.resolveByProviderSub(providerSub, issuedAfterCreate)).resolves.toMatchObject({
       id,
       suspendedAt,
       deletionStartedAt: null,

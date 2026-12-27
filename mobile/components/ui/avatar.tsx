@@ -66,7 +66,10 @@ export const Avatar = ({ userId, name, uri, size = "md" }: AvatarProps) => {
           onError={onError}
         />
       ) : (
-        <Text className={`${classes.text} font-display text-text`}>{getInitial(name)}</Text>
+        // Part of the picture, which doesn't grow with the phone's text size.
+        <Text allowFontScaling={false} className={`${classes.text} font-display text-text`}>
+          {getInitial(name)}
+        </Text>
       )}
     </View>
   );

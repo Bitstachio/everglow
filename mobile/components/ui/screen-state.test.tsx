@@ -10,6 +10,21 @@ test("loading is a spinner with a spoken label, Loading by default, printed unde
   expect(screen.getByLabelText("Loading settings")).toBeOnTheScreen();
 });
 
+test("the way out stays the same button when loading fails, so a tap in between still counts", async () => {
+  const onBack = jest.fn();
+  await render(<ScreenState state="loading" onBack={onBack} />);
+  const button = screen.getByRole("button", { name: "Back" });
+  await screen.rerender(<ScreenState state="error" message="Failed" onRetry={jest.fn()} onBack={onBack} />);
+  expect(screen.getByRole("button", { name: "Back" })).toBe(button);
+});
+
+test("a page that closes with an X has it while loading and after a failure", async () => {
+  await render(<ScreenState state="loading" closes onBack={jest.fn()} />);
+  expect(screen.getByRole("button", { name: "Close" })).toBeOnTheScreen();
+  await screen.rerender(<ScreenState state="error" message="Failed" onRetry={jest.fn()} closes onBack={jest.fn()} />);
+  expect(screen.getByRole("button", { name: "Close" })).toBeOnTheScreen();
+});
+
 test("a failed load says what failed and retries in place", async () => {
   const onRetry = jest.fn();
   const onBack = jest.fn();

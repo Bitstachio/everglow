@@ -1,5 +1,7 @@
 {
   "menu": "Event menu",
+  "menuToCheck_one": "Event menu, {{count}} report to check",
+  "menuToCheck_other": "Event menu, {{count}} reports to check",
   "sub": {
     "until": "Photos kept until {{when}}",
     "upcoming": "Opens {{opens}} · photos until {{when}}",
@@ -37,7 +39,7 @@
     "invite": "Invite",
     "inviteLabel": "Invite",
     "addPhotos": "Add photos",
-    "preparing": "Uploading…",
+    "preparing": "Getting photos…",
     "lockedLabel": "Adding photos opens {{when}}",
     "onHold": "On hold",
     "onHoldLabel": "Event on hold",
@@ -68,8 +70,7 @@
   },
   "freeUp": {
     "title": "Delete photos to free up space?",
-    "body": "This event is full, and only deleting photos frees up space. Deleted photos are gone for everyone.",
-    "select": "Select photos"
+    "body": "This event is full, and only deleting photos frees up space. Deleted photos are gone for everyone."
   },
   "closed": {
     "top": "Closed {{date}}",
@@ -77,7 +78,8 @@
     "edge": "{{range}}",
     "edgeCut": "{{range}} · ended early",
     "edgeNeverOpened": "Set for {{date}} · never opened",
-    "whoWasThere": "Who was there"
+    "whoWasThere": "Who was there",
+    "photosRemoved": "Photos are removed when an event closes."
   },
   "notice": {
     "reviewEdge": "Under review",
@@ -105,14 +107,23 @@
     "cover": "Cover",
     "coverChange": "Change",
     "coverAdd": "Add",
+    "coverUploading": "Uploading",
+    "coverRemoving": "Removing",
     "editCover": {
       "menuTitle": "Cover",
       "remove": "Remove the cover",
       "updateFailed": "Couldn’t change the cover",
       "removeFailed": "Couldn’t remove the cover",
+      "updateFailedAway": "Couldn’t change the cover of {{title}}",
+      "removeFailedAway": "Couldn’t remove the cover of {{title}}",
+      "updateUnconfirmed": "We couldn’t confirm the cover was changed",
+      "removeUnconfirmed": "We couldn’t confirm the cover was removed",
+      "updateUnconfirmedAway": "We couldn’t confirm the cover of {{title}} was changed",
+      "removeUnconfirmedAway": "We couldn’t confirm the cover of {{title}} was removed",
+      "unconfirmedBody": "Check your connection, then look at the cover again.",
       "rateLimitedTitle": "Too many cover changes"
     },
-    "note": "Note for guests",
+    "note": "Description",
     "noteAdd": "Add",
     "when": "When",
     "duration": "Duration",
@@ -141,11 +152,13 @@
       "edge_one": "Closed {{date}} · {{count}} person",
       "edge_other": "Closed {{date}} · {{count}} people",
       "title": "Delete the event?",
-      "body_one": "The name, dates and people go too. The photos were already removed when it closed.",
-      "body_other": "The name, dates and people go too, for all {{count}} people. The photos were already removed when it closed.",
-      "bodyNeverOpened_one": "The name, dates and people go too.",
-      "bodyNeverOpened_other": "The name, dates and people go too, for all {{count}} people.",
-      "confirm": "Delete {{title}}",
+      "body_one": "The event disappears. Its photos were already removed when it closed.",
+      "body_other": "The event disappears for all {{count}} people. Its photos were already removed when it closed.",
+      "bodyPhotosLeft_one": "The event disappears, and its photos are removed.",
+      "bodyPhotosLeft_other": "The event disappears for all {{count}} people, and its photos are removed.",
+      "bodyNeverOpened_one": "The event disappears.",
+      "bodyNeverOpened_other": "The event disappears for all {{count}} people.",
+      "confirm": "Delete the event",
       "cancel": "Keep it",
       "failed": "Couldn’t delete the event. Try again."
     },
@@ -159,16 +172,14 @@
       "failed": "Couldn’t update the name. Try again."
     },
     "editNote": {
-      "title": "Note for guests",
-      "label": "A line for guests · optional",
+      "title": "Description",
       "placeholder": "Bring a jacket, we’re on the roof",
-      "a11y": "Note for guests, optional",
+      "a11y": "Description, optional",
       "hint": "Leave it blank to remove it.",
       "tooLong": "255 characters at most",
-      "failed": "Couldn’t update the note. Try again."
+      "failed": "Couldn’t update the description. Try again."
     },
     "editWhen": {
-      "edge": "When it happens",
       "move": "Move to {{day}}",
       "opensNow": "It opens right away. The date and duration can’t change after that.",
       "people_one": "{{count}} person will see the new date.",
@@ -177,9 +188,7 @@
     },
     "editDuration": {
       "heading": "Duration",
-      "unit": "days",
-      "failed": "Couldn’t change the duration. Try again.",
-      "removed": "Photos kept until <value>{{closes}}</value>"
+      "failed": "Couldn’t change the duration. Try again."
     }
   },
   "leave": {
@@ -272,6 +281,7 @@
     "menuA11y": "Photo actions",
     "shareAction": "Share",
     "moreAction": "More ⋯",
+    "deleteAction": "Delete",
     "deleteOwn": "Delete for everyone",
     "deleteOther": "Delete {{name}}’s photo",
     "deleteDeleted": "Delete this photo",
@@ -289,11 +299,16 @@
     "savedSome": "{{saved}} of {{total}} saved. The rest didn’t save; try again.",
     "saveFailed": "Didn’t save. Try again.",
     "localStorage": "Couldn’t keep these photos on this phone. Free up some space, then retry.",
-    "didntTake": "Didn’t take. Try again.",
     "gone_one": "That photo was deleted.",
     "gone_other": "Those photos were deleted.",
     "cut": "Event ended early",
     "removed": "{{name}} is off the event."
+  },
+  "gone": {
+    "edge": "Not available",
+    "title": "You can’t open this event",
+    "body": "It was deleted, or you’re not in it.",
+    "back": "Back to your events"
   },
   "loadFailed": "Couldn’t load this event",
   "refresh": {
@@ -309,7 +324,7 @@
       "offline": "{{count}} didn’t take · offline",
       "waitingOffline": "{{count}} waiting · offline",
       "didntTake": "{{count}} didn’t take",
-      "noRoom": "{{count}} didn’t fit · the event is full",
+      "noRoom": "{{count}} didn’t fit · event full",
       "closed": "{{count}} didn’t make it · event closed",
       "cantAdd": "{{count}} can’t be added"
     },
@@ -373,8 +388,8 @@
     "edge": "Closed {{when}}",
     "title_one": "{{count}} photo didn’t make it.",
     "title_other": "{{count}} photos didn’t make it.",
-    "body_one": "The event closed while they were sending. The other one got in before it did.",
-    "body_other": "The event closed while they were sending. The other {{count}} got in before it did.",
+    "body_one": "The event closed while it was sending.",
+    "body_other": "The event closed while they were sending.",
     "bodyNone_one": "The event closed before it was sent.",
     "bodyNone_other": "The event closed before they were sent.",
     "ok": "Ok"
@@ -386,7 +401,7 @@
     "sectionLabel_other": "Gallery, {{count}} photos",
     "filter": {
       "label": "Filter",
-      "on": "Filter · On",
+      "on": "On",
       "sheetTitle": "Filter photos",
       "dismiss": "Dismiss filters",
       "addedBy": "Added by",
@@ -428,14 +443,15 @@
     "shareLeftOut_other": "{{count}} photos were deleted and left out.",
     "loadFailed": "Couldn’t load the photos. Try again.",
     "all": "All",
-    "marked": "{{count}} marked · {{mine}} yours",
-    "markedOrganizer": "{{count}} marked · organizer",
+    "selected": "{{count}} selected",
     "saveCount": "Save {{count}}",
     "deleteCount": "Delete {{count}}",
     "deleteTitle_one": "Delete this photo for everyone?",
     "deleteTitle_other": "Delete {{count}} photos for everyone?",
     "deleteBody_one": "Only this photo is removed. Everyone in the event stops seeing it. This can’t be undone.",
     "deleteBody_other": "Only these photos are removed. Everyone in the event stops seeing them. This can’t be undone.",
+    "deleteOthersStay_one": "You can only delete your own. The other one stays.",
+    "deleteOthersStay_other": "You can only delete your own. The other {{count}} stay.",
     "deleted_one": "Photo deleted.",
     "deleted_other": "{{count}} photos deleted.",
     "deleteFailed_one": "One photo couldn’t be deleted. Try again.",
@@ -450,9 +466,10 @@
     "stop": "Stop",
     "stopLabel": "Stop saving or sharing",
     "dismissUnsaved": "Dismiss unsaved photos",
-    "mark": "Mark",
-    "unmark": "Unmark",
-    "markHint": "Use actions to mark it.",
+    "select": "Select",
+    "selectPhotos": "Select photos",
+    "deselect": "Deselect",
+    "optionsHint": "Use actions to save, share or select it.",
     "saveTitle_one": "Save this photo?",
     "saveTitle_other": "Save {{count}} photos?"
   }

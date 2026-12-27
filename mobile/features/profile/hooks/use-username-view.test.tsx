@@ -59,10 +59,9 @@ test("a name that went while it was being saved is taken, whatever the check sai
 });
 
 test("a check that failed says so, not that the name is taken", async () => {
-  expect(await viewOf("ada", {})).toEqual({
-    kind: "notice",
-    message: "Couldn’t check that one. Keep typing to try again.",
-  });
+  const retry = jest.fn();
+  const { result } = await renderHook(() => useUsernameView("ada", answer({ retry })));
+  expect(result.current.view).toEqual({ kind: "checkFailed", onRetry: retry });
 });
 
 test("a reserved name counts as taken, with the free ones it came with", async () => {

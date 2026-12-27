@@ -1,6 +1,5 @@
 import { useAuth } from "@/context/auth-context";
-import { useEventOpenReportsQuery } from "@/features/moderation/api/queries";
-import { groupOpenReports, toCheckCount } from "@/features/moderation/lib/report-groups";
+import { useOrganizerReports } from "@/features/moderation/hooks/use-organizer-reports";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useMyLimitsQuery } from "@/features/profile/api/queries";
 import { getErrorMessage } from "@/lib/api/errors";
@@ -10,8 +9,10 @@ import { calendarDayIn } from "@/lib/time-zone";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useWindowDimensions } from "react-native";
 import { useUpdateEventMutation } from "../api/mutations";
 import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
+import { deleteWaitsFor } from "../lib/delete-event";
 import { calendarDateString, galleryWindow, isSameDay, parseEventDate, startOfDay } from "../lib/new-event";
 import { formatEventDay } from "../lib/event-clock";
 import { closedOn, inviteCount, inviteState } from "../lib/invite-status";
@@ -29,6 +30,7 @@ const ENVELOPE_COUNT_KEYS = [
 
 /** Roll settings for upcoming and open galleries. */
 export const useEventSettingsScreen = () => {
+  const { height: windowHeight } = useWindowDimensions();
   const { t } = useTranslation(["event", "create", "common"]);
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -43,11 +45,11 @@ export const useEventSettingsScreen = () => {
   const [deleteVisible, setDeleteVisible] = useState(false);
   const deleteEvent = useDeleteEvent(event, { onDeleted: () => setDeleteVisible(false) });
   const isEventDeleted = deleteEvent.isDeleted;
-  const cover = useChangeEventCover(eventId ?? "", Boolean(event?.coverUrl));
+  const cover = useChangeEventCover(eventId ?? "", event?.title ?? "", Boolean(event?.coverUrl));
   const role = event ? memberRole(event) : "viewer";
   const isOrganizer = role === "organizer";
   const isLoading = eventQuery.isLoading;
-  const reportsQuery = useEventOpenReportsQuery(eventId, isOrganizer && event?.status !== "SUSPENDED");
+  const reports = useOrganizerReports(event);
 
   const loadFailure = useLoadFailure(eventQuery, event !== null || isEventDeleted());
 
@@ -102,31 +104,34 @@ export const useEventSettingsScreen = () => {
       : t("event:settings.invitesActive", { count });
   })();
 
-  // The API deletes an event only once it has closed (EVENT_STILL_ACTIVE), with no
-  // open reports (EVENT_HAS_OPEN_REPORTS) and not under review (EVENT_UNDER_REVIEW).
-  // Delete says the first of those that holds instead of asking the API. Closing hands
-  // every open report to Everglow, so often there is nothing left to check here.
-  const openReports = groupOpenReports(reportsQuery.data ?? [], event?.usage.members ?? 0);
-  const toCheck = toCheckCount(openReports);
+  // The API deletes an event only once it has closed (EVENT_STILL_ACTIVE). Delete says
+  // what it still waits for instead of asking the API.
+  const deleteWaits = event ? deleteWaitsFor(event, reports.groups) : null;
   const openDelete = () => {
     deleteEvent.reset();
     setDeleteVisible(true);
   };
-  const deleteRow: { value?: string; disabled?: boolean; onPress?: () => void } = !isClosed
+  // `ready`: a tap asks to delete, instead of the row saying what it waits for.
+  const deleteRow: {
+    ready?: boolean;
+    value?: string;
+    needsYou?: boolean;
+    disabled?: boolean;
+    onPress?: () => void;
+  } = !isClosed
     ? { value: t("event:settings.deleteAfter"), disabled: true }
-    : openReports.length > 0
+    : deleteWaits
       ? {
-          value:
-            toCheck > 0
-              ? t("event:settings.deleteReports", { count: toCheck })
-              : t("event:settings.deleteWithEverglow"),
-          onPress: () => {
-            if (eventId) router.navigate({ pathname: "/events/[id]/reports", params: { id: eventId } });
-          },
+          value: deleteWaits.reason,
+          needsYou: deleteWaits.needsYou,
+          disabled: !deleteWaits.opensReports,
+          onPress: deleteWaits.opensReports
+            ? () => {
+                if (eventId) router.navigate({ pathname: "/events/[id]/reports", params: { id: eventId } });
+              }
+            : undefined,
         }
-      : event?.status === "UNDER_REVIEW"
-        ? { value: t("event:settings.deleteUnderReview"), disabled: true }
-        : { onPress: openDelete };
+      : { ready: true, onPress: openDelete };
 
   // The calendar counts in the event's days: today is the day it is there.
   const now = calendarDayIn(new Date(), event?.timezone);
@@ -190,13 +195,6 @@ export const useEventSettingsScreen = () => {
     setFilmVisible(true);
   };
 
-  const filmNames = t("create:duration.names", { returnObjects: true }) as Record<string, string | undefined>;
-  const filmOptions = (event?.galleryWindowOptions ?? []).map((days) => {
-    const name = filmNames[String(days)] ?? t("create:duration.days", { count: days });
-    return { days, name, accessibilityLabel: t("create:duration.a11y", { name, count: days }) };
-  });
-  const filmPreview = galleryWindow(eventDate, filmDraft, now);
-
   const saveFilm = async () => {
     if (!eventId || filmSaving || filmDraft == null) return;
     if (filmDraft === filmDays) {
@@ -216,7 +214,7 @@ export const useEventSettingsScreen = () => {
     setFilmSaving(false);
   };
 
-  // Name and note for guests: each a short text in a sheet over the index.
+  // Name and description: each a short text in a sheet over the index.
   const [textSheet, setTextSheet] = useState<EventTextField | null>(null);
   const closeTextSheet = () => setTextSheet(null);
   const nameForm = useEditEventTextForm({
@@ -267,16 +265,21 @@ export const useEventSettingsScreen = () => {
     title: event?.title ?? "",
     subtitle,
     nameValue: event?.title ?? "",
-    coverValue: event?.coverUrl ? t("event:settings.coverChange") : t("event:settings.coverAdd"),
+    coverValue: cover.busy
+      ? t(cover.busy === "uploading" ? "event:settings.coverUploading" : "event:settings.coverRemoving")
+      : event?.coverUrl
+        ? t("event:settings.coverChange")
+        : t("event:settings.coverAdd"),
     noteValue: note || t("event:settings.noteAdd"),
+    hasNote: Boolean(note),
     whenValue: scheduleLocked ? t("event:settings.locked", { value: whenValue }) : whenValue,
     filmValue: scheduleLocked ? t("event:settings.locked", { value: filmValue }) : filmValue,
     storageValue: t("event:settings.storageUsed", { used: storage.used, limit: storage.limit }),
     invitesValue,
     onBack: () => router.back(),
     onOpenName: () => openTextSheet("title", nameForm),
-    onOpenCover: cover.handleChangeCover,
-    isUpdatingCover: cover.isUpdatingCover,
+    /** Nothing to press while the cover uploads or is removed; the row says which. */
+    onOpenCover: cover.busy ? undefined : cover.handleChangeCover,
     coverCrop: cover.coverCrop,
     onOpenNote: () => openTextSheet("description", noteForm),
     onOpenWhen: canOpenWhen ? openWhen : undefined,
@@ -305,13 +308,16 @@ export const useEventSettingsScreen = () => {
       placeholder: t("event:settings.editName.placeholder"),
       accessibilityLabel: t("event:settings.editName.a11y"),
       saveLabel: t("common:actions.save"),
+      maxLines: 2,
       autoCapitalize: "sentences" as const,
     },
     note: {
       ...textSheetProps("description", noteForm),
       testID: "edit-note-sheet",
       title: t("event:settings.editNote.title"),
-      label: t("event:settings.editNote.label"),
+      // On a short phone the keyboard leaves room for fewer lines above Save.
+      maxLines: windowHeight < 700 ? 3 : 5,
+      lineBreaks: true,
       hint: t("event:settings.editNote.hint"),
       placeholder: t("event:settings.editNote.placeholder"),
       accessibilityLabel: t("event:settings.editNote.a11y"),
@@ -323,11 +329,11 @@ export const useEventSettingsScreen = () => {
         if (whenSaving) return;
         setWhenVisible(false);
       },
-      edge: t("event:settings.editWhen.edge"),
+      edge: t("create:when.edge"),
       day: eventDate,
       earliest: now,
       latest,
-      windowFor: (day: Date) => galleryWindow(day, filmDays, now),
+      closesAt: (day: Date) => galleryWindow(day, filmDays, now).closesAt,
       // An event moved to its today opens as it is saved, and its schedule locks (docs/event-quotas.md).
       opensNow: (day: Date) => isSameDay(day, now),
       people: othersOnEvent > 0 ? t("event:settings.editWhen.people", { count: othersOnEvent }) : null,
@@ -345,11 +351,10 @@ export const useEventSettingsScreen = () => {
         setFilmVisible(false);
       },
       heading: t("event:settings.editDuration.heading"),
-      unit: t("event:settings.editDuration.unit"),
-      options: filmOptions,
+      options: event?.galleryWindowOptions ?? [],
       selected: filmDraft,
       onSelect: setFilmDraft,
-      closes: filmPreview.closesAt ? formatDate(filmPreview.closesAt) : null,
+      closesAfter: (days: number) => galleryWindow(eventDate, days, now).closesAt,
       error: filmError,
       saveLabel: t("common:actions.save"),
       onSave: () => {

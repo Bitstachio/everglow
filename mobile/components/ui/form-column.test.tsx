@@ -5,6 +5,9 @@ import { FormColumn } from "./form-column";
 
 const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo").mockImplementation(() => {});
 
+// The mocked ScrollView has no content to measure in.
+jest.mocked(ScrollView.prototype as unknown as { getInnerViewRef: jest.Mock }).getInnerViewRef.mockReturnValue({});
+
 /** A focused field whose place in the column the phone reports as given. */
 const focusField = ({ y, height }: { y: number; height: number }) =>
   jest.spyOn(TextInput.State, "currentlyFocusedInput").mockReturnValue({

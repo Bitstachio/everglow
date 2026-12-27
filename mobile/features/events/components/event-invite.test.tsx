@@ -69,3 +69,15 @@ test("without onSelect, or sealed, there are no boxes", async () => {
   expect(screen.queryByRole("radio")).not.toBeOnTheScreen();
   expect(screen.queryByText("they add photos too", { includeHiddenElements: true })).not.toBeOnTheScreen();
 });
+
+test.each([
+  { where: "an organizer's own invite", leadName: false },
+  { where: "an invite someone opens", leadName: true },
+])("$where has room for a long event name and a long host name", async ({ leadName }) => {
+  const title = "Sofia & Jonas’ wedding weekend in Lisbon and Sintra";
+  await renderWithI18n(
+    <EventInvite {...roll} title={title} from="Alexandria Montgomery-Fitzgerald" leadName={leadName} />,
+  );
+  expect(screen.getByText(title)).toHaveProp("numberOfLines", 3);
+  expect(screen.getByText("Alexandria Montgomery-Fitzgerald")).toHaveProp("numberOfLines", 2);
+});

@@ -1,3 +1,4 @@
+import { NavigationBar } from "expo-navigation-bar";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
@@ -32,6 +33,7 @@ const RootLayout = () => (
           <NotificationsProvider />
           {/* Before the screens: the last one mounted wins, and paper asks for a dark one. */}
           <StatusBar style="light" />
+          <NavigationBar style="light" />
           <RootNavigator />
         </AppThemeProvider>
       </AuthProvider>

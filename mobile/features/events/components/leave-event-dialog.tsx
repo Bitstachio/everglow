@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { OptionRow } from "@/components/ui/option-row";
 import { DialogCard } from "@/components/ui/dialog-card";
+import { MaxTextScale } from "@/constants/text-scale";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import type { InviteState } from "../lib/invite-status";
@@ -51,7 +52,19 @@ export const LeaveEventDialog = ({
     <DialogCard
       edge={asks ? t("leave.edge", { title: rollTitle }) : undefined}
       title={asks ? t("leave.photosTitle", { count: frameCount }) : t("leave.title", { title: rollTitle })}
+      titleMaxScale={MaxTextScale.bigName}
       body={asks ? undefined : after}
+      actions={
+        <>
+          {error ? (
+            <Text accessibilityRole="alert" className="font-sans text-body text-pencil">
+              {error}
+            </Text>
+          ) : null}
+          <Button title={t("leave.confirm")} variant="danger" onPress={onConfirm} isLoading={isLeaving} />
+          <Button title={t("leave.cancel")} variant="secondary" onPress={onStay} disabled={isLeaving} />
+        </>
+      }
     >
       {asks ? (
         // As drawn (13.2): the choices sit right under the title, and the line about coming back has room below.
@@ -72,16 +85,9 @@ export const LeaveEventDialog = ({
               onPress={() => onChoose("DELETE")}
             />
           </View>
-          <Text className="mb-2 mt-3 font-sans text-body text-text-2">{after}</Text>
+          <Text className="mt-3 font-sans text-body text-text-2">{after}</Text>
         </View>
       ) : null}
-      {error ? (
-        <Text accessibilityRole="alert" className="font-sans text-body text-pencil">
-          {error}
-        </Text>
-      ) : null}
-      <Button title={t("leave.confirm")} variant="danger" onPress={onConfirm} isLoading={isLeaving} />
-      <Button title={t("leave.cancel")} variant="secondary" onPress={onStay} disabled={isLeaving} />
     </DialogCard>
   );
 };

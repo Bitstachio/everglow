@@ -231,6 +231,39 @@ test("a pinch zooms the current frame and disables paging", async () => {
   expect(input.onMove).not.toHaveBeenCalled();
 });
 
+test("a zoomed photo stops at its own edges, not at the screen's", async () => {
+  await renderPager(props());
+  const { width } = Dimensions.get("window");
+  const height = 600;
+  await fireEvent(screen.getByTestId("photo-viewer-pager"), "layout", { nativeEvent: { layout: { width, height } } });
+  // Twice as wide as it is tall.
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "load", {
+    nativeEvent: { source: { width: 4000, height: 2000 } },
+  });
+  const moved = () => {
+    const { transform } = getAnimatedStyle(screen.getByTestId("photo-page-photo-1"));
+    return Object.assign({}, ...(transform as object[])) as { translateX: number; translateY: number; scale: number };
+  };
+  const scale = 2.5;
+  const limitY = Math.max(0, ((width / 2) * scale - height) / 2);
+  await act(async () => {
+    fireGestureHandler(getByGestureTestId("photo-viewer-double-tap"), [
+      { state: State.BEGAN, x: width / 2, y: 20 },
+      { state: State.ACTIVE, x: width / 2, y: 20 },
+      { state: State.END, x: width / 2, y: 20 },
+    ]);
+    jest.advanceTimersByTime(1000);
+  });
+  expect(moved()).toEqual({ translateX: 0, translateY: expect.closeTo(limitY, 1), scale });
+
+  await drag({ translationX: 5000, translationY: -5000 });
+  expect(moved()).toEqual({
+    translateX: expect.closeTo((width * scale - width) / 2, 1),
+    translateY: expect.closeTo(-limitY, 1),
+    scale,
+  });
+});
+
 test("dragging the photo down closes the viewer; a short drag springs back", async () => {
   const input = props();
   await renderPager(input);
@@ -822,12 +855,16 @@ test("Android close does not wait for the iOS-only dismissal event", async () =>
 
 test("changing photos clears a closing menu's deferred action", async () => {
   const input = props();
+  input.isOwn = false;
+  input.frame = { ...input.frame!, by: "Grace" };
+  input.frames = [input.frame];
   input.canDelete = true;
+  input.onReport = jest.fn();
   const view = await render(<PhotoViewer {...input} />);
   const user = userEvent.setup();
   await user.press(screen.getByRole("button", { name: "More" }));
   await user.press(
-    within(screen.getByTestId("photo-menu-dialog")).getByRole("button", { name: "Delete for everyone" }),
+    within(screen.getByTestId("photo-menu-dialog")).getByRole("button", { name: "Delete Grace’s photo" }),
   );
   const second = { ...input.frame!, photo: buildPhoto({ id: "photo-2" }), by: "Leila" };
   await view.rerender(
@@ -850,6 +887,7 @@ test("a frame kept by a deleted account is signed as one, not as an unknown phot
   const input = props();
   input.isOwn = false;
   input.canDelete = true;
+  input.onReport = jest.fn();
   input.frame = { ...input.frame!, photo: buildPhoto({ addedById: null }), by: null, deleted: true };
   input.frames = [input.frame];
   await render(<PhotoViewer {...input} />);
@@ -867,7 +905,14 @@ test("the uploader's portrait sits in the header next to their name", async () =
   input.frame = {
     ...input.frame!,
     by: "Grace",
-    uploader: { userId: "user-2", name: "Grace Lee", avatarUrl: "https://img/grace", username: "grace" },
+    uploader: {
+      userId: "user-2",
+      name: "Grace Lee",
+      avatarUrl: "https://img/grace",
+      username: "grace",
+      accessLevel: "PARTICIPANT",
+      isBlockedByCaller: false,
+    },
   };
   input.frames = [input.frame];
   input.isOwn = false;
@@ -889,6 +934,17 @@ test("hides More when the sheet would have no actions", async () => {
   expect(screen.getByRole("button", { name: "Save to Photos" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Share" })).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "More" })).not.toBeOnTheScreen();
+});
+
+test("on your own photo Delete takes More's place, since the menu would hold nothing else", async () => {
+  const input = props();
+  input.canDelete = true;
+  await render(<PhotoViewer {...input} />);
+  expect(screen.queryByRole("button", { name: "More" })).not.toBeOnTheScreen();
+  const remove = screen.getByRole("button", { name: "Delete for everyone" });
+  expect(remove).toHaveTextContent("Delete");
+  await userEvent.setup().press(remove);
+  expect(input.onDelete).toHaveBeenCalledTimes(1);
 });
 
 test("tells when a photo was added on the event's clock, without naming the place", async () => {

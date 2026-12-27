@@ -1,11 +1,11 @@
-import "../testing/native-mocks";
+import { mockSafeAreaInsets } from "../testing/native-mocks";
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { render, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 // eslint-disable-next-line no-restricted-imports
 import { Alert } from "react-native";
 import EventPeopleScreen from "./event-people-screen";
-import { buildEvent, buildParticipant } from "../testing/fixtures";
+import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
 import { pressTwice } from "@/testing/press-twice";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
 
@@ -28,6 +28,7 @@ jest.mock("@/lib/api/generated", () => ({
 }));
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: { id: "user-1" } }) }));
 jest.mock("expo-router", () => ({
+  router: { dismissTo: jest.fn() },
   useRouter: () => ({ back: mockBack, push: jest.fn(), replace: jest.fn() }),
   useLocalSearchParams: () => ({ id: "event-1" }),
 }));
@@ -44,6 +45,7 @@ const grace = buildParticipant({
 const clients: QueryClient[] = [];
 
 beforeEach(() => {
+  mockSafeAreaInsets.mockReset();
   mockFindOne.mockReset();
   mockGetParticipants.mockReset();
   mockUpdateAccess.mockReset();
@@ -92,18 +94,89 @@ test("making someone an organizer is one sheet: pick Organizer, read its warning
   expect(screen.queryByRole("header", { name: "Make them an organizer?" })).not.toBeOnTheScreen();
 });
 
-test("blocking says that an organizer still sees the other's photos, not that both still do", async () => {
+test.each([
+  { state: "open", event: { galleryState: "OPEN" }, photoCount: 8, meta: "Participant · 8 photos" },
+  { state: "closed", event: { galleryState: "CLOSED" }, photoCount: 0, meta: "Participant" },
+  { state: "suspended", event: { status: "SUSPENDED" }, photoCount: 0, meta: "Participant" },
+] as const)("a person's sheet in an event that is $state says $meta", async ({ event, photoCount, meta }) => {
+  mockFindOne.mockResolvedValue({ data: { data: buildEvent(event) } });
+  mockGetParticipants.mockResolvedValue({ data: { data: [organizer, { ...grace, photoCount }] } });
+  await renderScreen();
+  await userEvent.setup().press(await screen.findByRole("button", { name: /Grace Hopper/ }));
+
+  expect(within(screen.getByTestId("person-menu")).getByText(meta)).toBeOnTheScreen();
+  expect(screen.queryByText(/0 photos/)).not.toBeOnTheScreen();
+});
+
+test.each([
+  { who: "a participant", accessLevel: "PARTICIPANT", photoCount: 0, meta: "Participant" },
+  { who: "an organizer", accessLevel: "ORGANIZER", photoCount: 8, meta: "Participant · 8 photos" },
+] as const)("to $who, the sheet of someone they blocked says $meta", async ({ accessLevel, photoCount, meta }) => {
+  mockFindOne.mockResolvedValue({ data: { data: buildEvent({ galleryState: "OPEN", accessLevel }) } });
+  mockGetParticipants.mockResolvedValue({
+    data: { data: [organizer, { ...grace, isBlockedByCaller: true, photoCount }] },
+  });
+  await renderScreen();
+  await userEvent.setup().press(await screen.findByRole("button", { name: /Grace Hopper/ }));
+
+  expect(within(screen.getByTestId("person-menu")).getByText(meta)).toBeOnTheScreen();
+});
+
+test.each([
+  { who: "neither", you: "PARTICIPANT", they: "PARTICIPANT", title: "You won’t see each other’s photos." },
+  { who: "only you", you: "ORGANIZER", they: "PARTICIPANT", title: "They won’t see your photos." },
+  { who: "only they", you: "PARTICIPANT", they: "ORGANIZER", title: "You won’t see their photos." },
+  { who: "both", you: "ORGANIZER", they: "ORGANIZER", title: "You’ll still see each other’s photos here." },
+] as const)("blocking says what is true when $who organize the event", async ({ you, they, title }) => {
+  mockFindOne.mockResolvedValue({ data: { data: buildEvent({ galleryState: "OPEN", accessLevel: you }) } });
+  mockGetParticipants.mockResolvedValue({ data: { data: [organizer, { ...grace, accessLevel: they }] } });
   await renderScreen();
   const user = userEvent.setup();
   await user.press(await screen.findByRole("button", { name: /Grace Hopper/ }));
-  await user.press(await screen.findByRole("button", { name: "Block" }));
+  const block = await screen.findByRole("button", { name: "Block" });
+  // It works, so it isn't gray.
+  expect(within(block).getByText("Block")).toHaveProp("className", expect.not.stringContaining("text-edge"));
+  await user.press(block);
 
-  expect(screen.getByRole("header", { name: "You won’t see each other’s photos." })).toBeOnTheScreen();
+  expect(screen.getByRole("header", { name: title })).toBeOnTheScreen();
   expect(
     screen.getByText(
       "They aren’t told. In an event one of you organizes, the organizer still sees the other’s photos.",
     ),
   ).toBeOnTheScreen();
+});
+
+test.each([
+  { state: "a closed event", event: { galleryState: "CLOSED" }, title: "You won’t see each other’s photos." },
+  { state: "a suspended event", event: { status: "SUSPENDED" }, title: "You won’t see each other’s photos." },
+  {
+    state: "an upcoming event",
+    event: { galleryState: "UPCOMING" },
+    title: "You’ll still see each other’s photos here.",
+  },
+] as const)("blocking another organizer says what is true in $state", async ({ event, title }) => {
+  mockFindOne.mockResolvedValue({ data: { data: buildEvent({ accessLevel: "ORGANIZER", ...event }) } });
+  mockGetParticipants.mockResolvedValue({ data: { data: [organizer, { ...grace, accessLevel: "ORGANIZER" }] } });
+  await renderScreen();
+  const user = userEvent.setup();
+  await user.press(await screen.findByRole("button", { name: /Grace Hopper/ }));
+  await user.press(await screen.findByRole("button", { name: "Block" }));
+  expect(screen.getByRole("header", { name: title })).toBeOnTheScreen();
+});
+
+test.each([
+  { label: "blocking", action: /^Block/ },
+  { label: "removing", action: /^Remove/ },
+])("cancelling $label closes the sheet instead of returning to the person menu", async ({ action }) => {
+  await renderScreen();
+  const user = userEvent.setup();
+  await user.press(await screen.findByRole("button", { name: /Grace Hopper/ }));
+  await user.press(await screen.findByRole("button", { name: action }));
+  await user.press(await screen.findByRole("button", { name: "Cancel" }));
+
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeOnTheScreen());
+  expect(screen.queryByRole("button", { name: "Change role" })).not.toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: /^Report/ })).not.toBeOnTheScreen();
 });
 
 test("a role change refused because you're no longer an organizer takes the organizer's actions away", async () => {
@@ -160,6 +233,19 @@ test.each([
   expect(Alert.alert).not.toHaveBeenCalled();
 });
 
+test("places the notice above the bottom safe area inset", async () => {
+  mockSafeAreaInsets.mockReturnValue({ top: 0, bottom: 48, left: 0, right: 0 });
+  mockBlock.mockReset().mockResolvedValue({ data: {} });
+  await renderScreen();
+  const user = userEvent.setup();
+  await user.press(await screen.findByRole("button", { name: /Grace Hopper/ }));
+  await user.press(await screen.findByRole("button", { name: /^Block/ }));
+  await user.press(screen.getAllByRole("button", { name: /^Block/ }).at(-1)!);
+
+  const noticeText = await screen.findByText("Grace Hopper is blocked");
+  expect(noticeText.parent?.parent).toHaveStyle({ bottom: 48 + 24 });
+});
+
 test("an organizer can Invite while the gallery is open", async () => {
   await renderScreen();
   expect(await screen.findByRole("button", { name: "Invite" })).toBeOnTheScreen();
@@ -213,6 +299,22 @@ test("People offline say you're offline, and Back leaves", async () => {
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
+test("there is a way back while people load", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  clients.push(client);
+  mockFindOne.mockReturnValue(new Promise(() => {}));
+  mockGetParticipants.mockReturnValue(new Promise(() => {}));
+  await render(
+    <QueryClientProvider client={client}>
+      <EventPeopleScreen />
+    </QueryClientProvider>,
+  );
+
+  expect(screen.getByTestId("screen-state-loading")).toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
+  expect(mockBack).toHaveBeenCalledTimes(1);
+});
+
 describe("two taps that land together ask the API once", () => {
   const pending = new Promise(() => {});
   const openPerson = async () => {
@@ -252,4 +354,64 @@ describe("two taps that land together ask the API once", () => {
     await openPerson();
     await sentOnce(mockUnblock, await screen.findByRole("button", { name: /^Unblock/ }));
   });
+
+  test("unblocking closes the action sheet right away", async () => {
+    let finish: () => void = () => undefined;
+    mockGetParticipants.mockResolvedValue({ data: { data: [organizer, { ...grace, isBlockedByCaller: true }] } });
+    mockUnblock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ data: undefined });
+        }),
+    );
+    const user = await openPerson();
+    await user.press(await screen.findByRole("button", { name: /^Unblock/ }));
+
+    await waitFor(() => expect(screen.queryByTestId("person-menu")).not.toBeOnTheScreen());
+    finish();
+    expect(await screen.findByText("Grace Hopper is unblocked")).toBeOnTheScreen();
+  });
+});
+
+test("a second person can be unblocked while the first is still being unblocked", async () => {
+  const alan = buildParticipant({ userId: "user-3", name: "Alan Turing", username: "alan", accessLevel: "VIEWER" });
+  const blocked = [grace, alan].map((person) => ({ ...person, isBlockedByCaller: true }));
+  mockGetParticipants.mockResolvedValue({ data: { data: [organizer, ...blocked] } });
+  const answers = { "user-2": deferred<object>(), "user-3": deferred<object>() };
+  mockUnblock
+    .mockReset()
+    .mockImplementation(({ path }: { path: { userId: keyof typeof answers } }) => answers[path.userId].promise);
+  await renderScreen();
+  const user = userEvent.setup();
+  const unblock = async (name: RegExp) => {
+    await user.press(await screen.findByRole("button", { name }));
+    await user.press(await screen.findByRole("button", { name: /^Unblock/ }));
+    await waitFor(() => expect(screen.queryByTestId("person-menu")).not.toBeOnTheScreen());
+  };
+
+  await unblock(/Grace Hopper/);
+  await unblock(/Alan Turing/);
+  // Grace once more, before the answer: her request is already on its way.
+  await unblock(/Grace Hopper/);
+  expect(mockUnblock.mock.calls.map(([{ path }]) => path.userId)).toEqual(["user-2", "user-3"]);
+
+  // Each answer is told, also the first one, which another request came after.
+  answers["user-2"].reject(createConnectionError(new Error("Network request failed")));
+  await waitFor(() => expect(Alert.alert).toHaveBeenCalledTimes(1));
+  answers["user-3"].resolve({});
+  expect(await screen.findByText("Alan Turing is unblocked")).toBeOnTheScreen();
+
+  // Grace's failed, so she can be tried again.
+  mockUnblock.mockResolvedValue({});
+  await unblock(/Grace Hopper/);
+  expect(await screen.findByText("Grace Hopper is unblocked")).toBeOnTheScreen();
+});
+
+test("an event they're not in any more says so, without a Try again that can't help", async () => {
+  mockFindOne.mockRejectedValue(createApiError("Forbidden", { status: 403 }));
+  await renderScreen();
+
+  expect(await screen.findByRole("header", { name: "You can’t open this event" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Back to your events" })).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
 });

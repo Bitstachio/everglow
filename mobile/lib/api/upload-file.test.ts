@@ -1,5 +1,5 @@
 import { isApiError } from "./errors";
-import { uploadFile } from "./upload-file";
+import { PUT_TIMEOUT_MS, uploadFile } from "./upload-file";
 
 const originalFetch = globalThis.fetch;
 const fetchMock = jest.fn();
@@ -57,7 +57,8 @@ test("treats 412 as an earlier attempt having landed the bytes, so confirm can g
   await expect(uploadFile({ uri: "file://avatar.jpg", contentType: "image/jpeg", mint })).resolves.toBe(slot);
 });
 
-test("reports the storage status when the PUT is refused", async () => {
+test("a refusal by storage reads as a sentence, with the status only for the log and callers", async () => {
+  const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
   fetchMock.mockResolvedValueOnce({ blob: async () => new Blob(["x"]) }).mockResolvedValueOnce({
     ok: false,
     status: 403,
@@ -67,6 +68,35 @@ test("reports the storage status when the PUT is refused", async () => {
   const error = await uploadFile({ uri: "file://avatar.jpg", contentType: "image/jpeg", mint }).catch((e) => e);
 
   expect(isApiError(error)).toBe(true);
-  expect(error.message).toBe("Upload to storage failed (403)");
+  expect(error.message).toBe("Something went wrong. Try again.");
+  expect(warn).toHaveBeenCalledWith("image.upload.refused", { status: 403 });
+  warn.mockRestore();
   expect(error.status).toBe(403);
+});
+
+test("gives up on a PUT that never answers, and leaves no timer behind one that does", async () => {
+  jest.useFakeTimers();
+  try {
+    const mint = jest.fn(async () => ({ uploadUrl: "https://upload.example.com/avatar", expiresAt: future() }));
+    const send = () => uploadFile({ uri: "file://avatar.jpg", contentType: "image/jpeg", mint });
+    const file = { blob: async () => new Blob(["x"]) };
+    fetchMock.mockResolvedValueOnce(file).mockResolvedValueOnce({ ok: true });
+    await send();
+    expect(jest.getTimerCount()).toBe(0);
+
+    fetchMock
+      .mockResolvedValueOnce(file)
+      .mockImplementationOnce(
+        (_url, { signal }: { signal: AbortSignal }) =>
+          new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(new Error("aborted")))),
+      );
+    const failed = jest.fn();
+    void send().catch(failed);
+    await jest.advanceTimersByTimeAsync(PUT_TIMEOUT_MS - 1);
+    expect(failed).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1);
+    expect(failed).toHaveBeenCalledTimes(1);
+  } finally {
+    jest.useRealTimers();
+  }
 });

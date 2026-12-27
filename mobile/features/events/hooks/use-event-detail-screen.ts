@@ -11,11 +11,12 @@ import { usePullRefresh } from "@/hooks/use-pull-refresh";
 import { useWhenInFront } from "@/hooks/use-when-in-front";
 import { openLegalPage } from "@/lib/website";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLeaveEventMutation } from "../api/mutations";
 import { useDeleteEvent } from "./use-delete-event";
 import { useEventParticipantsQuery, useEventQuery, useListedEvent } from "../api/queries";
+import { deleteWaitsFor } from "../lib/delete-event";
 import { closedOn, inviteState } from "../lib/invite-status";
 import { asksAboutPhotos, leaveMenuState } from "../lib/leave-event";
 import { handOverLeftEvent } from "../lib/left-event";
@@ -29,11 +30,14 @@ import {
   hasOpened,
   memberRole,
   eventStage,
+  photosGone,
   galleryPhotos,
   sameNumbersTotal,
   type EventSheet,
+  type GalleryPhoto,
   type PhotoNumbering,
 } from "../lib/event-page";
+import { photoActions, type PhotoOption } from "../lib/photo-options";
 import { eventWithoutPhotos, participantsWithoutPhotos, without } from "../lib/photo-deletes";
 import { hasClosed, eventPhotoCount, toEventPhotos } from "../lib/events";
 import { readLastVisit, writeLastVisit } from "../lib/event-visits";
@@ -50,8 +54,7 @@ import { eventStorageLeftBytes } from "../utils";
 import { useAddPhotos } from "./use-add-photos";
 import { useArrivalNote } from "./use-arrival-note";
 import { useBlockMutation } from "@/features/moderation/api/mutations";
-import { useEventOpenReportsQuery } from "@/features/moderation/api/queries";
-import { groupOpenReports, toCheckCount } from "@/features/moderation/lib/report-groups";
+import { useOrganizerReports } from "@/features/moderation/hooks/use-organizer-reports";
 
 /** What the roll's page shows, read from its three queries. */
 type EventOnScreen = {
@@ -61,7 +64,7 @@ type EventOnScreen = {
 };
 
 /** Whose frame owner is about to be blocked from the viewer (10.11). */
-type BlockTarget = { userId: string; name: string };
+type BlockTarget = { userId: string; name: string; theyOrganize: boolean };
 
 /** How a report hands back to the roll: `reported` once sent (10.4), `resume` to reopen the frame it left. */
 const REPORTED = ["frame", "person", "roll"] as const;
@@ -129,6 +132,7 @@ export const useEventDetailScreen = () => {
     event?.timezone,
   );
   const participantsQuery = useEventParticipantsQuery(eventId, !leavingEventPreview);
+  const reports = useOrganizerReports(event, { enabled: !leavingEventPreview });
 
   const leaveEventMutation = useLeaveEventMutation();
   const whenInFront = useWhenInFront();
@@ -255,6 +259,7 @@ export const useEventDetailScreen = () => {
     const [refreshed] = await Promise.all([
       eventQuery.refetch(),
       participantsQuery.refetch(),
+      reports.refresh(),
       ...(hasPhotos ? [photosQuery.refetch()] : []),
     ]);
     askAgainForBlankImages();
@@ -468,24 +473,37 @@ export const useEventDetailScreen = () => {
     setBlockError(null);
   };
 
-  // 12.1: organizers see how many reports wait for them in the roll's menu. A
-  // suspended roll is read-only (EVENT_SUSPENDED), so it has no Reports row.
-  const canReviewReports = role === "organizer" && event?.status !== "SUSPENDED";
-  const reportsQuery = useEventOpenReportsQuery(eventId, canReviewReports && !leavingEventPreview);
-  const reportsToCheck = canReviewReports
-    ? toCheckCount(groupOpenReports(reportsQuery.data ?? [], event?.usage.members ?? 0))
-    : 0;
-
   const openFrame = gallery.openFrame;
-  const ownsOpenFrame = !!openFrame && !!user && openFrame.photo.addedById === user.id;
-  // Only someone still on the event can be blocked from their frame: a leaver
-  // has no name to show, and a block needs an event in common. Someone already
-  // blocked only shows up on an event you organize, and Unblock is in People.
-  const openFrameOwner =
-    openFrame && !ownsOpenFrame
-      ? participants.find((participant) => participant.userId === openFrame.photo.addedById)
-      : undefined;
-  const blockableFrameOwner = openFrameOwner && !openFrameOwner.isBlockedByCaller ? openFrameOwner : null;
+  const openFrameActions = openFrame && photoActions(openFrame, gallery.rights);
+
+  const reportFrame = (frame: GalleryPhoto) => openReport({ photoId: frame.photo.id });
+  const askToBlockOwner = ({ uploader }: GalleryPhoto) => {
+    if (!uploader) return;
+    setBlockError(null);
+    setBlockTarget({
+      userId: uploader.userId,
+      name: uploader.name || t("people.unknown"),
+      theyOrganize: uploader.accessLevel === "ORGANIZER",
+    });
+  };
+
+  // What each option on a photo in the grid does, from a screen reader's actions.
+  // Read when one is chosen, so every tile keeps the handler it has.
+  const photoOptions = useRef<Record<PhotoOption, (frame: GalleryPhoto) => void> | null>(null);
+  useLayoutEffect(() => {
+    photoOptions.current = {
+      save: gallery.onSaveFrame,
+      share: gallery.onShareFrame,
+      select: gallery.onSelectFrame,
+      report: reportFrame,
+      block: askToBlockOwner,
+      delete: gallery.onDeleteFrame,
+    };
+  });
+  const onPhotoOption = useCallback(
+    (option: PhotoOption, frame: GalleryPhoto) => photoOptions.current?.[option](frame),
+    [],
+  );
 
   const organizerCount = participants.filter((participant) => participant.accessLevel === "ORGANIZER").length;
   const leaveState = leaveMenuState({ role, organizerCount, memberCount: participants.length });
@@ -542,7 +560,20 @@ export const useEventDetailScreen = () => {
     leaveCountsAsYours,
     leaveError,
     blockTarget,
-    viewerBlocking: blockTarget ? { name: blockTarget.name, busy: blockMutation.isPending, error: blockError } : null,
+    openFrameActions,
+    onSaveOpenFrame: () => openFrame && gallery.onSaveFrame(openFrame),
+    onShareOpenFrame: () => openFrame && gallery.onShareFrame(openFrame),
+    onDeleteOpenFrame: () => openFrame && gallery.onDeleteFrame(openFrame),
+    blocking: blockTarget
+      ? {
+          name: blockTarget.name,
+          youOrganize: role === "organizer",
+          theyOrganize: blockTarget.theyOrganize,
+          photosGone: event !== null && photosGone(event),
+          busy: blockMutation.isPending,
+          error: blockError,
+        }
+      : null,
     appliedFilters,
     filterActive: filtersActive,
     filtersOpen,
@@ -606,13 +637,14 @@ export const useEventDetailScreen = () => {
     // Only an organizer's closed roll can be deleted; Leave is separate (see leaveMenuState).
     canDeleteEvent: role === "organizer" && event?.galleryState === "CLOSED" && event.status !== "SUSPENDED",
     canLeave: leaveState !== "hidden",
+    deleteWaits: event ? deleteWaitsFor(event, reports.groups) : null,
     onDeleteEvent: () => {
       deleteEvent.reset();
       setSheet("deleteEvent");
     },
     deleteEventDialog: deleteEvent.slip,
-    canReviewReports,
-    reportsToCheck,
+    canReviewReports: reports.canReview,
+    reportsToCheck: reports.toCheck,
     onOpenReports: () => {
       closeSheet();
       if (eventId) router.navigate({ pathname: "/events/[id]/reports", params: { id: eventId } });
@@ -620,21 +652,9 @@ export const useEventDetailScreen = () => {
     // 10.6: anyone but an organizer can report the roll from its menu.
     onReportEvent: () => reportAfterSheet({}),
     // 10.1: someone else's frame, from the frame menu (09.3, 09.4). The viewer is closed by then.
-    onReportFrame:
-      openFrame && !ownsOpenFrame
-        ? () => {
-            openReport({ photoId: openFrame.photo.id, number: String(openFrame.number) });
-          }
-        : undefined,
-    onBlockFrameOwner: blockableFrameOwner
-      ? () => {
-          setBlockError(null);
-          setBlockTarget({
-            userId: blockableFrameOwner.userId,
-            name: blockableFrameOwner.name || t("people.unknown"),
-          });
-        }
-      : undefined,
+    onReportFrame: openFrame && openFrameActions?.canReport ? () => reportFrame(openFrame) : undefined,
+    onBlockFrameOwner: openFrame && openFrameActions?.canBlock ? () => askToBlockOwner(openFrame) : undefined,
+    onPhotoOption,
     onCancelBlock,
     onConfirmBlock,
     onOpenRules: () => void openLegalPage("terms"),
