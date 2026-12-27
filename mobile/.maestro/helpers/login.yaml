@@ -54,14 +54,23 @@ appId: ${APP_ID}
 # iOS sometimes offers to save the password, and its sheet covers the app. It can
 # take half a minute, so wait for whichever comes first.
 - extendedWaitUntil:
-    visible: "Not Now|Your profile"
+    visible: "Not Now|Your profile|Your name"
     timeout: 60000
 - runFlow:
     when:
       visible: "Not Now"
     commands:
       - tapOn: "Not Now"
-# Seeded staging users skip onboarding and land on Events.
+# An account with a profile lands on Events. One without, on a new database or a
+# new Auth0 tenant, lands on sign-up; that makes its profile, once.
+- extendedWaitUntil:
+    visible: "Your profile|Your name"
+    timeout: 60000
+- runFlow:
+    when:
+      visible:
+        id: "onboarding-name"
+    file: sign-up.yaml
 - extendedWaitUntil:
     visible:
       id: "events-profile-button"
