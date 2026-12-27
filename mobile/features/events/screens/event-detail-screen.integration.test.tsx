@@ -3774,6 +3774,38 @@ describe("holding a photo", () => {
     else expect(preview()).not.toBeOnTheScreen();
   });
 
+  test("the page under it doesn't scroll until it is closed", async () => {
+    const { user } = await holdFirst();
+    const page = () => screen.getByTestId("event-gallery", { includeHiddenElements: true });
+    expect(page()).toHaveProp("scrollEnabled", false);
+    await user.press(option("Dismiss"));
+    await gone();
+    expect(page()).toHaveProp("scrollEnabled", true);
+  });
+
+  test("a photo that is still uploading has none", async () => {
+    mockCreateUploadUrls.mockImplementation(mintSlotPerFile());
+    mockUploadAsync.mockReturnValue(deferred<unknown>().promise);
+    pickPhotos(1);
+    await renderScreen({ photos: [] });
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Add photos" }));
+    await user.longPress(await screen.findByLabelText("Photo 1, uploading"));
+    expect(preview()).not.toBeOnTheScreen();
+  });
+
+  test.each([
+    { who: "an organizer", me: "user-1", deletes: ["Delete Grace Hopper’s photo"] },
+    { who: "a viewer", me: "user-3", deletes: [] },
+  ])("a photo with a report waiting offers $who the same as any other", async ({ me, deletes }) => {
+    mockUser = { id: me };
+    if (me === "user-1") mockReports = [{ id: "report-1", photoId: "theirs", status: "OPEN", queue: "ORGANIZERS" }];
+    await holdFirst();
+    if (me === "user-1")
+      expect(screen.getByLabelText(/1 report to check/, { includeHiddenElements: true })).toBeOnTheScreen();
+    expect(options()).toEqual(["Save to Photos", "Share", "Select", "Report this photo", "Block Grace", ...deletes]);
+  });
+
   test("letting go keeps it open, and over an option chooses nothing", async () => {
     await holdFirst();
     // The end of a touch that began on the photo's tile.
