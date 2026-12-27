@@ -1,3 +1,4 @@
+import { cn } from "@/lib/cn";
 import { type ReactNode } from "react";
 import { Pressable, Text, View, type PressableProps } from "react-native";
 
@@ -49,19 +50,17 @@ export const Chip = ({
       accessibilityState={{ selected, disabled: isDisabled }}
       disabled={isDisabled}
       hitSlop={4}
-      className={[
-        "h-11 flex-row items-center justify-center gap-2 rounded-paper active:opacity-60",
+      className={cn(
+        "min-h-11 flex-row items-center justify-center gap-2 rounded-paper py-2 active:opacity-60",
         variant === "soft" ? "px-3" : "px-4",
         surface,
-        isDisabled ? "opacity-50" : "",
+        isDisabled && "opacity-50",
         className,
-      ]
-        .filter(Boolean)
-        .join(" ")}
+      )}
       {...props}
     >
       {icon ? <View className="items-center justify-center">{icon}</View> : null}
-      <Text numberOfLines={1} className={`font-mono-semibold text-text-button uppercase ${labelInk}`}>
+      <Text numberOfLines={1} className={cn("font-mono-semibold text-text-button uppercase", labelInk)}>
         {label}
       </Text>
     </Pressable>
