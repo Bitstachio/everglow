@@ -172,15 +172,10 @@ export const useEventPeopleScreen = () => {
     onUnblockPerson: () => {
       if (!person || !unblocking.start()) return;
       const name = person.name || t("event:people.unknown");
+      closeSheet();
       unblockMutation.mutate(person.userId, {
-        onSuccess: () => {
-          closeSheet();
-          showNotice(t("report:menu.unblocked", { name }));
-        },
-        onError: (error) => {
-          closeSheet();
-          Alert.alert(getErrorMessage(error));
-        },
+        onSuccess: () => showNotice(t("report:menu.unblocked", { name })),
+        onError: (error) => Alert.alert(getErrorMessage(error)),
         onSettled: unblocking.finish,
       });
     },
