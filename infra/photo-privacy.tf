@@ -206,9 +206,8 @@ resource "aws_sns_topic_subscription" "security_alerts_email" {
 # under its name is CreateFunction. The SQS mapping invokes the unqualified
 # function, so versions and aliases cannot swap the code it runs.
 #
-# The roles allowed to read photos (each image processor's, and each hosted
-# API's task role) count the same way: who can assume them and what they may
-# do. A Copilot deploy that changes the task role's policies alerts too.
+# Each image processor's role, which may read photos, counts the same way: who
+# can assume it and what it may do.
 #
 # So do the IAM users the API signs in as. Whoever holds a user's access key
 # reads photos as the API, which the read alert lets through, so a new key is
@@ -246,7 +245,7 @@ resource "aws_cloudwatch_event_rule" "privacy_controls_changed" {
             "UpdateAssumeRolePolicy", "PutRolePolicy", "DeleteRolePolicy", "AttachRolePolicy", "DetachRolePolicy",
             "PutRolePermissionsBoundary", "DeleteRolePermissionsBoundary",
           ]
-          requestParameters = { roleName = flatten([for photos in local.photo_storage : photos.trusted_role_names]) }
+          requestParameters = { roleName = [for photos in local.photo_storage : photos.image_processor_role_name] }
         },
         {
           eventSource = ["iam.amazonaws.com"]
