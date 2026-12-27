@@ -194,6 +194,17 @@ describe("content taller than the sheet may be", () => {
     expect(screen.getByTestId("sheet-body")).toHaveProp("scrollEnabled", false);
     expect(bodyDrags()).toBe(true);
   });
+
+  // Otherwise Android moves the content to another view each time this changes, and a text field in it loses the keyboard.
+  test("the sheet holds its content itself, whether the content fits or scrolls", async () => {
+    await renderBody(400);
+    const body = screen.getByTestId("sheet-body");
+    for (const content of [400, 700, 400]) {
+      await fireEvent(body, "contentSizeChange", 358, content);
+      expect(bodyDrags()).toBe(content === 400);
+      expect(screen.getByTestId("sheet-surface")).toHaveProp("collapsable", false);
+    }
+  });
 });
 
 describe("the footer", () => {
