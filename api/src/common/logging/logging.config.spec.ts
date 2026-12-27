@@ -1,11 +1,13 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "http";
 import { Writable } from "stream";
 import type { ConfigService } from "@nestjs/config";
+import { Management, ManagementError, ManagementTimeoutError } from "auth0";
 import { pinoHttp, type Options } from "pino-http";
 import request from "supertest";
 import { recordErrorLogFields } from "./error-log-fields";
 import { buildLoggerConfig } from "./logging.config";
 import { inviteTokenHash } from "./redact-url";
+import { hashProviderSub } from "../../users/deleted-provider-sub";
 
 type LogLine = Record<string, unknown> & { level: number; res?: { statusCode: number } };
 
@@ -55,6 +57,19 @@ const completedRequest = async (
   await new Promise((resolve) => setImmediate(resolve));
   server.close();
   return { lines, responseRequestId: response.headers["x-request-id"] };
+};
+
+const logError = (err: Error, fields: Record<string, unknown> = {}, message = "auth0 getUser failed"): LogLine[] => {
+  const lines: LogLine[] = [];
+  const stream = new Writable({
+    write(chunk: Buffer, _encoding, done) {
+      lines.push(JSON.parse(chunk.toString()) as LogLine);
+      done();
+    },
+  });
+  const { pinoHttp: options } = buildLoggerConfig(configWith({ NODE_ENV: "production" }));
+  pinoHttp(options as Options, stream).logger.error({ err, ...fields }, message);
+  return lines;
 };
 
 const ok = (res: ServerResponse) => {
@@ -194,6 +209,125 @@ describe("buildLoggerConfig", () => {
         "Invalid `prisma.user.update()` invocation: " +
         "Argument `username`: Invalid value provided. Expected String, provided Int.",
       stack: expect.stringContaining("logging.config.spec.ts") as string,
+    });
+  });
+
+  describe("Auth0 management errors", () => {
+    const subject = "auth0|logging-test-subject";
+    const url = `https://tenant.example/api/v2/users/${encodeURIComponent(subject)}`;
+    const token = "logging-test-token";
+    const header = "logging-test-cookie";
+    const body = {
+      statusCode: 403,
+      error: "Forbidden",
+      message: "Insufficient scope, expected read:users",
+      errorCode: "insufficient_scope",
+      user_id: subject,
+      access_token: token,
+      request: { url, headers: { cookie: header } },
+    };
+    const rawResponse = {
+      url,
+      headers: new Headers({ "set-cookie": header, authorization: `Bearer ${token}` }),
+      status: 403,
+      statusText: "Forbidden",
+      redirected: false,
+      type: "basic" as const,
+    };
+
+    it.each([
+      ["getUser", () => new ManagementError({ statusCode: 403, body, rawResponse })],
+      ["deleteUser", () => new Management.ForbiddenError(body, rawResponse)],
+    ])("keeps the reason for %s without the SDK's response payload", (operation, makeError) => {
+      const refused = makeError();
+      const message = refused.message;
+      const lines = logError(refused, { providerSubHash: hashProviderSub(subject) }, `auth0 ${operation} failed`);
+
+      expect(lines[0]).toMatchObject({ providerSubHash: hashProviderSub(subject), msg: `auth0 ${operation} failed` });
+      expect(lines[0].err).toEqual({
+        stack: expect.stringContaining("logging.config.spec.ts") as string,
+        type: refused.constructor.name,
+        statusCode: 403,
+        message: body.message,
+        error: "Forbidden",
+        errorCode: "insufficient_scope",
+      });
+      for (const value of [subject, encodeURIComponent(subject), url, token, header]) {
+        expect(JSON.stringify(lines)).not.toContain(value);
+      }
+      expect(refused.message).toBe(message);
+      expect(refused.body).toBe(body);
+      expect(refused.rawResponse).toBe(rawResponse);
+    });
+
+    it("drops cause text while keeping the stack frames", () => {
+      const cause = new Error(`Request ${url} failed: Bearer ${token}`, { cause: new Error(header) });
+      const refused = new ManagementError({ statusCode: 403, body, rawResponse, cause });
+      const lines = logError(refused);
+
+      expect(lines[0].err).toEqual({
+        type: "ManagementError",
+        statusCode: 403,
+        message: body.message,
+        error: "Forbidden",
+        errorCode: "insufficient_scope",
+        stack: expect.stringContaining("logging.config.spec.ts") as string,
+      });
+      for (const value of [subject, encodeURIComponent(subject), url, token, header]) {
+        expect(JSON.stringify(lines)).not.toContain(value);
+      }
+    });
+
+    it.each([
+      [
+        "failed fetch",
+        new ManagementError({
+          message: "fetch failed",
+          cause: new TypeError("fetch failed", {
+            cause: Object.assign(new Error(`connect ECONNREFUSED ${url}`), { code: "ECONNREFUSED" }),
+          }),
+        }),
+        "ECONNREFUSED",
+      ],
+      ["SDK timer", new ManagementError({ message: JSON.stringify("timeout"), cause: "timeout" }), "timeout"],
+      [
+        "SDK timeout error",
+        new ManagementTimeoutError(`Timeout exceeded when calling GET ${url}.`, {
+          cause: new DOMException(`Aborted ${subject}`, "AbortError"),
+        }),
+        "timeout",
+      ],
+    ])("keeps only the transport reason for a %s", (_case, refused, message) => {
+      const lines = logError(refused);
+
+      expect(lines[0].err).toEqual({
+        type: refused.constructor.name,
+        message,
+        stack: expect.stringContaining("logging.config.spec.ts") as string,
+      });
+      for (const value of [subject, encodeURIComponent(subject), url, "fetch failed", "Timeout exceeded", "Aborted"]) {
+        expect(JSON.stringify(lines)).not.toContain(value);
+      }
+    });
+
+    it("uses only the status line when the body has no message", () => {
+      const refused = new ManagementError({
+        statusCode: 502,
+        message: `Request ${url} failed`,
+        body: { user_id: subject, access_token: token },
+        rawResponse,
+      });
+      const lines = logError(refused);
+
+      expect(lines[0].err).toEqual({
+        type: "ManagementError",
+        statusCode: 502,
+        message: "Status code: 502",
+        stack: expect.stringContaining("logging.config.spec.ts") as string,
+      });
+      for (const value of [subject, encodeURIComponent(subject), url, token, header, "Body:"]) {
+        expect(JSON.stringify(lines)).not.toContain(value);
+      }
     });
   });
 
