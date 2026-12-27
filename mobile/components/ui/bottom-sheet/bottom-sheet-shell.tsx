@@ -170,6 +170,9 @@ export const BottomSheetShell = ({
         >
           <View
             testID="sheet-surface"
+            // Android: without it this view holds its content only while it has the drag handlers. Once the content
+            // scrolls it would hand the text field to the view above, which closes the keyboard.
+            collapsable={false}
             pointerEvents={waitsToSettle && !atRest ? "box-only" : "auto"}
             onLayout={({ nativeEvent }) => {
               surfaceHeight.current = nativeEvent.layout.height;

@@ -1,4 +1,5 @@
 import { MaxTextScale } from "@/constants/text-scale";
+import { titleRoom } from "@/lib/title-room";
 import { type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { SheetFooter } from "./bottom-sheet/sheet-footer";
@@ -29,6 +30,7 @@ export const DialogCard = ({ edge, title, titleMaxScale, body, children, actions
       accessibilityRole="header"
       maxFontSizeMultiplier={titleMaxScale}
       className="font-display text-title-slip text-text"
+      style={titleRoom()}
     >
       {title}
     </Text>
