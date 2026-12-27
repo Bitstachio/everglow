@@ -39,6 +39,13 @@ const envSchema = z
     // Production turns debug logging off and never serves Swagger, so a typo must not boot as "not production".
     // Left unset, it still means development (local runs).
     NODE_ENV: z.preprocess(emptyToUndefined, z.enum(["development", "production", "test"]).optional()),
+    // Which deployment this is, for the `env` on every log line. NODE_ENV can't say: staging runs as production too.
+    APP_ENV: z.preprocess(emptyToUndefined, z.enum(["development", "staging", "production"]).optional()),
+  })
+  // Without it, a deployed copy's logs couldn't be told from another environment's, so it must not boot.
+  .refine((env) => env.NODE_ENV !== "production" || env.APP_ENV !== undefined, {
+    path: ["APP_ENV"],
+    message: "must be development, staging or production when NODE_ENV is production",
   })
   // The two clients open different routes, so one id for both would open /admin to every phone.
   .refine((env) => env.AUTH0_ADMIN_CLIENT_ID !== env.AUTH0_NATIVE_CLIENT_ID, {
@@ -60,6 +67,7 @@ export const parseEnv = (raw: Record<string, unknown>): Env => {
     AWS_ACCESS_KEY_ID: raw.AWS_ACCESS_KEY_ID,
     AWS_SECRET_ACCESS_KEY: raw.AWS_SECRET_ACCESS_KEY,
     NODE_ENV: raw.NODE_ENV,
+    APP_ENV: raw.APP_ENV,
   });
 
   if (!result.success) {

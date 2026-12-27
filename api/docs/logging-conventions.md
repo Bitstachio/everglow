@@ -35,6 +35,9 @@ them** in controllers or services:
   `nestjs-pino` stores the request logger in `AsyncLocalStorage`, **any log you emit during a request (even from
   a singleton service) automatically carries that `reqId`.** This is how one user's journey is reconstructed
   across layers. You never pass it manually.
+- **Which service and deployment.** Every line carries `service` and `env`. `env` is `APP_ENV` (`development`,
+  `staging` or `production`), not `NODE_ENV`, which is `production` on staging too. The API won't start with
+  `NODE_ENV=production` and no `APP_ENV`.
 - **Outcome-based severity for the auto log.** `customLogLevel` maps 5xx/throw → `error`, 4xx → `warn`, else
   `info`. A `404`/`409` from a service is already surfaced as a `warn` by ingress.
 - **Why a request failed.** A failed request's completion line also carries `errorCode`, the `code` the client

@@ -74,12 +74,12 @@ beforeEach(() => {
 });
 
 describe("a frame (10.1–10.4)", () => {
-  beforeEach(() => mockParams.mockReturnValue({ id: "event-1", photoId: "photo-144", number: "144" }));
+  beforeEach(() => mockParams.mockReturnValue({ id: "event-1", photoId: "photo-144" }));
 
   test("sends nothing until a reason is ticked, then sends it and lands on the roll", async () => {
     await renderScreen();
-    expect(screen.getByRole("header", { name: "Report photo 144" })).toBeOnTheScreen();
-    expect(await screen.findByLabelText("▸ 144 · Leila")).toBeOnTheScreen();
+    expect(screen.getByRole("header", { name: "Report this photo" })).toBeOnTheScreen();
+    expect(await screen.findByLabelText("Leila")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Send report" })).toBeDisabled();
 
     const user = userEvent.setup();
@@ -101,7 +101,7 @@ describe("a frame (10.1–10.4)", () => {
   test("a photo without copies (HEIC) shows its original, without asking for a thumbnail", async () => {
     mockPhoto = buildPhoto({ id: "photo-144", addedById: "u-leila", contentType: "image/heic", displayUrl: null });
     await renderScreen();
-    await screen.findByLabelText("▸ 144 · Leila");
+    await screen.findByLabelText("Leila");
     expect(screen.getByTestId("report-subject-photo", { includeHiddenElements: true }).props.source).toEqual([
       { uri: mockPhoto.url, cacheKey: "photo:photo-144:original" },
     ]);
@@ -136,12 +136,15 @@ describe("a frame (10.1–10.4)", () => {
   });
 
   test("a frame gone since the menu opened says so and keeps the ticket", async () => {
+    // Nobody is known for it, so nothing stands under the photo.
+    mockPhoto = buildPhoto({ id: "photo-144", addedById: null });
     mockReportPhoto.mockRejectedValue(createApiError("Not found", { status: 404 }));
     await renderScreen();
     await user().press(screen.getByRole("checkbox", { name: "Spam" }));
     await user().press(screen.getByRole("button", { name: "Send report" }));
 
     expect(await screen.findByText("This photo isn’t in the event anymore.")).toBeOnTheScreen();
+    expect(screen.queryByText("Someone")).not.toBeOnTheScreen();
     expect(screen.getByRole("checkbox", { name: "Spam" })).toBeChecked();
     expect(mockRouter.dismissTo).not.toHaveBeenCalled();
   });
@@ -205,6 +208,26 @@ describe("a frame (10.1–10.4)", () => {
   });
 });
 
+describe("a photo reported from the grid", () => {
+  beforeEach(() => {
+    mockParams.mockReturnValue({ id: "event-1", photoId: "photo-144", from: "grid" });
+  });
+
+  test("closing goes back to the grid, not into the photo", async () => {
+    await renderScreen();
+    await user().press(screen.getByRole("button", { name: "Close" }));
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+    expect(mockRouter.dismissTo).not.toHaveBeenCalled();
+  });
+
+  test("Android's back does the same, without help", async () => {
+    const listen = jest.spyOn(BackHandler, "addEventListener");
+    listen.mockClear();
+    await renderScreen();
+    expect(listen.mock.calls.filter(([name]) => name === "hardwareBackPress")).toEqual([]);
+  });
+});
+
 test.each([
   ["an organizer", "u-organizer", "Sam", "OPEN" as const],
   ["anyone in a closed event", "u-leila", "Leila", "CLOSED" as const],
@@ -226,6 +249,7 @@ test("a person has their own reasons, and no intimate-image reason (10.5)", asyn
   await renderScreen();
 
   expect(await screen.findByRole("header", { name: "Report Leila Haddad" })).toBeOnTheScreen();
+  expect(await screen.findByLabelText("@leila.h")).toBeOnTheScreen();
   expect(screen.getByRole("checkbox", { name: "Harassing people" })).toBeOnTheScreen();
   expect(screen.queryByRole("checkbox", { name: /intimate/i })).not.toBeOnTheScreen();
 
@@ -270,7 +294,7 @@ test("the whole roll goes to Everglow (10.6)", async () => {
 const user = () => userEvent.setup();
 
 test("two quick taps send one report", async () => {
-  mockParams.mockReturnValue({ id: "event-1", photoId: "photo-144", number: "144" });
+  mockParams.mockReturnValue({ id: "event-1", photoId: "photo-144" });
   mockReportPhoto.mockReturnValue(new Promise(() => {}));
   await renderScreen();
   await userEvent.setup().press(screen.getByRole("checkbox", { name: "Harassment" }));

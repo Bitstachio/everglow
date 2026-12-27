@@ -20,6 +20,7 @@ import { BlockOwnerSheet } from "../components/photo-viewer/block-owner-sheet";
 import { PhotoViewer } from "../components/photo-viewer/photo-viewer";
 import { GallerySectionHeader } from "../components/gallery-section-header";
 import { GalleryGrid, type GridItem } from "../components/gallery-grid";
+import { HoldPreview } from "../components/hold-preview/hold-preview";
 import { GalleryWaiting } from "../components/gallery-waiting";
 import { ClosedEvent } from "../components/closed-event";
 import { EventDialog } from "../components/event-dialog";
@@ -134,201 +135,222 @@ const EventDetailScreen = () => {
 
   return (
     <View className="flex-1 bg-ground">
-      <GalleryGrid
-        eventId={event.id}
-        items={sheetItems}
-        selectedIds={screen.selectedIds}
-        hidesSelectHints={hidesSelectHints}
-        localFileFor={screen.localFileFor}
-        onOpen={screen.onOpenFrame}
-        rights={screen.rights}
-        onSelect={screen.onSelectFrame}
-        onOption={screen.onPhotoOption}
-        onPreviewReady={screen.onPreviewReady}
-        onOpenUploads={screen.onOpenUploads}
-        // Selection only swaps overlay controls; keep the content height and scroll position unchanged.
-        header={
-          <EventPageHeader
-            event={event}
-            people={screen.participants}
-            stage={stage}
-            now={screen.now}
-            isFull={screen.isFull}
-            onPeople={screen.selecting ? undefined : screen.onOpenPeople}
-            onOpenRules={screen.onOpenRules}
-          >
-            {stage === "empty" || showsSheet ? (
-              <GallerySectionHeader
-                count={filterFailed ? null : screen.galleryCount}
-                counting={screen.filtering}
-                filterActive={screen.filterActive}
-                showFilter={count > 0}
-                onFilterPress={screen.onOpenFilters}
-                // Whoever sees a photo can save and share it, so there is always something to select it for.
-                onSelectPress={frames.length > 0 ? screen.onStartSelection : undefined}
-                selecting={screen.selecting}
-                selectDisabled={!screen.canSelect}
-              />
-            ) : null}
-          </EventPageHeader>
-        }
-        empty={
-          screen.photosWaiting && showsSheet ? (
-            <GalleryWaiting count={screen.galleryCount} />
-          ) : screen.filterEmpty ? (
-            <View className="px-5 py-8">
-              <Text className="font-sans text-body text-text">{t("gallery.filter.emptyTitle")}</Text>
-              <Text className="mt-1 font-sans text-body text-text-2">{t("gallery.filter.emptyBody")}</Text>
-              <View className="mt-6 flex-row gap-3">
-                <View className="flex-1">
-                  <Button title={t("gallery.filter.clear")} variant="secondary" onPress={screen.onClearFilters} />
-                </View>
-                {/* Retrying only helps when a refresh failed; an empty match stays empty. */}
-                {screen.galleryError ? (
+      <View
+        className="flex-1"
+        // Always a native view: otherwise it only becomes one while a photo is held, and the whole page is moved into it.
+        collapsable={false}
+        // Out of reach of a screen reader while a photo is held above it.
+        importantForAccessibility={screen.held ? "no-hide-descendants" : "auto"}
+      >
+        <GalleryGrid
+          eventId={event.id}
+          items={sheetItems}
+          selectedIds={screen.selectedIds}
+          hidesSelectHints={hidesSelectHints}
+          localFileFor={screen.localFileFor}
+          onOpen={screen.onOpenFrame}
+          rights={screen.rights}
+          givesWay={screen.givesWay}
+          onHold={screen.onHoldFrame}
+          onOption={screen.onPhotoOption}
+          scrollEnabled={!screen.held}
+          onPreviewReady={screen.onPreviewReady}
+          onOpenUploads={screen.onOpenUploads}
+          // Selection only swaps overlay controls; keep the content height and scroll position unchanged.
+          header={
+            <EventPageHeader
+              event={event}
+              people={screen.participants}
+              stage={stage}
+              now={screen.now}
+              isFull={screen.isFull}
+              onPeople={screen.selecting ? undefined : screen.onOpenPeople}
+              onOpenRules={screen.onOpenRules}
+            >
+              {stage === "empty" || showsSheet ? (
+                <GallerySectionHeader
+                  count={filterFailed ? null : screen.galleryCount}
+                  counting={screen.filtering}
+                  filterActive={screen.filterActive}
+                  showFilter={count > 0}
+                  onFilterPress={screen.onOpenFilters}
+                  // Whoever sees a photo can save and share it, so there is always something to select it for.
+                  onSelectPress={frames.length > 0 ? screen.onStartSelection : undefined}
+                  selecting={screen.selecting}
+                  selectDisabled={!screen.canSelect}
+                />
+              ) : null}
+            </EventPageHeader>
+          }
+          empty={
+            screen.photosWaiting && showsSheet ? (
+              <GalleryWaiting count={screen.galleryCount} />
+            ) : screen.filterEmpty ? (
+              <View className="px-5 py-8">
+                <Text className="font-sans text-body text-text">{t("gallery.filter.emptyTitle")}</Text>
+                <Text className="mt-1 font-sans text-body text-text-2">{t("gallery.filter.emptyBody")}</Text>
+                <View className="mt-6 flex-row gap-3">
                   <View className="flex-1">
-                    <Button title={t("common:actions.retry")} variant="secondary" onPress={screen.onRetryGallery} />
+                    <Button title={t("gallery.filter.clear")} variant="secondary" onPress={screen.onClearFilters} />
                   </View>
+                  {/* Retrying only helps when a refresh failed; an empty match stays empty. */}
+                  {screen.galleryError ? (
+                    <View className="flex-1">
+                      <Button title={t("common:actions.retry")} variant="secondary" onPress={screen.onRetryGallery} />
+                    </View>
+                  ) : null}
+                </View>
+              </View>
+            ) : stage === "empty" && role === "viewer" ? (
+              <View className="px-5 py-8">
+                <Text className="font-sans text-body text-text">{t("gallery.emptyViewer.title")}</Text>
+                <Text className="mt-1 font-sans text-body text-text-2">{t("gallery.emptyViewer.body")}</Text>
+              </View>
+            ) : null
+          }
+          onEndReached={screen.loadMore}
+          footer={
+            screen.loadingMore ? (
+              <Spinner label={t("common:actions.loading")} />
+            ) : screen.galleryFailure ? (
+              <View className="gap-3 px-5">
+                <ScreenState
+                  inline
+                  state="error"
+                  message={filterFailed ? t("gallery.loadFailed") : screen.galleryFailure.message}
+                  offline={screen.galleryFailure.offline}
+                  onRetry={screen.onRetryGallery}
+                  retrying={screen.retryingGallery}
+                />
+                {filterFailed ? (
+                  <Button title={t("gallery.filter.clear")} variant="ghost" onPress={screen.onClearFilters} />
                 ) : null}
               </View>
-            </View>
-          ) : stage === "empty" && role === "viewer" ? (
-            <View className="px-5 py-8">
-              <Text className="font-sans text-body text-text">{t("gallery.emptyViewer.title")}</Text>
-              <Text className="mt-1 font-sans text-body text-text-2">{t("gallery.emptyViewer.body")}</Text>
-            </View>
-          ) : null
-        }
-        onEndReached={screen.loadMore}
-        footer={
-          screen.loadingMore ? (
-            <Spinner label={t("common:actions.loading")} />
-          ) : screen.galleryFailure ? (
-            <View className="gap-3 px-5">
-              <ScreenState
-                inline
-                state="error"
-                message={filterFailed ? t("gallery.loadFailed") : screen.galleryFailure.message}
-                offline={screen.galleryFailure.offline}
-                onRetry={screen.onRetryGallery}
-                retrying={screen.retryingGallery}
-              />
-              {filterFailed ? (
-                <Button title={t("gallery.filter.clear")} variant="ghost" onPress={screen.onClearFilters} />
-              ) : null}
-            </View>
-          ) : screen.galleryError && !screen.filterEmpty ? (
-            <View className="px-5">
-              <Button title={t("common:actions.retry")} onPress={screen.onRetryGallery} />
-            </View>
-          ) : null
-        }
-        bottomSpace={FOOT_SPACE + insets.bottom}
-        refreshControl={
-          <RefreshControl testID="event-detail-refresh" refreshing={screen.refreshing} onRefresh={screen.onRefresh} />
-        }
-      />
-
-      {screen.selecting ? (
-        <View
-          className="absolute left-0 right-0 top-0 border-b border-line bg-ground"
-          style={{ paddingTop: insets.top }}
-        >
-          <TopBar
-            title={
-              screen.selectedCount === 0
-                ? t("gallery.selectPhotos")
-                : t("gallery.selected", { count: screen.selectedCount })
-            }
-            left={
-              <Button
-                title={t("common:actions.cancel")}
-                fullWidth={false}
-                variant="ghost"
-                className="-ml-2"
-                maxFontSizeMultiplier={MaxTextScale.bar}
-                onPress={screen.onCancelSelection}
-                disabled={!!screen.busy}
-              />
-            }
-            right={
-              <Button
-                title={t("gallery.all")}
-                fullWidth={false}
-                variant="ghost"
-                className="-mr-2"
-                maxFontSizeMultiplier={MaxTextScale.bar}
-                // The word is short: this keeps 44 points for a finger, up and down as in every text button.
-                hitSlop={{ top: 3, bottom: 3, left: 8 }}
-                onPress={screen.onSelectAll}
-                disabled={!!screen.busy}
-              />
-            }
-          />
-        </View>
-      ) : (
-        <View className="absolute left-0 right-0 flex-row justify-between px-5" style={{ top: insets.top + 7 }}>
-          <CoverButton>
-            <BackButton accessibilityLabel={t("common:actions.back")} onPress={screen.onBack} />
-          </CoverButton>
-          <CoverButton>
-            <EventMenuButton toCheck={screen.reportsToCheck} onPress={screen.onOpenMenu} />
-          </CoverButton>
-        </View>
-      )}
-
-      {screen.selecting ? (
-        <View className="absolute bottom-0 left-0 right-0 bg-ground" style={{ paddingBottom: insets.bottom }}>
-          {galleryStatus}
-          <GallerySelectionBar
-            count={screen.selectedCount}
-            deleteCount={screen.selectedDeletableCount}
-            busy={!!screen.busy}
-            onSave={screen.onSaveSelection}
-            onShare={screen.onShareSelection}
-            onDelete={screen.onDeleteSelection}
-          />
-        </View>
-      ) : (
-        <EventPageFooter
-          event={event}
-          role={role}
-          stage={stage}
-          isFull={screen.isFull}
-          preparing={screen.preparing}
-          canSave={count > 0}
-          busy={screen.busy !== null}
-          progress={screen.progress}
-          status={galleryStatus}
-          bottomInset={insets.bottom}
-          onSaveAll={screen.onSaveAll}
-          onAddPhotos={screen.onAddPhotos}
-          onOpenInvite={screen.onOpenInvite}
-          onCut={screen.onCut}
-          onFreeUpSpace={screen.onFreeUpSpace}
-          onShowFull={screen.onShowFull}
-          onShowOnHold={screen.onShowOnHold}
+            ) : screen.galleryError && !screen.filterEmpty ? (
+              <View className="px-5">
+                <Button title={t("common:actions.retry")} onPress={screen.onRetryGallery} />
+              </View>
+            ) : null
+          }
+          bottomSpace={FOOT_SPACE + insets.bottom}
+          refreshControl={
+            <RefreshControl testID="event-detail-refresh" refreshing={screen.refreshing} onRefresh={screen.onRefresh} />
+          }
         />
-      )}
 
-      {!screen.selecting && (!screen.notice || uploadsStopped) ? (
-        <EventUploadStatus
-          queue={queue}
-          offline={screen.queueOffline}
-          bottom={insets.bottom + FOOT_SPACE - 52}
-          onOpen={screen.onOpenUploads}
+        {screen.selecting ? (
+          <View
+            className="absolute left-0 right-0 top-0 border-b border-line bg-ground"
+            style={{ paddingTop: insets.top }}
+          >
+            <TopBar
+              title={
+                screen.selectedCount === 0
+                  ? t("gallery.selectPhotos")
+                  : t("gallery.selected", { count: screen.selectedCount })
+              }
+              left={
+                <Button
+                  title={t("common:actions.cancel")}
+                  fullWidth={false}
+                  variant="ghost"
+                  className="-ml-2"
+                  maxFontSizeMultiplier={MaxTextScale.bar}
+                  onPress={screen.onCancelSelection}
+                  disabled={!!screen.busy}
+                />
+              }
+              right={
+                <Button
+                  title={t("gallery.all")}
+                  fullWidth={false}
+                  variant="ghost"
+                  className="-mr-2"
+                  maxFontSizeMultiplier={MaxTextScale.bar}
+                  // The word is short: this keeps 44 points for a finger, up and down as in every text button.
+                  hitSlop={{ top: 3, bottom: 3, left: 8 }}
+                  onPress={screen.onSelectAll}
+                  disabled={!!screen.busy}
+                />
+              }
+            />
+          </View>
+        ) : (
+          <View className="absolute left-0 right-0 flex-row justify-between px-5" style={{ top: insets.top + 7 }}>
+            <CoverButton>
+              <BackButton accessibilityLabel={t("common:actions.back")} onPress={screen.onBack} />
+            </CoverButton>
+            <CoverButton>
+              <EventMenuButton toCheck={screen.reportsToCheck} onPress={screen.onOpenMenu} />
+            </CoverButton>
+          </View>
+        )}
+
+        {screen.selecting ? (
+          <View className="absolute bottom-0 left-0 right-0 bg-ground" style={{ paddingBottom: insets.bottom }}>
+            {galleryStatus}
+            <GallerySelectionBar
+              count={screen.selectedCount}
+              deleteCount={screen.selectedDeletableCount}
+              busy={!!screen.busy}
+              onSave={screen.onSaveSelection}
+              onShare={screen.onShareSelection}
+              onDelete={screen.onDeleteSelection}
+            />
+          </View>
+        ) : (
+          <EventPageFooter
+            event={event}
+            role={role}
+            stage={stage}
+            isFull={screen.isFull}
+            preparing={screen.preparing}
+            canSave={count > 0}
+            busy={screen.busy !== null}
+            progress={screen.progress}
+            status={galleryStatus}
+            bottomInset={insets.bottom}
+            onSaveAll={screen.onSaveAll}
+            onAddPhotos={screen.onAddPhotos}
+            onOpenInvite={screen.onOpenInvite}
+            onCut={screen.onCut}
+            onFreeUpSpace={screen.onFreeUpSpace}
+            onShowFull={screen.onShowFull}
+            onShowOnHold={screen.onShowOnHold}
+          />
+        )}
+
+        {!screen.selecting && (!screen.notice || uploadsStopped) ? (
+          <EventUploadStatus
+            queue={queue}
+            offline={screen.queueOffline}
+            bottom={insets.bottom + FOOT_SPACE - 52}
+            onOpen={screen.onOpenUploads}
+          />
+        ) : null}
+
+        {screen.notice && !screen.openFrame ? (
+          <Notice message={screen.notice} style={{ bottom: insets.bottom + FOOT_SPACE + (uploadsStopped ? 4 : -40) }} />
+        ) : null}
+
+        {screen.arrivalNote ? (
+          // At the foot of the roll, over the controls, as drawn (06.7).
+          <Notice message={screen.arrivalNote} style={{ bottom: insets.bottom + FOOT_SPACE - 40 }} />
+        ) : null}
+
+        <FilmGrain />
+      </View>
+      {screen.held ? (
+        <HoldPreview
+          key={screen.held.frame.photo.id}
+          {...screen.held}
+          placeholderUri={screen.localFileFor(screen.held.frame.photo.id)}
+          rights={screen.rights}
+          onOpen={screen.onOpenFrame}
+          onOption={screen.onPhotoOption}
+          onClosed={screen.onCloseHeld}
         />
       ) : null}
-
-      {screen.notice && !screen.openFrame ? (
-        <Notice message={screen.notice} style={{ bottom: insets.bottom + FOOT_SPACE + (uploadsStopped ? 4 : -40) }} />
-      ) : null}
-
-      {screen.arrivalNote ? (
-        // At the foot of the roll, over the controls, as drawn (06.7).
-        <Notice message={screen.arrivalNote} style={{ bottom: insets.bottom + FOOT_SPACE - 40 }} />
-      ) : null}
-
-      <FilmGrain />
       <Sheets screen={screen} />
       <NotesAsk {...screen.notesAsk} />
     </View>

@@ -1,6 +1,6 @@
 import { useIsOnline } from "@/hooks/use-is-online";
 import i18n from "@/i18n/instance";
-import { createConnectionError, getErrorMessage, isApiError, isConnectionError } from "@/lib/api/errors";
+import { createConnectionError, getErrorMessage, isApiError, isOfflineError } from "@/lib/api/errors";
 import type { FetchStatus } from "@tanstack/react-query";
 
 /** Why a screen has nothing to show: no connection, or what the API said. */
@@ -39,7 +39,7 @@ export const useLoadFailure = (queries: LoadQuery | LoadQuery[], hasContent = fa
   const refused = isApiError(failed.error) && [403, 404].includes(failed.error.status ?? 0);
   return {
     refused,
-    offline: !refused && (!isOnline || isConnectionError(failed.error)),
+    offline: !refused && (!isOnline || isOfflineError(failed.error)),
     // Not from the API (a thrown bug, a bad response): the generic line, not "An unexpected error occurred".
     message: getErrorMessage(failed.error, i18n.t("error.generic", { ns: "common" })),
   };

@@ -60,6 +60,20 @@ export const createApiError = (
 export const createConnectionError = (cause: unknown): ApiError =>
   createApiError(networkError(), { cause: { request: true, reason: cause } });
 
+/**
+ * A request that never left the phone because the login couldn't be renewed: the
+ * phone is online, and Auth0 gave no usable answer. Retried like a lost
+ * connection, with words that don't blame the network.
+ */
+export const createSignInCheckError = (cause: unknown): ApiError =>
+  createApiError(i18n.t("error.signInCheck", { ns: "common" }), {
+    cause: { request: true, signInCheck: true, reason: cause },
+  });
+
+/** True for `createSignInCheckError`: say so instead of "you're offline". */
+export const isSignInCheckError = (error: unknown): boolean =>
+  isApiError(error) && (error.cause as { signInCheck?: boolean } | undefined)?.signInCheck === true;
+
 export const isApiError = (error: unknown): error is ApiError => error instanceof Error && error.name === "ApiError";
 
 export const getErrorCode = (error: unknown): string | undefined => (isApiError(error) ? error.code : undefined);
@@ -67,8 +81,9 @@ export const getErrorCode = (error: unknown): string | undefined => (isApiError(
 const UNREACHABLE_STATUSES = new Set([502, 503, 504]);
 
 /**
- * True when the API couldn't be reached at all: no network, a request that
- * got no response, or a gateway saying the API is down (502, 503, 504).
+ * True when the API couldn't be reached at all: no network, a login that
+ * couldn't be renewed, a request that got no response, or a gateway saying the
+ * API is down (502, 503, 504).
  * Callers show "can't connect" with a retry instead of an error message.
  */
 export const isConnectionError = (error: unknown): boolean => {
@@ -77,6 +92,9 @@ export const isConnectionError = (error: unknown): boolean => {
   const cause = error.cause as { request?: unknown; response?: unknown } | undefined;
   return Boolean(cause?.request) && !cause?.response;
 };
+
+/** `isConnectionError`, without the ones the network isn't to blame for. Picks the words, not what to do. */
+export const isOfflineError = (error: unknown): boolean => isConnectionError(error) && !isSignInCheckError(error);
 
 /**
  * Maps transport failures into Error instances. UI copy comes from `code` via

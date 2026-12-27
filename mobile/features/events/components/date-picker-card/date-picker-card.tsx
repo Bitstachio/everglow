@@ -73,7 +73,7 @@ const DayCell = memo(({ time, state, locked, onPick }: DayCellProps) => {
       accessibilityState={{ selected: state === "selected", disabled }}
       disabled={disabled}
       onPress={() => onPick(time)}
-      className={`${CELL_HEIGHT} w-1/7 justify-center rounded-paper active:bg-sprocket`}
+      className={`${CELL_HEIGHT} w-1/7 justify-center active:opacity-60`}
     >
       <View className={`min-h-11 items-center justify-center ${classes.cell}`.trim()}>
         {/* Two figures no longer fit a day on a 360 wide phone much above this. */}
@@ -230,8 +230,15 @@ export const DatePickerCard = ({
       </ScrollView>
 
       {note ? (
-        <View testID="date-picker-note" className="bg-sheet pt-3.5" style={{ marginTop: closes ? -EMPTY_WEEK : 0 }}>
-          {note}
+        // Over an empty week, the gap reaches the week above it: clear, and open to taps, so a chosen day there keeps
+        // its lower corners. The notes hide the sixth week of a month that is swiped in.
+        <View
+          testID="date-picker-note"
+          pointerEvents="box-none"
+          className="pt-1.5"
+          style={{ marginTop: closes ? -EMPTY_WEEK : 0 }}
+        >
+          <View className="bg-sheet pt-2">{note}</View>
         </View>
       ) : null}
     </View>

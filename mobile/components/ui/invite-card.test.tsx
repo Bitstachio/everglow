@@ -84,16 +84,23 @@ test("a returned invite's stamp sits in the middle, undimmed, outside the dimmed
   expect(within(middle).queryByLabelText("Invite")).not.toBeOnTheScreen();
 });
 
-test("with the largest text the words on the invite's rows stay whole", async () => {
+test("with the largest text the words on the invite's rows and boxes stay whole", async () => {
   await render(
     <InviteCard
       fields={[
         { label: "Event", value: "Weekend", lead: true },
         { label: "Date", value: "Sat, 7 Nov" },
       ]}
+      options={[
+        { label: "Participant", checked: true },
+        { label: "Viewer", checked: false },
+      ]}
       accessibilityLabel="Invite"
     />,
   );
+  for (const box of ["Participant", "Viewer"]) {
+    expect(screen.getByText(box)).toHaveProp("maxFontSizeMultiplier", MaxTextScale.bar);
+  }
   expect(screen.getByText("Weekend")).toHaveProp("maxFontSizeMultiplier", MaxTextScale.bigName);
   expect(screen.getByText("Date")).toHaveProp("maxFontSizeMultiplier", MaxTextScale.bar);
   expect(screen.getByText("Sat, 7 Nov")).toHaveProp("maxFontSizeMultiplier", MaxTextScale.bar);

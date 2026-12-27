@@ -1,15 +1,23 @@
-import { useEventParticipantsQuery, useEventPhotosQuery, useEventQuery } from "@/features/events/api/queries";
+import {
+  useCantOpenEvent,
+  useEventParticipantsQuery,
+  useEventPhotosQuery,
+  useEventQuery,
+} from "@/features/events/api/queries";
 import { formatEventMoment } from "@/features/events/lib/event-clock";
+import { inviteState } from "@/features/events/lib/invite-status";
 import { useAuth } from "@/context/auth-context";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
+import { useTellIfLeft } from "@/hooks/use-tell-if-left";
 import { useWhenInFront } from "@/hooks/use-when-in-front";
-import { getErrorCode, getErrorMessage } from "@/lib/api/errors";
+import { getErrorCode, getErrorMessage, isConnectionError } from "@/lib/api/errors";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useResolveReportMutation } from "../api/mutations";
 import { useEventOpenReportsQuery } from "../api/queries";
+import { awayMessage } from "../lib/away-message";
 import { photoNumbers, groupOpenReports, SEVERE_REASONS } from "../lib/report-groups";
 import type { MemberPhotos, ResolveReportDto } from "../types";
 
@@ -36,6 +44,8 @@ export const useReportCheckScreen = () => {
   const resolve = useResolveReportMutation();
   const { start, finish } = useOneAtATime();
   const whenInFront = useWhenInFront();
+  const tellIfLeft = useTellIfLeft();
+  const cantOpenEvent = useCantOpenEvent();
 
   const eventQuery = useEventQuery(eventId);
   const participantsQuery = useEventParticipantsQuery(eventId);
@@ -89,24 +99,40 @@ export const useReportCheckScreen = () => {
   const onBack = () =>
     router.canGoBack() ? router.back() : router.replace({ pathname: "/events/[id]/reports", params: { id: eventId } });
 
+  /** Quiet when it was already decided, by another organizer or by their own try that lost its answer. */
+  const decisionAwayMessage = (failure: unknown) =>
+    getErrorCode(failure) === "REPORT_ALREADY_RESOLVED" || cantOpenEvent(eventId, failure)
+      ? null
+      : awayMessage("decision", failure);
+
   const decide = async (action: ResolveReportDto["action"], photos?: MemberPhotos) => {
     if (!group?.decidable.length || !start()) return;
     setError(null);
-    let failure: unknown;
     // Keeping it closes every report on it, so say which was the newest on the screen: the API refuses to close one
     // that came in since (CHANGED_SINCE_SHOWN). The screen then stays, and the mutation loads the reports again.
     const shown = action === "DISMISS" ? { newestTargetReportAt: group.newestAt } : undefined;
     // An organizer can't decide on a report they filed themselves, but another
     // report on the same frame or person closes theirs with it.
-    for (const report of group.decidable) {
-      try {
-        await resolve.mutateAsync({ eventId, reportId: report.id, action, photos, shown });
-        whenInFront(onBack);
-        return;
-      } catch (caught) {
-        failure = caught;
-        if (getErrorCode(caught) !== "CANNOT_RESOLVE_OWN_REPORT") break;
+    const { decidable } = group;
+    const closeAll = async () => {
+      let failure: unknown;
+      for (const report of decidable) {
+        try {
+          await resolve.mutateAsync({ eventId, reportId: report.id, action, photos, shown });
+          return;
+        } catch (caught) {
+          failure = caught;
+          if (getErrorCode(caught) !== "CANNOT_RESOLVE_OWN_REPORT") break;
+        }
       }
+      throw failure;
+    };
+    let failure: unknown;
+    try {
+      if (await tellIfLeft(closeAll(), decisionAwayMessage)) whenInFront(onBack);
+      return;
+    } catch (caught) {
+      failure = caught;
     }
     finish();
     const code = getErrorCode(failure);
@@ -116,7 +142,8 @@ export const useReportCheckScreen = () => {
       return;
     }
     // REPORT_ESCALATED: it moved to Everglow meanwhile; the refetch turns this into 10.10.
-    if (code !== "REPORT_ESCALATED") setError(getErrorMessage(failure, t("decide.failed")));
+    if (code === "REPORT_ESCALATED") return;
+    setError(isConnectionError(failure) ? t("decide.unconfirmed") : getErrorMessage(failure, t("decide.failed")));
   };
 
   // Keep closes ordinary reports, but the API hands severe ones to Everglow
@@ -156,6 +183,7 @@ export const useReportCheckScreen = () => {
     /** Only a frame still on the roll can be removed. */
     canRemoveFrame: !!photo,
     canRemovePerson,
+    joining: eventQuery.data ? inviteState(eventQuery.data) : undefined,
     error,
     pending: resolve.isPending ? resolve.variables?.action : undefined,
     /** What the last button does: hand it to Everglow, keep what is there, or only close the organizers' reports. */

@@ -130,6 +130,9 @@ describe("the days stay in place", () => {
     await fireEvent(screen.getByTestId("sheet-body"), "contentSizeChange", 328, 400 + WARNING);
     expect(surface()).toHaveStyle({ height: 555 });
     expect(note()).toHaveStyle({ marginTop: -50 });
+    // Its top lies over the week above the empty one: a day there is seen whole, and can be tapped to its end.
+    expect(note()).toHaveProp("pointerEvents", "box-none");
+    expect(note()).not.toHaveProp("className", expect.stringContaining("bg-"));
     await fireEvent(screen.getByTestId("sheet-body"), "contentSizeChange", 328, 400 + WARNING - 50);
     expect(note()).toHaveStyle({ marginTop: -50 });
 
