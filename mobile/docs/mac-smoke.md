@@ -73,6 +73,7 @@ Each run, failed or not, uploads these files from `.maestro/results/` and keeps 
 
 - `report.xml`, `attempts.json` and the `attempt-N.log` files
 - each flow's `commands.json`, `maestro.log` and `screenshots/`
+- the pictures a flow takes itself with `takeScreenshot`, from `takeScreenshot/`. Anyone can open them, so never take one of the sign-in page, the account's email or an invite
 
 The list is `UPLOADED` in `scripts/scrub-maestro-results.ts`, which deletes everything else first. To upload another file, add it there. For device logs or screen hierarchies, run the flow on your own simulator.
 
