@@ -101,6 +101,7 @@ If you change a hex in `global.css`, change the matching key in `theme/tokens.ts
 | `edge`                                                        | `#a3a3a3`             | Edge print                                       |
 | `leader` / `on-leader`                                        | `#f4f4f4` / `#0e0e0e` | Leader buttons and their labels                  |
 | `leader-pressed`                                              | `#d4d4d4`             | A leader while pressed                           |
+| `pressed` / `paper-pressed`                                   | `#2e2e2e` / `#d3cabd` | An outlined button while pressed, dark / paper   |
 | `pencil`                                                      | `#ff4f6d`             | Grease pencil and error text. Never a fill       |
 | `attention`                                                   | `#f5c542`             | Something waits for the person to check          |
 | `stamp`                                                       | `#e11d48`             | The invite's stamps and seal, on paper           |
