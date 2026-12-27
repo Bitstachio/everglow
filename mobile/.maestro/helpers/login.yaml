@@ -38,9 +38,10 @@ appId: ${APP_ID}
     commands:
       - tapOn: "Accept"
 # Auth0 asks for the email first and shows the password on a second page (staging,
-# identifier_first in infra/auth0), or shows both on one page. Tap Continue after the email
-# only when there is no password field yet: on one page, an early Continue shows
-# "Password is required", and (?i)password then matches that error text.
+# identifier_first in infra/auth0), or shows both on one page. Send the email only when
+# there is no password field yet: on one page, sending early shows "Password is required",
+# and (?i)password then matches that error text. Enter, not a tap on Continue: the iPhone
+# keyboard can cover that button.
 - runFlow:
     when:
       visible: "Email address"
@@ -51,13 +52,13 @@ appId: ${APP_ID}
           when:
             notVisible: "Password"
           commands:
-            - tapOn: "Continue"
+            - pressKey: Enter
       - extendedWaitUntil:
           visible: "Password"
           timeout: 30000
       - tapOn: "Password"
       - inputText: ${E2E_PASSWORD}
-      - tapOn: "Continue"
+      - pressKey: Enter
 # iOS sometimes offers to save the password, and its sheet covers the app. It can
 # take half a minute, so wait for whichever comes first.
 - extendedWaitUntil:
