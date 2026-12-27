@@ -133,8 +133,10 @@
     },
     "failedTitle": "Couldn’t delete your account",
     "unavailableTitle": "Can’t delete your account right now",
-    "failedBody": "The deletion started but didn’t finish. Try again to finish it.",
+    "unavailableAgainBody": "Deleting accounts isn’t working right now. Try again later.",
+    "failedBody": "Deleting may already have started. Try again.",
     "unconfirmedTitle": "We couldn’t confirm your account was deleted",
+    "noAnswerBody": "Deleting may already have started. Check your connection and try again.",
     "unconfirmedBody": "You were signed out first. Sign in again to check. If your account is still there, delete it again."
   },
   "deleted": {
