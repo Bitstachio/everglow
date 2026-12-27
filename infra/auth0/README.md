@@ -17,7 +17,7 @@ cannot create a tenant, change its name, or change its region.
 
 Apply staging first. The development tenant already has users and leftover
 applications; import it and read the plan before applying. Do not point
-Copilot or a mobile build at a new tenant until that tenant's apply has
+Render or a mobile build at a new tenant until that tenant's apply has
 finished and the outputs are in the environment.
 
 ## What this manages
@@ -108,7 +108,7 @@ terraform output -raw management_client_secret
 ```
 
 Put the client ids and the management secret into that environment's
-config (`api/.env`, Copilot secrets, EAS). Then run the theme sync
+config (`api/.env`, Render, EAS). Then run the theme sync
 against the same tenant.
 
 ## Import an existing tenant
