@@ -56,11 +56,11 @@
   "send": "Send report",
   "sendEverglow": "Send to Everglow",
   "failed": "Didn’t send. Try again.",
-  "unconfirmed": "We couldn’t confirm it was sent. Send it again to be sure: it only counts once.",
+  "unconfirmed": "We couldn’t confirm it was sent. Check your connection. If you can still report it, send it again.",
   "away": {
     "report": "Your report wasn’t sent",
     "reportUnconfirmed": "We couldn’t confirm your report was sent",
-    "reportUnconfirmedBody": "Send it again to be sure. It only counts once.",
+    "reportUnconfirmedBody": "Check your connection. If you can still report it, send it again.",
     "decision": "Your decision wasn’t saved",
     "decisionUnconfirmed": "We couldn’t confirm your decision was saved",
     "decisionUnconfirmedBody": "Check your connection, then look at the event again."

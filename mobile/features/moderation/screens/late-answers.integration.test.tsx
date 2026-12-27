@@ -99,7 +99,15 @@ describe("a report that is sent late", () => {
     [
       "no answer",
       noAnswer,
-      ["We couldn’t confirm your report was sent", "Send it again to be sure. It only counts once."],
+      ["We couldn’t confirm your report was sent", "Check your connection. If you can still report it, send it again."],
+    ],
+    [
+      "the daily limit, and when they can report again",
+      createApiError("limit", { status: 429, code: "REPORT_DAILY_LIMIT_REACHED" }),
+      [
+        "Your report wasn’t sent",
+        "You've sent all the reports you can in this event today. Try again tomorrow. You can still report a child at risk or an intimate image.",
+      ],
     ],
     [
       "a refusal, whose reason stays private",
@@ -119,7 +127,7 @@ describe("a report that is sent late", () => {
     const answer = await send();
     await act(async () => answer.reject(noAnswer));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "We couldn’t confirm it was sent. Send it again to be sure: it only counts once.",
+      "We couldn’t confirm it was sent. Check your connection. If you can still report it, send it again.",
     );
     expect(alert).not.toHaveBeenCalled();
     mockReportEvent.mockResolvedValueOnce({ data: { data: {} } });
