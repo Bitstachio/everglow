@@ -79,7 +79,7 @@
     "edgeCut": "{{range}} · ended early",
     "edgeNeverOpened": "Set for {{date}} · never opened",
     "whoWasThere": "Who was there",
-    "photosRemoved": "Its photos were removed when it closed."
+    "photosRemoved": "Photos are removed when an event closes."
   },
   "notice": {
     "reviewEdge": "Under review",

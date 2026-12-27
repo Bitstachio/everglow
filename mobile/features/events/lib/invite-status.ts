@@ -42,10 +42,10 @@ export const neverOpened = (event: Pick<EventResponseDto, "galleryOpensAt" | "ga
   event.galleryClosesAt !== null && new Date(event.galleryClosesAt) < new Date(event.galleryOpensAt);
 
 /**
- * A closed event's photos are gone for everyone from the moment it closes. Not said of an event
- * that never had any, or while Everglow looks at one, because then its photos are kept.
+ * Whether a closed event says that photos are removed when an event closes. Not one that never
+ * opened, or while Everglow looks at it, because then its photos are kept.
  */
-export const photosWereRemoved = (
+export const saysPhotosAreRemoved = (
   event: Pick<EventResponseDto, "galleryOpensAt" | "galleryClosesAt" | "status">,
 ): boolean => event.status === "ACTIVE" && !neverOpened(event);
 

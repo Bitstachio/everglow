@@ -1145,7 +1145,7 @@ describe("closed (07.9)", () => {
 
     expect(await screen.findByText("Closed Thu, 24 Sep")).toBeOnTheScreen();
     expect(screen.getByText("Set for Sun, 18 Oct · never opened")).toBeOnTheScreen();
-    expect(screen.queryByText("Its photos were removed when it closed.")).toBeNull();
+    expect(screen.queryByText("Photos are removed when an event closes.")).toBeNull();
     expect(screen.queryByText(/ended early/)).toBeNull();
     expect(screen.getByRole("button", { name: "People, 24" })).toBeOnTheScreen();
 
@@ -1156,7 +1156,7 @@ describe("closed (07.9)", () => {
   });
 
   test("a closed event says its photos are gone, but not while Everglow keeps them for a review", async () => {
-    const gone = "Its photos were removed when it closed.";
+    const gone = "Photos are removed when an event closes.";
     await renderScreen({ event: closedEvent(), participants: [organizer] });
     expect(await screen.findByText(gone)).toBeOnTheScreen();
     await screen.unmount();
@@ -1981,7 +1981,7 @@ describe("adding photos (08)", () => {
 
     expect(await screen.findByText("5 photos didn’t make it.")).toBeOnTheScreen();
     expect(
-      screen.getByText("The event closed while they were sending. Its photos were removed when it closed."),
+      screen.getByText("The event closed while they were sending. Photos are removed when an event closes."),
     ).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Send them again" })).not.toBeOnTheScreen();
 

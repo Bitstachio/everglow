@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { DialogCard } from "@/components/ui/dialog-card";
 import type { EventSheet, MemberRole } from "../lib/event-page";
 import { formatEventDay } from "../lib/event-clock";
-import { closedOn, photosWereRemoved } from "../lib/invite-status";
+import { closedOn, saysPhotosAreRemoved } from "../lib/invite-status";
 import type { EventResponseDto } from "../types";
 import { formatEventStorage, formatStorageBytes } from "../utils";
 import { DeleteEventDialog } from "./delete-event-dialog";
@@ -116,7 +116,7 @@ export const EventDialog = ({
             closedSending.landed > 0
               ? t("closedSending.body", { count: closedSending.count })
               : t("closedSending.bodyNone", { count: closedSending.count }),
-            photosWereRemoved(event) ? t("closed.photosRemoved") : null,
+            saysPhotosAreRemoved(event) ? t("closed.photosRemoved") : null,
           ]
             .filter(Boolean)
             .join(" ")}
