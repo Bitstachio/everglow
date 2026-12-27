@@ -17,7 +17,7 @@ import { useJoinInviteScreen, type JoinRefusal } from "../hooks/use-join-invite-
 const SEAL_SEED = 3;
 
 /** Most invites load sooner than this, and need no spinner. */
-const SPINNER_AFTER_MS = 400;
+const SPINNER_AFTER_MS = 800;
 
 type RefusalFacts = {
   organizer: string | null;
