@@ -1,4 +1,5 @@
 import { screen } from "@testing-library/react-native";
+import { MaxTextScale } from "@/constants/text-scale";
 import { renderWithI18n } from "@/testing/render";
 import { PhotoCropModal } from "./photo-crop-modal";
 
@@ -34,4 +35,11 @@ test("balances the cancel and use action slots so the crop title stays centered"
   expect(cancelSlot).toHaveProp("className", expect.stringMatching(/(^| )justify-start( |$)/));
   expect(useSlot).toHaveProp("className", expect.stringMatching(/(^| )flex-1( |$)/));
   expect(useSlot).toHaveProp("className", expect.stringMatching(/(^| )justify-end( |$)/));
+});
+
+test("large text stops growing before the title and its two buttons cover each other", async () => {
+  await renderWithI18n(<PhotoCropModal photo={photo} shape="round" onCancel={jest.fn()} onUse={jest.fn()} />);
+  for (const words of ["Cancel", "Move and scale", "Use"]) {
+    expect(screen.getByText(words)).toHaveProp("maxFontSizeMultiplier", MaxTextScale.bar);
+  }
 });

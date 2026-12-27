@@ -1,5 +1,6 @@
 import { EdgePrint } from "@/components/ui/edge-print";
 import { IconButton } from "@/components/ui/icon-button";
+import { MaxTextScale } from "@/constants/text-scale";
 import { colorTokens } from "@/theme/tokens";
 import { CaretLeft } from "phosphor-react-native";
 import { type ReactNode } from "react";
@@ -25,7 +26,7 @@ export const OnboardingStepBar = ({ label, onBack, backLabel, action }: Onboardi
         </IconButton>
       ) : null}
     </View>
-    <EdgePrint>{label}</EdgePrint>
+    <EdgePrint maxFontSizeMultiplier={MaxTextScale.bar}>{label}</EdgePrint>
     <View className="flex-1 items-end">{action}</View>
   </View>
 );
