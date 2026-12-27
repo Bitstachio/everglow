@@ -1,4 +1,5 @@
 import { AppIcon } from "@/components/ui/app-icon";
+import { MaxTextScale } from "@/constants/text-scale";
 import { colorTokens } from "@/theme/tokens";
 import { CaretLeft, X } from "phosphor-react-native";
 import { useState, type ReactNode } from "react";
@@ -66,7 +67,7 @@ export const TopBar = ({ title, left, right, tone = "ground" }: TopBarProps) => 
   };
 
   return (
-    <View className="h-14 flex-row items-center gap-2 px-5">
+    <View className="min-h-14 flex-row items-center gap-2 px-5">
       <TopBarSide align="start" width={side} onWidth={remember(setStartWidth)}>
         {left}
       </TopBarSide>
@@ -74,6 +75,7 @@ export const TopBar = ({ title, left, right, tone = "ground" }: TopBarProps) => 
         <EdgePrint
           accessibilityRole="header"
           numberOfLines={1}
+          maxFontSizeMultiplier={MaxTextScale.bar}
           tone={tone === "paper" ? "paper" : "edge"}
           className="min-w-0 flex-1 text-center"
         >
@@ -99,8 +101,8 @@ type ChromeButtonProps = {
 };
 
 /** The round back button for a `TopBar`. */
-export const BackButton = ({ accessibilityLabel, onPress, testID, tone = "ground" }: ChromeButtonProps) => (
-  <IconButton testID={testID} accessibilityLabel={accessibilityLabel} onPress={onPress} tone={tone}>
+export const BackButton = ({ accessibilityLabel, onPress, testID, disabled, tone = "ground" }: ChromeButtonProps) => (
+  <IconButton testID={testID} accessibilityLabel={accessibilityLabel} onPress={onPress} disabled={disabled} tone={tone}>
     <CaretLeft size={18} weight="bold" color={inkFor(tone)} />
   </IconButton>
 );

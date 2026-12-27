@@ -79,6 +79,22 @@ test("shows the card placeholders while loading, then the first-run empty state"
   expect(screen.queryByRole("button", { name: "Filter" })).not.toBeOnTheScreen();
 });
 
+test("the header is the shared bar, with Filter and then the profile picture, whose touch areas don't meet", async () => {
+  mockFindAll.mockResolvedValue({ data: { data: [buildEvent()] } });
+  await renderScreen();
+  await screen.findByRole("button", { name: "Filter" });
+  expect(within(screen.getByTestId("top-bar-start")).getByText("Everglow")).toBeOnTheScreen();
+  // A screen reader goes through them in this order.
+  const [filter, profile, ...others] = within(screen.getByTestId("top-bar-end")).getAllByRole("button");
+  expect([filter, profile].map((button) => button.props.accessibilityLabel)).toEqual(["Filter", "Your profile"]);
+  expect(others).toHaveLength(0);
+  // The picture is 35 points and stands 10.5 to the right of Filter, which reaches only up and down.
+  expect(profile.props.hitSlop).toEqual({ top: 8, bottom: 8, left: 5, right: 12 });
+  expect(filter.props.hitSlop).toEqual({ top: 8, bottom: 8 });
+  // The bar's sides are as wide as the name, so a name that keeps growing with the text size pushes the picture out.
+  expect(screen.getByText("Everglow")).toHaveProp("maxFontSizeMultiplier", 1.4);
+});
+
 test("starts a roll from the first-run screen", async () => {
   await renderScreen();
   await screen.findByText(/^No events yet\./);
@@ -131,13 +147,17 @@ test("filters the list by status and shows no-matches when nothing fits", async 
   });
   await renderScreen();
   await screen.findByText("Sam & Jo’s wedding");
+  // Only the funnel, until a filter is on.
+  const filter = screen.getByRole("button", { name: "Filter", selected: false });
+  expect(filter).toHaveTextContent("");
 
   const user = userEvent.setup();
-  await user.press(screen.getByRole("button", { name: "Filter" }));
+  await user.press(filter);
   await screen.findByTestId("home-events-filters-sheet");
   await user.press(screen.getByRole("button", { name: "Filter by Open" }));
   await user.press(screen.getByRole("button", { name: "Apply" }));
 
+  expect(screen.getByRole("button", { name: "Filter", selected: true })).toHaveTextContent("On");
   expect(screen.getByText("Sam & Jo’s wedding")).toBeOnTheScreen();
   expect(screen.queryByText("Friday at Sully’s")).not.toBeOnTheScreen();
   expect(screen.queryByText("Lake weekend")).not.toBeOnTheScreen();
@@ -273,7 +293,9 @@ test("keeps the saved rolls on screen when the connection drops", async () => {
 });
 
 describe("opened offline from the rolls saved on the phone", () => {
-  afterEach(() => onlineManager.setOnline(true));
+  afterEach(async () => {
+    await act(async () => onlineManager.setOnline(true));
+  });
 
   /** Home's events as the last launch with a network saved them, a day ago. */
   const savedClient = (events: ReturnType<typeof buildEvent>[]) => {

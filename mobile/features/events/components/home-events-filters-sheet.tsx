@@ -51,6 +51,25 @@ export const HomeEventsFiltersSheet = ({
       kind="task"
       title={t("filters.sheetTitle")}
       dismissAccessibilityLabel={t("filters.dismiss")}
+      footer={
+        <View className="flex-row gap-3">
+          <Button
+            title={t("filters.reset")}
+            accessibilityLabel={t("filters.reset")}
+            variant="secondary"
+            onPress={onReset}
+            fullWidth={false}
+            className="flex-1"
+          />
+          <Button
+            title={t("filters.apply")}
+            accessibilityLabel={t("filters.apply")}
+            onPress={onApply}
+            fullWidth={false}
+            className="flex-1"
+          />
+        </View>
+      }
     >
       <View className="gap-3">
         <FilterSheetLabel>{t("filters.status")}</FilterSheetLabel>
@@ -91,7 +110,7 @@ export const HomeEventsFiltersSheet = ({
         </View>
       </View>
 
-      <View className="gap-3">
+      <View className="gap-3 pb-2">
         <FilterSheetLabel>{t("filters.sort")}</FilterSheetLabel>
         <View className="flex-row gap-2">
           <Chip
@@ -109,24 +128,6 @@ export const HomeEventsFiltersSheet = ({
             className="flex-1"
           />
         </View>
-      </View>
-
-      <View className="flex-row gap-3">
-        <Button
-          title={t("filters.reset")}
-          accessibilityLabel={t("filters.reset")}
-          variant="secondary"
-          onPress={onReset}
-          fullWidth={false}
-          className="flex-1"
-        />
-        <Button
-          title={t("filters.apply")}
-          accessibilityLabel={t("filters.apply")}
-          onPress={onApply}
-          fullWidth={false}
-          className="flex-1"
-        />
       </View>
     </BottomSheet>
   );
