@@ -461,4 +461,38 @@ describeDbSuite("report pushes")("report pushes against Postgres", () => {
     expect(sent[0].minute).toBe(0);
     expect(await a.notification.count({ where: { userId: organizerId, status: NotificationStatus.PENDING } })).toBe(0);
   });
+
+  it("does not count reports the organizer filed themselves in push counts or backoff", async () => {
+    // Organizer files a report of their own: they cannot resolve it, so it must not inflate
+    // later push counts or count as waiting when a member files a report.
+    await report(one, ReportReason.OTHER, organizerId);
+    await one.send();
+    expect(sent).toEqual([]);
+
+    // A member files a report -> push says "A report to check" (1, not 2).
+    const first = await report(one, ReportReason.OTHER, reporterId);
+    await one.send();
+    expect(pushes()).toEqual([[0, "A report to check"]]);
+
+    // Member's report is resolved; only the organizer's own report remains open.
+    await settle([first.id]);
+
+    // 10 minutes later a new member report arrives: with no actionable reports waiting,
+    // a fresh round starts immediately instead of deferring to the next backoff slot.
+    at(10);
+    await report(one, ReportReason.OTHER, reporterId);
+    await one.send();
+    expect(pushes()).toEqual([
+      [0, "A report to check"],
+      [10, "A report to check"],
+    ]);
+  });
+
+  it("still counts a report whose reporter deleted their account", async () => {
+    const filed = await report(one, ReportReason.OTHER, reporterId);
+    await a.report.update({ where: { id: filed.id }, data: { reporterId: null } });
+    await one.send();
+
+    expect(pushes()).toEqual([[0, "A report to check"]]);
+  });
 });
