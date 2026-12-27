@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useMutation, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import {
   eventsControllerConfirmCoverUpload,
   eventsControllerCreate,
@@ -17,7 +17,8 @@ import {
 import { unwrapEnvelope } from "@/lib/api/envelope";
 import { isApiError } from "@/lib/api/errors";
 import { isConflict, retryOnceOnConflict, uploadImage } from "@/lib/api/upload-image";
-import type { CoverImage } from "../lib/cover-image";
+import type { CropRect, PickedImage } from "@/lib/prepare-image";
+import { prepareCoverImage, type CoverImage } from "../lib/cover-image";
 import { moderationKeys } from "@/features/moderation/api/keys";
 import { profileKeys } from "@/features/profile/api/keys";
 import { extractInvitationToken } from "../lib/invite";
@@ -283,12 +284,24 @@ const useRefreshEventAfterCoverError = (eventId: string) => {
   };
 };
 
+const setCoverKey = (eventId: string) => ["events", eventId, "setCover"];
+const removeCoverKey = (eventId: string) => ["events", eventId, "removeCover"];
+
+/** What is happening to an event's cover, also when it was started before the screen was left and opened again. */
+export const useEventCoverChange = (eventId: string): "uploading" | "removing" | null => {
+  const uploading = useIsMutating({ mutationKey: setCoverKey(eventId) });
+  const removing = useIsMutating({ mutationKey: removeCoverKey(eventId) });
+  return uploading ? "uploading" : removing ? "removing" : null;
+};
+
+/** Preparing the photo takes a moment for a large one, so it is part of the upload. */
 export const useSetEventCoverMutation = (eventId: string) => {
   const queryClient = useQueryClient();
   const refreshEventAfterCoverError = useRefreshEventAfterCoverError(eventId);
 
-  return useMutation<EventResponseDto, Error, CoverImage>({
-    mutationFn: (image) => uploadEventCover(eventId, image),
+  return useMutation<EventResponseDto, Error, { photo: PickedImage; crop: CropRect }>({
+    mutationKey: setCoverKey(eventId),
+    mutationFn: async ({ photo, crop }) => uploadEventCover(eventId, await prepareCoverImage(photo, crop)),
     onSuccess: async (event) => {
       queryClient.setQueryData(eventsKeys.detail(eventId), event);
       await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
@@ -302,6 +315,7 @@ export const useRemoveEventCoverMutation = (eventId: string) => {
   const refreshEventAfterCoverError = useRefreshEventAfterCoverError(eventId);
 
   return useMutation<void, Error, void>({
+    mutationKey: removeCoverKey(eventId),
     mutationFn: async () => {
       await retryOnceOnConflict(() => eventsControllerRemoveCover({ path: { eventId }, throwOnError: true }));
     },
