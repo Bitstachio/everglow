@@ -96,7 +96,7 @@ const privacy: LegalDocument = {
       blocks: [
         {
           kind: "p",
-          text: "When we remove a photo for child safety or as a non-consensual intimate image, we keep a digital fingerprint (file hash) to remove identical copies across Everglow and block the same file from being uploaded again. We may also use automated safety tools to help detect and block prohibited or harmful content.",
+          text: "When we remove a photo for child safety or as a non-consensual intimate image, we keep a digital fingerprint (file hash) to remove identical copies across Everglow and block the same file from being uploaded again. We don't check automatically what other photos show. Later, we may use automated safety tools for that, also through a service provider. We will update this policy before they start.",
         },
       ],
     },
