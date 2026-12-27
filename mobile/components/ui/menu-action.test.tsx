@@ -9,7 +9,17 @@ test("presses through to the action", async () => {
   expect(onPress).toHaveBeenCalledTimes(1);
 });
 
-test("a muted action dims its label", async () => {
-  await render(<MenuAction muted label="Leave the event" icon={QrCode} onPress={jest.fn()} />);
-  expect(screen.getByText("Leave the event")).toHaveProp("className", expect.stringContaining("text-edge"));
+test("an action that can't be undone is red, and gray while it has to wait", async () => {
+  await render(<MenuAction danger label="Delete the event" icon={QrCode} onPress={jest.fn()} />);
+  expect(screen.getByText("Delete the event")).toHaveProp("className", expect.stringContaining("text-pencil"));
+
+  await screen.rerender(
+    <MenuAction danger reason="Under review" disabled label="Delete the event" icon={QrCode} onPress={jest.fn()} />,
+  );
+  expect(screen.getByText("Delete the event")).toHaveProp("className", expect.stringContaining("text-edge"));
+});
+
+test("a long label takes a second line instead of being cut off", async () => {
+  await render(<MenuAction label="Delete Bartholomew Montgomery’s photo" icon={QrCode} onPress={jest.fn()} />);
+  expect(screen.getByText("Delete Bartholomew Montgomery’s photo")).toHaveProp("numberOfLines", 2);
 });

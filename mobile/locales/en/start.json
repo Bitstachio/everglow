@@ -5,14 +5,14 @@
   "welcome": {
     "signIn": "Sign in",
     "title": "Everyone’s photos.",
-    "titleDim": "One event for the night.",
+    "titleDim": "All in one place.",
     "createAccount": "Create an account",
     "failedTitle": "Couldn’t sign in"
   },
   "connection": {
     "edge": "No connection",
-    "title": "The lab is out",
-    "titleDim": "of reach.",
+    "title": "Can’t reach",
+    "titleDim": "Everglow.",
     "body": "Check your Wi-Fi or mobile data. If you’re connected, Everglow may be down for a moment."
   },
   "signedOut": {

@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Display } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { IconButton } from "@/components/ui/icon-button";
+import { Notice } from "@/components/ui/notice";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { CloseButton, TopBar } from "@/components/ui/top-bar";
 import { colorTokens } from "@/theme/tokens";
@@ -28,6 +29,8 @@ const JoinScanScreen = () => {
     link,
     fromClipboard,
     canOpenLink,
+    notAnInvite,
+    notice,
     onScanned,
     onToggleTorch,
     onAllowCamera,
@@ -76,17 +79,20 @@ const JoinScanScreen = () => {
           {camera === "off" || camera === "blocked" ? (
             <View className="absolute inset-x-12 items-center gap-3">
               <EdgePrint tone="text">{t("scan.cameraOff")}</EdgePrint>
-              <Button
-                title={camera === "off" ? t("scan.allowCamera") : t("common:actions.openSettings")}
-                variant="ghost"
-                fullWidth={false}
-                onPress={camera === "off" ? onAllowCamera : onOpenSettings}
-              />
+              <View>
+                <Button
+                  title={camera === "off" ? t("scan.allowCamera") : t("common:actions.openSettings")}
+                  variant="ghost"
+                  fullWidth={false}
+                  onPress={camera === "off" ? onAllowCamera : onOpenSettings}
+                />
+              </View>
             </View>
           ) : null}
+          {notice ? <Notice message={notice} className="bottom-5" /> : null}
         </View>
 
-        <View className="bg-viewer px-5 pb-1 pt-5.5">
+        <View className="bg-viewer px-5 pb-footer pt-5.5">
           <Display variant="slip">{t("scan.title")}</Display>
           <Button
             title={t("scan.pasteInstead")}
@@ -111,6 +117,7 @@ const JoinScanScreen = () => {
           title={t("paste.title")}
           label={t("paste.label")}
           placeholder={t("paste.placeholder")}
+          error={notAnInvite ? t("notAnInvite") : undefined}
           note={fromClipboard ? t("paste.fromClipboard") : undefined}
           openLabel={t("paste.open")}
           value={link}

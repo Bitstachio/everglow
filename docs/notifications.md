@@ -361,6 +361,5 @@ The mobile side lives in `mobile/features/notifications/`.
   (host reports to check), `event_opens` (an event just opened), and `event_closing` (the day before an event closes),
   at high importance. A type's catalogue `channel` must be one of these ids. Android fixes a
   channel's importance once the phone has created it, so changing one needs a new id. The old `default` channel is
-  deleted. The small icon is tinted with the stamp colour (`app.json`). It has no `icon` of its own yet: the only
-  monochrome asset, `assets/images/android-icon-monochrome.png`, is the Expo template's stand-in, so add one with
-  the Everglow mark (96×96, white on transparent) when it exists.
+  deleted. The small icon is the Everglow mark in white on transparent (`assets/images/notification-icon.png`),
+  tinted with the stamp colour (`app.json`).

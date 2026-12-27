@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import Share from "react-native-share";
 import { getErrorMessage } from "@/lib/api/errors";
 import { tick } from "@/lib/haptics";
+import { keepScreenOn } from "@/lib/keep-screen-on";
 import { readAllGalleryPhotos, type SignedPhoto } from "../api/gallery";
 import { useRefreshEventAfterUpload } from "../api/mutations";
 import { useDeletePhotosMutation, useRefusedWhileAway } from "../api/photo-deletes";
@@ -18,6 +19,7 @@ import {
 import { galleryFilterKey, type GalleryFilters } from "../lib/gallery-filters";
 import type { GalleryPhoto } from "../lib/event-page";
 import { without } from "../lib/photo-deletes";
+import { canDeletePhoto, type PhotoRights } from "../lib/photo-options";
 import type { PhotoResponseDto } from "../types";
 
 type Props = {
@@ -121,10 +123,20 @@ export const useEventGallery = ({
   // The grid's tiles render again only when what they're given changes.
   const visibleFrames = useMemo(() => frames.filter((frame) => !deleted.has(frame.photo.id)), [frames, deleted]);
   const openFrame = (enabled && visibleFrames.find((frame) => frame.photo.id === openId)) || null;
+  const visibleId = openFrame?.photo.id ?? null;
+  const [previousVisibleId, setPreviousVisibleId] = useState(visibleId);
+  if (previousVisibleId !== visibleId) {
+    setPreviousVisibleId(visibleId);
+    if (previousVisibleId === openId && !openFrame) setOpenId(null);
+  }
   const selectedPhotos = enabled && marked ? marked.filter((photo) => !deleted.has(photo.id)) : [];
   const selectedIds = new Set(selectedPhotos.map((photo) => photo.id));
-  const deletable = (photo: PhotoResponseDto) =>
-    canDelete && (canDeleteOthers || (!!userId && photo.addedById === userId));
+  // The same object until one of them changes: every tile is given it.
+  const rights = useMemo<PhotoRights>(
+    () => ({ userId, canDelete, canDeleteOthers }),
+    [userId, canDelete, canDeleteOthers],
+  );
+  const deletable = (photo: PhotoResponseDto) => canDeletePhoto(photo, rights);
   const selectedDeletable = selectedPhotos.filter(deletable);
   // One that is still marked can be saved again from there.
   const shownUnsaved = enabled ? unsaved.filter((id) => !deleted.has(id) && !selectedIds.has(id)) : [];
@@ -219,6 +231,7 @@ export const useEventGallery = ({
     const photos = byId(pending);
     setProgress({ kind: "save", done: 0, total: photos.length });
     let tried = 0;
+    const letSleep = keepScreenOn();
     for (const item of photos) {
       if (!task.active()) {
         // Stopped: what wasn't tried stays unsaved.
@@ -237,6 +250,7 @@ export const useEventGallery = ({
       }
       if (task.active()) setProgress({ kind: "save", done: tried, total: photos.length });
     }
+    letSleep();
     if (task.scopeGone()) return;
     const stopped = !task.active();
     markGone(gone);
@@ -278,6 +292,7 @@ export const useEventGallery = ({
     const photos = byId(ids);
     let gone = 0;
     setProgress({ kind: "share", done: 0, total: photos.length });
+    // Not while the share sheet is open: that waits for a tap.
     const files = await prepareSharedPhotos(photos, {
       signal: task.signal,
       onProgress: (done) => {
@@ -290,7 +305,7 @@ export const useEventGallery = ({
         markGone([id]);
         unmark([id]);
       },
-    });
+    }).finally(keepScreenOn());
     if (!task.active()) return;
     if (!files.length) return showNotice(t("result.gone", { count: gone }));
     const { success } = await Share.open({
@@ -405,10 +420,11 @@ export const useEventGallery = ({
     visibleFrames,
     openFrame,
     selecting: enabled && selecting,
+    /** Whether selecting can start now: not while photos load for another filter, or a save runs. */
+    canSelect: enabled && !busy,
     selectedIds,
     selectedCount: selectedPhotos.length,
     selectedDeletableCount: selectedDeletable.length,
-    selectedMineCount: selectedPhotos.filter((photo) => photo.addedById === userId).length,
     busy,
     progress,
     unsavedCount: shownUnsaved.length,
@@ -417,7 +433,6 @@ export const useEventGallery = ({
     saveCount: saveCandidates.length,
     ownPhotoCount: saveAllPhotos?.filter((photo) => photo.addedById === userId).length ?? 0,
     deleteTargets: enabled ? deleteTargets : null,
-    openFrameIsDeletable: !!openFrame && deletable(openFrame.photo),
     onOpenFrame,
     onCloseFrame: () => {
       setOpenId(null);
@@ -426,7 +441,8 @@ export const useEventGallery = ({
     onMoveFrame: setOpenId as (id: string) => void,
     onRetryFrame,
     onSelectFrame: toggle,
-    /** Selection with nothing marked yet, such as to free up space. */
+    rights,
+    /** Selection with nothing selected yet: from Select, or to free up space. */
     onStartSelection: () => {
       if (enabled && !busy) setMarked((previous) => previous ?? []);
     },
@@ -446,9 +462,7 @@ export const useEventGallery = ({
       pendingSave.current = null;
       if (ids) save(ids, "batch");
     },
-    onSaveFrame: () => {
-      if (openFrame) save([openFrame.photo.id], "frame");
-    },
+    onSaveFrame: (frame: GalleryPhoto) => save([frame.photo.id], "frame"),
     onSaveSelection: () =>
       save(
         selectedPhotos.map((photo) => photo.id),
@@ -464,12 +478,10 @@ export const useEventGallery = ({
     onStopExport: () => {
       if (busy === "save" || busy === "share") job.current?.abort();
     },
-    onShareFrame: () => {
-      if (openFrame) share([openFrame.photo.id]);
-    },
+    onShareFrame: (frame: GalleryPhoto) => share([frame.photo.id]),
     onShareSelection: () => share(selectedPhotos.map((photo) => photo.id)),
-    onDeleteFrame: () => {
-      if (openFrame && deletable(openFrame.photo)) setDeleteTargets([openFrame.photo]);
+    onDeleteFrame: (frame: GalleryPhoto) => {
+      if (deletable(frame.photo)) setDeleteTargets([frame.photo]);
     },
     onDeleteSelection: () => setDeleteTargets(selectedDeletable),
     onCancelDelete: () => setDeleteTargets(null),

@@ -1,4 +1,6 @@
-import { FORWARD_MARK } from "@/components/ui/button";
+import { ArrowMark } from "@/components/ui/arrow-mark";
+import { MaxTextScale } from "@/constants/text-scale";
+import { colorTokens } from "@/theme/tokens";
 import { type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 
@@ -24,18 +26,30 @@ export const PaperHead = ({ title, number }: { title: string; number?: string })
   </View>
 );
 
-/**
- * A printed label with a value filled in by hand, on a ruled line. With `lead`
- * it's what the paper is about: large, under its label, on up to two lines.
- */
-export const PaperField = ({ label, value, lead = false }: { label: string; value?: ReactNode; lead?: boolean }) => (
+type PaperFieldProps = {
+  label: string;
+  value?: ReactNode;
+  /** It's what the paper is about: large, under its label. */
+  lead?: boolean;
+  /** How many lines the value may take before it's cut. */
+  maxLines?: number;
+};
+
+/** A printed label with a value filled in by hand. */
+export const PaperField = ({ label, value, lead = false, maxLines = 2 }: PaperFieldProps) => (
   <View
     className={`border-b border-paper-rule pb-1 pt-2.5 ${lead ? "flex-col gap-0.5" : "flex-row items-baseline gap-3"}`}
   >
-    <Text className={`font-mono text-edge-print uppercase text-paper-ink-2 ${lead ? "" : "w-28"}`.trim()}>{label}</Text>
+    <Text
+      maxFontSizeMultiplier={MaxTextScale.bar}
+      className={`font-mono text-edge-print uppercase text-paper-ink-2 ${lead ? "" : "w-28"}`.trim()}
+    >
+      {label}
+    </Text>
     <Text
       className={`font-hand text-ink-blue ${lead ? "text-filled-in-name" : "flex-1 text-filled-in"}`}
-      numberOfLines={lead ? 2 : 1}
+      numberOfLines={maxLines}
+      maxFontSizeMultiplier={lead ? MaxTextScale.bigName : MaxTextScale.bar}
     >
       {value ?? " "}
     </Text>
@@ -82,13 +96,11 @@ export const PaperButton = ({
       {title}
     </Text>
     {forward ? (
-      <Text
-        importantForAccessibility="no"
-        accessibilityElementsHidden
-        className={`font-mono-semibold text-edge-print ${quiet ? "text-paper-ink-2" : "text-paper-ink"}`}
-      >
-        {FORWARD_MARK}
-      </Text>
+      <ArrowMark
+        shape="forward"
+        textClass="text-edge-print"
+        color={quiet ? colorTokens.paperInk2 : colorTokens.paperInk}
+      />
     ) : null}
   </Pressable>
 );

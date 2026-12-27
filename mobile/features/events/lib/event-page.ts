@@ -30,16 +30,26 @@ export const memberRole = ({ accessLevel }: Pick<EventResponseDto, "accessLevel"
   return accessLevel === "VIEWER" ? "viewer" : "participant";
 };
 
-/** Moderation comes first: a held roll says so whatever its gallery is doing. */
+export type EventStatus = Exclude<EventStage, "empty">;
+
+/** What an event says it is, on Home, in settings and on its page. Moderation comes first. */
+export const eventStatus = (event: Pick<EventResponseDto, "status" | "galleryState">): EventStatus => {
+  if (event.status === "SUSPENDED") return "suspended";
+  if (event.galleryState === "CLOSED") return "closed";
+  if (event.status === "UNDER_REVIEW") return "underReview";
+  return event.galleryState === "UPCOMING" ? "upcoming" : "open";
+};
+
+/** Nobody sees the event's photos, organizers included. An upcoming event isn't gone: its photos are still to come. */
+export const photosGone = (event: Pick<EventResponseDto, "status" | "galleryState">): boolean =>
+  event.galleryState === "CLOSED" || event.status === "SUSPENDED";
+
 export const eventStage = (
   event: Pick<EventResponseDto, "status" | "galleryState">,
   frameCount: number,
 ): EventStage => {
-  if (event.status === "SUSPENDED") return "suspended";
-  if (event.galleryState === "CLOSED") return "closed";
-  if (event.status === "UNDER_REVIEW") return "underReview";
-  if (event.galleryState === "UPCOMING") return "upcoming";
-  return frameCount === 0 ? "empty" : "open";
+  const status = eventStatus(event);
+  return status === "open" && frameCount === 0 ? "empty" : status;
 };
 
 /** How long until something happens, in the largest unit that reads well. */
@@ -118,7 +128,10 @@ export type GalleryPhoto = {
    */
   deleted: boolean;
   /** Only current participants can supply an uploader portrait. */
-  uploader: Pick<EventParticipantResponseDto, "userId" | "name" | "avatarUrl" | "username"> | null;
+  uploader: Pick<
+    EventParticipantResponseDto,
+    "userId" | "name" | "avatarUrl" | "username" | "accessLevel" | "isBlockedByCaller"
+  > | null;
   /** Added by someone else since the caller last looked. */
   isNew: boolean;
 };
@@ -133,6 +146,7 @@ export type PhotoNumbering = { photos: PhotoResponseDto[]; total: number };
  * oldest photo in both, since a number changes only when an older photo goes.
  */
 export const sameNumbersTotal = (before: PhotoNumbering, photos: PhotoResponseDto[]): number | null => {
+  if (before.photos === photos) return before.total;
   const places = new Map(before.photos.map((photo, index) => [photo.id, index]));
   for (let index = photos.length - 1; index >= 0; index -= 1) {
     const place = places.get(photos[index]!.id);

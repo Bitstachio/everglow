@@ -12,6 +12,8 @@ type SharedSheetProps = {
   /** After the sheet has fully gone, for something that must not open over it. */
   onClosed?: () => void;
   children: ReactNode;
+  /** The buttons of a sheet that can get taller than the screen. They stay in view while `children` scrolls. */
+  footer?: ReactNode;
   testID?: string;
   dismissAccessibilityLabel?: string;
   /**
@@ -36,6 +38,8 @@ type ConfirmSheetProps = SharedSheetProps & {
   kind: "confirm";
   /** Accessible name. The question itself is content, not sheet chrome. */
   accessibilityLabel: string;
+  /** For an action that can't be undone: taps in the sheet count only once it stands still. */
+  waitsToSettle?: boolean;
 };
 
 type ActionSheetProps = SharedSheetProps & {
@@ -71,7 +75,7 @@ const TaskHeader = ({ title, onBack, backAccessibilityLabel, dismissible }: Task
 );
 
 export const BottomSheet = (props: BottomSheetProps) => {
-  const { visible, onClose, onClosed, children, testID, dismissAccessibilityLabel, kind } = props;
+  const { visible, onClose, onClosed, children, footer, testID, dismissAccessibilityLabel, kind } = props;
   const dismissible = props.dismissible !== false;
   const onBack = kind === "task" ? props.onBack : undefined;
   const accessibilityLabel = kind === "task" ? props.title : props.accessibilityLabel;
@@ -95,7 +99,9 @@ export const BottomSheet = (props: BottomSheetProps) => {
       dismissAccessibilityLabel={dismissAccessibilityLabel}
       accessibilityLabel={accessibilityLabel}
       dismissible={dismissible}
+      waitsToSettle={kind === "confirm" && props.waitsToSettle}
       header={header}
+      footer={footer}
     >
       {children}
     </BottomSheetShell>

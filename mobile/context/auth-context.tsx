@@ -81,9 +81,10 @@ const opensWithoutAsking = ({ identity, profile }: SessionSnapshot, signedIn: Si
 
 /**
  * Where signing out lands: the welcome, or Deleted (14.12) after deleting the
- * account, with `apple=1` for a Sign in with Apple account.
+ * account, with the choice made for the photos and `apple=1` for a Sign in with
+ * Apple account.
  */
-type SignedOutRoute = typeof LOGIN_ROUTE | typeof ACCOUNT_DELETED_ROUTE | "/account-deleted?apple=1";
+type SignedOutRoute = typeof LOGIN_ROUTE | typeof ACCOUNT_DELETED_ROUTE | `${typeof ACCOUNT_DELETED_ROUTE}?${string}`;
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);

@@ -2,22 +2,33 @@ import { useCameraPermissions } from "expo-camera";
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Linking } from "react-native";
-import { extractInvitationToken, looksLikeInvite } from "../lib/invite";
+import { useNotice } from "@/hooks/use-notice";
+import { extractInvitationToken, findInvite } from "../lib/invite";
 
 /** The camera as the scanner sees it: still asking, on, or off until Settings turns it on. */
 export type CameraState = "checking" | "on" | "off" | "blocked";
 
+/** A code not seen for this long has left the camera's view. */
+const OUT_OF_VIEW_MS = 2000;
+
 /**
  * 06.1 Scan and 06.2 Paste a link. A scanned or pasted invite replaces the
- * scanner with the invite itself, so going back from it lands on Home.
+ * scanner with the invite itself, so going back from it lands on Home. Anything
+ * else stays here and is told apart from an invite that no longer works.
  */
 export const useJoinScanScreen = () => {
+  const { t } = useTranslation("join");
   const [permission, requestPermission] = useCameraPermissions();
   const [torch, setTorch] = useState(false);
   const [pasteVisible, setPasteVisible] = useState(false);
   const [link, setLink] = useState("");
   const [fromClipboard, setFromClipboard] = useState(false);
+  const [notAnInvite, setNotAnInvite] = useState(false);
+  const { notice, showNotice } = useNotice();
+  // Another QR code, while it stays in view: said once, not for every frame.
+  const otherCode = useRef({ data: "", seenAt: 0 });
   // A QR stays in view for many frames: open it once.
   const opened = useRef(false);
   // Open the invite only after the paste sheet has fully gone (Android Fabric).
@@ -41,9 +52,8 @@ export const useJoinScanScreen = () => {
     router.replace({ pathname: "/join/[token]", params: { token } });
   };
 
-  const openInvite = (input: string) => {
-    const token = extractInvitationToken(input);
-    if (!token || opened.current) return;
+  const openInvite = (token: string) => {
+    if (opened.current) return;
     opened.current = true;
     if (pasteVisible) {
       pendingToken.current = token;
@@ -59,26 +69,44 @@ export const useJoinScanScreen = () => {
     pasteVisible,
     link,
     fromClipboard,
-    canOpenLink: extractInvitationToken(link).length > 0,
-    onScanned: ({ data }: { data: string }) => openInvite(data),
+    canOpenLink: link.trim().length > 0,
+    /** What was pasted has no invite in it. */
+    notAnInvite,
+    notice,
+    onScanned: ({ data }: { data: string }) => {
+      const token = extractInvitationToken(data);
+      if (token) return openInvite(token);
+      if (opened.current || !data.trim()) return;
+      const now = Date.now();
+      const stillInView = otherCode.current.data === data && now - otherCode.current.seenAt < OUT_OF_VIEW_MS;
+      otherCode.current = { data, seenAt: now };
+      if (!stillInView) showNotice(t("notAnInvite"));
+    },
     onToggleTorch: () => setTorch((on) => !on),
     onAllowCamera: () => void requestPermission(),
     onOpenSettings: () => void Linking.openSettings(),
     onClose: () => (router.canGoBack() ? router.back() : router.replace("/events")),
-    // 06.2: offer what's on the clipboard when it looks like an invite.
+    // 06.2: offer the invite on the clipboard, alone or in a message.
     onPasteInstead: async () => {
       setPasteVisible(true);
       const text = await Clipboard.getStringAsync().catch(() => "");
-      if (looksLikeInvite(text)) {
-        setLink(text.trim());
+      const invite = findInvite(text);
+      if (invite) {
+        setLink(invite);
         setFromClipboard(true);
+        setNotAnInvite(false);
       }
     },
     onChangeLink: (value: string) => {
       setLink(value);
       setFromClipboard(false);
+      setNotAnInvite(false);
     },
-    onOpenLink: () => openInvite(link),
+    onOpenLink: () => {
+      const token = extractInvitationToken(link);
+      if (token) openInvite(token);
+      else setNotAnInvite(true);
+    },
     onClosePaste: () => {
       pendingToken.current = null;
       setPasteVisible(false);

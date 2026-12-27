@@ -16,7 +16,7 @@ export type {
   UserLimitsResponseDto,
 } from "@/lib/api/generated";
 
-/** The event's name or its note for guests, while it is being edited. */
+/** The event's name or its description, while it is being edited. */
 export type EditEventTextValues = {
   text: string;
 };

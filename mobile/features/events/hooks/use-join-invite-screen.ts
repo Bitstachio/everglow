@@ -14,6 +14,7 @@ import { useJoinEventMutation } from "../api/mutations";
 import { useInvitePreviewQuery, usePublicInviteQuery } from "../api/queries";
 import { formatEventDay } from "../lib/event-clock";
 import { firstName } from "../lib/invite";
+import { neverOpened } from "../lib/invite-status";
 import type { InvitePreviewState } from "../types";
 
 /** Why an invite doesn't admit the caller (06.8–06.13): a preview state, or a link that doesn't open. */
@@ -42,9 +43,9 @@ const backToEvents = () => router.dismissTo("/events");
  * When the invite doesn't admit them, it says why (06.8–06.13).
  *
  * Signed out, it shows what the invite says to anyone: the event's name, host
- * and day. It's sealed (06.3) until that loads, and stays sealed when it can't. The
- * invite waits through sign-in and onboarding (`lib/pending-invite.ts`), and
- * the auth context opens it again once they're in.
+ * and day, or that it doesn't work. It's sealed (06.3) until that loads, and
+ * stays sealed when it can't. The invite waits through sign-in and onboarding
+ * (`lib/pending-invite.ts`), and the auth context opens it again once they're in.
  */
 export const useJoinInviteScreen = () => {
   const { t } = useTranslation("join");
@@ -53,7 +54,8 @@ export const useJoinInviteScreen = () => {
   const { isAuthenticated, isOnboarded, isSuspended, isLoading: isAuthLoading, login, signup } = useAuth();
   const canOpen = isAuthenticated && isOnboarded && !isSuspended;
   const preview = useInvitePreviewQuery(canOpen ? token : undefined);
-  const publicInvite = usePublicInviteQuery(isAuthenticated ? undefined : token).data;
+  const publicQuery = usePublicInviteQuery(isAuthenticated ? undefined : token);
+  const publicInvite = publicQuery.data;
   const join = useJoinEventMutation();
   const unblock = useUnblockMutation();
   const { start, finish } = useOneAtATime();
@@ -82,8 +84,8 @@ export const useJoinInviteScreen = () => {
   }, [alreadyIn, whenInFront]);
 
   const refusal = ((): JoinRefusal | null => {
+    if (isNotFound(isAuthenticated ? preview.error : publicQuery.error)) return "NOT_VALID";
     if (!isAuthenticated) return publicInvite?.galleryState === "CLOSED" ? "EVENT_GALLERY_CLOSED" : null;
-    if (isNotFound(preview.error)) return "NOT_VALID";
     if (!data || data.state === "JOINABLE" || data.state === "ALREADY_A_MEMBER") return null;
     return data.state;
   })();
@@ -145,6 +147,7 @@ export const useJoinInviteScreen = () => {
   return {
     status,
     refusal,
+    isSignedOut: !isAuthenticated,
     /** What to write on a signed-out guest's invite, or null while it's sealed. */
     publicInvite: publicInvite
       ? {
@@ -167,6 +170,7 @@ export const useJoinInviteScreen = () => {
     /** The organizer by first name, or null when their profile is gone. API field is still `host`. */
     organizer: data?.host?.name ? firstName(data.host.name) : null,
     memberLimit: data?.memberLimit ?? null,
+    neverOpened: data ? neverOpened(data) : false,
     closedOn: data?.galleryClosesAt ? formatEventDay(data, data.galleryClosesAt) : null,
     loadFailure,
     retryingLoad: preview.isFetching,
