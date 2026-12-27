@@ -1,4 +1,4 @@
-name: Deploy landing to Pages
+name: "Deploy: website"
 
 on:
   push:
@@ -17,6 +17,7 @@ concurrency:
 
 jobs:
   build:
+    name: Build
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -64,6 +65,7 @@ jobs:
           path: landing/out
 
   deploy:
+    name: Deploy
     needs: build
     runs-on: ubuntu-latest
     permissions:
