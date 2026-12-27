@@ -188,7 +188,7 @@ No decisions. #420, #425, #541 and #542 add no `it.failing` tests and found no b
 
 - **Status:** decided as A, now rather than later. #590 locks the seven jobs that had no guard, and #553 the stale-report check.
 - **Question:** should every scheduled job be locked so two API instances cannot run it at once?
-- **Today:** with #553, the stale-report check, notification receipts and retention use `runExclusively`, and sends and deletion claims use `SKIP LOCKED`. The evidence job, identical-copy removal, hash backfill, orphan reconcile, gallery close and pending-cleanup sweeps and both gallery notifiers have no lock. The bug backlog says a double run of the evidence job or hash backfill creates duplicate ACTIONED linked reports. Copilot runs `count: 1` (`api/copilot/api/manifest.yml:20`), so this only happens during a deploy overlap or after scale-out. Five of these jobs are off today (`:56-60`, FEAT-005).
+- **Today:** with #553, the stale-report check, notification receipts and retention use `runExclusively`, and sends and deletion claims use `SKIP LOCKED`. The evidence job, identical-copy removal, hash backfill, orphan reconcile, gallery close and pending-cleanup sweeps and both gallery notifiers have no lock. The bug backlog says a double run of the evidence job or hash backfill creates duplicate ACTIONED linked reports. Render runs one instance (`numInstances` in `api/render/`), so this only happens during a deploy overlap or after scale-out. Five of these jobs are off today (the same files, FEAT-005).
 - **Options:**
   - A. Wrap the remaining jobs in `runExclusively` now. Cost: S–M, one PR on the pattern #553 uses.
   - B. Do it before FEAT-005 turns the jobs on or FEAT-021 scales out. Cost: the same work, later.

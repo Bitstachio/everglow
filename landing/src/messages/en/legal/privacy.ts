@@ -103,7 +103,7 @@ const privacy: LegalDocument = {
     {
       id: "service-providers",
       source:
-        "docs/photo-privacy.md; docs/authentication.md §1; docs/notifications.md; api/copilot/api/manifest.yml; infra/main.tf (region us-east-1); landing/README.md",
+        "docs/photo-privacy.md; docs/authentication.md §1; docs/notifications.md; api/render/production.yaml; infra/main.tf (region us-east-1); landing/README.md",
       heading: "Service providers and where it is kept",
       blocks: [
         {
