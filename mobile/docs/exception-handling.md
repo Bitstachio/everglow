@@ -209,6 +209,10 @@ The placeholder is `ScreenState` with `common:crash` for the edge and title, and
 error is written with `console.error` for the device log. Sending it to a crash
 reporter is [EV-395](https://linear.app/mehrshadfb/issue/EV-395).
 
+An address with no page opens [`app/+not-found.tsx`](../app/+not-found.tsx): the
+same full-page message, with a way Home. A damaged invite link doesn't get there;
+it opens as an invite that isn't valid.
+
 Not caught here: event handlers, timers, stray promises, and native crashes.
 Those stay in the caller (`onError`, `try/catch`) or a crash reporter. Do not
 set React Query `throwOnError`; a failed load stays on the interceptor path
