@@ -21,6 +21,6 @@ test("uses a minimum height with vertical padding so large system text does not 
   const button = screen.getByRole("button", { name: "Use @ada.l" });
   const classes = String(button.props.className ?? "").split(/\s+/);
   expect(classes).toContain("min-h-8.5");
-  expect(classes).toContain("py-1");
+  expect(classes).toContain("py-1.5");
   expect(classes).not.toContain("h-8.5");
 });
