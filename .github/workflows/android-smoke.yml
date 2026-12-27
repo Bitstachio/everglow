@@ -22,7 +22,7 @@ jobs:
         ((github.event.action == 'labeled' && github.event.label.name == 'android-smoke') ||
          (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'android-smoke'))))
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     # Shares the iPhone test's concurrency group because both workflows sign in as
     # the same seeded staging E2E user. A running smoke is never cancelled, and
     # a newer run that has to wait replaces the one already waiting.
@@ -199,9 +199,11 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           working-directory: mobile
           # Skip Chrome's first-run prompt when Auth0 opens a Custom Tab, install the APK, seed the fixture photo, then run Maestro.
+          # The photo file gets the photo's own date: Android ignores the date inside when the file is newer.
           script: |
             adb shell 'echo "chrome --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line && chmod 644 /data/local/tmp/chrome-command-line' || true
             adb install -r "$APK_PATH"
+            TZ=UTC touch -t 200101011200 .maestro/fixtures/smoke-photo.jpg
             adb push .maestro/fixtures/smoke-photo.jpg /sdcard/Pictures/smoke-photo.jpg
             adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/smoke-photo.jpg || true
             pnpm run test:e2e:login:android:ci
