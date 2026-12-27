@@ -55,6 +55,7 @@ environments:
     http:
       alias: api-staging.everglow.social
     variables:
+      APP_ENV: staging
       AWS_S3_BUCKET: everglow-photos-staging
       AUTH0_DOMAIN: everglow-staging.us.auth0.com
       AUTH0_AUDIENCE: https://api-staging.everglow.social
@@ -69,6 +70,7 @@ environments:
     http:
       alias: api.everglow.social
     variables:
+      APP_ENV: production
       AWS_S3_BUCKET: everglow-photos-production
       AUTH0_DOMAIN: everglow-production.us.auth0.com
       AUTH0_AUDIENCE: https://api.everglow.social
