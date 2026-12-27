@@ -37,14 +37,21 @@ appId: ${APP_ID}
       visible: "Accept"
     commands:
       - tapOn: "Accept"
-# Auth0 New UL: email + password on one page. Do not tap Continue until both are filled —
-# early Continue shows "Password is required", and (?i)password then matches that error text.
+# Auth0 asks for the email first and shows the password on a second page (staging,
+# identifier_first in infra/auth0), or shows both on one page. Tap Continue after the email
+# only when there is no password field yet: on one page, an early Continue shows
+# "Password is required", and (?i)password then matches that error text.
 - runFlow:
     when:
       visible: "Email address"
     commands:
       - tapOn: "Email address"
       - inputText: ${E2E_EMAIL}
+      - runFlow:
+          when:
+            notVisible: "Password"
+          commands:
+            - tapOn: "Continue"
       - extendedWaitUntil:
           visible: "Password"
           timeout: 30000
