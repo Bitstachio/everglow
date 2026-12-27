@@ -182,7 +182,7 @@ const AccountSettingsScreen = () => {
           body={signOutBody}
           actions={
             <>
-              <Button title={t("signOut.confirm")} onPress={onConfirmSignOut} />
+              <Button testID="sign-out-confirm" title={t("signOut.confirm")} onPress={onConfirmSignOut} />
               <Button title={t("common:actions.cancel")} variant="secondary" onPress={onCloseSignOut} />
             </>
           }

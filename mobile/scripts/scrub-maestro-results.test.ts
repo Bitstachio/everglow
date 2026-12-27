@@ -91,12 +91,15 @@ test("keeps only the listed files", () => {
     `${flow}/commands.json`,
     `${flow}/logs/maestro.log`,
     `${flow}/screenshots/step-012-tapOnElement-Continue.png`,
+    `${flow}/takeScreenshot/event-upload-home.png`,
+    `attempt-1/${flow}/takeScreenshot/event-upload-home.png`,
   ].map((file) => write(file, "x"));
   const others = [
     `${flow}/logs/device-simulator.log`,
     `${flow}/logs/device-xctest.log`,
     `${flow}/screen-recording.mp4`,
     `${flow}/screenshots/notes.txt`,
+    `${flow}/takeScreenshot/notes.txt`,
     "2026-01-02_080000/xctest_runner_2026-01-02_080000.log",
     "attempt-1/new-in-a-later-version.log",
   ].map((file) => write(file, "x"));

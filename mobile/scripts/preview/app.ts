@@ -29,7 +29,7 @@ export type Start = {
 };
 
 const ORIGIN = "http://127.0.0.1:8791";
-const TYPES: Record<string, string> = {
+export const TYPES: Record<string, string> = {
   ".html": "text/html",
   ".js": "text/javascript",
   ".css": "text/css",

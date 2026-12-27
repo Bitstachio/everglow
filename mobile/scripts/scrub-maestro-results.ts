@@ -73,6 +73,7 @@ const UPLOADED = [
   /(^|\/)commands\.json$/,
   /(^|\/)maestro\.log$/,
   /(^|\/)screenshots\/[^/]+\.png$/,
+  /(^|\/)takeScreenshot\/[^/]+\.png$/,
 ];
 
 /** Deletes every file under `dir` that is not on the `UPLOADED` list, and returns how many. */
