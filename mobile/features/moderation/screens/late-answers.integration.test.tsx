@@ -1,5 +1,8 @@
 import { goBack, openOver, pathInFront, renderRoutes, settle } from "@/testing/render-routes";
 import { act, screen, userEvent, waitFor } from "@testing-library/react-native";
+// eslint-disable-next-line no-restricted-imports
+import { Alert } from "react-native";
+import { createApiError, createConnectionError } from "@/lib/api/errors";
 import { buildEvent, buildParticipant, buildPhoto, deferred } from "@/features/events/testing/fixtures";
 import type { ReportResponseDto } from "../types";
 import ReportCheckScreen from "./report-check-screen";
@@ -47,6 +50,10 @@ jest.mock("expo-localization", () => ({
   getCalendars: () => [{ timeZone: "America/Toronto" }],
 }));
 
+const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+const noAnswer = createConnectionError(new Error("timeout"));
+const down = createApiError("down", { status: 500 });
+
 const Blank = () => null;
 const routes = {
   "events/index": Blank,
@@ -59,6 +66,7 @@ const routes = {
 beforeEach(() => {
   mockReportEvent.mockReset();
   mockResolve.mockReset();
+  alert.mockClear();
 });
 
 describe("a report that is sent late", () => {
@@ -82,6 +90,42 @@ describe("a report that is sent late", () => {
     expect(pathInFront()).toBe("/events/other");
 
     await goBack();
+    expect(pathInFront()).toBe("/events/event-1");
+  });
+
+  // Never what or who was reported: other people may be looking on.
+  test.each([
+    ["a server error", down, ["Your report wasn’t sent", "Try again."]],
+    [
+      "no answer",
+      noAnswer,
+      ["We couldn’t confirm your report was sent", "Send it again to be sure. It only counts once."],
+    ],
+    [
+      "a refusal, whose reason stays private",
+      createApiError("gone", { status: 409, code: "REPORT_RECENTLY_DISMISSED" }),
+      ["Your report wasn’t sent", undefined],
+    ],
+  ])("after going back, one message tells of %s", async (_case, error, words) => {
+    const answer = await send();
+    await goBack();
+    await act(async () => answer.reject(error));
+    await settle();
+    expect(alert.mock.calls).toEqual([words]);
+    expect(pathInFront()).toBe("/events/event-1");
+  });
+
+  test("with the page open, no answer is said there, and it can be sent again", async () => {
+    const answer = await send();
+    await act(async () => answer.reject(noAnswer));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn’t confirm it was sent. Send it again to be sure: it only counts once.",
+    );
+    expect(alert).not.toHaveBeenCalled();
+    mockReportEvent.mockResolvedValueOnce({ data: { data: {} } });
+    await userEvent.setup().press(screen.getByRole("button", { name: "Send report" }));
+    await settle();
+    expect(mockReportEvent).toHaveBeenCalledTimes(2);
     expect(pathInFront()).toBe("/events/event-1");
   });
 });
@@ -116,5 +160,37 @@ describe("a decision that is answered late", () => {
 
     await goBack();
     expect(pathInFront()).toBe("/events/event-1/reports");
+  });
+
+  test.each([
+    ["a server error", down, [["Your decision wasn’t saved", "Try again."]]],
+    [
+      "no answer",
+      noAnswer,
+      [["We couldn’t confirm your decision was saved", "Check your connection, then look at the event again."]],
+    ],
+    [
+      "a refusal, without its reason",
+      createApiError("changed", { status: 409, code: "CHANGED_SINCE_SHOWN" }),
+      [["Your decision wasn’t saved", undefined]],
+    ],
+    ["a report that was already decided", createApiError("done", { status: 409, code: "REPORT_ALREADY_RESOLVED" }), []],
+    ["an event they can't open any more", createApiError("no", { status: 403, code: "FORBIDDEN" }), []],
+  ])("after going back: %s", async (_case, error, messages) => {
+    const answer = await decide();
+    await goBack();
+    await act(async () => answer.reject(error));
+    await settle();
+    expect(alert.mock.calls).toEqual(messages);
+    expect(pathInFront()).toBe("/events/event-1/reports");
+  });
+
+  test("with the page open, no answer is said there", async () => {
+    const answer = await decide();
+    await act(async () => answer.reject(noAnswer));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn’t confirm it was saved. Check your connection.",
+    );
+    expect(alert).not.toHaveBeenCalled();
   });
 });

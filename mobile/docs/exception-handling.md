@@ -145,8 +145,9 @@ already stay quiet once the screen is gone.
 A change they would think went through is different. If its page can be left while
 it runs, send it through `useTellIfLeft()` (`hooks/use-tell-if-left.ts`): while the
 page is there the failure is the page's to show, and after that one alert says it,
-naming the event if there is one. It covers event covers, the profile photo and
-the username. A failed account deletion has its own alerts, which follow the
+naming the event if there is one. It covers event covers, the profile photo, the
+username, ending an event, reports and decisions on them. A message about a
+report never says who or what it was about. A failed account deletion has its own alerts, which follow the
 person too.
 
 When a change got no answer (`isConnectionError`), it may have been made. Say that

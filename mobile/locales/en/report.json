@@ -56,6 +56,15 @@
   "send": "Send report",
   "sendEverglow": "Send to Everglow",
   "failed": "Didn’t send. Try again.",
+  "unconfirmed": "We couldn’t confirm it was sent. Send it again to be sure: it only counts once.",
+  "away": {
+    "report": "Your report wasn’t sent",
+    "reportUnconfirmed": "We couldn’t confirm your report was sent",
+    "reportUnconfirmedBody": "Send it again to be sure. It only counts once.",
+    "decision": "Your decision wasn’t saved",
+    "decisionUnconfirmed": "We couldn’t confirm your decision was saved",
+    "decisionUnconfirmedBody": "Check your connection, then look at the event again."
+  },
   "gone": {
     "photo": "This photo isn’t in the event anymore.",
     "event": "This event isn’t there anymore."
@@ -163,6 +172,7 @@
     "someWithEverglow_one": "{{count}} report is with Everglow. They decide that one.",
     "someWithEverglow_other": "{{count}} reports are with Everglow. They decide those.",
     "failed": "Didn’t go through. Try again.",
+    "unconfirmed": "We couldn’t confirm it was saved. Check your connection.",
     "gone": "Already handled."
   },
   "everglow": {
