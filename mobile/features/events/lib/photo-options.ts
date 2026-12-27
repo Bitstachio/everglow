@@ -73,9 +73,10 @@ export const photoMenuRows = (
       option: "delete",
       label: isOwn
         ? t("event:viewer.deleteOwn")
-        : frame?.deleted
-          ? t("event:viewer.deleteDeleted")
-          : t("event:viewer.deleteOther", { name }),
+        : frame?.by
+          ? t("event:viewer.deleteOther", { name })
+          : // Whoever left, or deleted their account, has no name to show.
+            t("event:viewer.deleteDeleted"),
       icon: Trash,
       danger: true,
     });

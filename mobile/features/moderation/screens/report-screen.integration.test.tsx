@@ -208,6 +208,26 @@ describe("a frame (10.1–10.4)", () => {
   });
 });
 
+describe("a photo reported from the grid", () => {
+  beforeEach(() => {
+    mockParams.mockReturnValue({ id: "event-1", photoId: "photo-144", from: "grid" });
+  });
+
+  test("closing goes back to the grid, not into the photo", async () => {
+    await renderScreen();
+    await user().press(screen.getByRole("button", { name: "Close" }));
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+    expect(mockRouter.dismissTo).not.toHaveBeenCalled();
+  });
+
+  test("Android's back does the same, without help", async () => {
+    const listen = jest.spyOn(BackHandler, "addEventListener");
+    listen.mockClear();
+    await renderScreen();
+    expect(listen.mock.calls.filter(([name]) => name === "hardwareBackPress")).toEqual([]);
+  });
+});
+
 test.each([
   ["an organizer", "u-organizer", "Sam", "OPEN" as const],
   ["anyone in a closed event", "u-leila", "Leila", "CLOSED" as const],

@@ -91,6 +91,7 @@ test("the header is the shared bar, with Filter and then the profile picture, wh
   // The picture is 35 points and stands 10.5 to the right of Filter, which reaches only up and down.
   expect(profile.props.hitSlop).toEqual({ top: 8, bottom: 8, left: 5, right: 12 });
   expect(filter.props.hitSlop).toEqual({ top: 8, bottom: 8 });
+  for (const button of [filter, profile]) expect(button).toHaveProp("className", expect.stringContaining("active:"));
   // The bar's sides are as wide as the name, so a name that keeps growing with the text size pushes the picture out.
   expect(screen.getByText("Everglow")).toHaveProp("maxFontSizeMultiplier", 1.4);
 });

@@ -21,7 +21,7 @@ import {
 } from "../lib/reasons";
 import type { ReportReason } from "../types";
 
-type Params = { id: string; photoId?: string; userId?: string };
+type Params = { id: string; photoId?: string; userId?: string; from?: string };
 
 /** What the roll shows once a report is sent (10.4): `reported=frame` and so on. */
 export type ReportedParam = ReportTarget;
@@ -39,6 +39,8 @@ export const useReportScreen = () => {
   const eventId = first(params.id) ?? "";
   const photoId = first(params.photoId);
   const userId = first(params.userId);
+  // Chosen for a photo in the grid, not for the open one.
+  const fromGrid = first(params.from) === "grid";
   const target: ReportTarget = photoId ? "frame" : userId ? "person" : "roll";
 
   const [reason, setReason] = useState<ReportReason | null>(null);
@@ -88,13 +90,14 @@ export const useReportScreen = () => {
           ? firstName
           : null;
 
-  // A frame report came from the viewer: going back reopens that frame.
+  // Reported from the viewer, going back reopens that photo. From the grid, it goes back there.
+  const reopensPhoto = Boolean(photoId) && !fromGrid;
   const backToPhoto = useCallback(
     () => router.dismissTo({ pathname: "/events/[id]", params: { id: eventId, resume: photoId } }),
     [eventId, photoId],
   );
   const onBack = () =>
-    photoId
+    reopensPhoto
       ? backToPhoto()
       : router.canGoBack()
         ? router.back()
@@ -103,13 +106,13 @@ export const useReportScreen = () => {
   // Android's back does the same as the X; on its own it would land on the event.
   useFocusEffect(
     useCallback(() => {
-      if (!photoId) return;
+      if (!reopensPhoto) return;
       const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
         backToPhoto();
         return true;
       });
       return () => subscription.remove();
-    }, [photoId, backToPhoto]),
+    }, [reopensPhoto, backToPhoto]),
   );
 
   const onSend = async () => {
