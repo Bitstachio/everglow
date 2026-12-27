@@ -98,6 +98,9 @@ import type {
   EventsControllerUpdateParticipantAccessErrors,
   EventsControllerUpdateParticipantAccessResponses,
   EventsControllerUpdateResponses,
+  HealthControllerGetDatabaseHealthData,
+  HealthControllerGetDatabaseHealthErrors,
+  HealthControllerGetDatabaseHealthResponses,
   MetricsControllerAppHealthData,
   MetricsControllerAppHealthErrors,
   MetricsControllerAppHealthResponses,
@@ -1621,3 +1624,12 @@ export const metricsControllerAppHealth = <ThrowOnError extends boolean = false>
     url: "/api/v2/admin/metrics/app-health",
     ...options,
   });
+
+export const healthControllerGetDatabaseHealth = <ThrowOnError extends boolean = false>(
+  options?: Options<HealthControllerGetDatabaseHealthData, ThrowOnError>,
+): RequestResult<HealthControllerGetDatabaseHealthResponses, HealthControllerGetDatabaseHealthErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    HealthControllerGetDatabaseHealthResponses,
+    HealthControllerGetDatabaseHealthErrors,
+    ThrowOnError
+  >({ url: "/api/v2/health/database", ...options });
