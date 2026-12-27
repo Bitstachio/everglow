@@ -25,8 +25,8 @@ const CLOSE_UP = LinearTransition.duration(LEAVE_MOTION.slideMs)
   .delay(LEAVE_MOTION.slideDelayMs)
   .easing(Easing.out(Easing.cubic));
 
-/** The picture is 35. This makes 45 high and 59 wide, and ends just above the Filter button's own touch area. */
-const PROFILE_HIT_SLOP = { top: 8, bottom: 2, left: 12, right: 12 };
+/** The picture is 35. This makes 51 high and 52 wide, and ends before the filter button on its left. */
+const PROFILE_HIT_SLOP = { top: 8, bottom: 8, left: 5, right: 12 };
 
 /** One row of the list: an event, or the heading above the closed ones. */
 type HomeRow = { key: string; event: Event } | { key: "closed-heading"; event?: undefined };
@@ -153,15 +153,26 @@ const EventsScreen = () => {
       <TopBar
         left={<Wordmark />}
         right={
-          <Pressable
-            testID="events-profile-button"
-            accessibilityRole="button"
-            accessibilityLabel={t("header.labCard")}
-            hitSlop={PROFILE_HIT_SLOP}
-            onPress={onOpenCard}
-          >
-            <Avatar {...profileAvatar} size="header" />
-          </Pressable>
+          <View className="flex-row items-center gap-3">
+            {hasEvents ? (
+              <FilterButton
+                testID="home-events-filter"
+                active={filters.filtersActive}
+                label={t("filters.on")}
+                accessibilityLabel={t("filters.label")}
+                onPress={filters.openFilters}
+              />
+            ) : null}
+            <Pressable
+              testID="events-profile-button"
+              accessibilityRole="button"
+              accessibilityLabel={t("header.labCard")}
+              hitSlop={PROFILE_HIT_SLOP}
+              onPress={onOpenCard}
+            >
+              <Avatar {...profileAvatar} size="header" />
+            </Pressable>
+          </View>
         }
       />
 
@@ -170,18 +181,6 @@ const EventsScreen = () => {
         <View className="mx-5 mb-3 mt-2.5 flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-t border-outline-soft py-2">
           <EdgePrint tone="text">{t("offline.edge")}</EdgePrint>
           <EdgePrint>{t("offline.note")}</EdgePrint>
-        </View>
-      ) : null}
-
-      {hasEvents ? (
-        <View className="flex-row items-center justify-end px-5 pb-2 pt-1">
-          <FilterButton
-            testID="home-events-filter"
-            active={filters.filtersActive}
-            label={t("filters.on")}
-            accessibilityLabel={t("filters.label")}
-            onPress={filters.openFilters}
-          />
         </View>
       ) : null}
 
