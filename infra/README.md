@@ -16,12 +16,12 @@ Each environment's photo storage is one instance of
 photos KMS key, the image processor and its queue, and the alert on reads by
 people. The instances are in [photos.tf](photos.tf): `everglow-photos-dev`,
 which every developer's database shares and the dev IAM user reads, and
-`everglow-photos-staging`, which only the staging Copilot service's task role
-reads and which expires every object after 30 days, and
-`everglow-photos-production`, which only the production task role reads and
-which keeps objects until the API deletes them. The production bucket is
-created when `production_photos_enabled` is on, after that task role exists,
-and stays even if a later lookup of the role fails. What they share (the trail, the
+`everglow-photos-staging`, which only the staging API reads and which expires
+every object after 30 days, and `everglow-photos-production`, which only the
+production API reads and which keeps objects until the API deletes them.
+The hosted API signs in as an IAM user per environment (`everglow-api-staging`
+and `everglow-api-production`); staging's bucket also trusts the Copilot
+service's task role until staging leaves Copilot. What they share (the trail, the
 alert topic, the alert on changes to the controls) is in
 [photo-privacy.tf](photo-privacy.tf), which lists every instance in
 `local.photo_storage`. [moved.tf](moved.tf) records where resources used to
@@ -101,14 +101,30 @@ terraform apply
   didn't mean to change is a reason to stop and ask.
 - Say in the team channel when you apply, and what changed.
 - Staging's bucket trusts the Copilot service's task role, which Terraform
-  looks up by name. Deploy the `api` service to staging before the first
-  apply, and apply again if the service is ever deleted and recreated.
-- Production's bucket is created when `production_photos_enabled` is on.
-  Deploy the production `api` service first, set that flag, and leave it on.
-  If the task role is then missing, the plan stops with an error. The deploy
-  role and alarms wait until the matching Copilot environment or service
-  exists. A plan before that still succeeds; it just skips those production
-  resources.
+  looks up by name. Apply again if the service is ever deleted and recreated.
+  Before deleting it for good, remove that lookup from
+  [photos.tf](photos.tf), or every plan stops with an error.
+- The production deploy role and alarms wait until the matching Copilot
+  environment or service exists. A plan before that still succeeds; it just
+  skips them.
+
+## The hosted API's access keys
+
+Terraform creates the two users but not their keys, because the state would
+hold the secrets. After the apply, create one in IAM → Users → the user →
+Security credentials, and paste it into that environment's service on Render as
+`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. Keep it nowhere else.
+
+Replace each key every 90 days: create a second key, change Render, and check
+that uploads and photos work. Wait an hour, because links already handed out are
+signed with the old key and last up to that long. Then deactivate the old key
+and delete it.
+
+If a key may have leaked, deactivate it at once and don't wait: photos fail until
+Render has the new key, which is better than leaving them open.
+
+Creating, deactivating or reactivating a key sends an alert, so tell the team
+first.
 
 ## If a lock is stuck
 

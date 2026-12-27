@@ -3,7 +3,7 @@ import i18n from "@/i18n/instance";
 import { colorTokens } from "@/theme/tokens";
 import { LinearGradient } from "expo-linear-gradient";
 import { NavigationBar } from "expo-navigation-bar";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SheetFooterContext } from "./sheet-footer";
@@ -110,6 +110,11 @@ export const BottomSheetShell = ({
   // Content taller than the sheet may be scrolls, and then a drag on it can't also move the sheet.
   const [bodyHeight, setBodyHeight] = useState(0);
   const [contentHeight, setContentHeight] = useState(0);
+  // The same object until something changes: content that reads it and puts buttons in the footer would go round forever.
+  const room = useMemo(
+    () => ({ height: bodyHeight, overflow: contentHeight - bodyHeight, keepHeight }),
+    [bodyHeight, contentHeight, keepHeight],
+  );
   const scrolls = contentHeight > bodyHeight + 1;
   const hasMoreBelow = scrolls && scrolled + bodyHeight < contentHeight - 1;
   // A nested step is a list, dragged to scroll.
@@ -206,7 +211,7 @@ export const BottomSheetShell = ({
               onLayout={({ nativeEvent }) => setBodyHeight(nativeEvent.layout.height)}
               onContentSizeChange={(_, next) => setContentHeight(next)}
             >
-              <SheetRoomContext value={{ overflow: contentHeight - bodyHeight, keepHeight }}>
+              <SheetRoomContext value={room}>
                 <SheetFooterContext value={setOwnButtons}>{shownChildren}</SheetFooterContext>
               </SheetRoomContext>
             </ScrollView>

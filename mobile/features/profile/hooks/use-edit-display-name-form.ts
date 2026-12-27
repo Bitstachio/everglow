@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useClearSaveError } from "@/hooks/use-clear-save-error";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { getErrorMessage } from "@/lib/api/errors";
 import type { TFunction } from "i18next";
@@ -30,6 +31,7 @@ export const useEditDisplayNameForm = ({ initialName, onSuccess }: UseEditDispla
     mode: "onTouched",
   });
   const { reset } = form;
+  useClearSaveError(form);
 
   useEffect(() => {
     reset({ name: initialName }, { keepDirtyValues: true });

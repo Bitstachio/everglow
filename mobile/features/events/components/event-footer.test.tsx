@@ -61,7 +61,7 @@ test("beside the round button the text stops growing, or the three would overlap
   );
 });
 
-test("an action alone in the footer grows with the phone's text size", async () => {
+test("an action alone in the footer grows as far as any button", async () => {
   await renderWithI18n(<EventFooter bottomInset={0} kind="viewer" save={save} />);
-  expect(screen.getByText(save.title).props.maxFontSizeMultiplier).toBeUndefined();
+  expect(screen.getByText(save.title)).toHaveProp("maxFontSizeMultiplier", MaxTextScale.button);
 });
