@@ -10,9 +10,10 @@
  * It creates its own users and events and deletes them afterwards.
  */
 import { NotFoundException } from "@nestjs/common";
-import { AccessLevel, PrismaClient } from "generated/prisma/client";
+import { AccessLevel, Prisma, PrismaClient } from "generated/prisma/client";
 import { AbilityFactory } from "src/casl/ability.factory";
 import { ApiException } from "src/common/errors/api.exception";
+import { removeMemberInTransaction } from "src/events/event-membership";
 import { EventsService } from "src/events/events.service";
 import { EventPlanService } from "src/plans/event-plan.service";
 import { galleryStateOf } from "src/plans/plans.constants";
@@ -212,6 +213,56 @@ describeDbSuite("event write races")("event write races against Postgres", () =>
 
     expect(await failureOf(late.joinByInvitationUrl(joinerId, `dbtest-${eventId}`))).toBe("REMOVED_FROM_EVENT");
     expect(await a.eventAccess.count({ where: { eventId, userId: joinerId } })).toBe(0);
+  });
+
+  describe("a join and a removal of the same person at once", () => {
+    // They left before, so the removal finds no membership to wait for.
+    const remove = (tx: Prisma.TransactionClient, eventId: string, userId: string, removedById: string) =>
+      removeMemberInTransaction(tx, { eventId, userId, removedById, removedByRole: "ORGANIZER", photos: "KEEP" });
+    const membershipAndBan = async (eventId: string, userId: string) => ({
+      member: (await a.eventAccess.count({ where: { eventId, userId } })) > 0,
+      banned: (await a.eventBan.count({ where: { eventId, userId } })) > 0,
+    });
+
+    it("makes the join wait for a ban that isn't saved yet, and refuses it", async () => {
+      const [hostId, joinerId] = [await newUser(), await newUser()];
+      const eventId = await newEvent([hostId]);
+      let joined: Promise<unknown> = Promise.resolve();
+      await b.$transaction(async (tx) => {
+        await remove(tx, eventId, joinerId, hostId);
+        joined = failureOf(serviceOn(a).joinByInvitationUrl(joinerId, `dbtest-${eventId}`));
+        await Promise.race([joined, untilOneWaits(a)]);
+      });
+
+      expect(await joined).toBe("REMOVED_FROM_EVENT");
+      expect(await membershipAndBan(eventId, joinerId)).toEqual({ member: false, banned: true });
+    });
+
+    it("makes the removal wait for a join that isn't saved yet, and removes them", async () => {
+      const [hostId, joinerId] = [await newUser(), await newUser()];
+      const eventId = await newEvent([hostId]);
+      let removed: Promise<unknown> = Promise.resolve();
+      const joining = changedAfter(a, "EventAccess", "create", async () => {
+        removed = b.$transaction((tx) => remove(tx, eventId, joinerId, hostId));
+        await Promise.race([removed, untilOneWaits(b)]);
+      });
+
+      expect(await failureOf(serviceOn(a, joining).joinByInvitationUrl(joinerId, `dbtest-${eventId}`))).toBe(
+        "succeeded",
+      );
+      await removed;
+      expect(await membershipAndBan(eventId, joinerId)).toEqual({ member: false, banned: true });
+    });
+
+    it("lets someone else join without waiting for the removal", async () => {
+      const [hostId, removedId, joinerId] = [await newUser(), await newUser(), await newUser()];
+      const eventId = await newEvent([hostId]);
+      await b.$transaction(async (tx) => {
+        await remove(tx, eventId, removedId, hostId);
+        const joined = failureOf(serviceOn(a).joinByInvitationUrl(joinerId, `dbtest-${eventId}`));
+        expect(await Promise.race([joined, untilOneWaits(a)])).toBe("succeeded");
+      });
+    });
   });
 
   it.each(["demote", "remove"] as const)(
