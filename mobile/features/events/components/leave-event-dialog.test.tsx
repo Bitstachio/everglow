@@ -1,5 +1,6 @@
 import { MaxTextScale } from "@/constants/text-scale";
 import { renderWithI18n } from "@/testing/render";
+import { renderInSheet } from "@/testing/render-in-sheet";
 import { screen, userEvent } from "@testing-library/react-native";
 import { LeaveEventDialog } from "./leave-event-dialog";
 
@@ -95,6 +96,14 @@ test("an event you created says it still counts as yours, with or without photos
 
   await view.rerender(<LeaveEventDialog {...props} countsAsYours frameCount={0} />);
   expect(screen.getByText(words)).toBeOnTheScreen();
+});
+
+test("in a sheet, a refusal and the buttons stay in view while the choices scroll", async () => {
+  const { body, footer } = await renderInSheet(<LeaveEventDialog {...props} error="You didn’t leave. Try again." />);
+
+  expect(footer.getByRole("alert")).toHaveTextContent("You didn’t leave. Try again.");
+  expect(footer.getByRole("button", { name: "Stay" })).toBeOnTheScreen();
+  expect(body.getAllByRole("radio")).toHaveLength(2);
 });
 
 test("with the largest text a usual word of the event's name stays whole", async () => {

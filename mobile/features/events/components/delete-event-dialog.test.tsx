@@ -4,8 +4,7 @@ import { DeleteEventDialog } from "./delete-event-dialog";
 
 const props = {
   edge: "Closed 24 May · 4 people",
-  body: "The name, dates and people go too, for all 4 people. The photos were already removed when it closed.",
-  confirmLabel: "Delete Sam & Jo’s wedding",
+  body: "The event disappears for all 4 people. Its photos were already removed when it closed.",
   error: null,
   isDeleting: false,
   onConfirm: jest.fn(),
@@ -21,7 +20,7 @@ test("enables both actions while idle and calls their handlers when pressed", as
   expect(screen.getByRole("header", { name: "Delete the event?" })).toBeOnTheScreen();
   expect(screen.getByText(props.body)).toBeOnTheScreen();
 
-  const confirm = screen.getByRole("button", { name: props.confirmLabel });
+  const confirm = screen.getByRole("button", { name: "Delete the event" });
   const keep = screen.getByRole("button", { name: "Keep it" });
   expect(confirm).toBeEnabled();
   expect(keep).toBeEnabled();
@@ -36,7 +35,7 @@ test("enables both actions while idle and calls their handlers when pressed", as
 test("disables Keep it while deleting and re-enables it once idle", async () => {
   const view = await renderWithI18n(<DeleteEventDialog {...props} isDeleting />);
 
-  const confirm = screen.getByRole("button", { name: props.confirmLabel });
+  const confirm = screen.getByRole("button", { name: "Delete the event" });
   const keep = screen.getByRole("button", { name: "Keep it" });
   expect(confirm).toBeDisabled();
   expect(keep).toBeDisabled();

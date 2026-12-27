@@ -21,6 +21,8 @@ export type UsernameAvailabilityState = {
   canSubmit: boolean;
   /** Free alternatives from the API when the candidate is taken or reserved, best first. */
   suggestions: string[];
+  /** Asks again. Only when the check itself failed, such as without a connection. */
+  retry?: () => void;
 };
 
 /** Trim and lowercase. Does not validate format. */
@@ -92,6 +94,8 @@ export type UsernameView =
   | { kind: "checking" }
   | { kind: "available" }
   | { kind: "taken"; suggestions: string[] }
+  /** The check itself failed. */
+  | { kind: "checkFailed"; onRetry: () => void }
   | { kind: "notAllowed"; message: string }
   /** Still being typed: what it needs, said calmly. */
   | { kind: "hint"; message: string }

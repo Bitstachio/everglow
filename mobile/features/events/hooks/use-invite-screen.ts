@@ -118,7 +118,6 @@ export const useInviteScreen = () => {
   };
 
   return {
-    edge: event ? t("edge", { title: event.title }) : null,
     invite,
     invitationUrl,
     /** Said beside Share: the invite works, but lets no one in for now. */

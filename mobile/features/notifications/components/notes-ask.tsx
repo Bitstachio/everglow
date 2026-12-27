@@ -81,10 +81,17 @@ export const NotesAsk = ({ justJoined, edge, onVisibleChange }: NotesAskProps) =
       accessibilityLabel={t("notes.title")}
       dismissible={!isAsking}
     >
-      <DialogCard edge={edgeLabel} title={t("notes.title")} body={t("notes.body")}>
-        <Button title={t("notes.turnOn")} onPress={() => void turnOn()} isLoading={isAsking} />
-        <Button title={t("common:actions.notNow")} variant="ghost" onPress={notNow} disabled={isAsking} />
-      </DialogCard>
+      <DialogCard
+        edge={edgeLabel}
+        title={t("notes.title")}
+        body={t("notes.body")}
+        actions={
+          <>
+            <Button title={t("notes.turnOn")} onPress={() => void turnOn()} isLoading={isAsking} />
+            <Button title={t("common:actions.notNow")} variant="ghost" onPress={notNow} disabled={isAsking} />
+          </>
+        }
+      />
     </BottomSheet>
   );
 };

@@ -13,7 +13,7 @@ import { useAccountDeletedScreen } from "../hooks/use-account-deleted-screen";
  */
 const AccountDeletedScreen = () => {
   const { t } = useTranslation("you");
-  const { showAppleNote, onStart } = useAccountDeletedScreen();
+  const { photos, showAppleNote, onStart } = useAccountDeletedScreen();
 
   return (
     <SafeAreaView className="flex-1 bg-ground">
@@ -26,7 +26,11 @@ const AccountDeletedScreen = () => {
         <Display className="text-center" dim={t("deleted.titleDim")}>
           {t("deleted.title")}
         </Display>
-        <Text className="mt-3 text-center font-sans text-body text-text-2">{t("deleted.body")}</Text>
+        {photos ? (
+          <Text className="mt-3 text-center font-sans text-body text-text-2">
+            {photos === "KEEP" ? t("deleted.kept") : t("deleted.removed")}
+          </Text>
+        ) : null}
         {showAppleNote ? (
           <Text className="text-center font-sans text-body text-text-2">{t("deleted.apple")}</Text>
         ) : null}

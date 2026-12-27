@@ -5,7 +5,7 @@ import type { LegalDocument } from "@/lib/legal-documents";
 const terms: LegalDocument = {
   title: "Terms of use",
   description: "The agreement between you and Everglow, including what is not allowed and what we do about it.",
-  updated: "2026-12-23",
+  updated: "2026-12-26",
   intro: [
     "These terms are the agreement between you and Everglow. By creating an account or using the app, you agree to them, and to our [privacy policy](/privacy).",
   ],
@@ -115,7 +115,7 @@ const terms: LegalDocument = {
             "You can report a photo, a person or a whole event from the app. Organizers handle most reports in their event first. Organizers never see who filed a report.",
             "Reports about an organizer, about an event itself, and every report for child safety or an intimate image go only to Everglow. So does any report an organizer leaves for 24 hours.",
             "Our aim is to act within 24 hours of a report reaching us, and within 48 hours for an intimate image shared without consent.",
-            "You can block anyone you share an event with. You stop seeing each other's photos, and they aren't told.",
+            "You can block anyone you share an event with. You stop seeing each other's photos, and they aren't told. In an event one of you organizes, the organizer still sees the other's photos.",
           ],
         },
       ],
