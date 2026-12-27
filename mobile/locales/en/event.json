@@ -106,6 +106,8 @@
     "cover": "Cover",
     "coverChange": "Change",
     "coverAdd": "Add",
+    "coverUploading": "Uploading",
+    "coverRemoving": "Removing",
     "editCover": {
       "menuTitle": "Cover",
       "remove": "Remove the cover",
