@@ -311,7 +311,8 @@ export const useEventSettingsScreen = () => {
       ...textSheetProps("description", noteForm),
       testID: "edit-note-sheet",
       title: t("event:settings.editNote.title"),
-      maxLines: 5,
+      // On a short phone a fifth line would push the count and the error under the footer.
+      maxLines: windowHeight < 700 ? 4 : 5,
       lineBreaks: true,
       hint: t("event:settings.editNote.hint"),
       placeholder: t("event:settings.editNote.placeholder"),
