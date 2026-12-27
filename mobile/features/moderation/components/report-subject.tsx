@@ -39,7 +39,7 @@ const LABEL_GAP = 8;
 export const ReportSubject = (props: ReportSubjectProps) => {
   const height = PRINT_HEIGHT[props.kind];
   return (
-    <View accessible accessibilityLabel={props.label ?? undefined} className="items-center">
+    <View accessible={props.label !== null} accessibilityLabel={props.label ?? undefined} className="items-center">
       <View
         className="rounded-frame bg-rebate"
         style={{
