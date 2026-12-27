@@ -4,7 +4,7 @@ import { cn } from "@/lib/cn";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import type { EventParticipantResponseDto } from "../../types";
-import { EventFaces, FACE_PLACES } from "../event-faces";
+import { EventFaces, FACE_PLACES, facesWidth } from "../event-faces";
 import { BAND_GAP, useStatsBarLayout } from "./use-stats-bar-layout";
 
 type EventStatsBarProps = {
@@ -49,8 +49,9 @@ export const EventStatsBar = ({
   circleStock = false,
 }: EventStatsBarProps) => {
   const ringRoom = circleTime ? RING_ROOM : 0;
-  const { stockRef, timeRef, peopleRef, places, facesOverlap, shift, onLayout } = useStatsBarLayout(count, ringRoom);
+  const { stockRef, timeRef, slotRef, slotWidth, places, shift, onLayout } = useStatsBarLayout(count, ringRoom);
   const faces = <EventFaces people={people} count={count} places={places} />;
+  const facesStyle = { width: facesWidth(count, places) };
 
   return (
     <View testID="event-stats" className="mt-4 border-t border-b border-outline-soft bg-rebate">
@@ -85,33 +86,31 @@ export const EventStatsBar = ({
             </View>
           </View>
         </View>
-        {onPeople ? (
-          <Pressable
-            ref={peopleRef}
-            testID="event-stats-people"
-            accessibilityRole="button"
-            accessibilityLabel={peopleLabel}
-            onPress={onPeople}
-            onLayout={onLayout}
-            hitSlop={places < FACE_PLACES ? FEWER_FACES_SLOP : 12}
-            className="shrink-0 active:opacity-60"
-            style={{ marginLeft: -facesOverlap }}
-          >
-            {faces}
-          </Pressable>
-        ) : (
-          <View
-            ref={peopleRef}
-            testID="event-stats-people"
-            accessible
-            accessibilityLabel={peopleLabel}
-            onLayout={onLayout}
-            className="shrink-0"
-            style={{ marginLeft: -facesOverlap }}
-          >
-            {faces}
-          </View>
-        )}
+        {/* The faces reach out of their slot to the left, so how many there are never moves the texts. */}
+        <View
+          ref={slotRef}
+          testID="event-stats-people"
+          onLayout={onLayout}
+          className="shrink-0 flex-row justify-end"
+          style={{ width: slotWidth }}
+        >
+          {onPeople ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={peopleLabel}
+              onPress={onPeople}
+              hitSlop={places < FACE_PLACES ? FEWER_FACES_SLOP : 12}
+              className="shrink-0 active:opacity-60"
+              style={facesStyle}
+            >
+              {faces}
+            </Pressable>
+          ) : (
+            <View accessible accessibilityLabel={peopleLabel} className="shrink-0" style={facesStyle}>
+              {faces}
+            </View>
+          )}
+        </View>
       </View>
     </View>
   );

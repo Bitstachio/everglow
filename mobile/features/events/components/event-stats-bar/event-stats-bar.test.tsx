@@ -114,6 +114,53 @@ describe("how many faces there are", () => {
   });
 });
 
+test("a count drawn a little wider than calculated can't make the band change without end", async () => {
+  // Phones round "+3" up to whole pixels. Here a face and a count are half a point wider than `facesWidth`,
+  // and the texts fit on one line beside exactly the calculated width.
+  const count = 4;
+  const [width, stock, time] = [414, 139.5, 414 - 2 * PADDING - 139.5 - 2 * LEAST - facesWidth(count, 2)];
+  const spy = jest.spyOn(View.prototype, "getBoundingClientRect");
+  /** What the people take from the texts, as their part of the band says it now. At first four plain faces, exactly. */
+  const taken = () => {
+    const people = spy.mock.contexts.findLast((view) => view.props.testID === "event-stats-people");
+    if (!people) return facesWidth(count, 2);
+    const { width: own, marginLeft = 0 } = people.props.style;
+    const { places } = people.props.children.props;
+    return own ?? facesWidth(count, places) + (count > places ? 0.5 : 0) + marginLeft;
+  };
+  spy.mockImplementation(() => {
+    const isUnder = stock + LEAST + time + LEAST + taken() > width - 2 * PADDING + 0.01;
+    const timeLeft = isUnder ? PADDING : PADDING + stock + LEAST;
+    const rects = {
+      "event-stats-stock": { left: PADDING, right: PADDING + stock, width: stock, top: 0, bottom: 28 },
+      "event-stats-time": { left: timeLeft, width: time, top: isUnder ? 35 : 0 },
+      "event-stats-people": { right: width - PADDING },
+    };
+    return rects[spy.mock.contexts.at(-1)?.props.testID as keyof typeof rects] as DOMRect;
+  });
+
+  await render(<Bar count={count} />);
+  expect(drawnFaces()).toEqual({ faces: 1, more: true });
+  // Each of the three parts when it opens, and again after the one change.
+  expect(spy.mock.calls.length).toBeLessThanOrEqual(6);
+});
+
+test("what the texts are laid out beside never depends on how many faces are drawn", async () => {
+  const slots = [];
+  for (const [screenWidth, faces] of [
+    [393, 3],
+    [320, 1],
+  ] as const) {
+    layOut({ screen: screenWidth, stock: 101.4, time: 93.6, count: 30 });
+    await render(<Bar count={30} />);
+    expect(drawnFaces().faces).toBe(faces);
+    slots.push(screen.getByTestId("event-stats-people").props.style);
+    await screen.unmount();
+  }
+  expect(slots[1]).toEqual(slots[0]);
+  expect(slots[0]).toEqual({ width: facesWidth(30, 2) });
+});
+
 test("only the storage and the time share lines, and the faces stay beside them", async () => {
   await render(<Bar count={30} />);
   const people = screen.getByTestId("event-stats-people");

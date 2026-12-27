@@ -18,21 +18,22 @@ const FEWEST = 2;
  * - On one line, the time is in the middle of the screen. When that is too
  *   close to a neighbour, it is in the middle of the space between the two.
  *
- * The layout always leaves the room of the fewest faces (`facesOverlap`), so
- * the lines and what is measured here never depend on how many are drawn.
+ * Nothing measured here may depend on `places`, or the two could change each
+ * other without end. So the layout knows only a slot as wide as the fewest
+ * faces, whatever is drawn in it, and one look is always enough.
  */
 export const useStatsBarLayout = (count: number, ringRoom: number) => {
   const stockRef = useRef<View>(null);
   const timeRef = useRef<View>(null);
-  const peopleRef = useRef<View>(null);
+  const slotRef = useRef<View>(null);
   const [places, setPlaces] = useState(FACE_PLACES);
   const [shift, setShift] = useState(0);
 
   const arrange = () => {
-    if (!stockRef.current || !timeRef.current || !peopleRef.current) return;
+    if (!stockRef.current || !timeRef.current || !slotRef.current) return;
     const stock = stockRef.current.getBoundingClientRect();
     const time = timeRef.current.getBoundingClientRect();
-    const end = peopleRef.current.getBoundingClientRect().right;
+    const end = slotRef.current.getBoundingClientRect().right;
     const isUnderStock = time.top >= stock.bottom;
 
     const texts = isUnderStock ? Math.max(stock.width, time.width) : stock.width + BAND_GAP + time.width;
@@ -56,10 +57,9 @@ export const useStatsBarLayout = (count: number, ringRoom: number) => {
   return {
     stockRef,
     timeRef,
-    peopleRef,
+    slotRef,
     places,
-    /** How far the faces reach over the texts' part of the band. */
-    facesOverlap: facesWidth(count, places) - facesWidth(count, FEWEST),
+    slotWidth: facesWidth(count, FEWEST),
     shift,
     /** For what changes without a render, such as the phone's text size. */
     onLayout: arrange,
