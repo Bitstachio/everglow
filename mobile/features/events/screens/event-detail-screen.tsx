@@ -4,6 +4,7 @@ import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { Notice } from "@/components/ui/notice";
+import { RefreshControl } from "@/components/ui/refresh-control";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
 import { Spinner } from "@/components/ui/spinner";
@@ -12,9 +13,8 @@ import { MaxTextScale } from "@/constants/text-scale";
 import { useScreenReader } from "@/hooks/use-screen-reader";
 import { useDeferredValue, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { RefreshControl, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ArrivalNote } from "../components/arrival-note";
 import { NotesAsk } from "@/features/notifications/components/notes-ask";
 import { BlockOwnerSheet } from "../components/photo-viewer/block-owner-sheet";
 import { PhotoViewer } from "../components/photo-viewer/photo-viewer";
@@ -94,13 +94,7 @@ const EventDetailScreen = () => {
         />
         {/* Both notes sit over the Leave button, above the bottom safe area. */}
         {screen.arrivalNote ? (
-          <View
-            pointerEvents="none"
-            className="absolute left-5 right-5"
-            style={{ bottom: insets.bottom + CLOSED_NOTE_BOTTOM }}
-          >
-            <ArrivalNote label={screen.arrivalNote} />
-          </View>
+          <Notice message={screen.arrivalNote} style={{ bottom: insets.bottom + CLOSED_NOTE_BOTTOM }} />
         ) : null}
         {/* A failed Leave, or someone who was taken off the roll. */}
         {screen.notice ? (
@@ -337,13 +331,7 @@ const EventDetailScreen = () => {
 
         {screen.arrivalNote ? (
           // At the foot of the roll, over the controls, as drawn (06.7).
-          <View
-            pointerEvents="none"
-            className="absolute left-5 right-5"
-            style={{ bottom: insets.bottom + FOOT_SPACE - 40 }}
-          >
-            <ArrivalNote label={screen.arrivalNote} />
-          </View>
+          <Notice message={screen.arrivalNote} style={{ bottom: insets.bottom + FOOT_SPACE - 40 }} />
         ) : null}
 
         <FilmGrain />
