@@ -26,7 +26,7 @@ const privacy: LegalDocument = {
     {
       id: "what-we-collect",
       source:
-        "docs/authentication.md §1; api/prisma/schema.prisma (User, UserDetails, UsernameChange, UserDevice, Event, Photo, Report, UserBlock, EventBan); docs/moderation.md §1, §10; docs/photo-privacy.md; mobile/features/events/lib/photo-location.ts; mobile/features/events/hooks/use-join-scan-screen.ts; mobile/lib/session-cache.ts; mobile/lib/auth0.ts; mobile/features/events/lib/upload-queue-storage.ts; mobile/features/events/lib/event-visits.ts; mobile/features/notifications/lib/notes-offer.ts; landing/README.md (waitlist)",
+        "docs/authentication.md §1; api/prisma/schema.prisma (User, UserDetails, UsernameChange, UserDevice, Event, Photo, Report, UserBlock, EventBan); docs/moderation.md §1, §10; docs/photo-privacy.md (logs); docs/rate-limiting.md; mobile/features/events/lib/photo-location.ts; mobile/features/events/hooks/use-join-scan-screen.ts; mobile/lib/session-cache.ts; mobile/lib/auth0.ts; mobile/features/events/lib/upload-queue-storage.ts; mobile/features/events/lib/event-visits.ts; mobile/features/notifications/lib/notes-offer.ts; landing/README.md (waitlist)",
       heading: "What we collect",
       blocks: [
         {
@@ -37,7 +37,7 @@ const privacy: LegalDocument = {
             "**Photos:** the photos you add, who added them and when.",
             "**Your phone, if you allow notifications:** your notification token, platform, language and time zone so notifications arrive at sensible times.",
             "**Safety records:** reports you send or that involve you, blocks, event bans and account suspensions.",
-            "**Technical and security records:** standard server, rate-limiting and photo upload or download logs (including IP addresses and timestamps) used to operate, secure and troubleshoot Everglow.",
+            "**Technical and security records:** server and rate-limiting logs, which don't include IP addresses, and records of each photo upload and download, with its time and IP address. We use them to operate, secure and troubleshoot Everglow.",
             "**Waitlist and support:** your email address if you join the waitlist on this website, and anything you send when you write to us.",
           ],
         },
