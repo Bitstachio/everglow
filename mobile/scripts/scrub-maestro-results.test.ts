@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { scrubDirectory, secretForms } from "./scrub-maestro-results";
+import { removeUnlistedFiles, scrubDirectory, secretForms } from "./scrub-maestro-results";
 
 const SECRET = 'p@ss "word"/1';
 
@@ -77,4 +77,34 @@ test("ignores an empty secret and a missing directory", () => {
 test("lists each distinct form once", () => {
   expect(secretForms("plain")).toEqual(["plain"]);
   expect(secretForms(SECRET)).toHaveLength(3);
+});
+
+test("keeps only the listed files", () => {
+  const flow = "2026-01-02_080000/Log in";
+  const kept = [
+    "report.xml",
+    "attempts.json",
+    "attempt-1.log",
+    "attempt-1/report.xml",
+    `attempt-1/${flow}/commands.json`,
+    `${flow}/commands.json`,
+    `${flow}/logs/maestro.log`,
+    `${flow}/screenshots/step-012-tapOnElement-Continue.png`,
+  ].map((file) => write(file, "x"));
+  const others = [
+    `${flow}/logs/device-simulator.log`,
+    `${flow}/logs/device-xctest.log`,
+    `${flow}/screen-recording.mp4`,
+    `${flow}/screenshots/notes.txt`,
+    "2026-01-02_080000/xctest_runner_2026-01-02_080000.log",
+    "attempt-1/new-in-a-later-version.log",
+  ].map((file) => write(file, "x"));
+  const link = path.join(dir, "attempt-2.log");
+  fs.symlinkSync(kept[0], link);
+
+  expect(removeUnlistedFiles(dir)).toBe(others.length + 1);
+
+  expect(kept.filter((file) => !fs.existsSync(file))).toEqual([]);
+  expect([...others, link].filter((file) => fs.existsSync(file))).toEqual([]);
+  expect(removeUnlistedFiles(path.join(dir, "missing"))).toBe(0);
 });

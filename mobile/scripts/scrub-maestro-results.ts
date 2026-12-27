@@ -1,11 +1,15 @@
 /**
- * Removes secret values from Maestro results before CI uploads them.
+ * Prepares Maestro results for upload: keeps the files on a short list, then
+ * removes secret values from those.
  *
  * Maestro writes every `-e NAME=value` it was given into `commands.json`, so a
  * results directory from the login smoke holds `E2E_PASSWORD` in plain text.
  * The repository is public and so are its workflow artifacts.
  *
  * Usage: pnpm exec tsx scripts/scrub-maestro-results.ts <dir> <ENV_NAME> [<ENV_NAME>...]
+ *
+ * `UPLOADED` lists the files that are kept. Everything else is deleted first, so a
+ * file that a later Maestro version adds stays out until it is listed.
  *
  * Text files have each secret replaced with `***`. A binary file that contains
  * a secret is deleted, because rewriting bytes inside it would corrupt it. The
@@ -34,6 +38,32 @@ const listFiles = (dir: string): string[] => {
     else if (entry.isFile()) files.push(full);
   }
   return files;
+};
+
+/** What CI uploads, as paths inside the results. A retried run has the same files under `attempt-1/`. */
+const UPLOADED = [
+  /(^|\/)report\.xml$/,
+  /^attempts\.json$/,
+  /^attempt-\d+\.log$/,
+  /(^|\/)commands\.json$/,
+  /(^|\/)maestro\.log$/,
+  /(^|\/)screenshots\/[^/]+\.png$/,
+];
+
+/** Deletes every file under `dir` that is not on the `UPLOADED` list, and returns how many. */
+export const removeUnlistedFiles = (dir: string): number => {
+  if (!fs.existsSync(dir)) return 0;
+  let removed = 0;
+  for (const name of fs.readdirSync(dir, { recursive: true, encoding: "utf8" })) {
+    const full = path.join(dir, name);
+    const stat = fs.lstatSync(full);
+    if (stat.isDirectory()) continue;
+    const listed = stat.isFile() && UPLOADED.some((pattern) => pattern.test(name.split(path.sep).join("/")));
+    if (listed) continue;
+    fs.rmSync(full, { force: true });
+    removed += 1;
+  }
+  return removed;
 };
 
 const isText = (buffer: Buffer): boolean => !buffer.includes(0);
@@ -85,6 +115,7 @@ const main = (): void => {
   if (missing.length > 0) {
     console.log(`Not set, nothing to scrub for: ${missing.join(", ")}`);
   }
+  console.log(`Removed ${removeUnlistedFiles(dir)} file(s) that are not on the upload list.`);
   const { redacted, deleted, remaining } = scrubDirectory(dir, secrets);
   const relative = (file: string) => path.relative(dir, file);
   for (const file of redacted) console.log(`Redacted secrets in ${relative(file)}`);
