@@ -11,6 +11,8 @@ export const MaxTextScale = {
   bigName: 1.35,
   /** The small line at the top of a dialog: often a long name, and the question and the choices need the room. */
   dialogEdge: 1.35,
+  /** A button's label: twice the size, so that a word such as "Event" stays whole in half a row. Its lines aren't limited. */
+  button: 2,
   /** The word in the round button that adds photos: "On hold", one word per line, still fits inside the circle. */
   shutterWord: 1.3,
 } as const;
