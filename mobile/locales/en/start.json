@@ -18,7 +18,8 @@
   "signedOut": {
     "edge": "Signed out",
     "title": "Sign in again\nto see your events.",
-    "body": "For your safety, Everglow signs you out after a while. Your events and photos are where you left them.",
+    "body": "For your safety, Everglow can sign you out after a while or after a password change. Your events and photos are where you left them.",
+    "passwordBody": "Changing your password signs you out. Use the new one to sign in. Your events and photos are where you left them.",
     "signIn": "Sign in"
   },
   "deleting": {
