@@ -8,7 +8,6 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
 import { useSetAvatarMutation } from "../api/mutations";
-import { prepareAvatarImage } from "../lib/avatar-image";
 import { useProfileCard } from "./use-profile-card";
 
 /**
@@ -25,8 +24,7 @@ export const useOnboardingPhotoScreen = () => {
   const setAvatar = useSetAvatarMutation();
   // The photo being framed in the crop.
   const [picked, setPicked] = useState<PickedImage | null>(null);
-  const [isPreparing, setIsPreparing] = useState(false);
-  const isSaving = isPreparing || setAvatar.isPending;
+  const isSaving = setAvatar.isPending;
   useBlockHardwareBack();
 
   const pick = async (source: PhotoSource) => {
@@ -40,17 +38,13 @@ export const useOnboardingPhotoScreen = () => {
 
   const saveFramed = async (crop: CropRect) => {
     if (!picked || isSaving) return;
-    setIsPreparing(true);
     try {
-      const image = await prepareAvatarImage(picked, crop);
-      await setAvatar.mutateAsync(image);
+      await setAvatar.mutateAsync({ photo: picked, crop });
       setPicked(null);
       router.replace(takeLandingRoute());
     } catch (err) {
       // The crop stays open so they can try again or cancel.
       Alert.alert(t("photo.failedTitle"), getErrorMessage(err, t("common:actions.tryAgain")));
-    } finally {
-      setIsPreparing(false);
     }
   };
 
