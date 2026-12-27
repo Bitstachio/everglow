@@ -10,6 +10,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { Text, TextInput, View } from "react-native";
 import { OnboardingStepBar } from "../components/onboarding-step-bar";
 import { TermsCheck } from "../components/terms-check";
+import { UsernameCheckFailed } from "../components/username-check-failed";
 import { UsernameSuggestions } from "../components/username-suggestions";
 import { useOnboardingDetailsScreen } from "../hooks/use-onboarding-details-screen";
 
@@ -30,10 +31,10 @@ const OnboardingDetailsScreen = () => {
   const {
     name,
     setName,
+    asksForName,
     username,
     normalized,
     view,
-    showTerms,
     acceptedTerms,
     isLoading,
     canContinue,
@@ -54,7 +55,7 @@ const OnboardingDetailsScreen = () => {
       <FormColumn
         contentClassName="px-5 pb-4 pt-6"
         footer={
-          <View className="px-5 pb-1 pt-3">
+          <View className="px-5 pb-footer pt-3">
             <Button
               title={t("username.continue")}
               forward
@@ -73,7 +74,8 @@ const OnboardingDetailsScreen = () => {
             accessibilityLabel={t("name.placeholder")}
             value={name}
             onChangeText={setName}
-            autoFocus
+            saving={isLoading}
+            autoFocus={asksForName}
             autoCapitalize="words"
             // No iOS AutoFill: the name comes from the sign-in, and AutoFill's
             // bubble over an emptied field takes the keyboard's input.
@@ -95,12 +97,14 @@ const OnboardingDetailsScreen = () => {
             value={username}
             onChangeText={setUsername}
             onBlur={onLeaveUsername}
+            saving={isLoading}
             autoCapitalize="none"
             autoCorrect={false}
             // A new handle: no password-manager bar over the keyboard.
             autoComplete="off"
             textContentType="none"
-            returnKeyType="next"
+            returnKeyType="done"
+            onSubmitEditing={canContinue ? () => void onContinue() : undefined}
             maxLength={60}
             status={
               status ? (
@@ -146,35 +150,39 @@ const OnboardingDetailsScreen = () => {
               <EdgePrint>{t("username.ruleSentence")}</EdgePrint>
             </>
           ) : null}
+          {view.kind === "checkFailed" ? <UsernameCheckFailed onRetry={view.onRetry} /> : null}
           {view.kind === "notice" ? <EdgePrint tone="pencil">{view.message}</EdgePrint> : null}
         </View>
 
-        {showTerms ? (
-          <View className="mt-8.5">
-            <TermsCheck checked={acceptedTerms} onToggle={toggleTerms} accessibilityLabel={t("username.termsA11y")}>
-              <Trans
-                t={t}
-                i18nKey="username.terms"
-                components={{
-                  terms: (
-                    <Text
-                      accessibilityRole="link"
-                      onPress={openTerms}
-                      className="font-sans-semibold text-text underline"
-                    />
-                  ),
-                  privacy: (
-                    <Text
-                      accessibilityRole="link"
-                      onPress={openPrivacyPolicy}
-                      className="font-sans-semibold text-text underline"
-                    />
-                  ),
-                }}
-              />
-            </TermsCheck>
-          </View>
-        ) : null}
+        <View className="mt-8.5">
+          <TermsCheck
+            checked={acceptedTerms}
+            onToggle={toggleTerms}
+            accessibilityLabel={t("username.termsA11y")}
+            disabled={isLoading}
+          >
+            <Trans
+              t={t}
+              i18nKey="username.terms"
+              components={{
+                terms: (
+                  <Text
+                    accessibilityRole="link"
+                    onPress={openTerms}
+                    className="font-sans-semibold text-text underline"
+                  />
+                ),
+                privacy: (
+                  <Text
+                    accessibilityRole="link"
+                    onPress={openPrivacyPolicy}
+                    className="font-sans-semibold text-text underline"
+                  />
+                ),
+              }}
+            />
+          </TermsCheck>
+        </View>
       </FormColumn>
       <FilmGrain />
     </SafeAreaView>

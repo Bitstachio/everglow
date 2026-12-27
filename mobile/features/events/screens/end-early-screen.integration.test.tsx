@@ -1,7 +1,9 @@
 import "../testing/native-mocks";
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, render, screen, userEvent, waitFor } from "@testing-library/react-native";
+// eslint-disable-next-line no-restricted-imports
+import { Alert } from "react-native";
 import EndEarlyScreen from "./end-early-screen";
 import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
 // Inspect what the cut refreshes at the integration boundary.
@@ -25,6 +27,7 @@ jest.mock("@/lib/api/generated", () => ({
 }));
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: mockUser }) }));
 jest.mock("expo-router", () => ({
+  router: { dismissTo: jest.fn() },
   useRouter: () => ({ back: mockBack }),
   useLocalSearchParams: () => ({ id: "event-1" }),
   useNavigation: () => ({ isFocused: () => true }),
@@ -74,9 +77,25 @@ test("says what goes now and what stays", async () => {
       "Ending closes the gallery now. Nobody can add photos or join. All 148 photos are removed. The event and its 24 people stay.",
     ),
   ).toBeOnTheScreen();
-  expect(screen.getByText("Can’t be undone. Save the event first.")).toBeOnTheScreen();
+  expect(screen.getByText("Can’t be undone. To keep photos, save them on the event’s page first.")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "End and remove 148 photos" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Keep open" })).toBeOnTheScreen();
+});
+
+test("while it loads it can be closed, with the X it has afterwards", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  clients.push(client);
+  mockFindOne.mockReturnValue(new Promise(() => {}));
+  mockGetParticipants.mockReturnValue(new Promise(() => {}));
+  await render(
+    <QueryClientProvider client={client}>
+      <EndEarlyScreen />
+    </QueryClientProvider>,
+  );
+
+  expect(screen.getByTestId("screen-state-loading")).toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Close" }));
+  expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
 test("cuts through the deactivate call, refreshes the roll and goes back to it", async () => {
@@ -192,11 +211,11 @@ test("an event that fails to load says so in place and retries, instead of going
   expect(mockBack).not.toHaveBeenCalled();
 });
 
-test("offline, it says you're offline, and Back leaves", async () => {
+test("offline, it says you're offline, and the X leaves", async () => {
   await renderFailing(createConnectionError(new Error("Network request failed")));
 
   expect(await screen.findByRole("header", { name: "You’re offline" })).toBeOnTheScreen();
-  await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
+  await userEvent.setup().press(screen.getByRole("button", { name: "Close" }));
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
@@ -206,4 +225,56 @@ test("two quick taps end the event once", async () => {
   await pressTwice(await screen.findByRole("button", { name: "End and remove 148 photos" }));
   await waitFor(() => expect(mockDeactivate).toHaveBeenCalled());
   expect(mockDeactivate).toHaveBeenCalledTimes(1);
+});
+
+test("an event they're not in any more says so, without a Try again that can't help", async () => {
+  await renderFailing(createApiError("Forbidden", { status: 403 }));
+
+  expect(await screen.findByRole("header", { name: "You can’t open this event" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Back to your events" })).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
+});
+
+describe("ending that fails", () => {
+  const confirm = async () => {
+    const answer = deferred<never>();
+    mockDeactivate.mockReturnValue(answer.promise);
+    const client = await renderScreen({ event: openEvent({ title: "Lake weekend" }) });
+    await userEvent.setup().press(await screen.findByRole("button", { name: "End and remove 148 photos" }));
+    await waitFor(() => expect(mockDeactivate).toHaveBeenCalledTimes(1));
+    return { answer, client };
+  };
+  const noAnswer = createConnectionError(new Error("timeout"));
+
+  test.each([
+    [
+      "a server error",
+      createApiError("down", { status: 500 }),
+      [["Couldn’t end Lake weekend", "Something went wrong. Try again."]],
+    ],
+    [
+      "no answer",
+      noAnswer,
+      [["We couldn’t confirm Lake weekend ended", "Check your connection, then open the event."]],
+    ],
+    ["an event they can't open any more", createApiError("no", { status: 404, code: "NOT_FOUND" }), []],
+  ])("after swiping back: %s", async (_case, error, messages) => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    alert.mockClear();
+    const { answer } = await confirm();
+    await screen.unmount();
+    await act(async () => answer.reject(error));
+    expect(alert.mock.calls).toEqual(messages);
+    alert.mockRestore();
+  });
+
+  test("no answer is said on the page, and the event is loaded again", async () => {
+    const { answer } = await confirm();
+    mockFindOne.mockClear();
+    await act(async () => answer.reject(noAnswer));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn’t confirm the event ended. Check your connection.",
+    );
+    expect(mockFindOne).toHaveBeenCalled();
+  });
 });

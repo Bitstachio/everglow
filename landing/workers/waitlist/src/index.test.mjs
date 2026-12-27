@@ -2,16 +2,34 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import worker from "./index.ts";
 
-const env = { RESEND_API_KEY: "test-key", RESEND_SEGMENT_ID: "segment", ALLOWED_ORIGINS: "https://everglow.social" };
+/** The addresses the limiter was asked about, and whether it lets them through. */
+let counted = [];
+let allowed = true;
 
-const post = (body) =>
+const env = {
+  RESEND_API_KEY: "test-key",
+  RESEND_SEGMENT_ID: "segment",
+  ALLOWED_ORIGINS: "https://everglow.social",
+  RATE_LIMITER: {
+    limit: async ({ key }) => {
+      counted.push(key);
+      return { success: allowed };
+    },
+  },
+};
+
+const post = (body, settings = env) =>
   worker.fetch(
     new Request("https://waitlist.test", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Origin: "https://everglow.social" },
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://everglow.social",
+        "CF-Connecting-IP": "203.0.113.7",
+      },
       body,
     }),
-    env,
+    settings,
   );
 
 const signUp = (email) => post(JSON.stringify({ email }));
@@ -21,6 +39,8 @@ let sent = [];
 let answer = () => Response.json({ id: "contact" }, { status: 201 });
 
 beforeEach(() => {
+  counted = [];
+  allowed = true;
   sent = [];
   answer = () => Response.json({ id: "contact" }, { status: 201 });
   mock.method(globalThis, "fetch", async (_url, init) => {
@@ -80,6 +100,29 @@ describe("the body", () => {
   it("refuses a large one before reading it all", async () => {
     const response = await post(JSON.stringify({ email: "jane@example.com", more: "x".repeat(5000) }));
     assert.equal(response.status, 413);
+    assert.deepEqual(sent, []);
+  });
+});
+
+describe("the limit", () => {
+  it("counts by the visitor's address", async () => {
+    assert.equal((await signUp("jane@example.com")).status, 200);
+    assert.deepEqual(counted, ["203.0.113.7"]);
+  });
+
+  it("answers 429 over it, readable by the page, and sends nothing on", async () => {
+    allowed = false;
+    const response = await signUp("jane@example.com");
+    assert.equal(response.status, 429);
+    assert.deepEqual(await response.json(), { error: "rate_limited" });
+    assert.equal(response.headers.get("Access-Control-Allow-Origin"), "https://everglow.social");
+    assert.deepEqual(sent, []);
+  });
+
+  it("is required, like the other settings", async () => {
+    const response = await post(JSON.stringify({ email: "jane@example.com" }), { ...env, RATE_LIMITER: undefined });
+    assert.equal(response.status, 500);
+    assert.deepEqual(await response.json(), { error: "misconfigured" });
     assert.deepEqual(sent, []);
   });
 });

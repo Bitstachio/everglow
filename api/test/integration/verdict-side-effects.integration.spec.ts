@@ -453,6 +453,34 @@ describe("Verdict side effects (integration)", () => {
     });
   });
 
+  describe("deleting an account for the person it belongs to", () => {
+    const asked = (query: string) =>
+      request(httpServer)
+        .delete(api(`admin/users/${TEST_TARGET_USER_ID}${query}`))
+        .set(authHeader());
+    beforeEach(() => {
+      prisma.user.findUnique.mockResolvedValue({ ...buildUserWithDetails(), platformRole: "MODERATOR" });
+    });
+
+    it.each(["", "?photos=", "?photos=LATER"])(
+      "answers 400 to %j: what happens to the photos has to be said",
+      async (query) => {
+        expectApiError((await asked(query).expect(400)).body, BAD_REQUEST_CODE);
+        expect(prisma.$queryRaw).not.toHaveBeenCalled();
+      },
+    );
+
+    it("answers 404 for an account that doesn't exist", async () => {
+      prisma.report.count.mockResolvedValue(0);
+      prisma.user.findUnique.mockImplementation(((args: Prisma.UserFindUniqueArgs) =>
+        Promise.resolve(
+          args.where.id === TEST_USER_ID ? { ...buildUserWithDetails(), platformRole: "MODERATOR" } : null,
+        )) as never);
+
+      expectApiError((await asked("?photos=KEEP").expect(404)).body, NOT_FOUND_CODE);
+    });
+  });
+
   describe("suspending a moderator", () => {
     const asModeratorWith = (target: { platformRole: "MODERATOR" | null }) =>
       prisma.user.findUnique.mockImplementation(((args: Prisma.UserFindUniqueArgs) =>

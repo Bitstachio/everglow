@@ -1,3 +1,4 @@
+import { RequestKeyRetentionScheduler } from "src/common/request-keys/request-key-retention.scheduler";
 import { GalleryOpenNotifyScheduler } from "src/events/gallery-open-notify.scheduler";
 import { EvidenceScheduler } from "src/moderation/evidence/evidence.scheduler";
 import { GalleryCloseScheduler } from "src/photos/gallery-close.scheduler";
@@ -43,6 +44,10 @@ describe("scheduled jobs that run on one instance at a time", () => {
     {
       key: "photos:pending-cleanup",
       tick: () => new PhotoPendingCleanupScheduler(service, lock as never, config, logger as never).handleCleanup(),
+    },
+    {
+      key: "request-keys:retention",
+      tick: () => new RequestKeyRetentionScheduler(service, lock as never, logger as never).handleRetention(),
     },
     {
       key: "storage:orphan-reconcile",

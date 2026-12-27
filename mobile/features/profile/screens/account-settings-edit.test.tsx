@@ -4,6 +4,7 @@ import { KEYBOARD_HEIGHT, keyboardLift, openKeyboard } from "@/testing/keyboard"
 import { renderWithI18n } from "@/testing/render";
 import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
+import { BackHandler } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import AccountSettingsScreen from "./account-settings-screen";
 
@@ -22,6 +23,7 @@ const user = {
   },
 };
 
+jest.mock("@/features/events/lib/upload-queue", () => ({ useUnsentPhotoCount: () => 0 }));
 jest.mock("@/context/auth-context", () => ({
   useAuth: () => ({
     user,
@@ -32,8 +34,16 @@ jest.mock("@/context/auth-context", () => ({
     isSuspended: false,
   }),
 }));
+/** Whether You is in front, and how a test says another screen opened over it. */
+let mockSetFocused: (focused: boolean) => void = () => undefined;
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true },
+  useFocusEffect: (callback: () => void | (() => void)) => {
+    const { useEffect, useState } = jest.requireActual<typeof import("react")>("react");
+    const [focused, setFocused] = useState(true);
+    mockSetFocused = setFocused;
+    useEffect(() => (focused ? callback() : undefined), [callback, focused]);
+  },
 }));
 jest.mock("../api/queries", () => ({
   useBlocksQuery: () => ({ data: [] }),
@@ -232,6 +242,27 @@ test("a short username is a hint while typing and a mistake when the field is le
   expect(screen.queryByText(/at least 3/i)).not.toBeOnTheScreen();
 });
 
+test("Android's back closes the username editor, but not from under a screen opened over it", async () => {
+  type Handler = Parameters<typeof BackHandler.addEventListener>[1];
+  const handlers = new Set<Handler>();
+  jest.spyOn(BackHandler, "addEventListener").mockImplementation((_event, handler) => {
+    handlers.add(handler);
+    return { remove: () => handlers.delete(handler) };
+  });
+  const actor = userEvent.setup();
+  await renderScreen();
+  await actor.press(screen.getByRole("button", { name: "Edit username" }));
+  expect(await screen.findByRole("header", { name: "Username" })).toBeOnTheScreen();
+  expect(handlers.size).toBe(1);
+
+  await act(async () => mockSetFocused(false));
+  expect(handlers.size).toBe(0);
+
+  await act(async () => mockSetFocused(true));
+  await act(async () => handlers.forEach((handler) => handler({} as Parameters<Handler>[0])));
+  expect(screen.getByRole("header", { name: "You" })).toBeOnTheScreen();
+});
+
 test("the button that changes the username stays above the keyboard", async () => {
   await renderScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "Edit username" }));
@@ -250,4 +281,42 @@ test("a locked username stays on the card and explains when it opens", async () 
   expect(screen.queryByLabelText("Username")).not.toBeOnTheScreen();
   expect(screen.getByText(/again on Tue, 15 Jun 2027/)).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: /Change to/ })).not.toBeOnTheScreen();
+});
+
+test("back and Android back stay locked while a username change is saving, so a failure still shows", async () => {
+  type Handler = Parameters<typeof BackHandler.addEventListener>[1];
+  const handlers = new Set<Handler>();
+  jest.spyOn(BackHandler, "addEventListener").mockImplementation((_event, handler) => {
+    handlers.add(handler);
+    return { remove: () => handlers.delete(handler) };
+  });
+  let failSave: (error: unknown) => void = () => undefined;
+  mockSave.mockReturnValue(new Promise<void>((_resolve, reject) => (failSave = reject)));
+
+  const actor = userEvent.setup();
+  await renderScreen();
+  await actor.press(screen.getByRole("button", { name: "Edit username" }));
+  const field = screen.getByLabelText("Username");
+  await actor.type(field, ".l");
+  await actor.press(screen.getByRole("button", { name: "Change to @ada.l" }));
+
+  await waitFor(() => expect(screen.getByRole("button", { name: "Change to @ada.l" })).toBeDisabled());
+
+  await actor.press(screen.getByRole("button", { name: "Back" }));
+  expect(screen.getByRole("header", { name: "Username" })).toBeOnTheScreen();
+  expect(field).toHaveDisplayValue("ada.l");
+
+  const results: (boolean | null | undefined)[] = [];
+  await act(async () => {
+    handlers.forEach((handler) => results.push(handler({} as Parameters<Handler>[0])));
+  });
+  expect(results).toEqual([true]);
+  expect(screen.getByRole("header", { name: "Username" })).toBeOnTheScreen();
+  expect(field).toHaveDisplayValue("ada.l");
+
+  await act(async () => failSave(createApiError("Server error", { status: 500 })));
+  expect(await screen.findByText("Something went wrong. Try again.")).toBeOnTheScreen();
+
+  await actor.press(screen.getByRole("button", { name: "Back" }));
+  expect(screen.getByRole("header", { name: "You" })).toBeOnTheScreen();
 });

@@ -1,0 +1,22 @@
+/*
+ * Geist colors that only charts use. Give a component the name from chart-colors.ts, never one of these directly.
+ *
+ * The three series colors were checked together in each theme, on its page color and in this order: people with any
+ * common kind of color blindness can tell them apart. Teal and orange are faint on white, so a chart that uses them
+ * always has a legend and a table view too. Check both themes again before adding or changing one.
+ */
+:root {
+  --chart-blue: var(--color-blue-700);
+  --chart-teal: light-dark(#00ac96, #12b5a0);
+  --chart-orange: light-dark(#ff9300, #e07f00);
+
+  /* Steps of one thing, from early to late: an event that is upcoming, open, closed. */
+  --chart-early: light-dark(#48aeff, #0d5bcb);
+  --chart-middle: light-dark(#006bff, #4a9bff);
+  --chart-late: light-dark(#002359, #b8dcff);
+
+  /* Behind the steps of a loop. Text on it stays in the text colors. */
+  --chart-box: light-dark(#f0f7ff, #06193a);
+
+  --chart-zero-line: light-dark(#a8a8a8, #6b6b6b);
+}

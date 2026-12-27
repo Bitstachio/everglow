@@ -175,6 +175,7 @@ const REQUESTS: Record<string, (world: World) => Request[]> = {
       `/admin/users/${id}/unsuspend`,
       { shown: { suspendedAt: id === ids.suspended ? suspendedAt : null } },
     ]),
+  "DELETE /admin/users/:userId": ({ ids }) => each(ids, (id) => `/admin/users/${id}?photos=KEEP`),
 };
 
 // A moderator who was reported must not find out who did it, nor for what

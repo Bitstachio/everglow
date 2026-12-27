@@ -1,6 +1,5 @@
-import { Button } from "@/components/ui/button";
 import { EdgePrint } from "@/components/ui/edge-print";
-import { useOneAtATime } from "@/hooks/use-one-at-a-time";
+import { PersonActionRow } from "@/components/ui/person-action-row";
 import { Text, View } from "react-native";
 
 type BlockedPersonRowProps = {
@@ -26,36 +25,24 @@ export const BlockedPersonRow = ({
   unblockLabel,
   unblockA11y,
   onUnblock,
-}: BlockedPersonRowProps) => {
-  // The row leaves the list at once and comes back as a new one if that fails, so it never has to finish.
-  const { start } = useOneAtATime();
-  return (
-    <View className="min-h-14 flex-row items-center gap-3 border-b border-line py-2.5">
-      <EdgePrint className="w-6 text-outline">{String(number).padStart(2, "0")}</EdgePrint>
+}: BlockedPersonRowProps) => (
+  <PersonActionRow
+    number={number}
+    avatar={
       <View
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
         className="size-9 items-center justify-center rounded-frame bg-frame-empty"
       >
-        <Text className="font-mono-semibold text-edge-print text-edge">{initials}</Text>
-      </View>
-      <View className="flex-1">
-        <Text numberOfLines={1} className="font-sans-medium text-name text-text">
-          {name}
+        <Text allowFontScaling={false} className="font-mono-semibold text-edge-print text-edge">
+          {initials}
         </Text>
-        {handle ? <EdgePrint numberOfLines={1}>{handle}</EdgePrint> : null}
       </View>
-      <Button
-        title={unblockLabel}
-        accessibilityLabel={unblockA11y}
-        variant="ghost"
-        fullWidth={false}
-        // Flush with the rule, as drawn: the ghost button's own padding would inset it.
-        className="-mr-2"
-        onPress={() => {
-          if (start()) onUnblock();
-        }}
-      />
-    </View>
-  );
-};
+    }
+    name={name}
+    detail={handle ? <EdgePrint numberOfLines={1}>{handle}</EdgePrint> : null}
+    actionLabel={unblockLabel}
+    actionA11y={unblockA11y}
+    onAction={onUnblock}
+  />
+);

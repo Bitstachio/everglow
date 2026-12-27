@@ -34,6 +34,7 @@ import { ReportResolutionAction } from "src/moderation/moderation.constants";
 import { ReportsService } from "src/moderation/reports.service";
 import { alertRemovalDeadlines, removalDueAtFor } from "src/moderation/report-deadlines";
 import {
+  accountDeletionOn,
   addMember,
   cleanUp,
   createEvent,
@@ -101,6 +102,7 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
     logger as never,
   );
   const moderation = new PlatformModerationService(prisma as never, s3 as never, evidence, logger as never);
+  const deletion = accountDeletionOn(prisma, logger).platform;
 
   const newModerator = async () => {
     const id = await createUser(prisma, SUB_PREFIX);
@@ -235,6 +237,13 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
         return (callerId) => enforcement.suspendUser(memberId, callerId);
       },
     ],
+    [
+      "deleting an account they have an open report about",
+      async () => {
+        await newReport({ reporterId: moderatorId });
+        return (callerId) => deletion.deleteUser(memberId, callerId, "KEEP");
+      },
+    ],
   ];
   const whileReported: [string, OwnCase][] = [
     [
@@ -265,6 +274,13 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
       async () => {
         await newReport({ reportedUserId: moderatorId });
         return (callerId) => enforcement.suspendUser(memberId, callerId);
+      },
+    ],
+    [
+      "deleting an account while a report about them is open",
+      async () => {
+        await newReport({ reportedUserId: moderatorId });
+        return (callerId) => deletion.deleteUser(memberId, callerId, "KEEP");
       },
     ],
   ];
@@ -308,6 +324,7 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
   // Who reported them must not show from whom they can act against (own-report-secrecy.db.spec.ts asks it of every route).
   describe("while a report about the moderator is open", () => {
     const suspend = (userId: string) => outcomeOf(enforcement.suspendUser(userId, moderatorId));
+    const remove = (userId: string) => outcomeOf(deletion.deleteUser(userId, moderatorId, "KEEP"));
 
     it("is refused for every account alike, whatever would be said about it otherwise", async () => {
       await newReport({ reportedUserId: moderatorId });
@@ -316,6 +333,7 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
 
       for (const userId of [reporterId, memberId, suspended, anotherModeratorId, moderatorId, randomUUID()]) {
         expect(await suspend(userId)).toBe("OWN_REPORT_WAITS");
+        expect(await remove(userId)).toBe("OWN_REPORT_WAITS");
       }
       // Nor does the log the other moderators read say whom they tried.
       expect(logger.info).not.toHaveBeenCalled();
@@ -379,8 +397,14 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
       expect(await outcomeOf(enforcement.suspendEvent(eventId, anotherModeratorId))).toBe("succeeded");
     });
 
-    it("can't suspend them, nor be suspended by them", async () => {
+    it("can't suspend or delete them, nor themselves, nor the other way round", async () => {
       const suspend = (userId: string, callerId: string) => outcomeOf(enforcement.suspendUser(userId, callerId));
+      const remove = (userId: string, callerId: string) => outcomeOf(deletion.deleteUser(userId, callerId, "KEEP"));
+      const both = [moderatorId, anotherModeratorId];
+      for (const callerId of both) {
+        for (const userId of both) expect(await remove(userId, callerId)).toBe("CANNOT_DELETE_MODERATOR");
+      }
+      expect(await prisma.user.count({ where: { id: { in: both }, deletionStartedAt: null } })).toBe(2);
 
       expect(await suspend(anotherModeratorId, moderatorId)).toBe("CANNOT_SUSPEND_MODERATOR");
       expect(await suspend(moderatorId, anotherModeratorId)).toBe("CANNOT_SUSPEND_MODERATOR");

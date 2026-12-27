@@ -2,7 +2,7 @@
 
 This file is a map. Before you do something listed here, read its guide in full. Each rule lives in one guide: change it there, and do not copy it into this file, personal rules or tool-specific files. If two docs disagree, tell the requester and fix the wrong one.
 
-`api/` is the NestJS API, `mobile/` the Expo app, `landing/` the website, `functions/` the image worker, `infra/` the Terraform.
+`api/` is the NestJS API, `mobile/` the Expo app, `landing/` the website, `admin/` the staff dashboard, `functions/` the image worker, `infra/` the Terraform.
 
 ## Do the work
 
@@ -20,6 +20,7 @@ This file is a map. Before you do something listed here, read its guide in full.
 | Add or change a mobile bottom sheet                             | [Bottom sheets](mobile/docs/bottom-sheets.md)                                                                                                                                                                                                                                                                                                                                              |
 | Build a screen, or compare it with its drawing                  | `design/` (a local copy, not part of the repo): `design/flow-NN.html` is chapter NN, `design/index.html` is the canvas. If it is missing, ask for the "Everglow Design" folder, keep it outside the repo and link it: `ln -s "<folder>" design`. Switching to an older branch deletes a real folder here. [Keep drawing numbers out of the code](mobile/docs/code-conventions.md#comments) |
 | Look up how something works across packages                     | [`docs/`](docs/), and `docs/` inside each package                                                                                                                                                                                                                                                                                                                                          |
+| Change the staff dashboard                                      | [admin conventions](admin/AGENTS.md) and [admin README](admin/README.md)                                                                                                                                                                                                                                                                                                                   |
 
 ## Open, review and merge
 

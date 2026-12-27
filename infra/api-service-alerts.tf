@@ -178,3 +178,105 @@ resource "aws_cloudwatch_metric_alarm" "api_service" {
     Severity = each.value.severity
   }
 }
+
+# --- Production ----------------------------------------------------------------
+
+data "aws_resourcegroupstaggingapi_resources" "production_api_load_balancer" {
+  resource_type_filters = ["elasticloadbalancing:loadbalancer"]
+
+  tag_filter {
+    key    = "copilot-application"
+    values = [var.production_api_service.application]
+  }
+  tag_filter {
+    key    = "copilot-environment"
+    values = [var.production_api_service.environment]
+  }
+}
+
+data "aws_resourcegroupstaggingapi_resources" "production_api_service" {
+  for_each = toset(["elasticloadbalancing:targetgroup", "ecs:service"])
+
+  resource_type_filters = [each.key]
+
+  tag_filter {
+    key    = "copilot-application"
+    values = [var.production_api_service.application]
+  }
+  tag_filter {
+    key    = "copilot-environment"
+    values = [var.production_api_service.environment]
+  }
+  tag_filter {
+    key    = "copilot-service"
+    values = [var.production_api_service.name]
+  }
+}
+
+locals {
+  production_api_load_balancer_arns = data.aws_resourcegroupstaggingapi_resources.production_api_load_balancer.resource_tag_mapping_list[*].resource_arn
+  production_api_target_group_arns  = data.aws_resourcegroupstaggingapi_resources.production_api_service["elasticloadbalancing:targetgroup"].resource_tag_mapping_list[*].resource_arn
+  production_api_ecs_service_arns   = data.aws_resourcegroupstaggingapi_resources.production_api_service["ecs:service"].resource_tag_mapping_list[*].resource_arn
+
+  production_api_service_found = alltrue([
+    for arns in [local.production_api_load_balancer_arns, local.production_api_target_group_arns, local.production_api_ecs_service_arns] : length(arns) == 1
+  ])
+
+  production_api_load_balancer_dimensions = local.production_api_service_found ? {
+    LoadBalancer = split(":loadbalancer/", local.production_api_load_balancer_arns[0])[1]
+  } : {}
+  production_api_target_group_dimensions = local.production_api_service_found ? merge(local.production_api_load_balancer_dimensions, {
+    TargetGroup = reverse(split(":", local.production_api_target_group_arns[0]))[0]
+  }) : {}
+  production_api_ecs_service_dimensions = local.production_api_service_found ? {
+    ClusterName = split("/", local.production_api_ecs_service_arns[0])[1]
+    ServiceName = split("/", local.production_api_ecs_service_arns[0])[2]
+  } : {}
+
+  production_api_service_alarms = {
+    no_healthy_copy = merge(local.api_service_alarms.no_healthy_copy, {
+      dimensions = local.production_api_target_group_dimensions
+    })
+    unhealthy_copy = merge(local.api_service_alarms.unhealthy_copy, {
+      dimensions = local.production_api_target_group_dimensions
+    })
+    bad_gateway = merge(local.api_service_alarms.bad_gateway, {
+      dimensions = local.production_api_load_balancer_dimensions
+    })
+    gateway_timeout = merge(local.api_service_alarms.gateway_timeout, {
+      dimensions = local.production_api_load_balancer_dimensions
+    })
+    cpu_high = merge(local.api_service_alarms.cpu_high, {
+      dimensions = local.production_api_ecs_service_dimensions
+    })
+  }
+}
+
+check "production_api_service_found" {
+  assert {
+    condition     = local.production_api_service_found
+    error_message = "Expected one load balancer, one target group and one ECS service tagged for ${var.production_api_service.application}/${var.production_api_service.environment}/${var.production_api_service.name}, found ${length(local.production_api_load_balancer_arns)}, ${length(local.production_api_target_group_arns)} and ${length(local.production_api_ecs_service_arns)}, so their alarms were not planned. Deploy the service with Copilot, then apply again. AWS can list a deleted one for a while."
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "production_api_service" {
+  for_each = { for key, alarm in local.production_api_service_alarms : key => alarm if local.production_api_service_found }
+
+  alarm_name          = "${local.production_api_log_name_prefix}-${each.value.severity}-${replace(each.key, "_", "-")}"
+  alarm_description   = "[${upper(each.value.severity)}] ${each.value.summary} What to do: api/docs/alerting.md, The service itself."
+  namespace           = each.value.namespace
+  metric_name         = each.value.metric_name
+  dimensions          = each.value.dimensions
+  statistic           = each.value.statistic
+  period              = each.value.period
+  evaluation_periods  = each.value.evaluation_periods
+  datapoints_to_alarm = each.value.evaluation_periods
+  comparison_operator = each.value.comparison_operator
+  threshold           = each.value.threshold
+  treat_missing_data  = each.value.treat_missing_data
+  alarm_actions       = [aws_sns_topic.security_alerts.arn]
+
+  tags = {
+    Severity = each.value.severity
+  }
+}

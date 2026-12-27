@@ -150,6 +150,26 @@ test("downloads for sharing stay until the next share starts", async () => {
   expect(mockDeleteDownload).toHaveBeenCalledTimes(2);
 });
 
+test("a share leaves out photos deleted meanwhile and says which", async () => {
+  mockDownloadFile.mockImplementation(async (url: string, destination: { uri: string }) => {
+    if (url.includes("gone")) throw new Error("403");
+    return { uri: destination.uri, delete: mockDeleteDownload };
+  });
+  mockFindPhoto.mockRejectedValue(createApiError("Photo not found", { status: 404 }));
+  const photos = ["gone-1", "kept", "gone-2"].map((id) => ({
+    photo: buildPhoto({ id, url: `https://bucket/${id}` }),
+    signedAt: Date.now(),
+  }));
+  const onGone = jest.fn();
+  const onProgress = jest.fn();
+
+  const files = await prepareSharedPhotos(photos, { onGone, onProgress });
+
+  expect(files.map((file) => file.uri)).toEqual([expect.stringContaining("everglow-share-kept-")]);
+  expect(onGone.mock.calls).toEqual([["gone-1"], ["gone-2"]]);
+  expect(onProgress.mock.calls).toEqual([[1], [2], [3]]);
+});
+
 test("a share that fails partway removes what it downloaded", async () => {
   mockDownloadFile
     .mockImplementationOnce(async (_url: string, destination: { uri: string }) => ({

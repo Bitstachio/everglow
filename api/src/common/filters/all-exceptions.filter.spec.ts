@@ -106,6 +106,49 @@ describe("AllExceptionsFilter", () => {
   });
 
   it.each([
+    ["GET", "/api/v2/missing", "/api/v2/missing"],
+    ["POST", "/api/v2/events/join", "/api/v2/events/join"],
+    ...["", "/preview", "/public", "/missing"].map((suffix) => [
+      "GET",
+      `/api/v2/events/invites/invite-secret${suffix}`,
+      `/api/v2/events/invites/sha256:${inviteTokenHash("invite-secret")}${suffix}`,
+    ]),
+    [
+      "GET",
+      "/api/v2/events/%69nvites/invite-secret/public",
+      `/api/v2/events/%69nvites/sha256:${inviteTokenHash("invite-secret")}/public`,
+    ],
+    [
+      "DELETE",
+      "/api/v2/events//invites//invite-secret",
+      `/api/v2/events//invites//sha256:${inviteTokenHash("invite-secret")}`,
+    ],
+    ["POST", "/api/v2/events/event-id/invites/VIEWER/regenerate", "/api/v2/events/event-id/invites/VIEWER/regenerate"],
+  ])("protects invite tokens and query values in the reason for %s %s", (method, url, loggedUrl) => {
+    const requestUrl = `${url}?token=query-secret&name=Jane`;
+    getRequestUrl.mockReturnValue(requestUrl);
+    const exception = new NotFoundException(`Cannot ${method} ${requestUrl}`);
+
+    filter.catch(exception, host);
+
+    expect(errorLogFieldsOf(response)).toEqual({
+      errorCode: NOT_FOUND_CODE,
+      errorReason: `Cannot ${method} ${loggedUrl}`,
+    });
+    expect(errorSpy).not.toHaveBeenCalled();
+    expect(warnSpy).not.toHaveBeenCalled();
+    expect(exception.message).toBe(`Cannot ${method} ${requestUrl}`);
+    expect(replyArgs()).toEqual({
+      statusCode: 404,
+      body: {
+        code: NOT_FOUND_CODE,
+        message: resolveApiErrorMessage(NOT_FOUND_CODE),
+        meta: { timestamp: expect.any(String) as string, path: requestUrl },
+      },
+    });
+  });
+
+  it.each([
     ["an organizer's name", new ApiException("ORGANIZER_BLOCKED_BY_CALLER", { organizerName: "Jane Doe" })],
     ["a taken username", new ApiException("USERNAME_TAKEN", { username: "Jane Doe" })],
     ["a reserved username", new ApiException("USERNAME_RESERVED", { username: "Jane Doe" })],
@@ -127,6 +170,18 @@ describe("AllExceptionsFilter", () => {
     filter.catch(new HttpException("y".repeat(600), 400), host);
 
     expect(errorLogFieldsOf(response)?.errorReason).toBe(`${"y".repeat(500)}…`);
+  });
+
+  it("protects the whole invite token before shortening a 404 reason", () => {
+    const token = "x".repeat(600);
+    const url = `/api/v2/events/invites/${token}`;
+    getRequestUrl.mockReturnValue(url);
+
+    filter.catch(new NotFoundException(`Cannot GET ${url}`), host);
+
+    expect(errorLogFieldsOf(response)?.errorReason).toBe(
+      `Cannot GET /api/v2/events/invites/sha256:${inviteTokenHash(token)}`,
+    );
   });
 
   it("maps unmapped 4xx statuses to BAD_REQUEST so every response carries a code", () => {
@@ -241,6 +296,20 @@ describe("AllExceptionsFilter", () => {
       expect(errorSpy).toHaveBeenCalledTimes(1);
     });
 
+    it("strips query strings and hashes invite tokens from request.body_rejected logs", () => {
+      getRequestUrl.mockReturnValue("/api/v2/users/username-availability?username=jane_smith&name=Jane%20Smith");
+
+      filter.catch(httpError(413, "PayloadTooLargeError", "request entity too large"), host);
+
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: "request.body_rejected",
+          path: "/api/v2/users/username-availability",
+        }),
+        "Request body rejected",
+      );
+    });
+
     it("doesn't trust a status the error doesn't expose to the client", () => {
       filter.catch(Object.assign(new Error("NoSuchKey"), { status: 404 }), host);
 
@@ -274,6 +343,20 @@ describe("AllExceptionsFilter", () => {
       "Uncoded 5xx HttpException",
     );
     expect(errorLogFieldsOf(response)).toEqual({ errorCode: INTERNAL_ERROR_CODE, errorReason: "Plan missing" });
+  });
+
+  it("strips query strings from uncoded 5xx HttpException logs", () => {
+    getRequestUrl.mockReturnValue("/api/v2/users/username-availability?username=jane_smith&name=Jane%20Smith");
+
+    filter.catch(new InternalServerErrorException("Key fetch failed"), host);
+
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: ALERT_EVENTS.REQUEST_UNHANDLED_ERROR,
+        path: "/api/v2/users/username-availability",
+      }),
+      "Uncoded 5xx HttpException",
+    );
   });
 
   it("answers the status's generic code for an HttpException whose code is not in the registry, and never echoes that code", () => {

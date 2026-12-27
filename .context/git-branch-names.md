@@ -17,7 +17,7 @@ Examples:
 | Part | Values |
 | ---- | ------ |
 | `type` | Same family as Conventional Commits: `feat`, `fix`, `docs`, `chore`, `ci`, `refactor`, `test`, … |
-| `area` | `api`, `mobile`, `landing`, or `repo` (`.context`, `AGENTS.md`, root tooling) |
+| `area` | `api`, `mobile`, `landing`, `admin`, or `repo` (`.context`, `AGENTS.md`, root tooling) |
 | `ev-<n>` | Linear issue key, lowercase |
 | `slug` | Short kebab description of *this* branch (stacked PRs may share an issue with different slugs) |
 

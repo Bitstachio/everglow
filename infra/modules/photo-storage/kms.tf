@@ -6,6 +6,10 @@ resource "aws_kms_key" "photos" {
   enable_key_rotation     = true
   deletion_window_in_days = 30
 
+  lifecycle {
+    prevent_destroy = true
+  }
+
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [

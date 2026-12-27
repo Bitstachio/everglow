@@ -1,15 +1,23 @@
-import { useEventParticipantsQuery, useEventPhotosQuery, useEventQuery } from "@/features/events/api/queries";
+import {
+  useCantOpenEvent,
+  useEventParticipantsQuery,
+  useEventPhotosQuery,
+  useEventQuery,
+} from "@/features/events/api/queries";
 import { formatEventMoment } from "@/features/events/lib/event-clock";
+import { inviteState } from "@/features/events/lib/invite-status";
 import { useAuth } from "@/context/auth-context";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
+import { useTellIfLeft } from "@/hooks/use-tell-if-left";
 import { useWhenInFront } from "@/hooks/use-when-in-front";
-import { getErrorCode, getErrorMessage } from "@/lib/api/errors";
+import { getErrorCode, getErrorMessage, isConnectionError } from "@/lib/api/errors";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useResolveReportMutation } from "../api/mutations";
 import { useEventOpenReportsQuery } from "../api/queries";
+import { awayMessage } from "../lib/away-message";
 import { photoNumbers, groupOpenReports, SEVERE_REASONS } from "../lib/report-groups";
 import type { MemberPhotos, ResolveReportDto } from "../types";
 
@@ -36,6 +44,8 @@ export const useReportCheckScreen = () => {
   const resolve = useResolveReportMutation();
   const { start, finish } = useOneAtATime();
   const whenInFront = useWhenInFront();
+  const tellIfLeft = useTellIfLeft();
+  const cantOpenEvent = useCantOpenEvent();
 
   const eventQuery = useEventQuery(eventId);
   const participantsQuery = useEventParticipantsQuery(eventId);
@@ -68,7 +78,7 @@ export const useReportCheckScreen = () => {
 
   const title =
     !group || isLoading
-      ? t("check.topNone")
+      ? t("check.top")
       : withEverglow
         ? kind === "frame"
           ? number
@@ -81,29 +91,48 @@ export const useReportCheckScreen = () => {
             : t("decide.topPhotoNoNumber", { count })
           : t("decide.topPerson", { name, count });
 
+  // Not in a list that has loaded, so there is nothing to keep. For a photo the API doesn't say why, so neither do we.
+  const isMissing = kind === "frame" ? !photo && !!photosQuery.data : !subject && !!participantsQuery.data;
+
   const addedAt = photo && eventQuery.data ? formatEventMoment(eventQuery.data, photo.createdAt) : null;
 
   const onBack = () =>
     router.canGoBack() ? router.back() : router.replace({ pathname: "/events/[id]/reports", params: { id: eventId } });
 
+  /** Quiet when it was already decided, by another organizer or by their own try that lost its answer. */
+  const decisionAwayMessage = (failure: unknown) =>
+    getErrorCode(failure) === "REPORT_ALREADY_RESOLVED" || cantOpenEvent(eventId, failure)
+      ? null
+      : awayMessage("decision", failure);
+
   const decide = async (action: ResolveReportDto["action"], photos?: MemberPhotos) => {
     if (!group?.decidable.length || !start()) return;
     setError(null);
-    let failure: unknown;
     // Keeping it closes every report on it, so say which was the newest on the screen: the API refuses to close one
     // that came in since (CHANGED_SINCE_SHOWN). The screen then stays, and the mutation loads the reports again.
     const shown = action === "DISMISS" ? { newestTargetReportAt: group.newestAt } : undefined;
     // An organizer can't decide on a report they filed themselves, but another
     // report on the same frame or person closes theirs with it.
-    for (const report of group.decidable) {
-      try {
-        await resolve.mutateAsync({ eventId, reportId: report.id, action, photos, shown });
-        whenInFront(onBack);
-        return;
-      } catch (caught) {
-        failure = caught;
-        if (getErrorCode(caught) !== "CANNOT_RESOLVE_OWN_REPORT") break;
+    const { decidable } = group;
+    const closeAll = async () => {
+      let failure: unknown;
+      for (const report of decidable) {
+        try {
+          await resolve.mutateAsync({ eventId, reportId: report.id, action, photos, shown });
+          return;
+        } catch (caught) {
+          failure = caught;
+          if (getErrorCode(caught) !== "CANNOT_RESOLVE_OWN_REPORT") break;
+        }
       }
+      throw failure;
+    };
+    let failure: unknown;
+    try {
+      if (await tellIfLeft(closeAll(), decisionAwayMessage)) whenInFront(onBack);
+      return;
+    } catch (caught) {
+      failure = caught;
     }
     finish();
     const code = getErrorCode(failure);
@@ -113,12 +142,17 @@ export const useReportCheckScreen = () => {
       return;
     }
     // REPORT_ESCALATED: it moved to Everglow meanwhile; the refetch turns this into 10.10.
-    if (code !== "REPORT_ESCALATED") setError(getErrorMessage(failure, t("decide.failed")));
+    if (code === "REPORT_ESCALATED") return;
+    setError(isConnectionError(failure) ? t("decide.unconfirmed") : getErrorMessage(failure, t("decide.failed")));
   };
 
   // Keep closes ordinary reports, but the API hands severe ones to Everglow
   // instead (docs/moderation.md §3), so say so before the organizer taps it.
   const keepGoesToEverglow = (group?.decidable ?? []).some((report) => SEVERE_REASONS.includes(report.reason));
+
+  // Reports move to Everglow one by one, so some can be there while newer ones are still the organizers'.
+  // Their decision closes only their own, and the photo or person isn't "fine" yet.
+  const othersWithEverglow = count - (group?.decidable.length ?? 0);
 
   // An organizer can't be removed by another organizer's report decision, nor can you remove yourself.
   const canRemovePerson = !!subject && subject.accessLevel !== "ORGANIZER" && subject.userId !== user?.id;
@@ -135,22 +169,39 @@ export const useReportCheckScreen = () => {
     photo,
     subject,
     revealed,
-    reasonValue: group
-      ? t("decide.reasonValue", { reason: t(`reasonLong.${group.reason}`), count: group.reasonCount })
-      : "",
-    addedByValue: addedAt ? t("decide.addedByValue", { name, time: addedAt }) : name,
+    // With one report the count says nothing the title doesn't.
+    /** Every reason on the reports the API lists for organizers. */
+    reasons: (group?.reasons ?? []).map((item) =>
+      count > 1
+        ? t("decide.reasonValue", { reason: t(`reasonLong.${item.reason}`), count: item.count })
+        : t(`reasonLong.${item.reason}`),
+    ),
+    personName: name,
+    addedAt,
     notes: (group?.reports ?? []).map((report) => report.note).filter((note): note is string => !!note),
     removePersonLabel: t("decide.removePerson", { name: firstName }),
     /** Only a frame still on the roll can be removed. */
     canRemoveFrame: !!photo,
     canRemovePerson,
+    joining: eventQuery.data ? inviteState(eventQuery.data) : undefined,
     error,
     pending: resolve.isPending ? resolve.variables?.action : undefined,
-    keepNote: keepGoesToEverglow
-      ? kind === "frame"
-        ? t("decide.keepSeverePhoto")
-        : t("decide.keepSeverePerson")
-      : null,
+    /** What the last button does: hand it to Everglow, keep what is there, or only close the organizers' reports. */
+    keepLabel: keepGoesToEverglow
+      ? t("decide.sendToEverglow")
+      : isMissing || othersWithEverglow
+        ? t("decide.closeReport", { count: group?.decidable.length ?? 0 })
+        : kind === "frame"
+          ? t("decide.keepPhoto")
+          : t("decide.keepPerson"),
+    /** What Everglow decides, whatever the organizer picks. */
+    everglowNote: keepGoesToEverglow
+      ? photo
+        ? t("decide.everglowDecidesPhoto")
+        : t("decide.everglowDecides")
+      : othersWithEverglow
+        ? t("decide.someWithEverglow", { count: othersWithEverglow })
+        : null,
     confirming,
     onReveal: () => setRevealed(true),
     onRemoveFrame: () => setConfirming("frame"),

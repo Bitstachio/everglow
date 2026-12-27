@@ -3,9 +3,11 @@ import type { EventResponseDto, PhotoResponseDto } from "@/lib/api/generated";
 export type {
   AccessLevel,
   CreateEventDto,
+  EventBanResponseDto,
   EventParticipantResponseDto,
   EventResponseDto,
   InvitePreviewResponseDto,
+  PublicInviteResponseDto,
   InvitePreviewState,
   JoinEventDto,
   MemberPhotos,
@@ -15,7 +17,7 @@ export type {
   UserLimitsResponseDto,
 } from "@/lib/api/generated";
 
-/** The event's name or its note for guests, while it is being edited. */
+/** The event's name or its description, while it is being edited. */
 export type EditEventTextValues = {
   text: string;
 };

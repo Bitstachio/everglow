@@ -1,0 +1,9 @@
+# The secret scan's own rules, on top of the ones it comes with.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "everglow-agent-key"
+description = "A key that lets an AI agent use the issue tracker. Revoke it on the Agents page."
+regex = '''everglow_agent_[0-9a-f]{64}'''
+keywords = ["everglow_agent_"]

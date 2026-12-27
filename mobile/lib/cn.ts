@@ -12,6 +12,7 @@ const TEXT_SIZES = [
   "edge-print",
   "filled-in",
   "filled-in-card",
+  "filled-in-name",
   "frame-label",
   "input-card",
   "input-handle",

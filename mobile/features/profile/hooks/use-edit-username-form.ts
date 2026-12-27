@@ -1,5 +1,6 @@
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
-import { getErrorCode, getErrorMessage } from "@/lib/api/errors";
+import { useTellIfLeft } from "@/hooks/use-tell-if-left";
+import { getErrorCode, getErrorMessage, isConnectionError } from "@/lib/api/errors";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect } from "react";
 import { useForm, useWatch } from "react-hook-form";
@@ -19,9 +20,10 @@ type UseEditUsernameFormParams = {
 };
 
 export const useEditUsernameForm = ({ initialUsername, onSuccess, onLimited }: UseEditUsernameFormParams) => {
-  const { t } = useTranslation("you");
+  const { t } = useTranslation(["you", "common"]);
   const mutation = useUpdateProfileMutation();
   const { start, finish } = useOneAtATime();
+  const tellIfLeft = useTellIfLeft();
   const form = useForm<EditUsernameValues>({
     resolver: zodResolver(editUsernameSchema),
     defaultValues: { username: initialUsername },
@@ -37,38 +39,45 @@ export const useEditUsernameForm = ({ initialUsername, onSuccess, onLimited }: U
     reset({ username: initialUsername }, { keepDirtyValues: true });
   }, [initialUsername, reset]);
 
-  const onSubmit = () =>
-    form.handleSubmit(async ({ username: raw }) => {
-      const username = normalizeUsername(raw);
-      if (username === normalizeUsername(initialUsername)) {
-        reset({ username });
+  const save = form.handleSubmit(async ({ username: raw }) => {
+    const username = normalizeUsername(raw);
+    if (username === normalizeUsername(initialUsername)) {
+      reset({ username });
+      return;
+    }
+    if (!availability.canSubmit) return;
+
+    form.clearErrors("root");
+    try {
+      // iOS's swipe back can still leave the page while this saves.
+      const saved = await tellIfLeft(mutation.mutateAsync({ username }), (error) =>
+        isConnectionError(error)
+          ? { title: t("username.unconfirmed"), body: t("username.unconfirmedBody") }
+          : { title: t("username.failedAway"), body: getErrorMessage(error, t("common:actions.tryAgain")) },
+      );
+      if (!saved) return;
+      reset({ username });
+      onSuccess();
+    } catch (error) {
+      const code = getErrorCode(error);
+      if (code === "USERNAME_TAKEN" || code === "USERNAME_RESERVED") {
+        onTaken();
         return;
       }
-      if (!availability.canSubmit) return;
-
-      if (!start()) return;
-      form.clearErrors("root");
-      try {
-        await mutation.mutateAsync({ username });
-        reset({ username });
-        onSuccess();
-      } catch (error) {
-        const code = getErrorCode(error);
-        if (code === "USERNAME_TAKEN" || code === "USERNAME_RESERVED") {
-          onTaken();
-          return;
-        }
-        if (code === "USERNAME_CHANGE_LIMITED" && onLimited) {
-          onLimited();
-          return;
-        }
-        form.setError("root.server", {
-          message: getErrorMessage(error, t("username.failed")),
-        });
-      } finally {
-        finish();
+      if (code === "USERNAME_CHANGE_LIMITED" && onLimited) {
+        onLimited();
+        return;
       }
-    })();
+      form.setError("root.server", {
+        message: isConnectionError(error)
+          ? `${t("username.unconfirmed")}. ${t("username.unconfirmedBody")}`
+          : getErrorMessage(error, t("username.failed")),
+      });
+    }
+  });
+  const onSubmit = async () => {
+    if (start()) await save().finally(finish);
+  };
 
   // The save error is read here, where the form lives. A component that is only handed the form isn't
   // redrawn when its state changes: the form stays the same object.

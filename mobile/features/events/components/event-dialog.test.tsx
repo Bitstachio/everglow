@@ -42,9 +42,9 @@ const openRoom = (fits: number, wanted: number, asker: Partial<Props> = {}) =>
 
 describe("when the picked photos don't all fit", () => {
   const askers: [string, Partial<Props>, string][] = [
-    ["an organizer", { role: "organizer" }, "or add more space."],
-    ["a participant", { role: "participant", organizer: "Ada" }, "or ask Ada for more space."],
-    ["a participant with nobody to name", { role: "participant" }, "or ask an organizer for more space."],
+    ["an organizer", { role: "organizer" }, "or delete some photos first."],
+    ["a participant", { role: "participant", organizer: "Ada" }, "or ask Ada to delete some photos."],
+    ["a participant with nobody to name", { role: "participant" }, "or ask an organizer to delete some photos."],
   ];
 
   test.each(askers)("offers %s to send the one that does", async (_, asker, rest) => {
@@ -68,8 +68,8 @@ describe("when the picked photos don't all fit", () => {
 });
 
 test.each([
-  [1, "1 photo didn’t make it.", "The event closed before it was sent."],
-  [3, "3 photos didn’t make it.", "The event closed before they were sent."],
+  [1, "1 photo didn’t make it.", "The event closed before it was sent. Photos are removed when an event closes."],
+  [3, "3 photos didn’t make it.", "The event closed before they were sent. Photos are removed when an event closes."],
 ])("says %i didn't go before the event closed", async (count, title, body) => {
   await open({ sheet: "closedSending", closedSending: { count, at: "2026-10-01T10:00:00.000Z", landed: 0 } });
   expect(screen.getByRole("header", { name: title })).toBeOnTheScreen();

@@ -50,3 +50,42 @@ variable "api_jobs_enabled" {
   })
   default = {}
 }
+
+variable "production_api_log_group_name" {
+  description = "CloudWatch log group Copilot creates for the production API. Production log queries and alarms read it. Terraform does not create the group; deploy the service first."
+  type        = string
+  default     = "/copilot/everglow-production-api"
+}
+
+variable "production_api_service" {
+  description = "The production API service whose load balancer, target group and ECS service are alerted on."
+  type = object({
+    application = string
+    environment = string
+    name        = string
+  })
+  default = {
+    application = "everglow"
+    environment = "production"
+    name        = "api"
+  }
+
+  validation {
+    condition     = var.production_api_log_group_name == "/copilot/${var.production_api_service.application}-${var.production_api_service.environment}-${var.production_api_service.name}"
+    error_message = "production_api_service and production_api_log_group_name name different services. Set both."
+  }
+}
+
+variable "production_api_jobs_enabled" {
+  description = "Which of the production API's optional scheduled jobs run. Keep in step with the production *_ENABLED variables in api/copilot/api/manifest.yml."
+  type = object({
+    account_deletion_reconciler = optional(bool, false)
+    photo_pending_cleanup       = optional(bool, true)
+    photo_orphan_reconciler     = optional(bool, false)
+    gallery_close               = optional(bool, false)
+    moderation_evidence_job     = optional(bool, false)
+    photo_hash_backfill         = optional(bool, false)
+    notification_sender         = optional(bool, true)
+  })
+  default = {}
+}
