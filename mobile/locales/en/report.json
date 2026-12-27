@@ -10,7 +10,7 @@
   },
   "ticket": {
     "photo": "What’s wrong with it",
-    "person": "What’s wrong with {{name}}",
+    "person": "What did {{name}} do",
     "event": "What’s wrong with it",
     "anonymous": "Anonymous",
     "everglow": "Goes straight to Everglow",
