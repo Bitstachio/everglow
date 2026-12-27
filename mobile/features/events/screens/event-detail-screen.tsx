@@ -137,6 +137,8 @@ const EventDetailScreen = () => {
     <View className="flex-1 bg-ground">
       <View
         className="flex-1"
+        // Always a native view: otherwise it only becomes one while a photo is held, and the whole page is moved into it.
+        collapsable={false}
         // Out of reach of a screen reader while a photo is held above it.
         importantForAccessibility={screen.held ? "no-hide-descendants" : "auto"}
       >
