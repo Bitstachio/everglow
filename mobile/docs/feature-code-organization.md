@@ -124,7 +124,7 @@ Route-specific params, layouts, and navigation guards can live in `app/`, but sc
 
 ## Account Settings
 
-`app/account-settings.tsx` re-exports `screens/account-settings-screen.tsx`. The root stack provides the title and Back control. The screen composes profile editing, security and legal sections, and logout. Delete account opens its own screen (`/delete-account`, 14.11), which asks for the photo policy, lists what happens to each roll the person started or is alone on, and signs out onto `/account-deleted` (14.12) once the API has deleted the account. An account with `suspendedAt` lands on `/account-suspended` (14.13) at launch, after sign-in, or as soon as a request answers `ACCOUNT_SUSPENDED`; from there it can only sign out or delete itself. Tapping the profile photo opens a menu to take a photo, choose one from the library, or remove the current one (see [Profile photo](#profile-photo)). Change Password is available for Auth0 database identities (`auth0|…`): the app mints a ticket from `POST /users/me/password-change-ticket`, opens Auth0's hosted page in the system auth browser, and, if credentials die afterward, ends the session through the auth context (`endExpiredSession`) the way a 401 does, which also clears the cached account. For Apple and Google identities the Password row names the provider and opens nothing; there is no Everglow password to change. Signed-out password reset is Auth0 Universal Login’s own link (opened by Log In); the app does not duplicate it on the home screen (see [Credential changes](../../docs/credential-changes.md)). Profile email edits do not change the Auth0 sign-in email.
+`app/account-settings.tsx` re-exports `screens/account-settings-screen.tsx`. The root stack provides the title and Back control. The screen composes profile editing, security and legal sections, and logout. Delete account opens its own screen (`/delete-account`, 14.11), which asks for the photo policy, lists what happens to each roll the person started or is alone on, asks once more in a confirm sheet, and signs out onto `/account-deleted` (14.12) once the API has deleted the account. An account with `suspendedAt` lands on `/account-suspended` (14.13) at launch, after sign-in, or as soon as a request answers `ACCOUNT_SUSPENDED`; from there it can only sign out or delete itself. Tapping the profile photo opens a menu to take a photo, choose one from the library, or remove the current one (see [Profile photo](#profile-photo)). Change Password is available for Auth0 database identities (`auth0|…`): the app mints a ticket from `POST /users/me/password-change-ticket`, opens Auth0's hosted page in the system auth browser, and, if credentials die afterward, ends the session through the auth context (`endExpiredSession`) the way a 401 does, which also clears the cached account. For Apple and Google identities the Password row names the provider and opens nothing; there is no Everglow password to change. Signed-out password reset is Auth0 Universal Login’s own link (opened by Log In); the app does not duplicate it on the home screen (see [Credential changes](../../docs/credential-changes.md)). Profile email edits do not change the Auth0 sign-in email.
 
 ## Shared folders outside `features/`
 
@@ -233,6 +233,11 @@ Photos do need permission, and both show a refusal with `useAccessAlert`
 (`hooks/use-access-alert.ts`), which names what is off and offers Open
 Settings.
 
+Both this and adding photos to an event open Photos through `pickFromPhotos`
+(`lib/pick-from-photos.ts`). When the phone can't hand a photo over, most often
+one only in iCloud on a bad connection, its error says so in plain words. iCloud
+is named on iOS only.
+
 `useChangeAvatar` owns the account settings flow: pick or take a photo, frame
 it in the round crop, then `prepareAvatarImage` hands it to the shared
 `prepareImage` (`lib/prepare-image.ts`), which cuts out the framed square,
@@ -293,10 +298,12 @@ reconciliation and cleanup details are in [Photo uploads](./photo-uploads.md).
 
 Chapter 06. Home's scanner button and "Join with an envelope" open `/join`
 (`join-scan-screen.tsx`, 06.1): the camera reads QR codes, and Paste a link
-(06.2) offers a link found on the clipboard. Either one replaces the scanner
-with `/join/[token]` (`join-invite-screen.tsx`), so going back lands on
-Home. Tokens are read the way the API reads them (`extractInvitationToken` in
-`lib/invite.ts`: a bare token, or a link's last path segment on any domain).
+(06.2) offers the invite found on the clipboard, alone or in a message. Either
+one replaces the scanner with `/join/[token]` (`join-invite-screen.tsx`), so
+going back lands on Home. Tokens are read the way the API reads them
+(`extractInvitationToken` in `lib/invite.ts`): every token is a UUID, alone or
+in a `/join` or `/invite` link on any domain, with any text around it. Without
+one, the scanner and the sheet stay open and say there is no invite.
 
 The envelope reads `GET /events/invites/:token/preview`. It shows the roll and
 joins it (06.4, 06.5); a member goes straight to the roll (06.7), and a join
@@ -309,8 +316,9 @@ join" lifts the caller's own block on the organizer, then joins.
 
 `/join/[token]` is open signed out. The preview needs an account, so it reads
 `GET /events/invites/:token/public` instead, the invite web page's address, and
-shows the event's name, host and day, or that it has closed. It stays a sealed
-envelope (06.3) while that loads and when it fails. "Create an account" and
+shows the event's name, host and day, or that it has closed. A 404 says the
+invite doesn't open, before anyone makes an account for it. It stays a sealed
+envelope (06.3) while that loads and when it can't be reached. "Create an account" and
 "Sign in" both keep the token in `lib/pending-invite.ts` (memory only, for the session); the auth context
 lands on the envelope after sign-in, or after onboarding's last step for a
 new account. Links in the app's own scheme (`everglowmobile://join/<token>`

@@ -50,7 +50,7 @@ export const ProfileCard = ({
   const hasControls = Boolean(onPressPhoto) || fields.some((field) => field.editor || (field.showEdit && field.onEdit));
 
   const photoSpot = photoBusyLabel ? (
-    <Spinner label={photoBusyLabel} />
+    <Spinner tone="paper" label={photoBusyLabel} />
   ) : photoUri ? (
     <Photo
       testID="profile-card-photo"

@@ -58,12 +58,12 @@ The CTA form posts `{ "email" }` to `NEXT_PUBLIC_WAITLIST_URL`. Set that as a **
 
 Local override: put `NEXT_PUBLIC_WAITLIST_URL=http://127.0.0.1:8787` in `landing/.env.local` while running `pnpm --dir workers/waitlist dev`.
 
-## Invite page (`/join/<token>`)
+## Invite page (`/join?code=<token>`)
 
-Invite links open here for people without the app. GitHub Pages can't send every `/join/…` address to one page, so `src/app/not-found.tsx` (built as `404.html`) reads the token in the browser and shows the invite. On any other address it says the page wasn't found.
+Invite links open here for people without the app. The site is static, so the page (`src/app/join/page.tsx`) reads the token in the browser and shows the invite.
 
-- The event's details come from the API's public invite route. Its metadata is the same for every invite and names no event.
-- The answer's status is 404, which browsers ignore but chat apps may not: link previews need a host that can rewrite `/join/*` with a 200.
+- The token is in the query because GitHub Pages can only answer `/join/<token>` with `404.html` and a 404, and chat apps show no link preview for a 404. Older links have that form, so `src/app/not-found.tsx` shows the same page for them. On any other address it says the page wasn't found.
+- The event's details come from the API's public invite route. The preview's words and picture (`public/invite-preview.png`) are the same for every invite and name no event. A preview per event needs a host that runs code.
 - **Open in the app** uses the app's own scheme (`everglowmobile://join/<token>`).
 
 Set these as repository variables, like the waitlist's. All are optional:
@@ -75,6 +75,10 @@ Set these as repository variables, like the waitlist's. All are optional:
 | `NEXT_PUBLIC_PLAY_STORE_URL` | No Google Play link                              |
 
 With neither store set, the page offers the waitlist instead.
+
+## Link previews
+
+Every page has a title, a description and a picture for chat apps and social networks. The pages of the site use `public/share-preview.png` through `src/lib/site-metadata.ts`; the invite page has its own. Neither picture names an event. `/` is a page of its own that sends people on to `/en`, because `redirect()` in a static export writes an error page without a title. Check a change in the files of `out/`, not only in `pnpm dev`.
 
 ## Waitlist (Resend + Cloudflare Worker)
 
