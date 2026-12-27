@@ -64,8 +64,30 @@ const Probe = ({
 };
 
 beforeEach(() => {
+  // A new form starts on today's date, so the day must not change during a test.
+  jest.useFakeTimers({
+    now: new Date("2026-10-19T12:00:00Z"),
+    doNotFake: [
+      "hrtime",
+      "nextTick",
+      "performance",
+      "queueMicrotask",
+      "requestAnimationFrame",
+      "cancelAnimationFrame",
+      "requestIdleCallback",
+      "cancelIdleCallback",
+      "setImmediate",
+      "clearImmediate",
+      "setInterval",
+      "clearInterval",
+      "setTimeout",
+      "clearTimeout",
+    ],
+  });
   mockCreate.mockReset().mockResolvedValue(buildEvent({ id: "roll-1" }));
 });
+
+afterEach(() => jest.useRealTimers());
 
 test("creates the roll with the trimmed name, the calendar day and the plan's default film", async () => {
   const onCreated = jest.fn();
@@ -84,7 +106,7 @@ test("creates the roll with the trimmed name, the calendar day and the plan's de
   expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: "roll-1" }));
 });
 
-test("sends the line for guests and the film the organizer picked", async () => {
+test("sends the description and the film the organizer picked", async () => {
   await renderWithI18n(<Probe />);
   const user = userEvent.setup();
   await user.paste(screen.getByLabelText("Name"), "Nadia turns 30");

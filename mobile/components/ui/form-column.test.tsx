@@ -1,9 +1,12 @@
 import { closeKeyboard, KEYBOARD_HEIGHT, keyboardLift, openKeyboard } from "@/testing/keyboard";
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { ScrollView, Text, TextInput } from "react-native";
+import { Platform, ScrollView, Text, TextInput } from "react-native";
 import { FormColumn } from "./form-column";
 
 const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo").mockImplementation(() => {});
+
+// The mocked ScrollView has no content to measure in.
+jest.mocked(ScrollView.prototype as unknown as { getInnerViewRef: jest.Mock }).getInnerViewRef.mockReturnValue({});
 
 /** A focused field whose place in the column the phone reports as given. */
 const focusField = ({ y, height }: { y: number; height: number }) =>
@@ -24,16 +27,21 @@ const renderColumn = (footer: boolean) =>
 
 afterEach(() => jest.clearAllMocks());
 
-test("the main button rises above the keyboard, and comes back down", async () => {
-  await renderColumn(true);
-  const button = screen.getByText("Save");
+test.each(["ios", "android"] as const)(
+  "the main button rises above the keyboard on %s, and comes back down",
+  async (os) => {
+    const platform = jest.replaceProperty(Platform, "OS", os);
+    await renderColumn(true);
+    const button = screen.getByText("Save");
 
-  await openKeyboard(button);
-  expect(keyboardLift(button)).toBe(KEYBOARD_HEIGHT);
+    await openKeyboard(button);
+    expect(keyboardLift(button)).toBe(KEYBOARD_HEIGHT);
 
-  await closeKeyboard();
-  expect(keyboardLift(button)).toBe(0);
-});
+    await closeKeyboard();
+    expect(keyboardLift(button)).toBe(0);
+    platform.restore();
+  },
+);
 
 test("without a button, a keyboard opened by a sheet over the screen moves nothing", async () => {
   await renderColumn(false);

@@ -1,4 +1,4 @@
-import { createApiError, getErrorCode, isApiError } from "@/lib/api/errors";
+import { createApiError, getErrorCode, getErrorMessage, isApiError, isConnectionError } from "@/lib/api/errors";
 import type { CreateImageUploadDto, ImageUploadResponseDto } from "@/lib/api/generated";
 import { uploadFile, type UploadFileDeclaration } from "@/lib/api/upload-file";
 
@@ -55,9 +55,16 @@ export const uploadImage = async <TResult>({
     return mint(file);
   };
 
+  // Nothing has changed before the confirm. So a connection error reaches the
+  // caller only from the confirm, which may have worked without its answer.
+  const send = () =>
+    uploadFile({ uri, contentType, mint: checkedMint }).catch((error: unknown) => {
+      throw isConnectionError(error) ? createApiError(getErrorMessage(error)) : error;
+    });
+
   for (let attempt = 1; ; attempt += 1) {
     try {
-      const { uploadId } = await uploadFile({ uri, contentType, mint: checkedMint });
+      const { uploadId } = await send();
       return await retryOnceOnConflict(() => confirm(uploadId));
     } catch (error) {
       const code = getErrorCode(error);

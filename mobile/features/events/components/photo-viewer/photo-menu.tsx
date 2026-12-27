@@ -1,8 +1,8 @@
 import { View } from "react-native";
 import { useTranslation } from "react-i18next";
-import { Flag, Prohibit, Trash } from "phosphor-react-native";
 import { MenuAction } from "@/components/ui/menu-action";
-import { firstName, type GalleryPhoto } from "../../lib/event-page";
+import type { GalleryPhoto } from "../../lib/event-page";
+import { photoMenuRows } from "../../lib/photo-options";
 
 /** Whether More has any actions (Save/Share live on the viewer bar). */
 export const photoMenuHasActions = ({
@@ -17,7 +17,7 @@ export const photoMenuHasActions = ({
 
 /**
  * Overflow actions for the open photo. Save and Share stay on the viewer bar;
- * someone else's frame can be reported, and its owner blocked. Put it in a
+ * someone else's frame can be reported, and its owner blocked. Delete is last. Put it in a
  * `BottomSheet` with `kind="action"`.
  */
 export const PhotoMenu = ({
@@ -40,34 +40,20 @@ export const PhotoMenu = ({
   onBlock?: () => void;
 }) => {
   const { t } = useTranslation(["event", "report"]);
+  const rows = photoMenuRows(t, frame, { name, isOwn, canDelete, canReport: !!onReport, canBlock: !!onBlock });
+  const press = { report: onReport, block: onBlock, delete: onDelete };
   return (
     <View>
-      {canDelete ? (
+      {rows.map(({ option, label, icon, danger }, index) => (
         <MenuAction
-          first
-          label={
-            isOwn
-              ? t("viewer.deleteOwn")
-              : frame?.deleted
-                ? t("viewer.deleteDeleted")
-                : t("viewer.deleteOther", { name })
-          }
-          icon={Trash}
-          onPress={onDelete}
+          key={option}
+          first={index === 0}
+          label={label}
+          icon={icon}
+          danger={danger}
+          onPress={() => press[option as keyof typeof press]?.()}
         />
-      ) : null}
-      {onReport ? (
-        <MenuAction first={!canDelete} label={t("report:menu.reportPhoto")} icon={Flag} onPress={onReport} />
-      ) : null}
-      {onBlock ? (
-        <MenuAction
-          first={!canDelete && !onReport}
-          muted
-          label={t("report:menu.block", { name: firstName(name) })}
-          icon={Prohibit}
-          onPress={onBlock}
-        />
-      ) : null}
+      ))}
     </View>
   );
 };

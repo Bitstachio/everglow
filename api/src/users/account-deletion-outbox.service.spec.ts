@@ -246,16 +246,30 @@ describe("AccountDeletionOutboxService", () => {
         ]);
       });
 
-      it("takes its copies back when the photo was deleted meanwhile", async () => {
+      it("purges both the copy and original through PhotoPurgeService when the photo was deleted meanwhile", async () => {
         prisma.photo.findUnique.mockResolvedValue(null);
 
         await expect(service.drain({ userId })).resolves.toMatchObject({ done: 1 });
 
-        expect(s3Service.deleteObjects).toHaveBeenCalledWith([
-          to,
-          `derived/${to}/thumb.webp`,
-          `derived/${to}/large.jpg`,
-        ]);
+        expect(photoPurge.purgeObjects).toHaveBeenCalledWith([from, to], {
+          event: "user.account.rekey_deleted_photo.purged",
+          photoId,
+        });
+        expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+      });
+
+      it("retries the rekey entry when purging a deleted photo's keys fails in S3", async () => {
+        prisma.photo.findUnique.mockResolvedValue(null);
+        photoPurge.purgeObjects.mockResolvedValueOnce({
+          requested: 2,
+          deleted: 1,
+          failed: 1,
+          retained: 0,
+          derivativesFailed: 0,
+          failedKeys: [from],
+        });
+
+        await expect(service.drain({ userId })).resolves.toMatchObject({ done: 0, failed: 1 });
       });
 
       it("takes its copies back when the photo is deleted between the copy and the update", async () => {
@@ -264,11 +278,10 @@ describe("AccountDeletionOutboxService", () => {
 
         await expect(service.drain({ userId })).resolves.toMatchObject({ done: 1 });
 
-        expect(s3Service.deleteObjects).toHaveBeenCalledWith([
-          to,
-          `derived/${to}/thumb.webp`,
-          `derived/${to}/large.jpg`,
-        ]);
+        expect(photoPurge.purgeObjects).toHaveBeenCalledWith([from, to], {
+          event: "user.account.rekey_deleted_photo.purged",
+          photoId,
+        });
       });
 
       it("retries when S3 refuses to delete the old original", async () => {

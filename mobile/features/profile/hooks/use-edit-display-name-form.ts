@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useClearSaveError } from "@/hooks/use-clear-save-error";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { getErrorMessage } from "@/lib/api/errors";
 import type { TFunction } from "i18next";
@@ -30,32 +31,32 @@ export const useEditDisplayNameForm = ({ initialName, onSuccess }: UseEditDispla
     mode: "onTouched",
   });
   const { reset } = form;
+  useClearSaveError(form);
 
   useEffect(() => {
     reset({ name: initialName }, { keepDirtyValues: true });
   }, [initialName, reset]);
 
-  const onSubmit = () =>
-    form.handleSubmit(async ({ name }) => {
-      if (name === initialName) {
-        reset({ name });
-        onSuccess();
-        return;
-      }
-      if (!start()) return;
-      form.clearErrors("root");
-      try {
-        await mutation.mutateAsync({ name });
-        reset({ name });
-        onSuccess();
-      } catch (error) {
-        form.setError("root.server", {
-          message: getErrorMessage(error, t("editCard.failed")),
-        });
-      } finally {
-        finish();
-      }
-    })();
+  const save = form.handleSubmit(async ({ name }) => {
+    if (name === initialName) {
+      reset({ name });
+      onSuccess();
+      return;
+    }
+    form.clearErrors("root");
+    try {
+      await mutation.mutateAsync({ name });
+      reset({ name });
+      onSuccess();
+    } catch (error) {
+      form.setError("root.server", {
+        message: getErrorMessage(error, t("editCard.failed")),
+      });
+    }
+  });
+  const onSubmit = async () => {
+    if (start()) await save().finally(finish);
+  };
 
   return { form, onSubmit };
 };

@@ -5,6 +5,7 @@ import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
 import { createApiError } from "@/lib/api/errors";
 import { screen, userEvent, waitFor } from "@testing-library/react-native";
+import { BackHandler } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { buildEvent, buildParticipant, buildPhoto } from "@/features/events/testing/fixtures";
 import ReportScreen from "./report-screen";
@@ -14,7 +15,8 @@ const mockRouter = { back: jest.fn(), canGoBack: () => true, replace: jest.fn(),
 const mockReportPhoto = jest.fn();
 const mockReportMember = jest.fn();
 const mockReportEvent = jest.fn();
-const mockEvent = buildEvent({ id: "event-1", title: "Sam & Jo’s wedding" });
+const mockOpenEvent = buildEvent({ id: "event-1", title: "Sam & Jo’s wedding" });
+let mockEvent = mockOpenEvent;
 const mockParticipants = [
   buildParticipant({ userId: "u-organizer", name: "Sam Rivera", username: "sam" }),
   buildParticipant({ userId: "u-leila", name: "Leila Haddad", username: "leila.h", accessLevel: "PARTICIPANT" }),
@@ -37,7 +39,8 @@ jest.mock("expo-router", () => ({
   router: new Proxy({}, { get: (_target, key: keyof typeof mockRouter) => mockRouter[key] }),
   useLocalSearchParams: () => mockParams(),
   useNavigation: () => ({ isFocused: () => true }),
-  useFocusEffect: jest.fn(),
+  useFocusEffect: (effect: () => void | (() => void)) =>
+    jest.requireActual<typeof import("react")>("react").useEffect(effect, [effect]),
 }));
 
 const initialMetrics = {
@@ -63,6 +66,7 @@ const renderScreen = () => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockUserId = "u-participant";
+  mockEvent = mockOpenEvent;
   mockPhoto = buildPhoto({ id: "photo-144", addedById: "u-leila" });
   mockReportPhoto.mockImplementation(filed);
   mockReportMember.mockImplementation(filed);
@@ -70,12 +74,12 @@ beforeEach(() => {
 });
 
 describe("a frame (10.1–10.4)", () => {
-  beforeEach(() => mockParams.mockReturnValue({ id: "event-1", photoId: "photo-144", number: "144" }));
+  beforeEach(() => mockParams.mockReturnValue({ id: "event-1", photoId: "photo-144" }));
 
   test("sends nothing until a reason is ticked, then sends it and lands on the roll", async () => {
     await renderScreen();
-    expect(screen.getByRole("header", { name: "Report photo 144" })).toBeOnTheScreen();
-    expect(await screen.findByLabelText("▸ 144 · Leila")).toBeOnTheScreen();
+    expect(screen.getByRole("header", { name: "Report this photo" })).toBeOnTheScreen();
+    expect(await screen.findByLabelText("Leila")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Send report" })).toBeDisabled();
 
     const user = userEvent.setup();
@@ -97,7 +101,7 @@ describe("a frame (10.1–10.4)", () => {
   test("a photo without copies (HEIC) shows its original, without asking for a thumbnail", async () => {
     mockPhoto = buildPhoto({ id: "photo-144", addedById: "u-leila", contentType: "image/heic", displayUrl: null });
     await renderScreen();
-    await screen.findByLabelText("▸ 144 · Leila");
+    await screen.findByLabelText("Leila");
     expect(screen.getByTestId("report-subject-photo", { includeHiddenElements: true }).props.source).toEqual([
       { uri: mockPhoto.url, cacheKey: "photo:photo-144:original" },
     ]);
@@ -105,7 +109,7 @@ describe("a frame (10.1–10.4)", () => {
 
   test("a serious reason goes only to Everglow, and the ticket has no footer line", async () => {
     await renderScreen();
-    expect(screen.getByText(/The organizers see what was reported/)).toBeOnTheScreen();
+    expect(await screen.findByText(/The organizers see what was reported/)).toBeOnTheScreen();
     await user().press(screen.getByRole("checkbox", { name: "A child is at risk" }));
 
     // The "Goes straight to Everglow" divider already says where it goes.
@@ -132,12 +136,15 @@ describe("a frame (10.1–10.4)", () => {
   });
 
   test("a frame gone since the menu opened says so and keeps the ticket", async () => {
+    // Nobody is known for it, so nothing stands under the photo.
+    mockPhoto = buildPhoto({ id: "photo-144", addedById: null });
     mockReportPhoto.mockRejectedValue(createApiError("Not found", { status: 404 }));
     await renderScreen();
     await user().press(screen.getByRole("checkbox", { name: "Spam" }));
     await user().press(screen.getByRole("button", { name: "Send report" }));
 
     expect(await screen.findByText("This photo isn’t in the event anymore.")).toBeOnTheScreen();
+    expect(screen.queryByText("Someone")).not.toBeOnTheScreen();
     expect(screen.getByRole("checkbox", { name: "Spam" })).toBeChecked();
     expect(mockRouter.dismissTo).not.toHaveBeenCalled();
   });
@@ -165,6 +172,31 @@ describe("a frame (10.1–10.4)", () => {
     expect(screen.queryByText(/You stop seeing this photo/)).not.toBeOnTheScreen();
   });
 
+  test("an organizer's photo goes to Everglow, and the ticket says they won't see the report", async () => {
+    mockEvent = { ...mockOpenEvent, accessLevel: "PARTICIPANT" };
+    mockPhoto = buildPhoto({ id: "photo-144", addedById: "u-organizer" });
+    await renderScreen();
+
+    expect(
+      await screen.findByText(
+        "This report goes to Everglow. Sam won’t see it, and the organizers never see who reported it. You stop seeing this photo right away.",
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(/The organizers see what was reported/)).not.toBeOnTheScreen();
+  });
+
+  test("Android's back goes back to the frame too", async () => {
+    const listen = jest.spyOn(BackHandler, "addEventListener");
+    await renderScreen();
+
+    const press = listen.mock.calls.filter(([name]) => name === "hardwareBackPress").at(-1)?.[1];
+    expect((press as (() => boolean) | undefined)?.()).toBe(true);
+    expect(mockRouter.dismissTo).toHaveBeenCalledWith({
+      pathname: "/events/[id]",
+      params: { id: "event-1", resume: "photo-144" },
+    });
+  });
+
   test("closing goes back to the frame it came from", async () => {
     await renderScreen();
     await user().press(screen.getByRole("button", { name: "Close" }));
@@ -176,11 +208,48 @@ describe("a frame (10.1–10.4)", () => {
   });
 });
 
+describe("a photo reported from the grid", () => {
+  beforeEach(() => {
+    mockParams.mockReturnValue({ id: "event-1", photoId: "photo-144", from: "grid" });
+  });
+
+  test("closing goes back to the grid, not into the photo", async () => {
+    await renderScreen();
+    await user().press(screen.getByRole("button", { name: "Close" }));
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+    expect(mockRouter.dismissTo).not.toHaveBeenCalled();
+  });
+
+  test("Android's back does the same, without help", async () => {
+    const listen = jest.spyOn(BackHandler, "addEventListener");
+    listen.mockClear();
+    await renderScreen();
+    expect(listen.mock.calls.filter(([name]) => name === "hardwareBackPress")).toEqual([]);
+  });
+});
+
+test.each([
+  ["an organizer", "u-organizer", "Sam", "OPEN" as const],
+  ["anyone in a closed event", "u-leila", "Leila", "CLOSED" as const],
+])("a report about %s goes to Everglow", async (_who, userId, name, galleryState) => {
+  mockEvent = { ...mockOpenEvent, galleryState };
+  mockParams.mockReturnValue({ id: "event-1", userId });
+  await renderScreen();
+
+  expect(
+    await screen.findByText(
+      `This report goes to Everglow. ${name} won’t see it, and the organizers never see who reported it.`,
+    ),
+  ).toBeOnTheScreen();
+  expect(screen.queryByText(/The organizers see what was reported/)).not.toBeOnTheScreen();
+});
+
 test("a person has their own reasons, and no intimate-image reason (10.5)", async () => {
   mockParams.mockReturnValue({ id: "event-1", userId: "u-leila" });
   await renderScreen();
 
   expect(await screen.findByRole("header", { name: "Report Leila Haddad" })).toBeOnTheScreen();
+  expect(await screen.findByLabelText("@leila.h")).toBeOnTheScreen();
   expect(screen.getByRole("checkbox", { name: "Harassing people" })).toBeOnTheScreen();
   expect(screen.queryByRole("checkbox", { name: /intimate/i })).not.toBeOnTheScreen();
 
@@ -225,7 +294,7 @@ test("the whole roll goes to Everglow (10.6)", async () => {
 const user = () => userEvent.setup();
 
 test("two quick taps send one report", async () => {
-  mockParams.mockReturnValue({ id: "event-1", photoId: "photo-144", number: "144" });
+  mockParams.mockReturnValue({ id: "event-1", photoId: "photo-144" });
   mockReportPhoto.mockReturnValue(new Promise(() => {}));
   await renderScreen();
   await userEvent.setup().press(screen.getByRole("checkbox", { name: "Harassment" }));

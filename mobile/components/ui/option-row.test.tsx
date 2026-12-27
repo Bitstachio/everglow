@@ -28,3 +28,22 @@ test("dims while a finger is on it", async () => {
   await render(<OptionRow title="Keep them" selected={false} onPress={jest.fn()} />);
   expect(screen.getByRole("radio", { name: "Keep them" })).toHaveProp("className", expect.stringContaining("active:"));
 });
+
+test("dims and announces disabled when disabled", async () => {
+  const onPress = jest.fn();
+  await render(<OptionRow title="Keep them" selected={false} disabled onPress={onPress} />);
+  const row = screen.getByRole("radio", { name: "Keep them" });
+  expect(row).toBeDisabled();
+  expect(row).toHaveProp("accessibilityState", { checked: false, disabled: true });
+  expect(row).toHaveProp("className", expect.stringContaining("opacity-50"));
+  fireEvent.press(row);
+  expect(onPress).not.toHaveBeenCalled();
+});
+
+test("the mark grows its place with the text, so it stays on the title's first line", async () => {
+  await render(<OptionRow title="Leave them" description="They stay." selected={false} onPress={jest.fn()} />);
+  const line = screen.getByText("\u200b", { includeHiddenElements: true });
+  // No fixed height or switched-off scaling: the phone's text size reaches it like the title.
+  expect(line).not.toHaveProp("allowFontScaling", false);
+  expect(screen.queryByText("\u200b")).not.toBeOnTheScreen();
+});

@@ -6,7 +6,7 @@ import i18n from "@/i18n/instance";
 import { router } from "expo-router";
 import { authService, OnboardingData, User } from "@/lib/auth";
 import { setSuspendedHandler, setUnauthorizedHandler } from "@/lib/api/axios-instance";
-import { isConnectionError } from "@/lib/api/errors";
+import { isConnectionError, isSignInCheckError } from "@/lib/api/errors";
 import { runAccountCleared, type AccountClearedReason } from "@/lib/account-cleared";
 import { runBeforeSignOut, type SignOutReason } from "@/lib/before-sign-out";
 import { clearImageCaches } from "@/lib/image-cache";
@@ -42,7 +42,8 @@ interface AuthContextType {
   /**
    * Ends a session Auth0 already revoked, as a password change does: forgets the
    * credentials and the account on this phone like a 401, keeps unfinished uploads
-   * for the same person, and opens the welcome with the signed-out slip (01.8).
+   * for the same person, and opens the welcome with the signed-out slip (01.8),
+   * which names the password change that ended the session.
    */
   endExpiredSession: () => Promise<void>;
   completeOnboarding: (data: OnboardingData) => Promise<void>;
@@ -78,11 +79,20 @@ export const PROFILE_RELOAD_INTERVAL_MS = 30_000;
 const opensWithoutAsking = ({ identity, profile }: SessionSnapshot, signedIn: SignedInIdentity | undefined) =>
   profile.isOnboarded && !profile.suspendedAt && (!signedIn || identity?.sub === signedIn.sub);
 
+/** A step to repeat, and whether it failed because the login couldn't be checked. */
+type PendingStep = { run: () => Promise<User | null>; signInCheckFailed: boolean };
+
+const pendingAfter = (run: PendingStep["run"], error: unknown): PendingStep => ({
+  run,
+  signInCheckFailed: isSignInCheckError(error),
+});
+
 /**
  * Where signing out lands: the welcome, or Deleted (14.12) after deleting the
- * account, with `apple=1` for a Sign in with Apple account.
+ * account, with the choice made for the photos and `apple=1` for a Sign in with
+ * Apple account.
  */
-type SignedOutRoute = typeof LOGIN_ROUTE | typeof ACCOUNT_DELETED_ROUTE | "/account-deleted?apple=1";
+type SignedOutRoute = typeof LOGIN_ROUTE | typeof ACCOUNT_DELETED_ROUTE | `${typeof ACCOUNT_DELETED_ROUTE}?${string}`;
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
@@ -91,7 +101,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [isInitialized, setIsInitialized] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The step that couldn't reach Everglow (01.7), repeated by Try again.
-  const [pendingStep, setPendingStep] = useState<(() => Promise<User | null>) | null>(null);
+  const [pendingStep, setPendingStep] = useState<PendingStep | null>(null);
   const [isRetrying, setIsRetrying] = useState(false);
   // The profile came from this phone, which is how a launch opens without
   // waiting; it's loaded again behind the screen, as soon as Everglow answers.
@@ -113,14 +123,20 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // token answers 401 at once, and a refetch racing the sign-out must not turn
   // Deleted (14.12) into the signed-out welcome.
   const signedOutRef = useRef(false);
+  // Set when a session ends on its own, until the next sign-in: where the person lands says why.
+  const sessionEndedRef = useRef(false);
   const userRef = useRef<User | null>(null);
   const checkingSuspensionRef = useRef(false);
+  // Goes up each time an account is cleared, so an answer asked for before that is known to be late.
+  const clearedCountRef = useRef(0);
 
   useEffect(() => {
     userRef.current = user;
   }, [user]);
 
   const routeForUser = useCallback((profile: User | null) => {
+    // An invite link opens over the welcome, which would stay underneath, one back press away.
+    if (router.canDismiss()) router.dismissAll();
     if (!profile) {
       router.replace(LOGIN_ROUTE);
       return;
@@ -141,7 +157,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const refreshProfile = useCallback(async (): Promise<User | null> => {
+    const clearedCount = clearedCountRef.current;
     const profile = await authService.getUserProfile();
+    // No profile means Everglow answered with an error, which doesn't sign anyone out.
+    if (!profile || clearedCount !== clearedCountRef.current) return null;
     setUser(profile);
     return profile;
   }, []);
@@ -152,6 +171,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // The saved session and every cached image go with it, whatever the reason.
   const clearAccount = useCallback(
     (reason: AccountClearedReason) => {
+      clearedCountRef.current += 1;
       persister.clear();
       queryClient.clear();
       clearImageCaches();
@@ -165,8 +185,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   );
 
   const handleSessionExpired = useCallback(
-    async (code?: string) => {
+    async (code?: string, passwordChanged = false) => {
       if (signedOutRef.current) return;
+      sessionEndedRef.current = true;
       await clearLocalCredentials();
       // A sign-out that began meanwhile clears the account and picks where to
       // land: a delete asked for again and refused because it was already done.
@@ -183,10 +204,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       }
       // The welcome shows the signed-out slip (01.8), or says the account is
       // being deleted, instead of a blank start.
-      router.replace({ pathname: LOGIN_ROUTE, params: deleting ? { deleting: "1" } : { signedOut: "1" } });
+      router.replace({
+        pathname: LOGIN_ROUTE,
+        params: deleting ? { deleting: "1" } : { signedOut: passwordChanged ? "password" : "1" },
+      });
     },
     [clearAccount],
   );
+
+  const endExpiredSession = useCallback(() => handleSessionExpired(undefined, true), [handleSessionExpired]);
 
   useEffect(() => {
     handleSessionExpiredRef.current = (code) => {
@@ -249,7 +275,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
     const identityAnswer = getSignedInIdentity();
     const knownSoon = await resolveWithin(identityAnswer, IDENTITY_WAIT_MS);
-    // Null is Auth0 refusing, or out of reach, with the token due for renewal: ask Everglow first.
+    // Null is Auth0 refusing the renewal: ask Everglow first.
     if (knownSoon !== null) {
       const saved = readSessionSnapshot({ sub: knownSoon?.sub });
       if (saved && opensWithoutAsking(saved, knownSoon)) {
@@ -258,14 +284,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       }
     }
     const signedIn = await identityAnswer;
-    setIdentity(signedIn);
+    setIdentity(signedIn ?? null);
     try {
-      return await refreshProfile();
+      const profile = await refreshProfile();
+      // The renewal that failed for the identity went through for the profile.
+      if (profile && signedIn === undefined) setIdentity((await getSignedInIdentity()) ?? null);
+      return profile;
     } catch (err) {
       // Offline, Auth0 may not say who is signed in; the session on this phone
       // is still theirs, and so is what it saved.
       const saved = isConnectionError(err) ? readSessionSnapshot({ sub: signedIn?.sub }) : null;
-      const profile = saved && openSavedSession(saved, signedIn);
+      const profile = saved && openSavedSession(saved, signedIn ?? null);
       if (!profile) throw err;
       return profile;
     }
@@ -278,7 +307,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       } catch (err) {
         if (isConnectionError(err)) {
           // Keep the session; the person can retry once they're back online.
-          setPendingStep(() => loadSession);
+          setPendingStep(pendingAfter(loadSession, err));
         } else {
           console.error("Auth bootstrap error:", err);
           setUser(null);
@@ -297,8 +326,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     clearAccount("sessionExpired");
     try {
       routeForUser(await loadSession());
-    } catch {
-      setPendingStep(() => loadSession);
+    } catch (err) {
+      setPendingStep(pendingAfter(loadSession, err));
     }
   }, [clearAccount, routeForUser, loadSession]);
 
@@ -357,15 +386,24 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     if (!pendingStep) return;
     setIsRetrying(true);
     try {
-      const profile = await pendingStep();
+      const profile = await pendingStep.run();
+      // Still signed in, but Everglow answered with an error: stay, so it can be tried again.
+      if (!profile && !sessionEndedRef.current && (await hasValidSession())) return;
       setPendingStep(null);
       if (profile) routeForUser(profile);
     } catch (err) {
-      if (!isConnectionError(err)) setPendingStep(null);
+      setPendingStep(isConnectionError(err) ? pendingAfter(pendingStep.run, err) : null);
     } finally {
       setIsRetrying(false);
     }
   }, [pendingStep, routeForUser]);
+
+  // The way out when the login can't be checked again and again. Ends like a 401,
+  // so unfinished uploads wait for the same person, unlike after signing out.
+  const signInAgain = useCallback(() => {
+    setPendingStep(null);
+    void handleSessionExpired();
+  }, [handleSessionExpired]);
 
   const authenticate = useCallback(
     async (options?: { signup?: boolean }) => {
@@ -379,19 +417,25 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setIsLoading(true);
         setError(null);
         signedOutRef.current = false;
+        sessionEndedRef.current = false;
         // A new sign-in starts from nothing saved, in case an earlier account's snapshot outlived it.
         persister.clear();
         setIdentity(await loginWithUniversalLogin(options));
+        // Whoever was signed in before is gone, even if the new profile can't load.
+        setUser(null);
         let profile: User | null;
         try {
           profile = await refreshProfile();
         } catch (err) {
           if (isConnectionError(err)) {
-            setPendingStep(() => refreshProfile);
+            setPendingStep(pendingAfter(refreshProfile, err));
             return;
           }
           throw err;
         }
+        if (!profile && sessionEndedRef.current) return;
+        // Signed in, but Everglow answered with an error: say so instead of showing the welcome again.
+        if (!profile) throw new Error(i18n.t("auth.failed", { ns: "common" }));
         routeForUser(profile);
       } catch (err: any) {
         if (isUserCancellation(err)) {
@@ -451,7 +495,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     [clearAccount],
   );
 
-  const updateUser = useCallback((updatedUser: User) => setUser(updatedUser), []);
+  // A slow answer, such as a profile photo's, can arrive after its account signed out.
+  const updateUser = useCallback(
+    (updatedUser: User) => setUser((current) => (current?.id === updatedUser.id ? updatedUser : current)),
+    [],
+  );
   const clearError = useCallback(() => setError(null), []);
 
   const value: AuthContextType = {
@@ -464,7 +512,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     login,
     signup,
     logout,
-    endExpiredSession: handleSessionExpired,
+    endExpiredSession,
     completeOnboarding,
     refreshProfile,
     updateUser,
@@ -478,7 +526,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       <LaunchCurtain ready={isInitialized} />
       {pendingStep ? (
         <View className="absolute inset-0">
-          <CantConnectScreen onRetry={() => void retryConnection()} isRetrying={isRetrying} />
+          <CantConnectScreen
+            onRetry={() => void retryConnection()}
+            isRetrying={isRetrying}
+            onSignIn={pendingStep.signInCheckFailed ? signInAgain : undefined}
+          />
         </View>
       ) : null}
     </AuthContext.Provider>

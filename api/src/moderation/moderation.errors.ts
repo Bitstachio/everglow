@@ -74,6 +74,10 @@ export const MODERATION_API_ERRORS = {
     status: HttpStatus.FORBIDDEN,
     message: "Platform moderators and admins, the caller included, cannot be suspended",
   },
+  CANNOT_DELETE_MODERATOR: {
+    status: HttpStatus.FORBIDDEN,
+    message: "The accounts of platform moderators and admins, the caller included, cannot be deleted here",
+  },
   REPORTED_EVENT_STILL_ACTIVE: {
     status: HttpStatus.UNPROCESSABLE_ENTITY,
     message: ({ reportId }: { reportId: string }) =>

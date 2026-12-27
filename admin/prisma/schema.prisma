@@ -1,0 +1,327 @@
+// The issue tracker's own database. docs/work-model.md explains the whole model.
+// It holds the team's work and nothing about the app's users.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../features/work/generated"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum MemberKind {
+  PERSON
+  AGENT
+}
+
+/// What a person may open. Staff get WHOLE_DASHBOARD because the Everglow API says so; storing it here opens
+/// nothing by itself.
+enum MemberAccess {
+  WHOLE_DASHBOARD
+  WORK_ONLY
+}
+
+/// Someone who can be assigned an issue, write a comment or change something: a person or an agent. One table for
+/// both, so an assignee or an author is always one plain reference.
+model Member {
+  id            String        @id @default(uuid(7)) @db.Uuid
+  kind          MemberKind
+  name          String
+  /// What follows the @ in a mention. Lowercase, and never changed once given, because comments are full of it.
+  handle        String        @unique
+  /// People only.
+  access        MemberAccess?
+  /// Who this is in Auth0. Empty for an agent, and for a person who hasn't signed in yet.
+  authSubject   String?       @unique
+  /// Members are never deleted, because the history points at them. This one can't come in or be given work.
+  deactivatedAt DateTime?     @db.Timestamptz(3)
+  /// People only. When the Everglow API last let them in, to the hour. Their agents stop when it is too long ago, or
+  /// empty: nobody can ask the API about someone who isn't there.
+  confirmedAt   DateTime?     @db.Timestamptz(3)
+  createdAt     DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime      @updatedAt @db.Timestamptz(3)
+
+  leads          Project[]
+  assignedIssues Issue[]           @relation("assignee")
+  createdIssues  Issue[]           @relation("createdBy")
+  issuesMadeFor  Issue[]           @relation("createdFor")
+  changes        Activity[]        @relation("actor")
+  changesFor     Activity[]        @relation("actingFor")
+  comments       Comment[]         @relation("author")
+  commentsFor    Comment[]         @relation("actingFor")
+  mentions       Mention[]
+  connections    AgentConnection[] @relation("person")
+  actsThrough    AgentConnection[] @relation("agent")
+  revoked        AgentConnection[] @relation("revokedBy")
+  requestKeys    RequestKey[]
+}
+
+/// One agent that may use the tracker for one person, with a key of its own. Never deleted, so the page can say who
+/// revoked it.
+model AgentConnection {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  agentId     String    @db.Uuid
+  personId    String    @db.Uuid
+  /// What the person calls it, such as "Work laptop".
+  label       String
+  canWrite    Boolean
+  /// SHA-256 of the key, in hex. The key itself is shown once and never stored.
+  keyHash     String    @unique
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  expiresAt   DateTime  @db.Timestamptz(3)
+  /// To the minute, so that reading a lot doesn't write a lot.
+  lastUsedAt  DateTime? @db.Timestamptz(3)
+  revokedAt   DateTime? @db.Timestamptz(3)
+  revokedById String?   @db.Uuid
+
+  agent     Member        @relation("agent", fields: [agentId], references: [id], onDelete: Restrict)
+  person    Member        @relation("person", fields: [personId], references: [id], onDelete: Restrict)
+  revokedBy Member?       @relation("revokedBy", fields: [revokedById], references: [id], onDelete: Restrict)
+  changes   AgentChange[]
+}
+
+/// One change an agent made, saved with it: what the limit counts, how a repeated call is known, and what the Agents
+/// page lists. The activity holds the details.
+model AgentChange {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  connectionId String       @db.Uuid
+  issueId      String       @db.Uuid
+  /// For a comment.
+  commentId    String?      @db.Uuid
+  kind         ActivityKind
+  /// SHA-256 of what a new issue or comment says, to recognize the same call made again. Never the text.
+  fingerprint  String?
+  createdAt    DateTime     @db.Timestamptz(3)
+
+  connection AgentConnection @relation(fields: [connectionId], references: [id], onDelete: Restrict)
+  issue      Issue           @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  comment    Comment?        @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@index([connectionId, createdAt])
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
+}
+
+/// Issues that ship together.
+model Project {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  name       String    @unique
+  /// May be empty: an imported project can have no lead.
+  leadId     String?   @db.Uuid
+  archivedAt DateTime? @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+
+  lead   Member? @relation(fields: [leadId], references: [id], onDelete: Restrict)
+  issues Issue[]
+}
+
+// Every issue has exactly one type and one area, so each has its own table and a column that can't be empty.
+// Labels are the rest: an issue may have none or several. Archiving one takes it off the choices and leaves the
+// issues that have it alone.
+
+model IssueType {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  name       String    @unique
+  position   Int
+  archivedAt DateTime? @db.Timestamptz(3)
+  issues     Issue[]
+}
+
+model Area {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  name       String    @unique
+  position   Int
+  archivedAt DateTime? @db.Timestamptz(3)
+  issues     Issue[]
+}
+
+model Label {
+  id         String       @id @default(uuid(7)) @db.Uuid
+  name       String       @unique
+  position   Int
+  archivedAt DateTime?    @db.Timestamptz(3)
+  issues     IssueLabel[]
+}
+
+model IssueLabel {
+  issueId String @db.Uuid
+  labelId String @db.Uuid
+
+  issue Issue @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  label Label @relation(fields: [labelId], references: [id], onDelete: Restrict)
+
+  @@id([issueId, labelId])
+}
+
+enum IssueStatus {
+  BACKLOG
+  TODO
+  IN_PROGRESS
+  IN_REVIEW
+  DONE
+  CANCELED
+  DUPLICATE
+}
+
+enum IssuePriority {
+  URGENT
+  HIGH
+  MEDIUM
+  LOW
+  NONE
+}
+
+model Issue {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  /// The 412 in EV-412. From a sequence, which never gives a number twice, even after a failed save. An import may
+  /// bring its own numbers, and must then move the sequence past them.
+  number       Int           @unique @default(autoincrement())
+  title        String
+  /// Markdown, exactly as written. docs/work-model.md says what must happen before it is shown.
+  description  String
+  status       IssueStatus
+  priority     IssuePriority
+  typeId       String        @db.Uuid
+  areaId       String        @db.Uuid
+  projectId    String?       @db.Uuid
+  assigneeId   String?       @db.Uuid
+  parentId     String?       @db.Uuid
+  createdById  String        @db.Uuid
+  /// The person an agent was acting for when it made the issue.
+  createdForId String?       @db.Uuid
+  /// Goes up with every edit. An edit names the version it was based on, so two people can't overwrite each other.
+  version      Int           @default(1)
+  createdAt    DateTime      @db.Timestamptz(3)
+  /// The last time anything was added to its activity, not only an edit.
+  updatedAt    DateTime      @db.Timestamptz(3)
+
+  type        IssueType    @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  area        Area         @relation(fields: [areaId], references: [id], onDelete: Restrict)
+  project     Project?     @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  assignee    Member?      @relation("assignee", fields: [assigneeId], references: [id], onDelete: Restrict)
+  createdBy   Member       @relation("createdBy", fields: [createdById], references: [id], onDelete: Restrict)
+  createdFor  Member?      @relation("createdFor", fields: [createdForId], references: [id], onDelete: Restrict)
+  labels      IssueLabel[]
+  activity    Activity[]
+  comments    Comment[]
+  mentions    Mention[]    @relation("writtenIn")
+  mentionedIn Mention[]    @relation("target")
+
+  parent    Issue?       @relation("subIssues", fields: [parentId], references: [id], onDelete: Restrict)
+  subIssues Issue[]      @relation("subIssues")
+  blockedBy IssueBlock[] @relation("waiting")
+  blocks    IssueBlock[] @relation("blocker")
+
+  agentChanges AgentChange[]
+  requestKeys  RequestKey[]
+
+  /// The list and the board read one status at a time, newest first.
+  @@index([status, updatedAt(sort: Desc), id(sort: Desc)])
+  @@index([parentId])
+}
+
+/// One issue that has to wait for another.
+model IssueBlock {
+  issueId     String @db.Uuid
+  blockedById String @db.Uuid
+
+  issue     Issue @relation("waiting", fields: [issueId], references: [id], onDelete: Cascade)
+  blockedBy Issue @relation("blocker", fields: [blockedById], references: [id], onDelete: Cascade)
+
+  @@id([issueId, blockedById])
+}
+
+enum ActivityKind {
+  CREATED
+  CHANGED
+  COMMENTED
+  COMMENT_EDITED
+  COMMENT_DELETED
+  SUB_ISSUE_ADDED
+  SUB_ISSUE_REMOVED
+  SUB_ISSUE_CLOSED
+  SUB_ISSUE_REOPENED
+}
+
+/// Who did what to an issue, and when. Saved in the same transaction as the change, and never edited.
+model Activity {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  issueId     String       @db.Uuid
+  kind        ActivityKind
+  /// The details, in the shape features/work/activity.ts gives each kind. Names are copied in, so an old entry
+  /// still reads the way it did.
+  data        Json
+  actorId     String       @db.Uuid
+  /// The person, when an agent did it for someone.
+  actingForId String?      @db.Uuid
+  createdAt   DateTime     @db.Timestamptz(3)
+
+  issue     Issue   @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  actor     Member  @relation("actor", fields: [actorId], references: [id], onDelete: Restrict)
+  actingFor Member? @relation("actingFor", fields: [actingForId], references: [id], onDelete: Restrict)
+
+  @@index([issueId, createdAt, id])
+}
+
+model Comment {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  issueId     String    @db.Uuid
+  authorId    String    @db.Uuid
+  /// The person, when an agent wrote it for someone.
+  actingForId String?   @db.Uuid
+  /// Markdown, exactly as written. Emptied when the comment is deleted.
+  body        String
+  version     Int       @default(1)
+  createdAt   DateTime  @db.Timestamptz(3)
+  editedAt    DateTime? @db.Timestamptz(3)
+  deletedAt   DateTime? @db.Timestamptz(3)
+
+  issue        Issue         @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  author       Member        @relation("author", fields: [authorId], references: [id], onDelete: Restrict)
+  actingFor    Member?       @relation("actingFor", fields: [actingForId], references: [id], onDelete: Restrict)
+  mentions     Mention[]
+  agentChanges AgentChange[]
+  requestKeys  RequestKey[]
+
+  @@index([issueId, createdAt, id])
+}
+
+/// A key a form was sent with, saved in the transaction that made the issue or the comment, so that the same form sent
+/// again gets what the first one made. Two people may use the same key.
+model RequestKey {
+  memberId    String   @db.Uuid
+  key         String   @db.Uuid
+  /// SHA-256 of what was sent, to tell the same form from one that was changed since. Never the text.
+  fingerprint String
+  /// Filled in before the transaction ends.
+  issueId     String?  @db.Uuid
+  /// For a comment.
+  commentId   String?  @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  member  Member   @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  issue   Issue?   @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  comment Comment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@id([memberId, key])
+}
+
+/// A person or another issue named in an issue's description or in a comment. Worked out again at every save, so it
+/// can always be rebuilt from the text.
+model Mention {
+  id            String  @id @default(uuid(7)) @db.Uuid
+  /// Where it was written.
+  issueId       String  @db.Uuid
+  /// Empty when it is in the description.
+  commentId     String? @db.Uuid
+  /// Exactly one of these two is set.
+  memberId      String? @db.Uuid
+  targetIssueId String? @db.Uuid
+
+  issue       Issue    @relation("writtenIn", fields: [issueId], references: [id], onDelete: Cascade)
+  comment     Comment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  member      Member?  @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  targetIssue Issue?   @relation("target", fields: [targetIssueId], references: [id], onDelete: Cascade)
+
+  @@unique([issueId, commentId, memberId, targetIssueId])
+}
