@@ -235,7 +235,11 @@
     "confirm_other": "End and remove {{count}} photos",
     "confirmNone": "End now",
     "cancel": "Keep open",
-    "failed": "Couldn’t end event. Try again."
+    "failed": "Couldn’t end event. Try again.",
+    "failedAway": "Couldn’t end {{title}}",
+    "unconfirmed": "We couldn’t confirm the event ended. Check your connection.",
+    "unconfirmedAway": "We couldn’t confirm {{title}} ended",
+    "unconfirmedBody": "Check your connection, then open the event."
   },
   "people": {
     "title": "People",

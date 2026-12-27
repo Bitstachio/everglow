@@ -1,5 +1,6 @@
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
-import { getErrorCode, getErrorMessage } from "@/lib/api/errors";
+import { useTellIfLeft } from "@/hooks/use-tell-if-left";
+import { getErrorCode, getErrorMessage, isConnectionError } from "@/lib/api/errors";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect } from "react";
 import { useForm, useWatch } from "react-hook-form";
@@ -19,9 +20,10 @@ type UseEditUsernameFormParams = {
 };
 
 export const useEditUsernameForm = ({ initialUsername, onSuccess, onLimited }: UseEditUsernameFormParams) => {
-  const { t } = useTranslation("you");
+  const { t } = useTranslation(["you", "common"]);
   const mutation = useUpdateProfileMutation();
   const { start, finish } = useOneAtATime();
+  const tellIfLeft = useTellIfLeft();
   const form = useForm<EditUsernameValues>({
     resolver: zodResolver(editUsernameSchema),
     defaultValues: { username: initialUsername },
@@ -47,7 +49,13 @@ export const useEditUsernameForm = ({ initialUsername, onSuccess, onLimited }: U
 
     form.clearErrors("root");
     try {
-      await mutation.mutateAsync({ username });
+      // iOS's swipe back can still leave the page while this saves.
+      const saved = await tellIfLeft(mutation.mutateAsync({ username }), (error) =>
+        isConnectionError(error)
+          ? { title: t("username.unconfirmed"), body: t("username.unconfirmedBody") }
+          : { title: t("username.failedAway"), body: getErrorMessage(error, t("common:actions.tryAgain")) },
+      );
+      if (!saved) return;
       reset({ username });
       onSuccess();
     } catch (error) {
@@ -61,7 +69,9 @@ export const useEditUsernameForm = ({ initialUsername, onSuccess, onLimited }: U
         return;
       }
       form.setError("root.server", {
-        message: getErrorMessage(error, t("username.failed")),
+        message: isConnectionError(error)
+          ? `${t("username.unconfirmed")}. ${t("username.unconfirmedBody")}`
+          : getErrorMessage(error, t("username.failed")),
       });
     }
   });

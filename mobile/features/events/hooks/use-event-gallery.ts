@@ -1,4 +1,5 @@
 import { useAccessAlert } from "@/hooks/use-access-alert";
+import { NOTICE_MS } from "@/hooks/use-notice";
 import { onAccountCleared } from "@/lib/account-cleared";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -70,6 +71,9 @@ export const useEventGallery = ({
   const [marked, setMarked] = useState<PhotoResponseDto[] | null>(null);
   const [deleted, setDeleted] = useState<Set<string>>(new Set());
   const [deleteTargets, setDeleteTargets] = useState<PhotoResponseDto[] | null>(null);
+  // The question last answered with Delete: a second quick tap on it does nothing.
+  const confirmedTargets = useRef<PhotoResponseDto[] | null>(null);
+  const refusedAt = useRef(0);
   // Selected as well, but someone else's: only a deletion from the selection leaves any behind.
   const [othersStay, setOthersStay] = useState(0);
   const [saveAllPhotos, setSaveAllPhotos] = useState<PhotoResponseDto[] | null>(null);
@@ -358,7 +362,9 @@ export const useEventGallery = ({
    * page closed, the event page says so the next time it shows.
    */
   const confirmDelete = async () => {
-    const targets = deleteTargets?.filter(deletable) ?? [];
+    if (!deleteTargets || confirmedTargets.current === deleteTargets) return;
+    confirmedTargets.current = deleteTargets;
+    const targets = deleteTargets.filter(deletable);
     setDeleteTargets(null);
     if (!targets.length) return;
     const scopeAbort = scopeRef.current;
@@ -380,11 +386,13 @@ export const useEventGallery = ({
     // Not under another filter: the photos may not be on the page there.
     if (refused.length && wereMarked && scopeRef.current === scopeAbort)
       setMarked((previous) => [...without(previous ?? [], refused), ...refused]);
-    showNotice(
-      refused.length
-        ? t("gallery.deleteFailed", { count: refused.length })
-        : t("gallery.deleted", { count: targets.length }),
-    );
+    // The message about a photo that couldn't go isn't replaced by one about a photo that did.
+    if (refused.length) {
+      refusedAt.current = Date.now();
+      showNotice(t("gallery.deleteFailed", { count: refused.length }));
+    } else if (Date.now() - refusedAt.current >= NOTICE_MS) {
+      showNotice(t("gallery.deleted", { count: targets.length }));
+    }
   };
 
   const onRetryFrame = async () => {

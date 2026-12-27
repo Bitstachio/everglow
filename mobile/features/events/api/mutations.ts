@@ -154,6 +154,10 @@ export const useDeactivateEventMutation = () => {
     onSuccess: async (_data, eventId) => {
       await invalidateEventCaches(queryClient, eventId);
     },
+    // It may have ended without the answer.
+    onError: (error, eventId) => {
+      if (isConnectionError(error)) void invalidateEventCaches(queryClient, eventId);
+    },
   });
 };
 
@@ -399,6 +403,10 @@ export const useSetNewEventCoverMutation = () => {
     onSuccess: async (event) => {
       queryClient.setQueryData(eventsKeys.detail(event.id), event);
       await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
+    },
+    // It may have been added without the answer.
+    onError: (error, { eventId }) => {
+      if (isConnectionError(error)) void invalidateEventCaches(queryClient, eventId);
     },
   });
 };

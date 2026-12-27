@@ -11,7 +11,7 @@ import {
   publicInvitesControllerFindOne,
 } from "@/lib/api/generated";
 import { unwrapEnvelope } from "@/lib/api/envelope";
-import { isApiError } from "@/lib/api/errors";
+import { getErrorCode, isApiError } from "@/lib/api/errors";
 import type { GalleryPage } from "./gallery";
 import { eventsKeys } from "./keys";
 import type {
@@ -51,13 +51,25 @@ export const useEventQuery = (eventId: string | undefined, enabled = true) =>
     },
   });
 
-/** Asked later: whether Home's list is loaded and no longer has the event, as after leaving or deleting it. */
-export const useLeftHomesList = (eventId: string) => {
+/** The API's refusals of someone who isn't in the event any more, or once it's gone. */
+const NO_ACCESS_CODES = new Set(["FORBIDDEN", "NOT_FOUND"]);
+
+/**
+ * Asked when a request about an event failed after its page was left: whether
+ * they can't open the event any more. Either the API said so, or they left or
+ * deleted it and Home's list doesn't have it. A list from before the event's own
+ * answer doesn't count: it may miss a new event. Leaving forgets that answer.
+ */
+export const useCantOpenEvent = () => {
   const queryClient = useQueryClient();
-  return () => {
+  return (eventId: string, error: unknown) => {
+    if (NO_ACCESS_CODES.has(getErrorCode(error) ?? "")) return true;
+    const answeredAt = queryClient.getQueryState(eventsKeys.detail(eventId))?.dataUpdatedAt ?? 0;
     const lists = queryClient
-      .getQueriesData<EventResponseDto[]>({ queryKey: eventsKeys.all })
-      .flatMap(([, events]) => (events ? [events] : []));
+      .getQueryCache()
+      .findAll({ queryKey: eventsKeys.all })
+      .filter(({ state }) => state.data && state.dataUpdatedAt >= answeredAt)
+      .map(({ state }) => state.data as EventResponseDto[]);
     return lists.length > 0 && !lists.some((events) => events.some(({ id }) => id === eventId));
   };
 };

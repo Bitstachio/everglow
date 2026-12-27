@@ -73,7 +73,7 @@ const DayCell = memo(({ time, state, locked, onPick }: DayCellProps) => {
       accessibilityState={{ selected: state === "selected", disabled }}
       disabled={disabled}
       onPress={() => onPick(time)}
-      className={`${CELL_HEIGHT} w-1/7 justify-center rounded-paper active:bg-sprocket`}
+      className={`${CELL_HEIGHT} w-1/7 justify-center active:opacity-60`}
     >
       <View className={`min-h-11 items-center justify-center ${classes.cell}`.trim()}>
         {/* Two figures no longer fit a day on a 360 wide phone much above this. */}
