@@ -1,16 +1,10 @@
-# Deploy the API to Copilot staging when main changes.
+# Deploy the API to staging on Render when main changes: first the database
+# migrations, then the code (api/docs/deployment.md).
 #
-# Push to main only (plus a manual run). Not pull_request: this job can assume
-# the staging deploy role, and fork PRs must not. The role itself is
-# infra/github-actions.tf. Set AWS_ROLE_ARN and AWS_REGION on the api-staging
-# environment after that Terraform is applied. Docs and markdown under api/
-# do not trigger a deploy; the image never includes them.
-#
-# Stay on that role. Copilot calls sts:AssumeRole on
-# everglow-staging-EnvManagerRole from the current credentials. Assuming it
-# here first makes that call a role assuming itself, which IAM denies.
-# The OIDC assume skips session tags; this role's trust does not allow them.
-name: Deploy API to staging
+# Push to main only (plus a manual run). Not pull_request: this job reads the
+# secrets of the api-staging environment, and fork PRs must not. Docs and
+# markdown under api/ do not trigger a deploy; the image never includes them.
+name: "Deploy: API to staging"
 
 on:
   push:
@@ -20,11 +14,11 @@ on:
       - "!api/docs/**"
       - "!api/**/*.md"
       - ".github/workflows/deploy-api-staging.yml"
+      - ".github/scripts/render-deploy.mjs"
   workflow_dispatch:
 
 permissions:
   contents: read
-  id-token: write
 
 # One staging deploy at a time. Finish the one in flight; do not cancel it
 # for a newer push.
@@ -41,13 +35,21 @@ jobs:
       name: api-staging
       url: https://api-staging.everglow.social
     steps:
-      - name: Check deploy settings
+      # First, so that a missing secret stops the job before the database or Render changes.
+      - name: Check deploy secrets
         env:
-          AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
-          AWS_REGION: ${{ vars.AWS_REGION }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
         run: |
-          test -n "$AWS_ROLE_ARN" || { echo "Set AWS_ROLE_ARN on the api-staging environment (infra README)."; exit 1; }
-          test -n "$AWS_REGION" || { echo "Set AWS_REGION on the api-staging environment (infra README)."; exit 1; }
+          missing=""
+          for name in DATABASE_URL RENDER_DEPLOY_HOOK_URL RENDER_API_KEY; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          [ -z "$missing" ] || {
+            echo "::error::Missing secrets on the api-staging environment:$missing. See api/docs/deployment.md, \"What the deploy job needs\"."
+            exit 1
+          }
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -65,47 +67,10 @@ jobs:
         working-directory: api
         run: pnpm install --frozen-lockfile
 
-      - name: Install Copilot
-        env:
-          COPILOT_VERSION: v1.34.1
-          # Of the Linux amd64 binary in that release. Change both together.
-          COPILOT_SHA256: 620117da1445bceffecc51d7e73d1798938c4b68a242dc4eadd056aa48467a65
-        run: |
-          set -euo pipefail
-          file="$RUNNER_TEMP/copilot"
-          curl -fsSL -o "$file" \
-            "https://github.com/aws/copilot-cli/releases/download/${COPILOT_VERSION}/copilot-linux-amd64-${COPILOT_VERSION}"
-          echo "$COPILOT_SHA256  $file" | sha256sum --check --strict
-          sudo install -m 0755 "$file" /usr/local/bin/copilot
-          copilot version
-
-      # After every download and install, so those run without AWS credentials in the environment.
-      - name: Assume the GitHub deploy role
-        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
-        with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
-          role-session-name: github-actions-api-staging
-          role-skip-session-tagging: true
-
-      - name: Read the staging database URL
-        id: database-url
-        run: |
-          value=$(aws ssm get-parameter \
-            --name /copilot/everglow/staging/secrets/DATABASE_URL \
-            --with-decryption \
-            --query Parameter.Value \
-            --output text)
-          echo "::add-mask::$value"
-          delim="dburl_$(uuidgen | tr -d '-')"
-          echo "url<<${delim}" >> "$GITHUB_OUTPUT"
-          echo "$value" >> "$GITHUB_OUTPUT"
-          echo "$delim" >> "$GITHUB_OUTPUT"
-
       - name: Apply database migrations
         working-directory: api
         env:
-          DATABASE_URL: ${{ steps.database-url.outputs.url }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
           set -euo pipefail
 
@@ -132,13 +97,10 @@ jobs:
           done
 
       - name: Deploy the API
-        working-directory: api
-        run: |
-          copilot svc deploy \
-            --app everglow \
-            --name api \
-            --env staging \
-            --tag "$GITHUB_SHA"
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: node .github/scripts/render-deploy.mjs
 
       - name: Check staging answers
         run: |
@@ -152,8 +114,8 @@ jobs:
           exit 1
 
   # Nobody watches a deploy that runs after a merge. One open issue says that
-  # they fail, until one works again. Reporting must never fail the run:
-  # production is only offered a commit whose staging run succeeded.
+  # they fail, until one works again. Reporting must never fail the run, or
+  # a deploy that worked would look like one that didn't.
   report:
     name: Report the deploy result
     needs: deploy

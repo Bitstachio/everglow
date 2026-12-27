@@ -20,9 +20,6 @@ const hostName = z.string().regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9]
  * Process env the API needs to boot. Matches the Required section of
  * .env.example. Optional feature flags and credentials stay outside this
  * schema and keep being read by the per-domain config factories.
- *
- * AWS access keys are optional so a task role / default credential chain can
- * run without static keys (see staging Copilot). The bucket and region are not.
  */
 const envSchema = z
   .object({
@@ -34,8 +31,8 @@ const envSchema = z
     AUTH0_ADMIN_CLIENT_ID: z.preprocess(emptyToUndefined, nonEmptyString.optional()),
     AWS_REGION: z.preprocess(emptyToUndefined, nonEmptyString.default("us-east-1")),
     AWS_S3_BUCKET: nonEmptyString,
-    AWS_ACCESS_KEY_ID: z.preprocess(emptyToUndefined, nonEmptyString.optional()),
-    AWS_SECRET_ACCESS_KEY: z.preprocess(emptyToUndefined, nonEmptyString.optional()),
+    AWS_ACCESS_KEY_ID: nonEmptyString,
+    AWS_SECRET_ACCESS_KEY: nonEmptyString,
     // Production turns debug logging off and never serves Swagger, so a typo must not boot as "not production".
     // Left unset, it still means development (local runs).
     NODE_ENV: z.preprocess(emptyToUndefined, z.enum(["development", "production", "test"]).optional()),

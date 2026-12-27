@@ -222,20 +222,14 @@ import { PinoLogger } from "nestjs-pino";
 
 ## 9. Searching production logs
 
-Production writes one JSON object per line to the CloudWatch log group Copilot creates for the service
-(`/copilot/<app>-<env>-<svc>`; the Terraform defaults are `/copilot/everglow-staging-api` and
-`/copilot/everglow-production-api`). There is no log shipper in the API. Saved Logs Insights queries and a
-dashboard live in [`../../infra/api-logs.tf`](../../infra/api-logs.tf). Staging shares `api_log_group_name` with
-the alarms in [`../../infra/moderation-alerts.tf`](../../infra/moderation-alerts.tf); production uses
-`production_api_log_group_name`. Queries filter on fields, never on the message text.
+A deployed API writes one JSON object per line to its output, and there is no log shipper in it. The lines are kept in
+New Relic. Search on fields, never on the message text:
 
-| Saved query                        | Replace      | What it returns                                                                                        |
-| ---------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------ |
-| Everglow/API/lines for one request | `REQUEST_ID` | Every line for that request, oldest first. The id is `req.id` (the serializer in `logging.config.ts`). |
-| Everglow/API/lines for one event   | `EVENT_NAME` | The last 100 lines with that `event`.                                                                  |
-| Everglow/API/errors                |              | The last 100 lines at `level >= 50` (pino's error).                                                    |
-| Everglow/API/scheduler heartbeats  |              | The last 50 `*.run_completed` lines.                                                                   |
+| To find                    | Look for                                                                           |
+| -------------------------- | ---------------------------------------------------------------------------------- |
+| Every line for one request | `req.id` is the request's id (the serializer in `logging.config.ts`), oldest first |
+| Every line for one event   | `event` is its name                                                                |
+| Errors                     | `level` is 50 or more (pino writes it as a number)                                 |
+| Scheduler heartbeats       | `event` ends in `.run_completed`                                                   |
 
-The dashboards (`everglow-staging-api` and `everglow-production-api`; same short name as the alarm prefix) chart
-`request.unhandled_error` and request volume, and shows the same error and heartbeat tables. Which of those
-lines page someone is [`alerting.md`](./alerting.md) §6.
+`env` says which environment wrote a line. Which lines page someone is [`alerting.md`](./alerting.md) §3.

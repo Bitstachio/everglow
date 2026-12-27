@@ -37,7 +37,7 @@ const lines = [
   marker,
   `### ${title}`,
   "",
-  `| Metric | ${suites.map((s) => s.label).join(" | ")} |`,
+  `| Part of the code | ${suites.map((s) => s.label).join(" | ")} |`,
   `| --- |${suites.map(() => " --- |").join("")}`,
   ...metrics.map(([name, key]) => `| ${name} | ${suites.map((s) => cell(s.total[key])).join(" | ")} |`),
 ];

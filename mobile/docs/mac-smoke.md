@@ -2,7 +2,7 @@
 
 This GitHub Actions workflow builds the iOS app on a hosted Mac and runs the Maestro smoke suite against the staging API: login, profile, account settings, joining with a bad invite, event upload, then sign-out. This page covers how it runs: triggers, secrets, failure handling, retries, artifacts and caches. The flows themselves, and how to run them on your own simulator, are in [E2E tests (Maestro)](./e2e.md).
 
-Workflow: [`.github/workflows/macos-smoke.yml`](../../.github/workflows/macos-smoke.yml).
+Workflow: [`.github/workflows/macos-smoke.yml`](../../.github/workflows/macos-smoke.yml), shown on GitHub as **Phone test: iPhone**.
 
 ## What a run does
 

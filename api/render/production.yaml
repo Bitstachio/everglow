@@ -24,7 +24,7 @@ services:
         value: production
       - key: PORT
         value: "3000"
-      # Render's own number, not AWS's. A wrong one breaks the limits per IP address (docs/rate-limiting.md).
+      # How many proxies Render puts in front. A wrong number breaks the limits per IP address (docs/rate-limiting.md).
       - key: TRUST_PROXY
         value: "3"
       - key: AWS_REGION

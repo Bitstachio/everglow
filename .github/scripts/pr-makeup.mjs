@@ -42,7 +42,7 @@ const UNTESTED_LINES = 20;
 const DATABASE = /^(api|admin)\/prisma\/(migrations\/.+\.sql|schema\.prisma)$/;
 const ACCESS =
   /^api\/src\/(auth|casl|sdk\/auth0)\/|^api\/src\/config\/auth0|(?<!rate-limit)\.(guard|strategy)\.ts$|^mobile\/(context\/auth-|lib\/auth)|^admin\/(lib\/auth\/|proxy\.ts$|app\/mcp\/route\.ts$|features\/work\/(access|work-access|agent-key|agent-connections)\.ts$)/;
-const INFRASTRUCTURE = /^(infra|\.github|api\/copilot)\/|(^|\/)(Dockerfile|docker-compose\.yml|wrangler\.\w+)$/;
+const INFRASTRUCTURE = /^(infra|\.github|api\/render)\/|(^|\/)(Dockerfile|docker-compose\.yml|wrangler\.\w+)$/;
 
 export const kindOf = (path) => KINDS.find((kind) => kind.match.test(path)).name;
 
@@ -54,10 +54,11 @@ const warningsFor = (files) => {
     .filter((file) => APP_CODE.includes(file.kind) && SCRIPT.test(file.path))
     .reduce((sum, file) => sum + file.additions, 0);
   return [
-    code.some((file) => DATABASE.test(file.path)) && "Changes the database",
-    code.some((file) => ACCESS.test(file.path)) && "Changes sign-in or permissions",
-    files.some((file) => INFRASTRUCTURE.test(file.path)) && "Changes infrastructure or GitHub workflows",
-    addedCode >= UNTESTED_LINES && !tested && "App code without tests",
+    code.some((file) => DATABASE.test(file.path)) && "Changes the database: check the schema and its migration",
+    code.some((file) => ACCESS.test(file.path)) && "Changes sign-in or permissions: check who gets access",
+    files.some((file) => INFRASTRUCTURE.test(file.path)) &&
+      "Changes infrastructure or GitHub workflows: check what it runs and what it can access",
+    addedCode >= UNTESTED_LINES && !tested && "Adds app code without tests",
   ].filter(Boolean);
 };
 
@@ -100,8 +101,10 @@ export const describe = (apiFiles) => {
 
   const headline =
     total === 0
-      ? "No changed lines, only files such as images"
-      : `${number(appCode)} of ${number(total)} changed lines are app code`;
+      ? "No lines changed, only files such as images"
+      : appCode === 0
+        ? `No app code changed (${number(total)} changed ${total === 1 ? "line" : "lines"})`
+        : `${number(appCode)} of ${number(total)} changed lines are app code`;
   const warnings = warningsFor(files);
   return [
     MARKER,
@@ -112,7 +115,7 @@ export const describe = (apiFiles) => {
           "",
           ...pie(slices),
           "",
-          "<details><summary>As a table</summary>",
+          "<details><summary>See the numbers</summary>",
           "",
           "| | Lines | Share |",
           "| --- | ---: | ---: |",
