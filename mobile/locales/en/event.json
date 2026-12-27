@@ -246,7 +246,19 @@
     "loadFailed": "Couldn’t open People",
     "you": "{{name}} (you)",
     "youMark": "you",
-    "unknown": "Someone"
+    "unknown": "Someone",
+    "removed": {
+      "title": "Removed",
+      "body": "Let someone back in, then send them an invite.",
+      "letBackIn": "Let back in",
+      "letBackInA11y": "Let {{name}} back in",
+      "done": "{{name}} can join again. Send them an invite.",
+      "doneFull": "{{name}} can join again once there’s room.",
+      "doneBlocked": "{{name}} can join again once you unblock them.",
+      "failedTitle": "Couldn’t let {{name}} back in",
+      "failed": "Couldn’t let {{name}} back in. Try again.",
+      "tooMany": "Too many at once. {{tryAgainIn}}"
+    }
   },
   "role": {
     "edge": "{{name}} · @{{username}}",
