@@ -1,5 +1,6 @@
 /**
- * Removes secret values from Maestro results before CI uploads them.
+ * Prepares Maestro results for upload: keeps the files on a short list, then
+ * removes secret values from those.
  *
  * Maestro writes every `-e NAME=value` it was given into `commands.json`, so a
  * results directory from the login smoke holds `E2E_PASSWORD` in plain text.
@@ -7,10 +8,14 @@
  *
  * Usage: pnpm exec tsx scripts/scrub-maestro-results.ts <dir> <ENV_NAME> [<ENV_NAME>...]
  *
- * Text files have each secret replaced with `***`. A binary file that contains
- * a secret is deleted, because rewriting bytes inside it would corrupt it. The
- * directory is scanned again afterwards, and the script exits 1 if any secret
- * is still present, so the workflow can refuse to upload.
+ * `UPLOADED` lists the files that are kept. Everything else is deleted first, so a
+ * file that a later Maestro version adds stays out until it is listed.
+ *
+ * Text files have each secret, whole or typed in parts, replaced with `***`. A
+ * binary file that contains a secret is deleted, because rewriting bytes inside
+ * it would corrupt it. The directory is scanned again afterwards, and the script
+ * exits 1 if any part of a secret is still present, so the workflow can refuse
+ * to upload.
  */
 
 import fs from "node:fs";
@@ -25,6 +30,30 @@ export const secretForms = (secret: string): string[] => {
   return [...forms].filter((form) => form.length > 0);
 };
 
+const MIN_SECRET_LENGTH = 8;
+const MIN_PART_LENGTH = 6;
+const EMAIL = /^[^@\s]+@[^@\s]+$/;
+
+/**
+ * A secret and its endings, longest first, for a value that is typed in parts.
+ *
+ * The ending after the first character is always there. The others are at least
+ * half of the secret and 6 characters: a shorter one also matches ordinary text.
+ * An email's endings stop before the `@`, because its domain alone is ordinary
+ * text too. A secret under 8 characters can't be told from ordinary text at all,
+ * so it throws and nothing is uploaded.
+ */
+export const secretParts = (secret: string): string[] => {
+  const chars = [...secret];
+  if (chars.length < MIN_SECRET_LENGTH) throw new Error(`A secret needs at least ${MIN_SECRET_LENGTH} characters.`);
+  const lastStart = EMAIL.test(secret)
+    ? Math.max(1, chars.indexOf("@") - 1)
+    : chars.length - Math.max(MIN_PART_LENGTH, Math.ceil(chars.length / 2));
+  const parts = [secret];
+  for (let start = 1; start <= lastStart; start++) parts.push(chars.slice(start).join(""));
+  return parts;
+};
+
 const listFiles = (dir: string): string[] => {
   if (!fs.existsSync(dir)) return [];
   const files: string[] = [];
@@ -34,6 +63,33 @@ const listFiles = (dir: string): string[] => {
     else if (entry.isFile()) files.push(full);
   }
   return files;
+};
+
+/** What CI uploads, as paths inside the results. A retried run has the same files under `attempt-1/`. */
+const UPLOADED = [
+  /(^|\/)report\.xml$/,
+  /^attempts\.json$/,
+  /^attempt-\d+\.log$/,
+  /(^|\/)commands\.json$/,
+  /(^|\/)maestro\.log$/,
+  /(^|\/)screenshots\/[^/]+\.png$/,
+  /(^|\/)takeScreenshot\/[^/]+\.png$/,
+];
+
+/** Deletes every file under `dir` that is not on the `UPLOADED` list, and returns how many. */
+export const removeUnlistedFiles = (dir: string): number => {
+  if (!fs.existsSync(dir)) return 0;
+  let removed = 0;
+  for (const name of fs.readdirSync(dir, { recursive: true, encoding: "utf8" })) {
+    const full = path.join(dir, name);
+    const stat = fs.lstatSync(full);
+    if (stat.isDirectory()) continue;
+    const listed = stat.isFile() && UPLOADED.some((pattern) => pattern.test(name.split(path.sep).join("/")));
+    if (listed) continue;
+    fs.rmSync(full, { force: true });
+    removed += 1;
+  }
+  return removed;
 };
 
 const isText = (buffer: Buffer): boolean => !buffer.includes(0);
@@ -48,7 +104,7 @@ export type ScrubResult = {
 
 /** Scrubs every file under `dir`. Empty secret values are ignored. */
 export const scrubDirectory = (dir: string, secrets: string[]): ScrubResult => {
-  const forms = secrets.filter((secret) => secret && secret.length > 0).flatMap(secretForms);
+  const forms = secrets.filter(Boolean).flatMap(secretParts).flatMap(secretForms);
   // Longest first, so a form that contains another is replaced whole.
   forms.sort((a, b) => b.length - a.length);
   const redacted: string[] = [];
@@ -85,6 +141,7 @@ const main = (): void => {
   if (missing.length > 0) {
     console.log(`Not set, nothing to scrub for: ${missing.join(", ")}`);
   }
+  console.log(`Removed ${removeUnlistedFiles(dir)} file(s) that are not on the upload list.`);
   const { redacted, deleted, remaining } = scrubDirectory(dir, secrets);
   const relative = (file: string) => path.relative(dir, file);
   for (const file of redacted) console.log(`Redacted secrets in ${relative(file)}`);

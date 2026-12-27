@@ -7,6 +7,7 @@ import {
   reportsControllerResolveReport,
 } from "@/lib/api/generated";
 import { unwrapEnvelope } from "@/lib/api/envelope";
+import { isConnectionError } from "@/lib/api/errors";
 import { eventsKeys } from "@/features/events/api/keys";
 import { profileKeys } from "@/features/profile/api/keys";
 import type { ReportTarget } from "../lib/reasons";
@@ -52,15 +53,22 @@ const fileReport = async ({ eventId, target, photoId, userId, reason, note }: Re
 export const useReportMutation = () => {
   const queryClient = useQueryClient();
 
+  const reload = (eventId: string) =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: eventsKeys.detail(eventId) }),
+      queryClient.invalidateQueries({ queryKey: eventsKeys.photos(eventId) }),
+      queryClient.invalidateQueries({ queryKey: eventsKeys.participants(eventId) }),
+      queryClient.invalidateQueries({ queryKey: eventsKeys.all }),
+    ]);
+
   return useMutation<ReportReceiptResponseDto, Error, ReportRequest>({
     mutationFn: fileReport,
     onSuccess: async (_report, { eventId }) => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: eventsKeys.detail(eventId) }),
-        queryClient.invalidateQueries({ queryKey: eventsKeys.photos(eventId) }),
-        queryClient.invalidateQueries({ queryKey: eventsKeys.participants(eventId) }),
-        queryClient.invalidateQueries({ queryKey: eventsKeys.all }),
-      ]);
+      await reload(eventId);
+    },
+    // It may have been sent without the answer.
+    onError: (error, { eventId }) => {
+      if (isConnectionError(error)) void reload(eventId);
     },
   });
 };
@@ -116,6 +124,7 @@ export const useResolveReportMutation = () => {
         eventsKeys.detail(eventId),
         eventsKeys.photos(eventId),
         eventsKeys.participants(eventId),
+        eventsKeys.removed(eventId),
       ]) {
         void queryClient.invalidateQueries({ queryKey });
       }

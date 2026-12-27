@@ -1,5 +1,5 @@
 import "../testing/native-mocks";
-import { createApiError } from "@/lib/api/errors";
+import { createApiError, createSignInCheckError } from "@/lib/api/errors";
 // Integration tests compose the real screen with its data provider.
 // eslint-disable-next-line no-restricted-imports
 import { dehydrate, hydrate, onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -91,6 +91,7 @@ test("the header is the shared bar, with Filter and then the profile picture, wh
   // The picture is 35 points and stands 10.5 to the right of Filter, which reaches only up and down.
   expect(profile.props.hitSlop).toEqual({ top: 8, bottom: 8, left: 5, right: 12 });
   expect(filter.props.hitSlop).toEqual({ top: 8, bottom: 8 });
+  for (const button of [filter, profile]) expect(button).toHaveProp("className", expect.stringContaining("active:"));
   // The bar's sides are as wide as the name, so a name that keeps growing with the text size pushes the picture out.
   expect(screen.getByText("Everglow")).toHaveProp("maxFontSizeMultiplier", 1.4);
 });
@@ -278,6 +279,19 @@ test("a server error with no saved list says so with Try again, not No events ye
   await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByText("Nadia turns 30")).toBeOnTheScreen();
   expect(screen.queryByText("Didn’t load")).not.toBeOnTheScreen();
+});
+
+test("a login that can't be checked keeps the saved events and says so, not that there is no connection", async () => {
+  mockFindAll.mockResolvedValue({ data: { data: [buildEvent({ title: "Nadia turns 30" })] } });
+  await renderScreen();
+  await screen.findByText("Nadia turns 30");
+  mockFindAll.mockRejectedValue(createSignInCheckError(new Error("Auth0 is busy")));
+  await fireEvent(screen.getByTestId("home-refresh"), "refresh");
+  await waitFor(() =>
+    expect(Alert.alert).toHaveBeenCalledWith(expect.any(String), expect.stringMatching(/check your sign-in/)),
+  );
+  expect(screen.getByText("Nadia turns 30")).toBeOnTheScreen();
+  expect(screen.queryByText("No connection")).not.toBeOnTheScreen();
 });
 
 test("keeps the saved rolls on screen when the connection drops", async () => {

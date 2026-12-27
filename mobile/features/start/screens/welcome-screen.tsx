@@ -20,6 +20,7 @@ const WelcomeScreen = () => {
     onCreateAccount,
     onSignIn,
     showSignedOut,
+    signedOutBody,
     showDeleting,
     onDismissSignedOut,
     onSignInAgain,
@@ -34,9 +35,9 @@ const WelcomeScreen = () => {
       <WelcomePhotos />
 
       <View className="gap-3.5 px-5 pb-footer pt-3">
-        <Display dim={t("welcome.titleDim")} className="mb-2">
-          {t("welcome.title")}
-        </Display>
+        <View className="mb-2">
+          <Display dim={t("welcome.titleDim")}>{t("welcome.title")}</Display>
+        </View>
         <Button
           title={t("welcome.createAccount")}
           forward
@@ -64,7 +65,7 @@ const WelcomeScreen = () => {
         <DialogCard
           edge={t("signedOut.edge")}
           title={t("signedOut.title")}
-          body={t("signedOut.body")}
+          body={signedOutBody}
           actions={<Button title={t("signedOut.signIn")} forward onPress={onSignInAgain} />}
         />
       </BottomSheet>

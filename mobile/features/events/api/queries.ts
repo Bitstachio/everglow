@@ -4,16 +4,18 @@ import {
   eventsControllerFindAll,
   eventsControllerFindOne,
   eventsControllerGetParticipants,
+  eventsControllerListBans,
   eventsControllerPreviewInvite,
   photosControllerFindOne,
   photosControllerListPhotos,
   publicInvitesControllerFindOne,
 } from "@/lib/api/generated";
 import { unwrapEnvelope } from "@/lib/api/envelope";
-import { isApiError } from "@/lib/api/errors";
+import { getErrorCode, isApiError } from "@/lib/api/errors";
 import type { GalleryPage } from "./gallery";
 import { eventsKeys } from "./keys";
 import type {
+  EventBanResponseDto,
   EventParticipantResponseDto,
   EventResponseDto,
   InvitePreviewResponseDto,
@@ -49,13 +51,25 @@ export const useEventQuery = (eventId: string | undefined, enabled = true) =>
     },
   });
 
-/** Asked later: whether Home's list is loaded and no longer has the event, as after leaving or deleting it. */
-export const useLeftHomesList = (eventId: string) => {
+/** The API's refusals of someone who isn't in the event any more, or once it's gone. */
+const NO_ACCESS_CODES = new Set(["FORBIDDEN", "NOT_FOUND"]);
+
+/**
+ * Asked when a request about an event failed after its page was left: whether
+ * they can't open the event any more. Either the API said so, or they left or
+ * deleted it and Home's list doesn't have it. A list from before the event's own
+ * answer doesn't count: it may miss a new event. Leaving forgets that answer.
+ */
+export const useCantOpenEvent = () => {
   const queryClient = useQueryClient();
-  return () => {
+  return (eventId: string, error: unknown) => {
+    if (NO_ACCESS_CODES.has(getErrorCode(error) ?? "")) return true;
+    const answeredAt = queryClient.getQueryState(eventsKeys.detail(eventId))?.dataUpdatedAt ?? 0;
     const lists = queryClient
-      .getQueriesData<EventResponseDto[]>({ queryKey: eventsKeys.all })
-      .flatMap(([, events]) => (events ? [events] : []));
+      .getQueryCache()
+      .findAll({ queryKey: eventsKeys.all })
+      .filter(({ state }) => state.data && state.dataUpdatedAt >= answeredAt)
+      .map(({ state }) => state.data as EventResponseDto[]);
     return lists.length > 0 && !lists.some((events) => events.some(({ id }) => id === eventId));
   };
 };
@@ -156,6 +170,19 @@ export const useEventParticipantsQuery = (eventId: string | undefined, enabled =
     },
   });
 
+export const fetchRemovedPeople = async (eventId: string, signal?: AbortSignal): Promise<EventBanResponseDto[]> => {
+  const { data } = await eventsControllerListBans({ path: { eventId }, signal, throwOnError: true });
+  return unwrapEnvelope(data).items;
+};
+
+/** The people removed from an event, newest first. The API lists them for organizers only, so ask for no one else. */
+export const useRemovedPeopleQuery = (eventId: string | undefined, enabled: boolean) =>
+  useQuery({
+    queryKey: eventsKeys.removed(eventId ?? ""),
+    enabled: Boolean(eventId) && enabled,
+    queryFn: ({ signal }) => fetchRemovedPeople(eventId!, signal),
+  });
+
 /** Whether to ask about an invite again: after a dropped connection or a server error, never after a refusal (4xx). */
 const retryInvite = (failureCount: number, error: unknown) =>
   failureCount < 2 && !(isApiError(error) && (error.status ?? 500) < 500);
@@ -183,12 +210,13 @@ export const useInvitePreviewQuery = (token: string | undefined) =>
 /**
  * What an invite says to someone who isn't signed in: the event's name, day and
  * host, and whether it has closed. It doesn't say whether the invite lets them
- * add photos. Asked for like the preview: each opening asks again.
+ * add photos. Asked for like the preview: each opening asks again. Pass `asks`
+ * false once they have signed in: it asks nothing, but still has what it said.
  */
-export const usePublicInviteQuery = (token: string | undefined) =>
+export const usePublicInviteQuery = (token: string | undefined, asks: boolean) =>
   useQuery({
     queryKey: eventsKeys.publicInvite(token ?? ""),
-    enabled: Boolean(token),
+    enabled: asks && Boolean(token),
     gcTime: 0,
     refetchOnWindowFocus: false,
     retry: retryInvite,

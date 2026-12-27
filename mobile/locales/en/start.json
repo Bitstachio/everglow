@@ -13,12 +13,15 @@
     "edge": "No connection",
     "title": "Can’t reach",
     "titleDim": "Everglow.",
-    "body": "Check your Wi-Fi or mobile data. If you’re connected, Everglow may be down for a moment."
+    "body": "Check your Wi-Fi or mobile data. If you’re connected, Everglow may be down for a moment.",
+    "signInEdge": "Sign-in",
+    "signIn": "Sign in again"
   },
   "signedOut": {
     "edge": "Signed out",
     "title": "Sign in again\nto see your events.",
-    "body": "For your safety, Everglow signs you out after a while. Your events and photos are where you left them.",
+    "body": "For your safety, Everglow can sign you out after a while or after a password change. Your events and photos are where you left them.",
+    "passwordBody": "Changing your password signs you out. Use the new one to sign in. Your events and photos are where you left them.",
     "signIn": "Sign in"
   },
   "deleting": {

@@ -13,6 +13,7 @@ import { useRemoveEventParticipantMutation, useUpdateParticipantAccessMutation }
 import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
 import { memberRole, photosGone } from "../lib/event-page";
 import { inviteState, isFullOfPeople } from "../lib/invite-status";
+import { useRemovedPeople } from "./use-removed-people";
 import type { AccessLevel, EventParticipantResponseDto, MemberPhotos } from "../types";
 
 /** Organizers first, then everyone else in list order. */
@@ -48,6 +49,7 @@ export const useEventPeopleScreen = () => {
   // The event answers 403 or 404 once they're off it. The last copy stays on screen, without its organizer's actions.
   const revoked = isApiError(eventQuery.error) && [403, 404].includes(eventQuery.error.status ?? 0);
   const isOrganizer = role === "organizer" && !revoked;
+  const { removedPeople, onLetBackIn } = useRemovedPeople({ event, isOrganizer, showNotice });
   const isLoading = eventQuery.isLoading || participantsQuery.isLoading;
 
   const [sheet, setSheet] = useState<PeopleSheet | null>(null);
@@ -98,6 +100,9 @@ export const useEventPeopleScreen = () => {
     onRetryLoad: () => void Promise.all([eventQuery.refetch(), participantsQuery.refetch()]),
     participants: orderParticipants(participants),
     currentUserId: user?.id,
+    removedPeople,
+    onLetBackIn,
+    joining: event ? inviteState(event) : undefined,
     memberCount,
     memberLimit,
     showInvite: isOrganizer && event?.galleryState !== "CLOSED",

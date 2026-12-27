@@ -2,7 +2,7 @@ import splashWordmark from "@/assets/images/splash-wordmark.png";
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
 import { usePathname } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { Animated, Image, View } from "react-native";
 
@@ -54,8 +54,37 @@ export const LaunchScreen = ({ onDrawn }: LaunchScreenProps) => {
 };
 
 const CURTAIN_FADE_MS = 250;
-// If the start route never redirects, or the image never draws, lift the curtain anyway.
-const CURTAIN_TIMEOUT_MS = 1500;
+/** If the start route never redirects, or the image never draws, the curtain lifts anyway. */
+export const LAUNCH_LIMIT_MS = 1500;
+
+let holds = 0;
+const watchers = new Set<() => void>();
+const setHolds = (count: number) => {
+  holds = count;
+  watchers.forEach((tell) => tell());
+};
+const watchHolds = (tell: () => void) => {
+  watchers.add(tell);
+  return () => void watchers.delete(tell);
+};
+
+/**
+ * Keeps the launch screen up while the first screen doesn't know yet what to
+ * show, but no longer than LAUNCH_LIMIT_MS. Once the app is open it does nothing.
+ */
+export const useHoldLaunch = (waiting: boolean) => {
+  // Before the first paint, so the curtain doesn't start to fade.
+  useLayoutEffect(() => {
+    if (!waiting) return;
+    setHolds(holds + 1);
+    return () => setHolds(holds - 1);
+  }, [waiting]);
+};
+
+let curtainUp = false;
+
+/** Whether the launch screen still covers the app, or is fading out over it. */
+export const isLaunchScreenUp = () => curtainUp;
 
 type LaunchCurtainProps = {
   /** The session is known, so the start route can redirect. */
@@ -67,7 +96,7 @@ type LaunchCurtainProps = {
  * has redirected to the first real screen, then faded out. One element
  * throughout, so its image is drawn once and never blinks. It waits for that
  * image even when the session is known sooner: fading behind the native splash
- * would end in a cut.
+ * would end in a cut. The first screen can hold it a little longer (useHoldLaunch).
  */
 export const LaunchCurtain = ({ ready }: LaunchCurtainProps) => {
   const pathname = usePathname();
@@ -76,11 +105,12 @@ export const LaunchCurtain = ({ ready }: LaunchCurtainProps) => {
   const [drawn, setDrawn] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
   const [lifted, setLifted] = useState(false);
-  const arrived = ready && ((drawn && pathname !== "/") || timedOut);
+  const held = useSyncExternalStore(watchHolds, () => holds > 0);
+  const arrived = ready && ((drawn && pathname !== "/" && !held) || timedOut);
 
   useEffect(() => {
     if (!ready) return;
-    const timer = setTimeout(() => setTimedOut(true), CURTAIN_TIMEOUT_MS);
+    const timer = setTimeout(() => setTimedOut(true), LAUNCH_LIMIT_MS);
     return () => clearTimeout(timer);
   }, [ready]);
 
@@ -96,9 +126,16 @@ export const LaunchCurtain = ({ ready }: LaunchCurtainProps) => {
     return () => fade.stop();
   }, [arrived, opacity, reduceMotion]);
 
+  useLayoutEffect(() => {
+    curtainUp = !lifted;
+    return () => {
+      curtainUp = false;
+    };
+  }, [lifted]);
+
   if (lifted) return null;
   return (
-    <Animated.View pointerEvents={ready ? "none" : "auto"} className="absolute inset-0" style={{ opacity }}>
+    <Animated.View pointerEvents={arrived ? "none" : "auto"} className="absolute inset-0" style={{ opacity }}>
       <LaunchScreen onDrawn={() => setDrawn(true)} />
     </Animated.View>
   );

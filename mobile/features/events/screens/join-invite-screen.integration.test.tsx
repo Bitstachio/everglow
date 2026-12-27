@@ -9,7 +9,7 @@ import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react
 import { act, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 // Observe the native alert boundary without replacing screen hooks.
 // eslint-disable-next-line no-restricted-imports
-import { Alert, StatusBar } from "react-native";
+import { AccessibilityInfo, Alert, StatusBar } from "react-native";
 import JoinInviteScreen from "./join-invite-screen";
 import { buildEvent, buildInvitePreview, deferred } from "../testing/fixtures";
 import type { InvitePreviewResponseDto, PublicInviteResponseDto } from "../types";
@@ -26,6 +26,13 @@ jest.mock("@/lib/api/generated", () => ({
   publicInvitesControllerFindOne: (...args: unknown[]) => mockPublicInvite(...args),
   eventsControllerJoin: (...args: unknown[]) => mockJoin(...args),
   blocksControllerUnblock: (...args: unknown[]) => mockUnblock(...args),
+}));
+const mockHoldLaunch = jest.fn();
+let mockLaunchUp = false;
+jest.mock("@/components/launch-screen", () => ({
+  LAUNCH_LIMIT_MS: 1500,
+  useHoldLaunch: (waiting: boolean) => mockHoldLaunch(waiting),
+  isLaunchScreenUp: () => mockLaunchUp,
 }));
 const mockLogin = jest.fn();
 const mockSignup = jest.fn();
@@ -60,13 +67,12 @@ const refused = (status: number, code?: string) => Promise.reject(createApiError
 const newClient = (gcTime = 0) =>
   new QueryClient({ defaultOptions: { queries: { retry: false, gcTime }, mutations: { retry: false, gcTime: 0 } } });
 
-const renderScreen = (client = newClient()) => {
-  return renderWithI18n(
-    <QueryClientProvider client={client}>
-      <JoinInviteScreen />
-    </QueryClientProvider>,
-  );
-};
+const app = (client: QueryClient, key?: string) => (
+  <QueryClientProvider client={client}>
+    <JoinInviteScreen key={key} />
+  </QueryClientProvider>
+);
+const renderScreen = (client = newClient()) => renderWithI18n(app(client));
 
 /** Stamps repeat the copy beside them, so assistive tech skips them. */
 const stampText = (text: string) => screen.getByText(text, { includeHiddenElements: true });
@@ -76,6 +82,8 @@ const press = async (name: string | RegExp) => userEvent.setup().press(screen.ge
 beforeEach(() => {
   jest.clearAllMocks();
   clearPendingInvite();
+  // Without its fade the paper takes a press at once.
+  mockLaunchUp = true;
   mockAuth = { isAuthenticated: true, isOnboarded: true, isSuspended: false, isLoading: false };
   mockLogin.mockResolvedValue(undefined);
   mockSignup.mockResolvedValue(undefined);
@@ -130,15 +138,65 @@ describe("06.4 The envelope", () => {
     expect(screen.getByText("No end date")).toBeOnTheScreen();
   });
 
-  test("waits on the envelope before offering to join", async () => {
+  test("while it loads there is no invite, not even an empty one, and then it is there complete", async () => {
     const pending = deferred<unknown>();
     mockPreview.mockReturnValue(pending.promise);
     await renderScreen();
 
-    expect(screen.getByLabelText("Opening the invite")).toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "Join and add photos" })).toBeDisabled();
+    expect(screen.queryByTestId("invite-body")).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: /^Join/ })).not.toBeOnTheScreen();
     pending.resolve({ data: { data: buildInvitePreview() } });
-    expect(await screen.findByText("Sam & Jo’s wedding")).toBeOnTheScreen();
+
+    await screen.findByTestId("invite-body");
+    expect(screen.getByText("Sam & Jo’s wedding")).toBeOnTheScreen();
+    expect(screen.getByText("Sun, 18 Oct")).toBeOnTheScreen();
+    expect(stampText("by Sam")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Join and add photos" })).toBeEnabled();
+  });
+
+  test("a slow invite shows a spinner after a moment, not at once, and Back leaves", async () => {
+    mockPreview.mockReturnValue(new Promise(() => {}));
+    await renderScreen();
+    expect(screen.queryByLabelText("Opening the invite")).not.toBeOnTheScreen();
+    await press("Back");
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+
+    expect(await screen.findByLabelText("Opening the invite")).toBeOnTheScreen();
+  });
+
+  test("holds the launch screen until it knows what to show", async () => {
+    const pending = deferred<unknown>();
+    mockPreview.mockReturnValue(pending.promise);
+    await renderScreen();
+    expect(mockHoldLaunch).toHaveBeenLastCalledWith(true);
+
+    pending.resolve({ data: { data: buildInvitePreview() } });
+    await screen.findByTestId("invite-body");
+    expect(mockHoldLaunch).toHaveBeenLastCalledWith(false);
+  });
+
+  test.each([
+    { over: "the dark page it follows", launchUp: false, fades: true },
+    { over: "the launch screen, which is fading already", launchUp: true, fades: false },
+  ])("the paper fades in: $fades, over $over", async ({ launchUp, fades }) => {
+    mockLaunchUp = launchUp;
+    await renderScreen();
+    const paper = await screen.findByTestId("invite-paper");
+    if (fades) expect(paper).toHaveProp("entering", expect.anything());
+    else expect(paper).not.toHaveProp("entering", expect.anything());
+  });
+
+  test("can't be pressed before it has faded in", async () => {
+    mockLaunchUp = false;
+    mockJoin.mockReturnValue(new Promise(() => {}));
+    await renderScreen();
+    const join = await screen.findByRole("button", { name: "Join and add photos" });
+    await userEvent.setup().press(join);
+    expect(mockJoin).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(screen.getByTestId("invite-paper")).toHaveProp("pointerEvents", "auto"));
+    await userEvent.setup().press(join);
+    expect(mockJoin).toHaveBeenCalledTimes(1);
   });
 
   test("reads the token from the route even when it comes as a list", async () => {
@@ -223,7 +281,7 @@ describe("06.6 Joining", () => {
 });
 
 describe("06.7 Already in", () => {
-  test("opens the roll with a note instead of the envelope", async () => {
+  test("opens the event with a note, and never draws the invite", async () => {
     mockPreview.mockImplementation(() => previewed({ state: "ALREADY_A_MEMBER", eventId: "roll-1" }));
     await renderScreen();
 
@@ -233,7 +291,10 @@ describe("06.7 Already in", () => {
         params: { id: "roll-1", arrival: "already" },
       }),
     );
-    expect(screen.queryByRole("button", { name: "Join and add photos" })).toBeDisabled();
+    // Still in front until the event is there: nothing of the invite, and the launch screen stays.
+    expect(screen.queryByText("Sam & Jo’s wedding")).not.toBeOnTheScreen();
+    expect(screen.queryByTestId("invite-body")).not.toBeOnTheScreen();
+    expect(mockHoldLaunch).toHaveBeenLastCalledWith(true);
   });
 });
 
@@ -499,9 +560,26 @@ describe("When it can't open", () => {
   });
 });
 
+test("an invite that doesn't open stays so while it is asked for again", async () => {
+  mockPreview.mockImplementation(() => refused(404, "NOT_FOUND"));
+  await renderScreen();
+  await screen.findByText(/^This invite doesn’t open\./);
+  const pending = deferred<unknown>();
+  mockPreview.mockReturnValue(pending.promise);
+  await act(async () => onlineManager.setOnline(false));
+  await act(async () => onlineManager.setOnline(true));
+
+  await waitFor(() => expect(mockPreview).toHaveBeenCalledTimes(2));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(screen.getByText(/^This invite doesn’t open\./)).toBeOnTheScreen();
+  await act(async () => pending.resolve({ data: { data: buildInvitePreview() } }));
+  expect(await screen.findByRole("button", { name: "Join and add photos" })).toBeEnabled();
+});
+
 describe("Leaving", () => {
   test("goes back the way they came", async () => {
     await renderScreen();
+    await screen.findByTestId("invite-body");
     await press("Back");
     expect(mockRouter.back).toHaveBeenCalled();
   });
@@ -509,6 +587,7 @@ describe("Leaving", () => {
   test("goes to the rolls when a link opened the app", async () => {
     mockRouter.canGoBack.mockReturnValue(false);
     await renderScreen();
+    await screen.findByTestId("invite-body");
     await press("Back");
     expect(mockRouter.dismissTo).toHaveBeenCalledWith("/events");
   });
@@ -579,11 +658,24 @@ describe("Not signed in yet", () => {
     expect(screen.queryByText("From")).not.toBeOnTheScreen();
   });
 
-  test("is sealed while it loads, with both ways in", async () => {
+  test("waits for the answer, on the launch screen or the dark page, and shows no envelope before it", async () => {
+    const pending = deferred<unknown>();
+    mockPublicInvite.mockReturnValue(pending.promise);
+    await renderScreen();
+    expect(screen.queryByTestId("invite-paper")).not.toBeOnTheScreen();
+    expect(mockHoldLaunch).toHaveBeenLastCalledWith(true);
+
+    await act(async () => pending.resolve({ data: { data: { title: "Picnic", date: "2026-10-18", hostName: null } } }));
+    expect(await screen.findByText("Picnic")).toBeOnTheScreen();
+    expect(screen.queryByLabelText("A sealed invite")).not.toBeOnTheScreen();
+    expect(mockHoldLaunch).toHaveBeenLastCalledWith(false);
+  });
+
+  test("is sealed when that takes long, with both ways in", async () => {
     mockPublicInvite.mockReturnValue(new Promise(() => {}));
     await renderScreen();
 
-    expect(screen.getByLabelText("A sealed invite")).toBeOnTheScreen();
+    expect(await screen.findByLabelText("A sealed invite", {}, { timeout: 2500 })).toBeOnTheScreen();
     expect(screen.getByRole("header", { name: "You’ve been invited\nto an event." })).toBeOnTheScreen();
     expect(stampText("for you")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Create an account" })).toBeEnabled();
@@ -673,6 +765,7 @@ describe("Not signed in yet", () => {
   test("keeps the invite from the sealed envelope too", async () => {
     mockPublicInvite.mockReturnValue(new Promise(() => {}));
     await renderScreen();
+    await screen.findByLabelText("A sealed invite", {}, { timeout: 2500 });
 
     await press("Create an account");
 
@@ -685,6 +778,7 @@ describe("Not signed in yet", () => {
   ])("says so when %s fails, and can be tried again", async (name, opened) => {
     opened.mockRejectedValue(new Error("Auth0 is not configured"));
     await renderScreen();
+    await screen.findByText("Sam & Jo’s wedding");
 
     await press(name);
 
@@ -702,11 +796,127 @@ describe("Not signed in yet", () => {
       return new Promise(() => {});
     });
     await renderScreen();
+    await screen.findByText("Sam & Jo’s wedding");
     await press(name);
 
     expect(screen.getByRole("button", { name })).toBeBusy();
     expect(screen.getByRole("button", { name: other })).not.toBeBusy();
     expect(screen.getByRole("button", { name: other })).toBeDisabled();
+  });
+});
+
+describe("Signing in from an invite", () => {
+  const signedIn = { isAuthenticated: true, isOnboarded: true, isSuspended: false, isLoading: false };
+  beforeEach(() => {
+    mockAuth = { isAuthenticated: false, isOnboarded: false, isSuspended: false, isLoading: false };
+    mockPublicInvite.mockResolvedValue({
+      data: { data: { title: "Sam & Jo’s wedding", date: "2026-10-18", hostName: "Sam Rivera" } },
+    });
+  });
+
+  test("keeps the paper they had until their own answer is there, then changes what is on it", async () => {
+    const pending = deferred<unknown>();
+    mockPreview.mockReturnValue(pending.promise);
+    const client = newClient();
+    const { rerender } = await renderScreen(client);
+    await screen.findByText("Sam Rivera");
+
+    mockAuth = signedIn;
+    await rerender(app(client));
+    expect(screen.getByText("Sam Rivera")).toBeOnTheScreen();
+    // The auth context then opens the same invite again, in a new screen.
+    await rerender(app(client, "again"));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    const paper = screen.getByTestId("invite-paper");
+    expect(paper).not.toHaveProp("entering", expect.anything());
+    expect(screen.getByText("Sam Rivera")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Create an account" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeDisabled();
+    expect(mockPublicInvite).toHaveBeenCalledTimes(1);
+
+    await act(async () => pending.resolve({ data: { data: buildInvitePreview() } }));
+    expect(await screen.findByRole("button", { name: "Join and add photos" })).toBeEnabled();
+    expect(screen.getByTestId("invite-paper")).toBe(paper);
+    expect(screen.getByText("Tue, 17 Nov")).toBeOnTheScreen();
+    expect(screen.queryByText("Sam Rivera")).not.toBeOnTheScreen();
+  });
+
+  /** Signed in from the paper with `way`, in the new screen the auth context opens for the same invite. */
+  const signIn = async (way: "Sign in" | "Create an account" = "Sign in") => {
+    const client = newClient(Infinity);
+    const { rerender } = await renderScreen(client);
+    await screen.findByText("Sam Rivera");
+    await press(way);
+    mockAuth = signedIn;
+    await rerender(app(client, "again"));
+  };
+  const wait = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+
+  test.each([
+    { way: "Sign in", other: "Create an account" },
+    { way: "Create an account", other: "Sign in" },
+  ] as const)("a slow answer after $way gets Back and a loading sign on that button", async ({ way, other }) => {
+    const says = jest.spyOn(AccessibilityInfo, "announceForAccessibilityWithOptions").mockImplementation(() => {});
+    mockPreview.mockReturnValue(new Promise(() => {}));
+    await signIn(way);
+    // A normal answer is there before this, so neither flickers.
+    await wait(400);
+    expect(screen.queryByRole("button", { name: "Back" })).not.toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: way })).not.toBeBusy();
+    expect(says).not.toHaveBeenCalled();
+
+    expect(await screen.findByRole("button", { name: "Back" })).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: way })).toBeBusy();
+    expect(screen.getByRole("button", { name: other })).not.toBeBusy();
+    expect(screen.getByText("Sam Rivera")).toBeOnTheScreen();
+    expect(says).toHaveBeenCalledTimes(1);
+    expect(says).toHaveBeenCalledWith("Opening the invite", { queue: true });
+
+    mockRouter.canGoBack.mockReturnValue(false);
+    await press("Back");
+    expect(mockRouter.dismissTo).toHaveBeenCalledWith("/events");
+  });
+
+  test("trying again after a failure stays on the dark page until the invite is there", async () => {
+    mockPreview.mockImplementation(() => refused(429, "RATE_LIMIT_EXCEEDED"));
+    await signIn();
+    await screen.findByRole("header", { name: "Couldn’t open the invite" });
+
+    const pending = deferred<unknown>();
+    mockPreview.mockReturnValue(pending.promise);
+    await press("Try again");
+    await wait(20);
+    expect(screen.queryByTestId("invite-paper")).not.toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Back" })).toBeOnTheScreen();
+    expect(await screen.findByLabelText("Opening the invite")).toBeOnTheScreen();
+
+    await act(async () => pending.resolve({ data: { data: buildInvitePreview() } }));
+    expect(await screen.findByRole("button", { name: "Join and add photos" })).toBeEnabled();
+  });
+
+  test("a suspended event loses the name the paper had", async () => {
+    mockPreview.mockImplementation(() => previewed({ state: "EVENT_SUSPENDED", title: null, host: null }));
+    const client = newClient();
+    const { rerender } = await renderScreen(client);
+    await screen.findByText("Sam & Jo’s wedding");
+    mockAuth = signedIn;
+    await rerender(app(client));
+
+    await waitFor(() => expect(stampText("Suspended")).toBeOnTheScreen());
+    expect(screen.queryByText("Sam & Jo’s wedding")).not.toBeOnTheScreen();
+  });
+
+  test("goes from that paper to an event they are already in", async () => {
+    mockPreview.mockImplementation(() => previewed({ state: "ALREADY_A_MEMBER", eventId: "roll-1" }));
+    const client = newClient();
+    const { rerender } = await renderScreen(client);
+    await screen.findByText("Sam Rivera");
+    mockAuth = signedIn;
+    await rerender(app(client));
+
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledTimes(1));
+    expect(screen.getByText("Sam Rivera")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: /^Join/ })).not.toBeOnTheScreen();
   });
 });
 

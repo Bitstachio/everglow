@@ -2,6 +2,7 @@ import {
   eventsControllerFindAllQueryKey,
   eventsControllerFindOneQueryKey,
   eventsControllerGetParticipantsQueryKey,
+  eventsControllerListBansQueryKey,
   eventsControllerPreviewInviteQueryKey,
   photosControllerListPhotosQueryKey,
   publicInvitesControllerFindOneQueryKey,
@@ -12,6 +13,8 @@ export const eventsKeys = {
   list: (userId: string | undefined) => [...eventsKeys.all, { userId }] as const,
   detail: (eventId: string) => eventsControllerFindOneQueryKey({ path: { eventId } }),
   participants: (eventId: string) => eventsControllerGetParticipantsQueryKey({ path: { eventId } }),
+  /** People removed from the event. */
+  removed: (eventId: string) => eventsControllerListBansQueryKey({ path: { eventId } }),
   photos: (eventId: string) => photosControllerListPhotosQueryKey({ path: { eventId } }),
   /**
    * Contact-sheet pages. Pass gallery filters to scope the query key; defaults

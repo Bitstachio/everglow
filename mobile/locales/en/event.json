@@ -235,7 +235,11 @@
     "confirm_other": "End and remove {{count}} photos",
     "confirmNone": "End now",
     "cancel": "Keep open",
-    "failed": "Couldn’t end event. Try again."
+    "failed": "Couldn’t end event. Try again.",
+    "failedAway": "Couldn’t end {{title}}",
+    "unconfirmed": "We couldn’t confirm the event ended. Check your connection.",
+    "unconfirmedAway": "We couldn’t confirm {{title}} ended",
+    "unconfirmedBody": "Check your connection, then open the event."
   },
   "people": {
     "title": "People",
@@ -246,7 +250,19 @@
     "loadFailed": "Couldn’t open People",
     "you": "{{name}} (you)",
     "youMark": "you",
-    "unknown": "Someone"
+    "unknown": "Someone",
+    "removed": {
+      "title": "Removed",
+      "body": "Let someone back in, then send them an invite.",
+      "letBackIn": "Let back in",
+      "letBackInA11y": "Let {{name}} back in",
+      "done": "{{name}} can join again. Send them an invite.",
+      "doneFull": "{{name}} can join again once there’s room.",
+      "doneBlocked": "{{name}} can join again once you unblock them.",
+      "failedTitle": "Couldn’t let {{name}} back in",
+      "failed": "Couldn’t let {{name}} back in. Try again.",
+      "tooMany": "Too many at once. {{tryAgainIn}}"
+    }
   },
   "role": {
     "edge": "{{name}} · @{{username}}",
@@ -259,8 +275,12 @@
   "remove": {
     "edge": "Remove {{name}}",
     "title": "Remove {{name}}?",
-    "body": "They leave the event now. Only an organizer can let them back in.",
-    "bodyReported": "They leave the event now, and the reported photo is removed. Only an organizer can let them back in.",
+    "body": "They leave the event now. Organizers can let them back in from People.",
+    "bodyClosed": "They leave the event now. It has closed, so they can’t join again.",
+    "bodyOnHold": "They leave the event now.",
+    "bodyReported": "They leave the event now, and the reported photo is removed. Organizers can let them back in from People.",
+    "bodyReportedClosed": "They leave the event now, and the reported photo is removed. The event has closed, so they can’t join again.",
+    "bodyReportedOnHold": "They leave the event now, and the reported photo is removed.",
     "photos_one": "What about their photo?",
     "photos_other": "What about their {{count}} photos?",
     "otherPhotos_one": "What about their other photo?",

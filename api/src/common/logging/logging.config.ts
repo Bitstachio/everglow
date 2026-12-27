@@ -61,9 +61,9 @@ const firstHeader = (value: string | string[] | undefined): string | undefined =
   Array.isArray(value) ? value[0] : value;
 
 export const buildLoggerConfig = (config: ConfigService): Params => {
-  const env = config.get<string>("NODE_ENV") ?? "development";
-  const isProduction = env === "production";
-  const isTest = env === "test";
+  const nodeEnv = config.get<string>("NODE_ENV") ?? "development";
+  const isProduction = nodeEnv === "production";
+  const isTest = nodeEnv === "test";
   const explicitLogLevel = config.get<string>("LOG_LEVEL");
   const level = explicitLogLevel ?? (isTest ? "silent" : isProduction ? "info" : "debug");
   const enableHttpAccessLogs = !(isTest && !explicitLogLevel);
@@ -72,8 +72,9 @@ export const buildLoggerConfig = (config: ConfigService): Params => {
     pinoHttp: {
       level,
       // Static context stamped on every line, so an operator can tell which
-      // service and environment emitted an event without guessing.
-      base: { service: "everglow-api", env },
+      // service and environment emitted an event without guessing. APP_ENV, not
+      // NODE_ENV: staging runs with NODE_ENV=production too.
+      base: { service: "everglow-api", env: config.get<string>("APP_ENV") ?? "development" },
       // Honour an upstream correlation id when present (so a request keeps the
       // same id across services); otherwise mint one. The id is reflected back
       // on the response and auto-attached to every log within the request.

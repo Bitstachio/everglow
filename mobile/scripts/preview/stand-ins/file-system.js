@@ -12,9 +12,18 @@ class File {
   get size() {
     return this.textSync().length;
   }
+  get name() {
+    return this.uri.split("/").pop();
+  }
   create() {}
-  copy() {}
+  copy(target) {
+    target.write(this.textSync());
+  }
   move() {}
+  // A photo has no location to take out here.
+  open() {
+    return { size: 0, close: () => {} };
+  }
   write(text) {
     sessionStorage.setItem(key(this.uri), String(text));
   }
@@ -41,10 +50,21 @@ class Directory {
   }
 }
 
+class UploadTask {
+  constructor(file, url, options) {
+    Object.assign(this, { file, url, options });
+  }
+  async uploadAsync() {
+    const { status } = await fetch(this.url, { method: this.options.httpMethod, body: this.file.textSync() });
+    return { status };
+  }
+}
+
 module.exports = {
   File,
   Directory,
   Paths: { cache: new Directory("cache"), document: new Directory("document"), availableDiskSpace: 1e12 },
+  UploadTask,
   UploadType: {},
   FileMode: {},
 };

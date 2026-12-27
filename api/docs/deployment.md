@@ -43,6 +43,19 @@ No Apple key yet? Enter `not-set` for the four Apple values. The API starts, and
 
 To check an environment, delete a test account that signed up with an email and one that signed in with Apple. If a deletion is refused, the `user.account.deletion_unavailable` log line names what is missing.
 
+## Render
+
+The API is moving from AWS to Render. It still runs on AWS, and everything else on this page describes that. `render/staging.yaml` and `render/production.yaml` each describe one Render service, and each is a [Blueprint](https://render.com/docs/infrastructure-as-code) of its own, so production can be created later than staging.
+
+To create a service:
+
+1. **Migrate its database first.** Render deploys as soon as the service exists, and it runs no migrations.
+2. **Create the Blueprint** in Render's dashboard from this repository, with `api/render/staging.yaml` or `api/render/production.yaml` as the Blueprint Path.
+3. **Enter the values it asks for.** They are the secrets in the table above, the access key of the IAM user `everglow-api-<env>` ([infra/README.md](../../infra/README.md)), and the client ids. Enter `not-set` for an Apple value there is no key for yet. For `AUTH0_ADMIN_CLIENT_ID`, `not-set` keeps everyone out of `/admin`.
+4. **Set Auto Sync to No** in the Blueprint's settings. Otherwise a merge that changes the file can redeploy the service before its migrations have run.
+
+To change a setting later, merge the change and then use Manual Sync. A sync puts back anything the file sets that was changed in the dashboard. It never asks for a new `sync: false` value: set that one in the dashboard.
+
 ## What happens when you merge
 
 1. A pull request lands on `main` (with API changes, or a manual workflow run).
@@ -63,7 +76,7 @@ A deploy starts the new copy of the API next to the old one, moves traffic over 
 `configureServer` in `src/app.server.ts` handles the API's side:
 
 - **Stopping.** The API starts no new scheduled job and takes no new connection, answers the requests it already has, lets running jobs and notification sends end, closes the database, and exits with code 0. After 25 seconds it gives up, logs `app.stop.timed_out` as an error and exits with code 1. Jobs are safe to cut: each one picks up what is left on its next run.
-- **Idle connections.** The API keeps them open for 65 seconds, longer than the load balancer's 60, so a request never arrives on a connection the API is just closing.
+- **Idle connections.** The API keeps them open for 120 seconds, longer than the AWS load balancer's 60 and [Render's 75](https://render.com/tutorials/when-deploys-go-wrong/runtime-errors), so a request never arrives on a connection the API is just closing.
 
 Migrations run before the new copy starts, so for a few minutes the old code works with the new tables. Add columns and tables in one deploy, and remove or rename what the old code still uses in a later one.
 

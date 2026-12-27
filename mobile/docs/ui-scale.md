@@ -300,11 +300,14 @@ The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet;
 | A mark beside a first line  | `FirstLineMark` around the circle or box, never a top margin               |
 | "▸" or "›" beside a label   | `ArrowMark`, drawn; `IndexRow` types its own "›"                           |
 | A person on the roll call   | `PersonRow`                                                                |
+| A person and one action     | `PersonActionRow` (Unblock, Let back in)                                   |
 | Any photo                   | `Photo` (expo-image with `className` support)                              |
 | A photo in black and white  | `Photo` inside `Monochrome` (`filter: grayscale` is Android only)          |
 | Native stack header title   | Leave to Expo Router; the navigation theme sets Funnel Sans                |
 
 `H1`, `H2` and `H3` remain for screens not rebuilt yet; they now set Funnel Display (H1, H2) and Funnel Sans SemiBold (H3). Every component can be seen on a device at `everglowmobile://design-kit` in development builds (`?only=<section>` shows one section). Paper components take every string from the caller, so screens pass translated copy.
+
+Funnel Display's lines are lower than its letters, and Android cuts what is outside a text's box. `Display`, `Wordmark` and `DialogCard` add room for tails and accents there, with `titleRoom` (`lib/title-room.ts`), and take it back with their margins. So put a margin on a `View` around a `Display`, and give any other `font-display` text with a line height under 1.2 the same style.
 
 With large text, `Display` stops at 1.9x, so that no word breaks in two on a 360 wide phone. An `IndexRow` never cuts its label: its edge print stops at 2x and someone's own words at 1.9x, and a value that doesn't fit beside the label goes under it.
 
@@ -338,7 +341,7 @@ Apple asks for 44pt minimum. Material asks for 48dp.
 | The shutter       | 78   | `size-19.5`    | The only other round control                                   |
 | List row          | 48+  | `min-h-12`     | Tappable row, not only the trailing icon                       |
 
-Disabled controls keep layout size and use `opacity-50`. A loading `Button` keeps its size too: the spinner replaces the label, and the button holds the size it had while idle. Every control changes while a finger is on it (an `active:` class). Inline `Pressable` text still needs a 44pt hit box: wrap to `min-h-11` or set `hitSlop`.
+Disabled controls keep layout size and use `opacity-50`. A loading `Button` keeps its size too: the spinner replaces the label, and the button holds the size it had while idle. Every control changes at once while a finger is on it (an `active:` class): an outlined button fills with `pressed` (`paper-pressed` on paper), and a row, a field or a picture dims. Inline `Pressable` text still needs a 44pt hit box: wrap to `min-h-11` or set `hitSlop`.
 
 ## Icons
 

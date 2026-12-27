@@ -1,12 +1,13 @@
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
+import { useTellIfLeft } from "@/hooks/use-tell-if-left";
 import { useWhenInFront } from "@/hooks/use-when-in-front";
-import { getErrorMessage } from "@/lib/api/errors";
+import { getErrorMessage, isConnectionError } from "@/lib/api/errors";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDeactivateEventMutation } from "../api/mutations";
-import { useEventQuery } from "../api/queries";
+import { useCantOpenEvent, useEventQuery } from "../api/queries";
 import { memberRole } from "../lib/event-page";
 
 /**
@@ -24,6 +25,8 @@ export const useEndEarlyScreen = () => {
   const deactivate = useDeactivateEventMutation();
   const { start, finish } = useOneAtATime();
   const whenInFront = useWhenInFront();
+  const tellIfLeft = useTellIfLeft();
+  const cantOpenEvent = useCantOpenEvent();
   const [error, setError] = useState<string | null>(null);
 
   const event = eventQuery.data ?? null;
@@ -53,17 +56,26 @@ export const useEndEarlyScreen = () => {
   const footnote = photoCount > 0 ? t("cut.undoneSave") : t("cut.undone");
   const confirmLabel = photoCount > 0 ? t("cut.confirm", { count: photoCount }) : t("cut.confirmNone");
 
-  const onConfirm = () => {
+  /** For someone who swiped back while it ran. Without an answer, it may have ended. */
+  const awayMessage = (failure: unknown) => {
+    if (!eventId || cantOpenEvent(eventId, failure)) return null;
+    const named = { title: event?.title ?? "" };
+    return isConnectionError(failure)
+      ? { title: t("cut.unconfirmedAway", named), body: t("cut.unconfirmedBody") }
+      : { title: t("cut.failedAway", named), body: getErrorMessage(failure, t("common:actions.tryAgain")) };
+  };
+
+  const onConfirm = async () => {
     if (!eventId || !start()) return;
     setError(null);
-    deactivate.mutate(eventId, {
+    try {
+      const ended = await tellIfLeft(deactivate.mutateAsync(eventId), awayMessage);
       // Back to the event, which shows it closed just now.
-      onSuccess: () => whenInFront(() => router.back()),
-      onError: (failure) => {
-        finish();
-        setError(getErrorMessage(failure, t("cut.failed")));
-      },
-    });
+      if (ended) whenInFront(() => router.back());
+    } catch (failure) {
+      finish();
+      setError(isConnectionError(failure) ? t("cut.unconfirmed") : getErrorMessage(failure, t("cut.failed")));
+    }
   };
 
   return {

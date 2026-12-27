@@ -47,6 +47,11 @@ On every failed response:
 2. If the code is **`ACCOUNT_SUSPENDED`**, call the handler registered via
    `setSuspendedHandler` (auth context reloads the account and opens the
    suspended screen, once).
+   A login that can't be renewed never gets this far unless Auth0 refused it: the
+   request interceptor fails the request first, with `createConnectionError`
+   offline or `createSignInCheckError` online. Both are `isConnectionError`
+   (nothing was refused, try again); use `isOfflineError` to pick the words. See
+   [Opening the app](../../docs/authentication.md#12-opening-the-app).
 3. Reject with **`toApiError(error)`** so callers always see an `ApiError`
    (or a safe wrapper), never a raw Axios error.
 
@@ -140,9 +145,15 @@ A request can finish after the person has left the screen. Code after
 `await mutateAsync()` still runs then, so ask `useIsMounted()`
 (`hooks/use-is-mounted.ts`) before an alert or anything that opens, or
 `navigation.isFocused()` before navigating. Callbacks given to `mutate()`
-already stay quiet once the screen is gone. Two alerts do follow the person,
-because without them they would think it went through: a failed account deletion,
-and a failed change of an event's cover, which names the event.
+already stay quiet once the screen is gone.
+
+A change they would think went through is different. If its page can be left while
+it runs, send it through `useTellIfLeft()` (`hooks/use-tell-if-left.ts`): while the
+page is there the failure is the page's to show, and after that one alert says it,
+naming the event if there is one. It covers event covers, the profile photo, the
+username, ending an event, reports and decisions on them. A message about a
+report never says who or what it was about. Unblocking someone (`use-unblock.ts`)
+and a failed account deletion have their own alerts, which follow the person too.
 
 When a change got no answer (`isConnectionError`), it may have been made. Say that
 it isn't known, not that it failed, and load what it changed again. A step before
