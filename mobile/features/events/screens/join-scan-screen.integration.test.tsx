@@ -1,4 +1,4 @@
-import { mockCameraPermission, mockRequestPermission } from "../testing/native-mocks";
+import { mockCameraPermission, mockCameraView, mockRequestPermission } from "../testing/native-mocks";
 import { renderWithI18n } from "@/testing/render";
 import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
@@ -68,6 +68,12 @@ describe("06.1 Scan", () => {
     expect(screen.queryByText(/Any QR or link/)).not.toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Paste a link instead" })).toBeOnTheScreen();
     expect(screen.getByTestId("camera")).toHaveProp("barcodeScannerSettings", { barcodeTypes: ["qr"] });
+  });
+
+  test("sizes the camera through its style, the only size a native view takes", async () => {
+    await renderWithI18n(<JoinScanScreen />);
+    expect(mockCameraView).toHaveBeenCalled();
+    expect(mockCameraView.mock.lastCall?.[0]).not.toHaveProperty("className");
   });
 
   test("opens the envelope behind a scanned link, once", async () => {
@@ -201,6 +207,25 @@ describe("06.2 Paste a link", () => {
       nativeDismiss?.();
     });
     expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/join/[token]", params: { token: CODE } });
+  });
+
+  test("back while the sheet closes opens nothing, and the next invite still opens", async () => {
+    getClipboard.mockResolvedValue(LINK);
+    const next = "7c1e4b2a-93d6-4f08-8a5b-1d2e3f4a5b6c";
+    await renderWithI18n(<JoinScanScreen />);
+    await press("Paste a link instead");
+    await screen.findByText("Found on your clipboard");
+    const sheet = screen.getByTestId("paste-invite-sheet", { includeHiddenElements: true });
+    const nativeDismiss = sheet.props.onDismiss as (() => void) | undefined;
+    const pressBack = sheet.props.onRequestClose as () => void;
+
+    await press("Open the invite");
+    await act(async () => pressBack());
+    await act(async () => nativeDismiss?.());
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+
+    await fireEvent(screen.getByTestId("camera"), "barcodeScanned", { data: `https://everglow.social/join/${next}` });
+    expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/join/[token]", params: { token: next } });
   });
 
   test("leaves the field empty when the clipboard holds something else", async () => {

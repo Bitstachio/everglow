@@ -108,6 +108,8 @@ export const useJoinScanScreen = () => {
       else setNotAnInvite(true);
     },
     onClosePaste: () => {
+      // Back pressed while the sheet closes on an invite: it isn't opened, so the next one may be.
+      if (pendingToken.current) opened.current = false;
       pendingToken.current = null;
       setPasteVisible(false);
     },
