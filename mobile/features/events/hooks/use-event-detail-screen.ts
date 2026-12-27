@@ -11,7 +11,7 @@ import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { usePullRefresh } from "@/hooks/use-pull-refresh";
 import { useWhenInFront } from "@/hooks/use-when-in-front";
 import { openLegalPage } from "@/lib/website";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLeaveEventMutation } from "../api/mutations";
@@ -82,6 +82,7 @@ const NO_PARTICIPANTS: EventParticipantResponseDto[] = [];
 export const useEventDetailScreen = () => {
   const { t } = useTranslation(["event", "report"]);
   const router = useRouter();
+  const navigation = useNavigation<{ setParams: (params: ReportReturn) => void }>();
   const { id, arrival, reported, resume } = useLocalSearchParams<{ id: string; arrival?: string } & ReportReturn>();
   const eventId = Array.isArray(id) ? id[0] : id;
   const { user } = useAuth();
@@ -406,7 +407,8 @@ export const useEventDetailScreen = () => {
     hasPhotos && !leavingEventPreview && photosQuery.isPending && !galleryFailure && uploading.length === 0;
 
   // 10.4: a sent report says so on the roll for a few seconds, then the
-  // param goes so coming back doesn't repeat it, as the arrival note does.
+  // param goes so coming back doesn't repeat it, as the arrival note does. It is
+  // this event's own param: `router.setParams` would change the screen in front.
   // An organizer's own roll keeps showing them a frame they report.
   const sentNotice =
     reported === "frame" && role === "organizer"
@@ -416,9 +418,9 @@ export const useEventDetailScreen = () => {
         : null;
   useEffect(() => {
     if (!reported) return;
-    const timer = setTimeout(() => router.setParams({ reported: undefined }), NOTICE_MS);
+    const timer = setTimeout(() => navigation.setParams({ reported: undefined }), NOTICE_MS);
     return () => clearTimeout(timer);
-  }, [reported, router]);
+  }, [reported, navigation]);
   // A roll that closed in the last minute, by a cut or at the end of its film,
   // says it closed just now for the rest of this visit. A suspended roll shows
   // no closed state, so there the cut says so in the notice.
