@@ -151,7 +151,7 @@ describe("06.4 The envelope", () => {
 });
 
 describe("06.6 Joining", () => {
-  test("joins and opens the roll with which member they became", async () => {
+  test("joins and opens the event, which says they are in", async () => {
     await renderScreen();
     await screen.findByText("Sam & Jo’s wedding");
 

@@ -1,12 +1,10 @@
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
-import { getErrorMessage } from "@/lib/api/errors";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Alert } from "react-native";
-import { useUnblockMutation } from "../api/mutations";
 import { useBlocksQuery } from "../api/queries";
 import { initials } from "../lib/initials";
+import { useUnblock } from "./use-unblock";
 
 /** Longer than the gap in a double tap. */
 const NEXT_UNBLOCK_MS = 500;
@@ -17,7 +15,7 @@ export const useBlockedPeopleScreen = () => {
   const blocksQuery = useBlocksQuery();
   const { data: blocks, isLoading, refetch } = blocksQuery;
   const loadFailure = useLoadFailure(blocksQuery, !!blocks);
-  const unblock = useUnblockMutation();
+  const unblock = useUnblock();
   const { start, finish } = useOneAtATime();
 
   const people = (blocks ?? []).map((block) => ({
@@ -38,9 +36,7 @@ export const useBlockedPeopleScreen = () => {
     onUnblock: (userId: string) => {
       if (!start()) return;
       setTimeout(finish, NEXT_UNBLOCK_MS);
-      unblock.mutate(userId, {
-        onError: (error) => Alert.alert(t("blocked.failedTitle"), getErrorMessage(error)),
-      });
+      void unblock(userId);
     },
     onBack: () => (router.canGoBack() ? router.back() : router.replace("/account-settings")),
   };

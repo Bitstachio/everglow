@@ -1,3 +1,4 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import { colorTokens } from "@/theme/tokens";
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -98,7 +99,13 @@ export const InviteCard = ({
                 className="min-h-11 flex-row items-center gap-1.5 active:opacity-60"
               >
                 <PaperBox checked={option.checked} />
-                <Text className="font-mono text-edge-print uppercase text-paper-ink">{option.label}</Text>
+                {/* Both boxes stay on one line, so that the note's arrow can point at either. */}
+                <Text
+                  maxFontSizeMultiplier={MaxTextScale.bar}
+                  className="font-mono text-edge-print uppercase text-paper-ink"
+                >
+                  {option.label}
+                </Text>
               </Pressable>
             ))}
           </View>
