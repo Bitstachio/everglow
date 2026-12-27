@@ -36,19 +36,19 @@ Because runs never overlap, two CI runs never delete each other's `Smoke-…` ev
 
 A nightly run belongs to no pull request, so the `report` job opens a GitHub issue with the `mac-smoke` label. While one is open, later failures add nothing. The first nightly that passes closes it. This alert is the one use of GitHub Issues here: work is tracked in Linear.
 
-If the app stops at "Your name" and "Username", the test account has no profile in staging's database. Run `pnpm run seed:staging-e2e` from `api/`, with staging's `DATABASE_URL` and the `E2E_PROVIDER_SUB_…` values set. Those are the accounts' ids in the Auth0 tenant that staging uses.
+If Auth0 says "Callback URL mismatch", the tenant doesn't accept the app's address yet. [`infra/auth0`](../../infra/auth0) has the addresses it needs.
 
 ## Required secrets
 
 | Secret                        | Purpose                                                                            |
 | ----------------------------- | ---------------------------------------------------------------------------------- |
-| `E2E_EMAIL` / `E2E_PASSWORD`  | Seeded Auth0 user for Universal Login                                              |
+| `E2E_EMAIL` / `E2E_PASSWORD`  | Auth0 test user for Universal Login                                                |
 | `EXPO_PUBLIC_API_URL`         | Public HTTPS API (not `localhost`); Auth0 on that API must match the mobile tenant |
 | `EXPO_PUBLIC_AUTH0_DOMAIN`    | Native app Auth0 domain                                                            |
 | `EXPO_PUBLIC_AUTH0_CLIENT_ID` | Native app client id                                                               |
 | `EXPO_PUBLIC_AUTH0_AUDIENCE`  | API audience (same as API `AUTH0_AUDIENCE`)                                        |
 
-Seeded users come from `api` `pnpm run seed:staging-e2e` and skip onboarding.
+The account needs no profile. When it has none, the login flow fills in sign-up once (`helpers/sign-up.yaml`), so a new database or Auth0 tenant needs no seed for it.
 
 Only the steps that use the test account get it: the secrets check, the smoke and the scrub. The others run without it.
 
