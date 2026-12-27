@@ -19,7 +19,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { attemptsRecord, rescueWarning, summaryMarkdown, type MaestroAttempt } from "./maestro-attempt-summary";
+import {
+  attemptsRecord,
+  rescueWarning,
+  summaryMarkdown,
+  withArticle,
+  type MaestroAttempt,
+} from "./maestro-attempt-summary";
 import {
   classifyMaestroFailure,
   failedHierarchyPaths,
@@ -200,8 +206,10 @@ export const runMaestroSmoke = async (options: MaestroSmokeOptions): Promise<voi
       exitCode = result.code;
       if (exitCode === 0) {
         attempts.push({ attempt, passed: true, failureClass: null, durationMs, retried: false });
-        if (attempt > 1) {
-          console.log(`Maestro login smoke passed on attempt ${attempt} after a ${firstFailureClass} failure.`);
+        if (firstFailureClass !== null) {
+          console.log(
+            `Maestro login smoke passed on attempt ${attempt} after ${withArticle(firstFailureClass)} failure.`,
+          );
         }
         return;
       }

@@ -58,7 +58,10 @@ test("warns when a retry rescued the run, naming the first failure class", () =>
 });
 
 test("counts an ambiguous first failure that a retry fixed", () => {
-  expect(rescuedFrom([fail(1, "ambiguous", true), pass(2)])).toBe("ambiguous");
+  const attempts = [fail(1, "ambiguous", true), pass(2)];
+  expect(rescuedFrom(attempts)).toBe("ambiguous");
+  expect(rescueWarning(attempts)).toContain("after an ambiguous failure.");
+  expect(summaryMarkdown(run(attempts))).toContain("after an `ambiguous` failure.");
 });
 
 test("does not count a clear failure as a flake", () => {

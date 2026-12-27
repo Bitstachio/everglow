@@ -49,6 +49,10 @@ const rescuedFrom = (attempts: MaestroAttempt[]): MaestroFailureClass | null => 
   return attempts[0].failureClass;
 };
 
+/** "a flake" or "an ambiguous", for a sentence about a failure. */
+const withArticle = (failureClass: MaestroFailureClass, text: string = failureClass): string =>
+  `${failureClass === "ambiguous" ? "an" : "a"} ${text}`;
+
 const outcome = (attempts: MaestroAttempt[]): "passed" | "passed after retry" | "failed" => {
   const last = attempts[attempts.length - 1];
   if (!last?.passed) return "failed";
@@ -68,7 +72,7 @@ const rescueWarning = (attempts: MaestroAttempt[], artifact?: string, suite = "M
   const from = rescuedFrom(attempts);
   if (from === null) return null;
   const where = artifact ? ` Attempt 1 is in attempt-1/ of the ${artifact} artifact.` : "";
-  return `::warning title=${suite} retry::Login smoke passed on attempt ${attempts.length} after a ${from} failure.${where}`;
+  return `::warning title=${suite} retry::Login smoke passed on attempt ${attempts.length} after ${withArticle(from)} failure.${where}`;
 };
 
 /**
@@ -91,7 +95,8 @@ const summaryMarkdown = ({
   ];
   if (artifact) lines.push(`- Results artifact: \`${artifact}\``);
   const from = rescuedFrom(attempts);
-  if (from !== null) lines.push(`- Rescued by a retry after a \`${from}\` failure. Investigate it as a flake.`);
+  if (from !== null)
+    lines.push(`- Rescued by a retry after ${withArticle(from, `\`${from}\``)} failure. Investigate it as a flake.`);
   lines.push("", "| Attempt | Result | Duration |", "| ------- | ------ | -------- |");
   for (const attempt of attempts) {
     lines.push(`| ${attempt.attempt} | ${attemptResult(attempt)} | ${formatDuration(attempt.durationMs)} |`);
@@ -111,4 +116,4 @@ const attemptsRecord = ({ device, runtime, artifact, attempts }: MaestroRun) => 
   attempts,
 });
 
-export { attemptsRecord, formatDuration, rescueWarning, rescuedFrom, summaryMarkdown };
+export { attemptsRecord, formatDuration, rescueWarning, rescuedFrom, summaryMarkdown, withArticle };
