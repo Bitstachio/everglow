@@ -14,3 +14,4 @@ executionOrder:
     # A run can leave the event flow out by its tag. A flow listed after it then runs on
     # its own, even when the login fails, so leave that one out too.
     - "Start an event, add a photo, then delete the event"
+    - "Sign out returns to Welcome"

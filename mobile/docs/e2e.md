@@ -8,15 +8,16 @@ This document covers end-to-end testing for the Everglow mobile app: what we use
 
 **Flows:**
 
-| Flow                            | Tags               | What it checks                                                                                             |
-| ------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------- |
-| `flows/login-smoke.yaml`        | `smoke`, `login`   | Fresh install, Auth0 login, lands on Home                                                                  |
-| `flows/profile.yaml`            | `smoke`, `profile` | Home avatar opens your lab card (account settings), Back returns Home                                      |
-| `flows/account-subscreens.yaml` | `smoke`, `account` | Opens Usage, Blocked people, and Delete account from Account settings, then returns Home                   |
-| `flows/join-paste-invalid.yaml` | `smoke`, `join`    | Validates invalid paste input on Join, then opens an invalid `everglowmobile://` invite link (native only) |
-| `flows/event-upload.yaml`       | `smoke`, `event`   | Starts an event, adds a photo from the photo library, sees the photo in the event, then deletes the event  |
+| Flow                            | Tags                | What it checks                                                                                             |
+| ------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `flows/login-smoke.yaml`        | `smoke`, `login`    | Fresh install, Auth0 login, lands on Home                                                                  |
+| `flows/profile.yaml`            | `smoke`, `profile`  | Home avatar opens your lab card (account settings), Back returns Home                                      |
+| `flows/account-subscreens.yaml` | `smoke`, `account`  | Opens Usage, Blocked people, and Delete account from Account settings, then returns Home                   |
+| `flows/join-paste-invalid.yaml` | `smoke`, `join`     | Validates invalid paste input on Join, then opens an invalid `everglowmobile://` invite link (native only) |
+| `flows/event-upload.yaml`       | `smoke`, `event`    | Starts an event, adds a photo from the photo library, sees the photo in the event, then deletes the event  |
+| `flows/sign-out.yaml`           | `smoke`, `sign-out` | Signs out from the profile and lands on Welcome. Runs last                                                 |
 
-`config.yaml` runs them in that order (`executionOrder`), and stops at the first failure. The other flows reuse the session the login flow leaves on the device. The event flow comes after those that only look, because a run can leave it out by its tag (`--exclude-tags event`): Maestro ends the order at the first flow that is left out, and runs any flow listed after it on its own, even when the login fails. Leave those out too.
+`config.yaml` runs them in that order (`executionOrder`), and stops at the first failure. The other flows reuse the session the login flow leaves on the device. The event flow and the sign-out come last, because a run can leave them out by their tags (`--exclude-tags event,sign-out`). Leave out both or only the sign-out: Maestro ends the order at the first flow that is left out, and runs any flow listed after it on its own, even when the login fails.
 
 ## Layout
 
@@ -117,6 +118,7 @@ The flow keeps app data (`clearState: false`): it needs a signed-in, onboarded s
 2. Creates it for today, the day a new event starts on, so it opens at once. Photos can only be added once it has opened.
 3. Closes the envelope, and taps the shutter (`event-add-photos`).
 4. Picks the fixture photo in the system photo picker by its date label (`Photo, January 01, 2001, …`), taps Done (Add on older iOS), and waits up to two minutes for a photo in the event (`gallery-photo`).
+5. Opens the photo full screen and closes it, then opens the invite, sees its link to share, and closes it.
 
 `launchApp` grants Photos access, so no permission alert shows. The photo is `.maestro/fixtures/smoke-photo.jpg`, a 15 KB generated image. Its EXIF date, 1 January 2001, is older than every sample photo the simulator ships with, so its label in the picker is unique. CI adds it with `xcrun simctl addmedia` before Maestro runs.
 

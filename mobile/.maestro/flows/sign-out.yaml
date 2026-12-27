@@ -1,0 +1,42 @@
+appId: ${APP_ID}
+name: Sign out returns to Welcome
+tags:
+  - smoke
+  - sign-out
+---
+# Runs last: the other flows need the session this one ends.
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: "events-profile-button"
+    timeout: 60000
+- tapOn:
+    id: "events-profile-button"
+- extendedWaitUntil:
+    visible:
+      id: "account-settings"
+    timeout: 30000
+- scrollUntilVisible:
+    element: "Sign out"
+    direction: DOWN
+- tapOn: "Sign out"
+- extendedWaitUntil:
+    visible:
+      id: "sign-out-confirm"
+    timeout: 10000
+- tapOn:
+    id: "sign-out-confirm"
+# iOS asks before the app may end the Auth0 web session, as it does at login.
+- extendedWaitUntil:
+    visible: ".*Wants to Use.*|Sign in"
+    timeout: 60000
+- runFlow:
+    when:
+      visible: ".*Wants to Use.*"
+    commands:
+      - tapOn: "Continue"
+- extendedWaitUntil:
+    visible:
+      id: "login-submit"
+    timeout: 60000

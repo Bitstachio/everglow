@@ -158,6 +158,7 @@ const OnboardingDetailsScreen = () => {
 
         <View className="mt-8.5">
           <TermsCheck
+            testID="onboarding-terms"
             checked={acceptedTerms}
             onToggle={toggleTerms}
             accessibilityLabel={t("username.termsA11y")}
