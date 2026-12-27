@@ -6,10 +6,9 @@ import { bandStock, bandTime, isEventLastDay, storagePair, type Duration, type E
 import type { EventParticipantResponseDto, EventResponseDto } from "../types";
 import { formatEventDay } from "../lib/event-clock";
 import { formatStorageBytes } from "../utils";
-import { EventFaces } from "./event-faces";
 import { EventHeader } from "./event-header";
 import { EventNotice } from "./event-notice";
-import { EventStatsBar } from "./event-stats-bar";
+import { EventStatsBar } from "./event-stats-bar/event-stats-bar";
 
 const value = <EdgeValue>{null}</EdgeValue>;
 
@@ -95,7 +94,8 @@ export const EventPageHeader = ({
       <EventStatsBar
         stock={stockText}
         time={timeText}
-        people={<EventFaces people={people} count={event.usage.members} />}
+        people={people}
+        count={event.usage.members}
         peopleLabel={t("band.peopleLabel", { count: event.usage.members })}
         onPeople={onPeople}
         circleTime={isEventLastDay(event, now)}
