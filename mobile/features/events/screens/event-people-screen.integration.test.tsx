@@ -354,6 +354,23 @@ describe("two taps that land together ask the API once", () => {
     await openPerson();
     await sentOnce(mockUnblock, await screen.findByRole("button", { name: /^Unblock/ }));
   });
+
+  test("unblocking closes the action sheet right away", async () => {
+    let finish: () => void = () => undefined;
+    mockGetParticipants.mockResolvedValue({ data: { data: [organizer, { ...grace, isBlockedByCaller: true }] } });
+    mockUnblock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ data: undefined });
+        }),
+    );
+    const user = await openPerson();
+    await user.press(await screen.findByRole("button", { name: /^Unblock/ }));
+
+    await waitFor(() => expect(screen.queryByTestId("person-menu")).not.toBeOnTheScreen());
+    finish();
+    expect(await screen.findByText("Grace Hopper is unblocked")).toBeOnTheScreen();
+  });
 });
 
 test("an event they're not in any more says so, without a Try again that can't help", async () => {

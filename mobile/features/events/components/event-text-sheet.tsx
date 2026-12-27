@@ -28,7 +28,14 @@ export type EventTextSheetProps = {
 
 /** The event's name or its description, edited in a sheet over settings. */
 export const EventTextSheet = ({ testID, visible, onClose, title, control, onSave, ...edit }: EventTextSheetProps) => (
-  <BottomSheet testID={testID} visible={visible} onClose={onClose} kind="task" title={title}>
+  <BottomSheet
+    testID={testID}
+    visible={visible}
+    onClose={onClose}
+    kind="task"
+    title={title}
+    dismissible={!edit.isSubmitting}
+  >
     <Controller
       control={control}
       name="text"
