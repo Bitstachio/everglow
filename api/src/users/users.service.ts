@@ -485,8 +485,9 @@ export class UsersService {
    * Social connections reuse the same Auth0 `sub` after deletion and re-signup.
    * Once the new account row exists, a JWT minted before the prior deletion
    * must still be rejected as ACCOUNT_DELETED. Only tokens issued before the
-   * current row existed (or missing `iat`) need the tombstone lookup, so
-   * normal requests pay no extra query.
+   * current row existed (or missing `iat`) check the tombstone, so a new
+   * account's first token (minted just before JIT creation) costs one extra
+   * lookup per request until it is renewed; renewed tokens pay no extra query.
    */
   private async assertNotIssuedBeforePriorDeletion(sub: string, existing: User, issuedAt?: number): Promise<void> {
     if (issuedAt !== undefined && (!existing.createdAt || issuedAt * 1000 >= existing.createdAt.getTime())) return;
