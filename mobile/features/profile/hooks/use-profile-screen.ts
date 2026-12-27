@@ -1,4 +1,5 @@
 import { useAuth } from "@/context/auth-context";
+import { useUnsentPhotoCount } from "@/features/events/lib/upload-queue";
 import { socialProvider } from "@/lib/auth0-identity";
 import { CONTACT_EMAILS, openLegalPage } from "@/lib/website";
 import { router } from "expo-router";
@@ -22,6 +23,7 @@ export const useProfileScreen = () => {
   const { canChangePassword, isChangingPassword, handleChangePassword } = useChangePassword();
   const contactUs = useContactUs();
   const [signOutVisible, setSignOutVisible] = useState(false);
+  const unsentCount = useUnsentPhotoCount();
   const { data: blocks } = useBlocksQuery();
   // A suspended account can only read itself; the API refuses its limits.
   const { data: limits } = useMyLimitsQuery({ enabled: !isSuspended });
@@ -43,6 +45,9 @@ export const useProfileScreen = () => {
     isLoading,
     isChangingPassword,
     signOutVisible,
+    signOutBody: unsentCount
+      ? `${t("unsent.signOut", { count: unsentCount })} ${t("signOut.bodyUnsent")}`
+      : t("signOut.body"),
     onBack: () => (router.canGoBack() ? router.back() : router.replace("/events")),
     // Email and password accounts go straight to Auth0's page. Apple and Google
     // accounts have no Everglow password: the row names the provider and opens nothing.

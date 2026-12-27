@@ -23,17 +23,19 @@ const write = (relative: string, content: string | Buffer): string => {
   return file;
 };
 
-test("redacts the secret from Maestro's commands.json", () => {
+test("redacts the email and password from Maestro's commands.json", () => {
+  const email = "smoke@example.test";
   const file = write(
     "run/Log in/commands.json",
-    JSON.stringify({ env: { E2E_PASSWORD: SECRET, APP_ID: "com.example" } }, null, 2),
+    JSON.stringify({ env: { E2E_EMAIL: email, E2E_PASSWORD: SECRET, APP_ID: "com.example" } }, null, 2),
   );
 
-  const result = scrubDirectory(dir, [SECRET]);
+  const result = scrubDirectory(dir, [email, SECRET]);
 
   const text = fs.readFileSync(file, "utf8");
+  expect(text).not.toContain(email);
   expect(text).not.toContain(JSON.stringify(SECRET).slice(1, -1));
-  expect(JSON.parse(text).env).toEqual({ E2E_PASSWORD: "***", APP_ID: "com.example" });
+  expect(JSON.parse(text).env).toEqual({ E2E_EMAIL: "***", E2E_PASSWORD: "***", APP_ID: "com.example" });
   expect(result).toEqual({ redacted: [file], deleted: [], remaining: [] });
 });
 

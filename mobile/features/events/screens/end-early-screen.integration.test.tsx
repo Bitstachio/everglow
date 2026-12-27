@@ -25,6 +25,7 @@ jest.mock("@/lib/api/generated", () => ({
 }));
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: mockUser }) }));
 jest.mock("expo-router", () => ({
+  router: { dismissTo: jest.fn() },
   useRouter: () => ({ back: mockBack }),
   useLocalSearchParams: () => ({ id: "event-1" }),
   useNavigation: () => ({ isFocused: () => true }),
@@ -77,6 +78,22 @@ test("says what goes now and what stays", async () => {
   expect(screen.getByText("Can’t be undone. To keep photos, save them on the event’s page first.")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "End and remove 148 photos" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Keep open" })).toBeOnTheScreen();
+});
+
+test("while it loads it can be closed, with the X it has afterwards", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  clients.push(client);
+  mockFindOne.mockReturnValue(new Promise(() => {}));
+  mockGetParticipants.mockReturnValue(new Promise(() => {}));
+  await render(
+    <QueryClientProvider client={client}>
+      <EndEarlyScreen />
+    </QueryClientProvider>,
+  );
+
+  expect(screen.getByTestId("screen-state-loading")).toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Close" }));
+  expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
 test("cuts through the deactivate call, refreshes the roll and goes back to it", async () => {
@@ -192,11 +209,11 @@ test("an event that fails to load says so in place and retries, instead of going
   expect(mockBack).not.toHaveBeenCalled();
 });
 
-test("offline, it says you're offline, and Back leaves", async () => {
+test("offline, it says you're offline, and the X leaves", async () => {
   await renderFailing(createConnectionError(new Error("Network request failed")));
 
   expect(await screen.findByRole("header", { name: "You’re offline" })).toBeOnTheScreen();
-  await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
+  await userEvent.setup().press(screen.getByRole("button", { name: "Close" }));
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
@@ -206,4 +223,12 @@ test("two quick taps end the event once", async () => {
   await pressTwice(await screen.findByRole("button", { name: "End and remove 148 photos" }));
   await waitFor(() => expect(mockDeactivate).toHaveBeenCalled());
   expect(mockDeactivate).toHaveBeenCalledTimes(1);
+});
+
+test("an event they're not in any more says so, without a Try again that can't help", async () => {
+  await renderFailing(createApiError("Forbidden", { status: 403 }));
+
+  expect(await screen.findByRole("header", { name: "You can’t open this event" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Back to your events" })).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
 });

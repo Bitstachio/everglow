@@ -219,8 +219,23 @@ test("offers free names when it's taken, and tapping one fills it in", async () 
 
   expect(screen.getByText("Taken")).toBeOnTheScreen();
   expect(screen.getByText("Someone has @maya. These are free:")).toBeOnTheScreen();
+  // Nothing is chosen yet, so nothing looks chosen.
+  const suggestions = screen.getByRole("button", { name: "Use @maya.chen" }).parent!;
+  expect(suggestions.children).toHaveLength(2);
+  expect(JSON.stringify(suggestions.toJSON())).not.toContain("RNSVG");
   await user.press(screen.getByRole("button", { name: "Use @maya.chen" }));
   expect(screen.getByLabelText("Username")).toHaveDisplayValue("maya.chen");
+});
+
+test("a check that failed can be tried again, and Continue stays off", async () => {
+  const user = userEvent.setup();
+  const retry = jest.fn();
+  mockAvailability.mockReturnValue(state({ status: "unavailable", username: "maya", retry }));
+  await renderStep("maya", { name: "Maya Chen", acceptedTerms: true });
+  expect(screen.getByText("Couldn’t check that one.")).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+  await user.press(screen.getByRole("button", { name: "Try again" }));
+  expect(retry).toHaveBeenCalledTimes(1);
 });
 
 test("Continue waits for an available name and the terms, completes onboarding, then asks for a photo", async () => {
