@@ -4,6 +4,7 @@ import { Display } from "@/components/ui/display";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { ProfileCard } from "@/components/ui/profile-card";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
+import { MaxTextScale } from "@/constants/text-scale";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { OnboardingStepBar } from "../components/onboarding-step-bar";
@@ -25,7 +26,14 @@ const OnboardingPhotoScreen = () => {
         backLabel={t("common:actions.back")}
         action={
           <View>
-            <Button title={t("photo.skip")} variant="ghost" fullWidth={false} className="-mr-2" onPress={skip} />
+            <Button
+              title={t("photo.skip")}
+              variant="ghost"
+              fullWidth={false}
+              maxFontSizeMultiplier={MaxTextScale.bar}
+              className="-mr-2"
+              onPress={skip}
+            />
           </View>
         }
       />

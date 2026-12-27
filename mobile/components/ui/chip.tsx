@@ -1,3 +1,4 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import { cn } from "@/lib/cn";
 import { type ReactNode } from "react";
 import { Pressable, Text, View, type PressableProps } from "react-native";
@@ -60,7 +61,11 @@ export const Chip = ({
       {...props}
     >
       {icon ? <View className="items-center justify-center">{icon}</View> : null}
-      <Text numberOfLines={1} className={cn("font-mono-semibold text-text-button uppercase", labelInk)}>
+      <Text
+        numberOfLines={1}
+        maxFontSizeMultiplier={MaxTextScale.titleRow}
+        className={cn("font-mono-semibold text-text-button uppercase", labelInk)}
+      >
         {label}
       </Text>
     </Pressable>
