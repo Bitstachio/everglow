@@ -4,6 +4,10 @@
 # Passwords if inputText fails on the password field.
 appId: ${APP_ID}
 ---
+- extendedWaitUntil:
+    visible:
+      id: "login-submit"
+    timeout: 30000
 # Android's Chrome sometimes shows a page but never gives its texts to Maestro, and only
 # opening the page again helps. So a try that gets stuck starts again from the app, up to
 # the password; the password itself is sent once.
