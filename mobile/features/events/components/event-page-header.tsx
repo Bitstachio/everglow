@@ -9,7 +9,7 @@ import { formatStorageBytes } from "../utils";
 import { EventFaces } from "./event-faces";
 import { EventHeader } from "./event-header";
 import { EventNotice } from "./event-notice";
-import { EventStatsBar } from "./event-stats-bar";
+import { EventStatsBar } from "./event-stats-bar/event-stats-bar";
 
 const value = <EdgeValue>{null}</EdgeValue>;
 
