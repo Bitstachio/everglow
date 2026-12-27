@@ -3,7 +3,7 @@ import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking } from "react-native";
+import { AppState, Linking } from "react-native";
 import { useNotice } from "@/hooks/use-notice";
 import { extractInvitationToken, findInvite } from "../lib/invite";
 
@@ -20,7 +20,7 @@ const OUT_OF_VIEW_MS = 2000;
  */
 export const useJoinScanScreen = () => {
   const { t } = useTranslation("join");
-  const [permission, requestPermission] = useCameraPermissions();
+  const [permission, requestPermission, readPermission] = useCameraPermissions();
   const [torch, setTorch] = useState(false);
   const [pasteVisible, setPasteVisible] = useState(false);
   const [link, setLink] = useState("");
@@ -47,6 +47,16 @@ export const useJoinScanScreen = () => {
   useEffect(() => {
     if (undetermined) void requestPermission();
   }, [undetermined, requestPermission]);
+
+  // Allowed in Settings meanwhile: the camera comes on when they return.
+  const cameraOff = camera === "off" || camera === "blocked";
+  useEffect(() => {
+    if (!cameraOff) return;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void readPermission();
+    });
+    return () => subscription.remove();
+  }, [cameraOff, readPermission]);
 
   const goToInvite = (token: string) => {
     router.replace({ pathname: "/join/[token]", params: { token } });

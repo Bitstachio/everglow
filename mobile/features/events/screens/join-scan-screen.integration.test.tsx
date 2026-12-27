@@ -1,9 +1,14 @@
-import { mockCameraPermission, mockCameraView, mockRequestPermission } from "../testing/native-mocks";
+import {
+  mockCameraPermission,
+  mockCameraView,
+  mockReadPermission,
+  mockRequestPermission,
+} from "../testing/native-mocks";
 import { renderWithI18n } from "@/testing/render";
 import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
 // Settings is a native boundary the screen hook reaches.
-import { AccessibilityInfo, Animated, Linking } from "react-native";
+import { AccessibilityInfo, Animated, AppState, Linking, type AppStateStatus } from "react-native";
 import JoinScanScreen from "./join-scan-screen";
 
 jest.mock("expo-clipboard", () => ({
@@ -175,6 +180,22 @@ describe("06.1 Scan", () => {
 });
 
 describe("06.2 Paste a link", () => {
+  test("reads the permission again on the way back from Settings", async () => {
+    let onChange: (state: AppStateStatus) => void = () => undefined;
+    jest.spyOn(AppState, "addEventListener").mockImplementation((_event, listener) => {
+      onChange = listener as typeof onChange;
+      return { remove: jest.fn() };
+    });
+    mockCameraPermission.mockReturnValue({ granted: false, canAskAgain: false, status: "denied" } as never);
+    await renderWithI18n(<JoinScanScreen />);
+    await press("Open Settings");
+
+    onChange("background");
+    expect(mockReadPermission).not.toHaveBeenCalled();
+    onChange("active");
+    expect(mockReadPermission).toHaveBeenCalledTimes(1);
+  });
+
   test("offers the link in a message on the clipboard", async () => {
     getClipboard.mockResolvedValue(`Sam & Jo’s wedding · join the event\n${LINK}`);
     await renderWithI18n(<JoinScanScreen />);
