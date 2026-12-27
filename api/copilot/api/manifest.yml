@@ -66,6 +66,8 @@ environments:
       MODERATION_EVIDENCE_JOB_ENABLED: "false"
       PHOTO_HASH_BACKFILL_ENABLED: "false"
   production:
+    # No interactive shell here. What to use instead: api/docs/deployment.md, "No shell in production".
+    exec: false
     http:
       alias: api.everglow.social
     variables:
