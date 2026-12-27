@@ -204,7 +204,8 @@ describe("06.2 Paste a link", () => {
   });
 
   test("back while the sheet closes opens nothing, and the next invite still opens", async () => {
-    getClipboard.mockResolvedValue("https://everglow.social/join/k8Qm2");
+    getClipboard.mockResolvedValue(LINK);
+    const next = "7c1e4b2a-93d6-4f08-8a5b-1d2e3f4a5b6c";
     await renderWithI18n(<JoinScanScreen />);
     await press("Paste a link instead");
     await screen.findByText("Found on your clipboard");
@@ -217,8 +218,8 @@ describe("06.2 Paste a link", () => {
     await act(async () => nativeDismiss?.());
     expect(mockRouter.replace).not.toHaveBeenCalled();
 
-    await fireEvent(screen.getByTestId("camera"), "barcodeScanned", { data: "https://everglow.social/join/abc123" });
-    expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/join/[token]", params: { token: "abc123" } });
+    await fireEvent(screen.getByTestId("camera"), "barcodeScanned", { data: `https://everglow.social/join/${next}` });
+    expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/join/[token]", params: { token: next } });
   });
 
   test("leaves the field empty when the clipboard holds something else", async () => {
