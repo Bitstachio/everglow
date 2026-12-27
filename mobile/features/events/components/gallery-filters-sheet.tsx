@@ -10,7 +10,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatDate } from "@/lib/format-date";
 import { calendarDayIn } from "@/lib/time-zone";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import {
   galleryUploadedWindow,
   isEveryoneAddedBySelected,
@@ -134,8 +134,27 @@ export const GalleryFiltersSheet = ({
         kind="task"
         title={t("gallery.filter.addedBy")}
         dismissAccessibilityLabel={t("gallery.filter.dismiss")}
+        footer={
+          <View className="flex-row gap-3">
+            <Button
+              title={t("gallery.filter.reset")}
+              accessibilityLabel={t("gallery.filter.reset")}
+              variant="secondary"
+              onPress={onResetAddedBy}
+              fullWidth={false}
+              className="flex-1"
+            />
+            <Button
+              title={t("gallery.filter.addedByDone")}
+              accessibilityLabel={t("gallery.filter.addedByDone")}
+              onPress={() => setPanel("root")}
+              fullWidth={false}
+              className="flex-1"
+            />
+          </View>
+        }
       >
-        <ScrollView testID="gallery-filters-uploaders" style={{ maxHeight: 420 }} bounces={uploaders.length > 8}>
+        <View testID="gallery-filters-uploaders" className="pb-2">
           {uploaders.map((participant, index) => {
             const label = labelFor(participant);
             return (
@@ -154,24 +173,6 @@ export const GalleryFiltersSheet = ({
               />
             );
           })}
-        </ScrollView>
-
-        <View className="flex-row gap-3">
-          <Button
-            title={t("gallery.filter.reset")}
-            accessibilityLabel={t("gallery.filter.reset")}
-            variant="secondary"
-            onPress={onResetAddedBy}
-            fullWidth={false}
-            className="flex-1"
-          />
-          <Button
-            title={t("gallery.filter.addedByDone")}
-            accessibilityLabel={t("gallery.filter.addedByDone")}
-            onPress={() => setPanel("root")}
-            fullWidth={false}
-            className="flex-1"
-          />
         </View>
       </BottomSheet>
     );

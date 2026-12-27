@@ -150,8 +150,8 @@ const DesignKitScreen = () => {
             <IconButton shape="box" accessibilityLabel="Select">
               <AppIcon icon={CheckCircle} size="xs" color={text} />
             </IconButton>
-            <FilterButton iconOnly label="On" accessibilityLabel="Filter" onPress={() => {}} />
-            <FilterButton iconOnly active label="On" accessibilityLabel="Filter" onPress={() => {}} />
+            <FilterButton label="On" accessibilityLabel="Filter" onPress={() => {}} />
+            <FilterButton active label="On" accessibilityLabel="Filter" onPress={() => {}} />
           </View>
         </Section>
 
@@ -279,10 +279,13 @@ const DesignKitScreen = () => {
               edge="Photo 144 · by Leila"
               title="Delete it for everyone?"
               body="Leila and everyone in the event stop seeing it. This can’t be undone."
-            >
-              <Button title="Delete photo 144" variant="danger" />
-              <Button title="Keep it" variant="secondary" />
-            </DialogCard>
+              actions={
+                <>
+                  <Button title="Delete photo 144" variant="danger" />
+                  <Button title="Keep it" variant="secondary" />
+                </>
+              }
+            />
           </View>
         </Section>
 
