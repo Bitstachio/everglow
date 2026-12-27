@@ -6,7 +6,7 @@ import { useChangeAvatar } from "./use-change-avatar";
 
 const mockSetAvatar = jest.fn();
 const mockRemoveAvatar = jest.fn();
-const mockPrepare = jest.fn();
+let mockChanging = false;
 const mockRequestCamera = jest.fn();
 const mockLaunchLibrary = jest.fn();
 const mockLaunchCamera = jest.fn();
@@ -16,11 +16,9 @@ jest.mock("@/context/auth-context", () => ({
   useAuth: () => ({ user: { id: "user-1", details: { name: "Ada", avatarUrl: mockAvatarUrl } } }),
 }));
 jest.mock("../api/mutations", () => ({
-  useSetAvatarMutation: () => ({ mutateAsync: mockSetAvatar, isPending: false }),
-  useRemoveAvatarMutation: () => ({ mutateAsync: mockRemoveAvatar, isPending: false }),
-}));
-jest.mock("../lib/avatar-image", () => ({
-  prepareAvatarImage: (...args: unknown[]) => mockPrepare(...args),
+  useSetAvatarMutation: () => ({ mutateAsync: mockSetAvatar }),
+  useRemoveAvatarMutation: () => ({ mutateAsync: mockRemoveAvatar }),
+  useIsChangingAvatar: () => mockChanging,
 }));
 jest.mock("expo-image-picker", () => ({
   requestCameraPermissionsAsync: () => mockRequestCamera(),
@@ -33,7 +31,6 @@ const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
 const heicAsset = { uri: "file://IMG_0001.HEIC", width: 3024, height: 4032, mimeType: "image/heic" };
 const picked = { uri: "file://IMG_0001.HEIC", width: 3024, height: 4032 };
 const square = { originX: 0, originY: 504, width: 3024, height: 3024 };
-const prepared = { uri: "file://avatar.jpg", contentType: "image/jpeg" };
 
 /** Opens the photo menu and presses one of its buttons. */
 const choose = async (hook: { current: ReturnType<typeof useChangeAvatar> }, text: string) => {
@@ -63,7 +60,7 @@ beforeEach(() => {
   mockRequestCamera.mockResolvedValue({ granted: true });
   mockLaunchLibrary.mockResolvedValue({ canceled: false, assets: [heicAsset] });
   mockLaunchCamera.mockResolvedValue({ canceled: false, assets: [heicAsset] });
-  mockPrepare.mockResolvedValue(prepared);
+  mockChanging = false;
   mockSetAvatar.mockResolvedValue({});
   mockRemoveAvatar.mockResolvedValue(undefined);
 });
@@ -79,8 +76,7 @@ test("a HEIC photo from the library is framed in the round crop, then cropped, c
 
   await use(result);
   expect(result.current.avatarCrop.photo).toBeNull();
-  expect(mockPrepare).toHaveBeenCalledWith(picked, square);
-  expect(mockSetAvatar).toHaveBeenCalledWith(prepared);
+  expect(mockSetAvatar).toHaveBeenCalledWith({ photo: picked, crop: square });
   expect(alert).not.toHaveBeenCalled();
 });
 
@@ -97,7 +93,7 @@ test("a photo can be taken with the camera", async () => {
   await choose(result, "Take a photo");
   expect(mockLaunchCamera).toHaveBeenCalled();
   await use(result);
-  expect(mockSetAvatar).toHaveBeenCalledWith(prepared);
+  expect(mockSetAvatar).toHaveBeenCalledWith({ photo: picked, crop: square });
 });
 
 test("stops when permission is denied", async () => {
@@ -119,6 +115,14 @@ test("does nothing when the picker is cancelled", async () => {
   await choose(result, "Choose from Photos");
   expect(result.current.avatarCrop.photo).toBeNull();
   expect(mockSetAvatar).not.toHaveBeenCalled();
+  expect(alert).not.toHaveBeenCalled();
+});
+
+test("a second change can't start while the first, from before the page was left, still runs", async () => {
+  mockChanging = true;
+  const { result } = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
+  expect(result.current.isUpdatingAvatar).toBe(true);
+  await act(async () => result.current.handleChangeAvatar());
   expect(alert).not.toHaveBeenCalled();
 });
 

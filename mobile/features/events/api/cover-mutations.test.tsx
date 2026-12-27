@@ -254,16 +254,25 @@ describe("what is happening to the cover, for a screen opened again meanwhile", 
 describe("whether someone can't open an event any more", () => {
   const down = createApiError("down", { status: 500 });
 
-  test("a loaded Home list without it says so, one still to be loaded again doesn't", async () => {
+  test("Home's list without it says so, also while it waits to be loaded again", async () => {
     const { client, wrapper } = setup();
     const { result } = await renderHook(() => useCantOpenEvent(), { wrapper });
     expect(result.current("event-1", down)).toBe(false);
+    // Leaving forgets the event and loads the list without it.
+    client.removeQueries({ queryKey: eventsKeys.detail("event-1") });
     client.setQueryData(eventsKeys.list("user-1"), []);
     expect(result.current("event-1", down)).toBe(true);
-    // As right after creating an event: the list doesn't have it yet.
+    // As right after a cover change that got no answer.
     await client.invalidateQueries({ queryKey: eventsKeys.all });
-    expect(result.current("event-1", down)).toBe(false);
+    expect(result.current("event-1", createConnectionError(new Error("timeout")))).toBe(true);
     client.removeQueries({ queryKey: eventsKeys.list("user-1") });
+    expect(result.current("event-1", down)).toBe(false);
+  });
+
+  test("a list from before the event was created doesn't", async () => {
+    const { client, wrapper } = setup();
+    client.setQueryData(eventsKeys.list("user-1"), [], { updatedAt: Date.now() - 1000 });
+    const { result } = await renderHook(() => useCantOpenEvent(), { wrapper });
     expect(result.current("event-1", down)).toBe(false);
   });
 

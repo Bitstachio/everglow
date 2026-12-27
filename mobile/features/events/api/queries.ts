@@ -55,17 +55,18 @@ const NO_ACCESS_CODES = new Set(["FORBIDDEN", "NOT_FOUND"]);
 /**
  * Asked when a request about an event failed after its page was left: whether
  * they can't open the event any more. Either the API said so, or they left or
- * deleted it and Home's list has been loaded again without it. A list that
- * still waits to be loaded again doesn't count: it may miss a new event.
+ * deleted it and Home's list doesn't have it. A list from before the event's own
+ * answer doesn't count: it may miss a new event. Leaving forgets that answer.
  */
 export const useCantOpenEvent = () => {
   const queryClient = useQueryClient();
   return (eventId: string, error: unknown) => {
     if (NO_ACCESS_CODES.has(getErrorCode(error) ?? "")) return true;
+    const answeredAt = queryClient.getQueryState(eventsKeys.detail(eventId))?.dataUpdatedAt ?? 0;
     const lists = queryClient
       .getQueryCache()
       .findAll({ queryKey: eventsKeys.all })
-      .filter(({ state }) => state.data && !state.isInvalidated)
+      .filter(({ state }) => state.data && state.dataUpdatedAt >= answeredAt)
       .map(({ state }) => state.data as EventResponseDto[]);
     return lists.length > 0 && !lists.some((events) => events.some(({ id }) => id === eventId));
   };

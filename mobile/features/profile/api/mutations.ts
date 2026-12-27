@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/context/auth-context";
 import {
   blocksControllerUnblock,
@@ -13,7 +13,8 @@ import {
 import { unwrapEnvelope } from "@/lib/api/envelope";
 import { getErrorCode, isConnectionError } from "@/lib/api/errors";
 import { retryOnceOnConflict, uploadImage } from "@/lib/api/upload-image";
-import type { AvatarImage } from "../lib/avatar-image";
+import type { CropRect, PickedImage } from "@/lib/prepare-image";
+import { prepareAvatarImage, type AvatarImage } from "../lib/avatar-image";
 import { profileKeys } from "./keys";
 import type {
   BlockedUserResponseDto,
@@ -109,13 +110,20 @@ const useRefetchUserAfterAvatarError = () => {
   };
 };
 
+const AVATAR_KEY = ["profile", "avatar"] as const;
+
+/** Whether the profile photo is changing, also when that was started before the page was left and opened again. */
+export const useIsChangingAvatar = () => useIsMutating({ mutationKey: AVATAR_KEY }) > 0;
+
+/** Preparing the photo takes a moment for a large one, so it is part of the upload. */
 export const useSetAvatarMutation = () => {
   const { updateUser } = useAuth();
   const queryClient = useQueryClient();
   const refetchUserAfterAvatarError = useRefetchUserAfterAvatarError();
 
-  return useMutation<UserResponseDto, Error, AvatarImage>({
-    mutationFn: uploadAvatar,
+  return useMutation<UserResponseDto, Error, { photo: PickedImage; crop: CropRect }>({
+    mutationKey: AVATAR_KEY,
+    mutationFn: async ({ photo, crop }) => uploadAvatar(await prepareAvatarImage(photo, crop)),
     onSuccess: (user) => {
       updateUser(user);
       queryClient.setQueryData(profileKeys.me(), user);
@@ -130,6 +138,7 @@ export const useRemoveAvatarMutation = () => {
   const refetchUserAfterAvatarError = useRefetchUserAfterAvatarError();
 
   return useMutation<void, Error, void>({
+    mutationKey: AVATAR_KEY,
     mutationFn: async () => {
       await retryOnceOnConflict(() => usersControllerRemoveAvatar({ throwOnError: true }));
     },
