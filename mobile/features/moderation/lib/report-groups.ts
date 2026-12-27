@@ -18,9 +18,8 @@ export type ReportGroup = {
   /** The uploader of the frame, or the person reported. */
   userId: string | null;
   reports: ReportResponseDto[];
-  /** The reason given most, and how many gave it. */
-  reason: ReportReason;
-  reasonCount: number;
+  /** Every reason given and how many gave it, the most given first. */
+  reasons: { reason: ReportReason; count: number }[];
   /** Members no longer see the frame until someone decides. */
   hidden: boolean;
   /** Every report on it is with Everglow: organizers can only look (10.10). */
@@ -45,14 +44,16 @@ export const groupKey = (report: Pick<ReportResponseDto, "id" | "targetType" | "
   return `report:${report.id}`;
 };
 
-const topReason = (reports: ReportResponseDto[]) => {
+const countReasons = (reports: ReportResponseDto[]) => {
   const counts = new Map<ReportReason, number>();
   for (const report of reports) counts.set(report.reason, (counts.get(report.reason) ?? 0) + 1);
   // Ties go to the more serious reason: one that hides at once.
-  return [...counts.entries()].sort(
-    ([a, countA], [b, countB]) =>
-      countB - countA || Number(SEVERE_REASONS.includes(b)) - Number(SEVERE_REASONS.includes(a)),
-  )[0];
+  return [...counts.entries()]
+    .map(([reason, count]) => ({ reason, count }))
+    .sort(
+      (a, b) =>
+        b.count - a.count || Number(SEVERE_REASONS.includes(b.reason)) - Number(SEVERE_REASONS.includes(a.reason)),
+    );
 };
 
 /**
@@ -68,7 +69,6 @@ export const groupOpenReports = (reports: ReportResponseDto[], memberCount: numb
   }
   return [...groups.entries()]
     .map(([key, items]): ReportGroup => {
-      const [reason, reasonCount] = topReason(items);
       const first = items[0];
       const isFrame = first.targetType === "PHOTO";
       return {
@@ -77,8 +77,7 @@ export const groupOpenReports = (reports: ReportResponseDto[], memberCount: numb
         photoId: first.photoId,
         userId: first.reportedUserId,
         reports: items,
-        reason,
-        reasonCount,
+        reasons: countReasons(items),
         hidden:
           isFrame &&
           (items.length >= hideThreshold(memberCount) || items.some((item) => SEVERE_REASONS.includes(item.reason))),

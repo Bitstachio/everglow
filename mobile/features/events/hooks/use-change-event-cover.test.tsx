@@ -11,7 +11,6 @@ const renderCover = (eventId: string, hasCover: boolean) =>
 const mockSetCover = jest.fn();
 const mockRemoveCover = jest.fn();
 const mockPrepare = jest.fn();
-const mockRequestLibrary = jest.fn();
 const mockRequestCamera = jest.fn();
 const mockLaunchLibrary = jest.fn();
 const mockLaunchCamera = jest.fn();
@@ -24,7 +23,6 @@ jest.mock("../lib/cover-image", () => ({
   prepareCoverImage: (...args: unknown[]) => mockPrepare(...args),
 }));
 jest.mock("expo-image-picker", () => ({
-  requestMediaLibraryPermissionsAsync: () => mockRequestLibrary(),
   requestCameraPermissionsAsync: () => mockRequestCamera(),
   launchImageLibraryAsync: (...args: unknown[]) => mockLaunchLibrary(...args),
   launchCameraAsync: (...args: unknown[]) => mockLaunchCamera(...args),
@@ -63,7 +61,6 @@ const useFrame = async (hook: { current: ReturnType<typeof useChangeEventCover> 
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockRequestLibrary.mockResolvedValue({ granted: true });
   mockRequestCamera.mockResolvedValue({ granted: true });
   mockLaunchLibrary.mockResolvedValue({ canceled: false, assets: [heicAsset] });
   mockLaunchCamera.mockResolvedValue({ canceled: false, assets: [heicAsset] });
@@ -86,6 +83,34 @@ test("frames a library photo at 16:9, prepares it and uploads the result", async
   expect(mockPrepare).toHaveBeenCalledWith(picked, frame);
   expect(mockSetCover).toHaveBeenCalledWith(prepared);
   expect(alert).not.toHaveBeenCalled();
+});
+
+test("says it is uploading from the moment the photo is used, and then nothing", async () => {
+  let prepare!: (image: typeof prepared) => void;
+  mockPrepare.mockReturnValue(new Promise((resolve) => (prepare = resolve)));
+  let upload!: () => void;
+  mockSetCover.mockReturnValue(new Promise<void>((resolve) => (upload = resolve)));
+  const { result } = await renderCover("event-1", true);
+  await choose(result, "Choose from Photos");
+  expect(result.current.busy).toBeNull();
+
+  await useFrame(result);
+  expect(result.current.busy).toBe("uploading");
+  await act(async () => prepare(prepared));
+  expect(result.current.busy).toBe("uploading");
+  await act(async () => upload());
+  expect(result.current.busy).toBeNull();
+});
+
+test("says it is removing, and lets go when that fails", async () => {
+  let fail!: (reason: Error) => void;
+  mockRemoveCover.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
+  const { result } = await renderCover("event-1", true);
+  const remove = (await menuButtons(result)).find(({ text }) => text === "Remove the cover");
+  await act(async () => void remove?.onPress?.());
+  expect(result.current.busy).toBe("removing");
+  await act(async () => fail(new Error("Offline")));
+  expect(result.current.busy).toBeNull();
 });
 
 test("uploads nothing when the crop is cancelled", async () => {

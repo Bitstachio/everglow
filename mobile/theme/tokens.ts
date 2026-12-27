@@ -23,7 +23,7 @@ export const colorTokens = {
   line: "#1F1F1F",
   text: "#F4F4F4",
   text2: "#A3A3A3",
-  edge: "#8A8A8A",
+  edge: "#A3A3A3",
   leader: "#F4F4F4",
   onLeader: "#0E0E0E",
   pencil: "#FF4F6D",

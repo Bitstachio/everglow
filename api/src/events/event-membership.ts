@@ -11,6 +11,7 @@ import { SEVERE_REPORT_REASONS } from "src/moderation/moderation.constants";
 import { keepModeratorReports } from "src/moderation/moderator-reports";
 import { EscalatedReport, escalateToPlatform } from "src/moderation/report-escalation";
 import { deleteUploadsInTransaction } from "src/photos/photo-deletion";
+import { lockForTransaction } from "src/prisma/advisory-lock";
 import { type EventInviteAccessLevel } from "./events.invitation";
 
 /**
@@ -57,6 +58,16 @@ export const accessLevelOnJoin = async (
   });
   return restriction ? AccessLevel.VIEWER : invited;
 };
+
+/**
+ * Makes one person's joins to an event and their removals from it take turns,
+ * until the transaction ends. A ban not saved yet can't be read, and neither
+ * can a membership, so without this each could miss the other. It is about one
+ * person: nobody else's join waits. Take it after the event's row, which a
+ * removal must not write from then on: the join waiting here has it locked.
+ */
+export const lockMembership = (tx: Prisma.TransactionClient, eventId: string, userId: string): Promise<void> =>
+  lockForTransaction(tx, `event-membership:${eventId}:${userId}`);
 
 /**
  * Takes the event's and the member's rows in the order a delete of the event
@@ -160,6 +171,7 @@ export const removeMemberInTransaction = async (
 ): Promise<RemovedMember> => {
   const { eventId, userId, removedById, removedByRole, photos, excludePhotoIds = [] } = input;
   await lockEventAndMember(tx, eventId, userId);
+  await lockMembership(tx, eventId, userId);
   const left = await tx.eventAccess.deleteMany({ where: { eventId, userId } });
   const ban = await tx.eventBan.findUnique({ where: { eventId_userId: { eventId, userId } }, select: { id: true } });
   await tx.eventBan.upsert({

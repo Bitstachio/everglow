@@ -94,9 +94,12 @@ export class App {
     // tsx wraps named functions in this helper, which a page doesn't have.
     await page.evaluateOnNewDocument("globalThis.__name = (target) => target;");
     // Chrome underlines words it doesn't know, at a random moment. The app doesn't.
+    // A field with several lines grows with its text on a phone. Chrome needs to be told.
     await page.evaluateOnNewDocument(() => {
       const style = new CSSStyleSheet();
-      style.replaceSync("::spelling-error, ::grammar-error { text-decoration: none }");
+      style.replaceSync(
+        "::spelling-error, ::grammar-error { text-decoration: none } textarea { field-sizing: content }",
+      );
       document.adoptedStyleSheets = [style];
     });
     await page.evaluateOnNewDocument(readFileSync(path.join(__dirname, "clock.js"), "utf8"));

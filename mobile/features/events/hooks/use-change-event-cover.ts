@@ -17,7 +17,8 @@ export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
   const { t } = useTranslation(["event", "common"]);
   const setCoverMutation = useSetEventCoverMutation(eventId);
   const removeCoverMutation = useRemoveEventCoverMutation(eventId);
-  const [isPreparing, setIsPreparing] = useState(false);
+  // An upload includes preparing the photo, which takes a moment for a large one.
+  const [busy, setBusy] = useState<"uploading" | "removing" | null>(null);
   // The photo being framed in the cover crop.
   const [picked, setPicked] = useState<PickedImage | null>(null);
   const picker = usePickPhoto();
@@ -25,8 +26,6 @@ export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
   const isMounted = useIsMounted();
   // A 429 says how long to wait; asking again before then only extends the wait.
   const rateLimitedUntil = useRef(0);
-
-  const isUpdatingCover = isPreparing || setCoverMutation.isPending || removeCoverMutation.isPending;
 
   const showRateLimited = () => {
     const seconds = Math.max(1, Math.ceil((rateLimitedUntil.current - Date.now()) / 1000));
@@ -38,13 +37,14 @@ export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
     );
   };
 
-  const run = async (title: string, action: () => Promise<void>) => {
+  const run = async (what: "uploading" | "removing", title: string, action: () => Promise<void>) => {
     if (inFlight.current) return;
     if (Date.now() < rateLimitedUntil.current) {
       showRateLimited();
       return;
     }
     inFlight.current = true;
+    setBusy(what);
 
     try {
       await action();
@@ -62,7 +62,7 @@ export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
         Alert.alert(title, getErrorMessage(error, t("common:actions.tryAgain")));
       }
     }
-    setIsPreparing(false);
+    setBusy(null);
     inFlight.current = false;
   };
 
@@ -81,19 +81,18 @@ export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
   };
 
   const upload = (photo: PickedImage, crop: CropRect) =>
-    run(t("settings.editCover.updateFailed"), async () => {
-      setIsPreparing(true);
+    run("uploading", t("settings.editCover.updateFailed"), async () => {
       const image = await prepareCoverImage(photo, crop);
       await setCoverMutation.mutateAsync(image);
     });
 
   const removeCover = () =>
-    run(t("settings.editCover.removeFailed"), async () => {
+    run("removing", t("settings.editCover.removeFailed"), async () => {
       await removeCoverMutation.mutateAsync();
     });
 
   const handleChangeCover = () => {
-    if (isUpdatingCover) return;
+    if (busy) return;
     picker.openMenu({
       title: t("settings.editCover.menuTitle"),
       onPick: (source) => void pickFrom(source),
@@ -102,7 +101,7 @@ export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
   };
 
   return {
-    isUpdatingCover,
+    busy,
     handleChangeCover,
     coverCrop: {
       photo: picked,

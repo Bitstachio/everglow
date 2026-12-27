@@ -1,4 +1,5 @@
 import { render, screen, userEvent } from "@testing-library/react-native";
+import { View } from "react-native";
 import { IndexRow } from "./index-row";
 
 test("a row that opens somewhere is a button named with its value", async () => {
@@ -6,18 +7,28 @@ test("a row that opens somewhere is a button named with its value", async () => 
   await render(<IndexRow label="Username" value="@ada" onPress={onPress} />);
   await userEvent.setup().press(screen.getByRole("button", { name: "Username, @ada" }));
   expect(onPress).toHaveBeenCalledTimes(1);
-  expect(screen.getByText("@ada ›")).toBeOnTheScreen();
+  expect(screen.getByText("@ada")).toBeOnTheScreen();
+  expect(screen.getByText("›")).toBeOnTheScreen();
 });
 
 test("a row without an action only shows its value", async () => {
   await render(<IndexRow label="Email" value="ada@example.com" />);
   expect(screen.queryByRole("button")).not.toBeOnTheScreen();
   expect(screen.getByLabelText("Email, ada@example.com")).toBeOnTheScreen();
+  // Nothing opens to read the rest, so it is never cut.
+  expect(screen.getByText("ada@example.com")).not.toHaveProp("numberOfLines");
+
+  await screen.rerender(<IndexRow label="Email" value="ada@example.com" preserveCase />);
+  expect(screen.getByText("ada@example.com")).not.toHaveProp("numberOfLines");
 });
 
-test("preserveCase keeps the value's written case", async () => {
-  await render(<IndexRow label="Email" value="ada@example.com" preserveCase />);
-  expect(screen.getByText("ada@example.com")).toHaveProp("className", expect.not.stringContaining("uppercase"));
+test("someone's own words are body text as written, on one line, with the arrow apart so it is never cut off", async () => {
+  await render(<IndexRow label="Description" value="Bring a jacket" preserveCase onPress={jest.fn()} />);
+  const words = screen.getByText("Bring a jacket");
+  expect(words).toHaveProp("className", expect.stringContaining("font-sans text-body"));
+  expect(words).toHaveProp("className", expect.not.stringContaining("uppercase"));
+  expect(words).toHaveProp("numberOfLines", 1);
+  expect(screen.getByText("›")).toHaveProp("className", expect.stringContaining("shrink-0"));
 });
 
 test("counts stay edge-print uppercase by default", async () => {
@@ -43,30 +54,56 @@ test("an action done on the spot has no arrow", async () => {
 test("a long value truncates and keeps the label whole", async () => {
   await render(
     <IndexRow
-      label="Note for guests"
+      label="Description"
       value="Bring a jacket! This is a very long text and it keeps going"
       onPress={jest.fn()}
     />,
   );
-  expect(screen.getByText("Note for guests")).toHaveProp("numberOfLines", 1);
-  expect(screen.getByText("Note for guests")).toHaveProp("className", expect.stringContaining("shrink-0"));
+  expect(screen.getByText("Description")).toHaveProp("numberOfLines", 1);
+  expect(screen.getByText("Description")).toHaveProp("className", expect.stringContaining("shrink-0"));
   expect(screen.getByText(/Bring a jacket!/)).toHaveProp("className", expect.stringContaining("flex-1"));
-});
-
-test("a row named by a roll's title shortens the title and leaves its state whole", async () => {
-  await render(
-    <IndexRow truncate="label" label="Leo’s first birthday at the lake house" value="Deleted · no one else on it" />,
-  );
-  expect(screen.getByText("Leo’s first birthday at the lake house")).toHaveProp("numberOfLines", 1);
-  expect(screen.getByText("Leo’s first birthday at the lake house")).toHaveProp(
-    "className",
-    expect.stringContaining("flex-1"),
-  );
-  expect(screen.getByText("Deleted · no one else on it")).toHaveProp("className", expect.stringContaining("shrink"));
 });
 
 test("a row that can't be used yet reads as disabled, with the reason as its value", async () => {
   await render(<IndexRow muted disabled label="Delete the event" value="After it closes" />);
   expect(screen.getByLabelText("Delete the event, After it closes")).toBeDisabled();
   expect(screen.queryByRole("button")).toBeNull();
+});
+
+test("the value is as bright as its label, except in a dimmed row", async () => {
+  await render(<IndexRow label="Email" value="ada@example.com" />);
+  expect(screen.getByText("ada@example.com")).toHaveProp("className", expect.stringContaining("text-text"));
+  await render(<IndexRow muted label="Delete account" value="After it closes" />);
+  expect(screen.getByText("After it closes")).toHaveProp("className", expect.stringContaining("text-edge "));
+});
+
+test("a row that can't be undone is red", async () => {
+  await render(<IndexRow danger label="Delete account" onPress={jest.fn()} />);
+  expect(screen.getByText("Delete account")).toHaveProp("className", expect.stringContaining("text-pencil"));
+  expect(screen.getByText("›")).toHaveProp("className", expect.stringContaining("text-pencil"));
+});
+
+test("a row without a value lets its label span the full width", async () => {
+  await render(<IndexRow label="Blocked people" onPress={jest.fn()} />);
+  const label = screen.getByText("Blocked people");
+  expect(label).toHaveProp("className", expect.stringContaining("min-w-0 flex-1"));
+  expect(label).toHaveProp("className", expect.not.stringContaining("max-w-[50%]"));
+  expect(screen.getByText("›")).toHaveProp("className", expect.stringContaining("shrink-0"));
+  expect(screen.getByText("›")).toHaveProp("className", expect.not.stringContaining("flex-1"));
+});
+
+test("an action row without a value lets its label span the full width", async () => {
+  await render(<IndexRow action label="Sign out" onPress={jest.fn()} />);
+  const label = screen.getByText("Sign out");
+  expect(label).toHaveProp("className", expect.stringContaining("min-w-0 flex-1"));
+  expect(label).toHaveProp("className", expect.not.stringContaining("max-w-[50%]"));
+});
+
+test("a row with a value or picture caps the label at half width when truncating the value", async () => {
+  await render(<IndexRow label="Description" value="Bring a jacket" onPress={jest.fn()} />);
+  expect(screen.getByText("Description")).toHaveProp("className", expect.stringContaining("max-w-[50%] shrink-0"));
+
+  await render(<IndexRow label="Who was there" picture={<View testID="faces" />} onPress={jest.fn()} />);
+  expect(screen.getByText("Who was there")).toHaveProp("className", expect.stringContaining("max-w-[50%] shrink-0"));
+  expect(screen.getByText("›")).toHaveProp("className", expect.stringContaining("shrink-0"));
 });

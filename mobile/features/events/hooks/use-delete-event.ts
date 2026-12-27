@@ -6,12 +6,18 @@ import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDeleteEventMutation } from "../api/mutations";
 import { formatEventDay } from "../lib/event-clock";
-import { closedOn } from "../lib/invite-status";
+import { closedOn, neverOpened } from "../lib/invite-status";
 import type { EventResponseDto } from "../types";
 
 type DeleteEventOptions = {
   /** The roll is gone: put the slip away. Home follows once it has (`leaveIfDeleted`). */
   onDeleted: () => void;
+};
+
+/** What goes. The photos go within an hour of closing, so an event deleted right after that may still have them. */
+const bodyKey = (event: EventResponseDto) => {
+  if (neverOpened(event)) return "settings.deleteEvent.bodyNeverOpened";
+  return Number(event.usage.storageBytes) > 0 ? "settings.deleteEvent.bodyPhotosLeft" : "settings.deleteEvent.body";
 };
 
 /**
@@ -65,8 +71,7 @@ export const useDeleteEvent = (event: EventResponseDto | null, { onDeleted }: De
       edge: event
         ? t("settings.deleteEvent.edge", { date: formatEventDay(event, closedOn(event)), count: event.usage.members })
         : "",
-      body: t("settings.deleteEvent.body", { count: event?.usage.members ?? 0 }),
-      confirmLabel: t("settings.deleteEvent.confirm", { title: event?.title ?? "" }),
+      body: event ? t(bodyKey(event), { count: event.usage.members }) : "",
       error,
       isDeleting: mutation.isPending,
       onConfirm,

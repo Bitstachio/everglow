@@ -2,7 +2,7 @@ import { formatDate } from "@/lib/format-date";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Keyboard } from "react-native";
-import { eventDay, galleryWindow } from "../lib/new-event";
+import { eventDay } from "../lib/new-event";
 import { DatePickerSheet } from "./date-picker-sheet";
 import { WhenField } from "./when-field";
 
@@ -10,25 +10,20 @@ type WhenPickerProps = {
   date: Date;
   /** The last day the API allows. */
   latest: Date;
-  /** How long the gallery stays open, shaded in the calendar. */
-  galleryWindowDays: number | null;
   disabled?: boolean;
   onChange: (date: Date) => void;
 };
 
-/**
- * When a new event happens: the day, and the calendar that changes it. The
- * field follows each tap while the calendar is open, without the rest of the
- * form rendering again.
- */
-export const WhenPicker = ({ date, latest, galleryWindowDays, disabled, onChange }: WhenPickerProps) => {
+/** How long the tapped day is seen in white before the calendar leaves. */
+const SEEN_MS = 150;
+
+/** When a new event starts: the day, and the calendar that changes it with one tap. */
+export const WhenPicker = ({ date, latest, disabled, onChange }: WhenPickerProps) => {
   const { t } = useTranslation("create");
   const [visible, setVisible] = useState(false);
-  const [picked, setPicked] = useState(date);
 
-  const shown = visible ? picked : date;
-  const kind = eventDay(shown);
-  const when = kind === "date" ? formatDate(shown) : t(`label.days.${kind}`);
+  const kind = eventDay(date);
+  const when = kind === "date" ? formatDate(date) : t(`label.days.${kind}`);
 
   return (
     <>
@@ -40,7 +35,6 @@ export const WhenPicker = ({ date, latest, galleryWindowDays, disabled, onChange
         disabled={disabled}
         onPress={() => {
           Keyboard.dismiss();
-          setPicked(date);
           setVisible(true);
         }}
       />
@@ -50,12 +44,9 @@ export const WhenPicker = ({ date, latest, galleryWindowDays, disabled, onChange
         edge={t("when.edge")}
         day={date}
         latest={latest}
-        windowFor={(day) => galleryWindow(day, galleryWindowDays)}
-        onPick={setPicked}
-        setLabel={(day) => t("when.set", { day })}
         onSet={(day) => {
           onChange(day);
-          setVisible(false);
+          setTimeout(() => setVisible(false), SEEN_MS);
         }}
       />
     </>

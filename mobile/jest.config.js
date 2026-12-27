@@ -3,6 +3,7 @@ const coverage = require("./jest.coverage");
 /** @type {import('jest').Config} */
 module.exports = {
   preset: "jest-expo",
+  setupFilesAfterEnv: ["<rootDir>/testing/jest-setup.ts"],
   ...coverage("unit"),
   testMatch: ["**/*.(test|spec).(ts|tsx|js|jsx)"],
   testPathIgnorePatterns: ["\\.integration\\.(test|spec)\\.(ts|tsx|js|jsx)$"],

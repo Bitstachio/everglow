@@ -69,7 +69,7 @@ To change the Maestro version, set `MAESTRO_VERSION` and `MAESTRO_SHA256` togeth
 
 ## Artifacts and secrets
 
-Artifacts upload `.maestro/results/` (including failures) and are kept for 7 days. The repository is public, so its workflow artifacts are too. Maestro writes every `-e` value into `commands.json`, including `E2E_PASSWORD`, so the workflow runs `pnpm exec tsx scripts/scrub-maestro-results.ts` first. It replaces the password with `***` in text files, deletes any binary file that holds it, and fails the step if the password is still present. The upload is skipped when the scrub step fails. Pass any new secret you add as a Maestro `-e` value to that step too.
+Artifacts upload `.maestro/results/` (including failures) and are kept for 7 days. The repository is public, so its workflow artifacts are too. Maestro writes every `-e` value into `commands.json`, including `E2E_EMAIL` and `E2E_PASSWORD`, so the workflow runs `pnpm exec tsx scripts/scrub-maestro-results.ts` first. It replaces both values with `***` in text files, deletes any binary file that holds either value, and fails the step if either value is still present. The upload is skipped when the scrub step fails. Pass any new secret you add as a Maestro `-e` value to that step too.
 
 ## Fail fast
 

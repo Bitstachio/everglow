@@ -8,6 +8,7 @@ import { Display, Wordmark } from "@/components/ui/display";
 import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
 import { DurationOption } from "@/components/ui/duration-option";
 import { FilmGrain } from "@/components/ui/film-grain";
+import { FilterButton } from "@/components/ui/filter-button";
 import { PhotoCounter } from "@/components/ui/photo-counter";
 import { GreasePencil } from "@/components/ui/grease-pencil";
 import { IconButton } from "@/components/ui/icon-button";
@@ -26,7 +27,7 @@ import { colorTokens } from "@/theme/tokens";
 import { OnboardingDraftProvider } from "@/features/profile/onboarding-draft";
 import OnboardingDetailsScreen from "@/features/profile/screens/onboarding-details-screen";
 import { Redirect, useLocalSearchParams } from "expo-router";
-import { CaretLeft, DotsThree, QrCode } from "phosphor-react-native";
+import { CaretLeft, CheckCircle, DotsThree, QrCode } from "phosphor-react-native";
 import { type ReactNode } from "react";
 import { ScrollView, Text, View } from "react-native";
 
@@ -141,6 +142,16 @@ const DesignKitScreen = () => {
             <IconButton accessibilityLabel="More">
               <AppIcon icon={DotsThree} size="sm" color={text} />
             </IconButton>
+            <IconButton dot accessibilityLabel="More, 1 to check">
+              <AppIcon icon={DotsThree} size="sm" color={text} />
+            </IconButton>
+          </View>
+          <View className="flex-row items-center gap-2">
+            <IconButton shape="box" accessibilityLabel="Select">
+              <AppIcon icon={CheckCircle} size="xs" color={text} />
+            </IconButton>
+            <FilterButton label="On" accessibilityLabel="Filter" onPress={() => {}} />
+            <FilterButton active label="On" accessibilityLabel="Filter" onPress={() => {}} />
           </View>
         </Section>
 
@@ -172,18 +183,10 @@ const DesignKitScreen = () => {
             ))}
           </View>
           <View className="flex-row gap-2">
-            {(
-              [
-                [3, "Weekend"],
-                [7, "A week"],
-                [14, "Two weeks"],
-                [30, "A month"],
-              ] as const
-            ).map(([days, name]) => (
+            {[3, 7, 14, 30].map((days) => (
               <DurationOption
                 key={days}
                 days={days}
-                name={name}
                 label="days"
                 selected={days === 7}
                 accessibilityLabel={`${days} days`}
@@ -206,8 +209,8 @@ const DesignKitScreen = () => {
               fields={[
                 { label: "Event", value: "Sam & Jo’s wedding" },
                 { label: "From", value: "Maya Chen" },
-                { label: "Start", value: "Sun, 18 Oct" },
-                { label: "End", value: "Tue, 17 Nov" },
+                { label: "Date", value: "Sun, 18 Oct" },
+                { label: "Photos until", value: "Tue, 17 Nov" },
               ]}
               options={[
                 { label: "Participant", checked: true },
@@ -235,7 +238,7 @@ const DesignKitScreen = () => {
 
         <Section title="Card" only={only}>
           <ProfileCard
-            title="Profile · joined Oct 2026"
+            title="Joined Oct 2026"
             photoUri={photo(40)}
             fields={[
               { label: "Name", value: "Maya Chen", showEdit: true },
@@ -265,7 +268,7 @@ const DesignKitScreen = () => {
             />
           </View>
           <View accessibilityRole="radiogroup">
-            <OptionRow title="Keep her photos" description="They stay in the event, signed by Leila." selected />
+            <OptionRow title="Keep her photos" description="Everyone keeps them until the event closes." selected />
             <OptionRow title="Delete them too" description="All 31 are removed for everyone." selected={false} />
           </View>
         </Section>
@@ -276,10 +279,13 @@ const DesignKitScreen = () => {
               edge="Photo 144 · by Leila"
               title="Delete it for everyone?"
               body="Leila and everyone in the event stop seeing it. This can’t be undone."
-            >
-              <Button title="Delete photo 144" variant="danger" />
-              <Button title="Keep it" variant="secondary" />
-            </DialogCard>
+              actions={
+                <>
+                  <Button title="Delete photo 144" variant="danger" />
+                  <Button title="Keep it" variant="secondary" />
+                </>
+              }
+            />
           </View>
         </Section>
 

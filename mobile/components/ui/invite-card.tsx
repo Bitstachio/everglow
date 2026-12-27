@@ -1,12 +1,13 @@
 import { colorTokens } from "@/theme/tokens";
-import { useState, type ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { GreasePencil } from "./grease-pencil";
 import { PaperBox, PaperField } from "./lab-paper";
 import { PencilNote } from "./pencil-note";
 
-type InviteField = { label: string; value?: ReactNode };
+type InviteField = ComponentProps<typeof PaperField>;
+
 /** A printed box. With `onPress` it's a radio button: tapping it ticks that box. */
 type InviteOption = { label: string; checked: boolean; onPress?: () => void };
 
@@ -72,7 +73,7 @@ export const InviteCard = ({
         {/* One summary for what's written in; the boxes stay separate so they can be tapped. */}
         <View accessible accessibilityLabel={accessibilityLabel} className="pt-1">
           {fields.map((field) => (
-            <PaperField key={field.label} label={field.label} value={field.value} />
+            <PaperField key={field.label} {...field} />
           ))}
         </View>
         {options?.length ? (
@@ -119,7 +120,7 @@ export const InviteCard = ({
             </PencilNote>
           </View>
         ) : null}
-        {code ? <View className="items-center pb-2 pt-6">{code}</View> : null}
+        {code ? <View className="items-center pb-2 pt-2">{code}</View> : null}
         {action ? <View className="items-center pt-5">{action}</View> : null}
       </View>
       {stampInMiddle ? (

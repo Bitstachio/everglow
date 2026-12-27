@@ -1017,9 +1017,9 @@ describe("EventsService", () => {
       expect((failure as ApiException).getResponse()).toMatchObject({ code: "EVENT_MEMBER_LIMIT_REACHED" });
       // Everyone but the joiner, who may already be in through another request.
       expect(prisma.eventAccess.count).toHaveBeenCalledWith({ where: { eventId, userId: { not: callerId } } });
-      // The lock, and then the count of the refusal, for this event.
-      expect(prisma.$executeRaw).toHaveBeenCalledTimes(2);
-      expect(prisma.$executeRaw.mock.calls[1]).toEqual(expect.arrayContaining(["EVENT_MEMBERS", eventId]));
+      // The locks on the membership and the places, and then the count of the refusal, for this event.
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(3);
+      expect(prisma.$executeRaw.mock.calls[2]).toEqual(expect.arrayContaining(["EVENT_MEMBERS", eventId]));
       expect(prisma.eventAccess.create).not.toHaveBeenCalled();
     });
 
