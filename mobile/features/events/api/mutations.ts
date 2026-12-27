@@ -150,6 +150,10 @@ export const useDeactivateEventMutation = () => {
     onSuccess: async (_data, eventId) => {
       await invalidateEventCaches(queryClient, eventId);
     },
+    // It may have ended without the answer.
+    onError: (error, eventId) => {
+      if (isConnectionError(error)) void invalidateEventCaches(queryClient, eventId);
+    },
   });
 };
 
