@@ -187,6 +187,80 @@ describe("the days stay in place", () => {
   });
 });
 
+describe("the sheet opens at the same height, whatever is measured first", () => {
+  type Part = "surface" | "body" | "content";
+  const ORDERS: Part[][] = [
+    ["surface", "body", "content"],
+    ["surface", "content", "body"],
+    ["body", "surface", "content"],
+    ["body", "content", "surface"],
+    ["content", "surface", "body"],
+    ["content", "body", "surface"],
+  ];
+  /** What the title and the button take, and how tall the sheet is with all of its content in view. */
+  const AROUND = 160;
+  const WHOLE = 554;
+
+  const styleOf = (id: string) =>
+    Object.assign({}, ...[screen.getByTestId(id).props.style].flat(Infinity)) as {
+      height?: number;
+      marginTop?: number;
+    };
+  const measure = {
+    // Called directly: fireEvent skips a view that takes drags.
+    surface: (height: number) =>
+      act(async () => screen.getByTestId("sheet-surface").props.onLayout({ nativeEvent: { layout: { height } } })),
+    body: (height: number) =>
+      fireEvent(screen.getByTestId("sheet-body"), "layout", { nativeEvent: { layout: { height } } }),
+    content: (height: number) => fireEvent(screen.getByTestId("sheet-body"), "contentSizeChange", 328, height),
+  };
+
+  /** Lays the sheet out as a phone does, at most `max` tall, until nothing changes. Every height it had. */
+  const settle = async (max: number, order: Part[]) => {
+    const heights: number[] = [];
+    let last: Partial<Record<Part, number>> = {};
+    for (let pass = 0; pass < 8; pass++) {
+      const content = WHOLE - AROUND + (styleOf("date-picker-note").marginTop ?? 0);
+      const surface = styleOf("sheet-surface").height ?? Math.min(max, content + AROUND);
+      const now = { surface, body: surface - AROUND, content };
+      const changed = order.filter((part) => now[part] !== last[part]);
+      if (changed.length === 0) return heights;
+      for (const part of changed) await measure[part](now[part]);
+      heights.push(surface);
+      last = now;
+    }
+    throw new Error(`The sheet never comes to rest: ${heights.join(", ")}`);
+  };
+  const open = () => renderSheet({ noteFor: () => <Text>Photos kept</Text> });
+
+  test.each(ORDERS)("on a small screen it stays as tall as it may be: %s, %s, %s", async (...order) => {
+    await open();
+    expect(new Set(await settle(533, order))).toEqual(new Set([533]));
+    expect(styleOf("date-picker-note").marginTop).toBe(-50);
+  });
+
+  test.each(ORDERS)("with room for everything, the note stays in its place: %s, %s, %s", async (...order) => {
+    await open();
+    expect(await settle(700, order)).toEqual([WHOLE]);
+    expect(styleOf("date-picker-note").marginTop).toBe(0);
+  });
+
+  test.each(ORDERS)("the same when it is opened again: %s, %s, %s", async (...order) => {
+    const { show } = await open();
+    await settle(533, order);
+    const { onLayout } = screen.getByTestId("sheet-surface").props;
+
+    await show(false);
+    await act(async () => jest.runOnlyPendingTimers());
+    // iOS measures the emptied sheet once more before it is gone.
+    await act(async () => onLayout({ nativeEvent: { layout: { height: AROUND } } }));
+    await show(true);
+
+    expect(new Set(await settle(533, order))).toEqual(new Set([533]));
+    expect(styleOf("date-picker-note").marginTop).toBe(-50);
+  });
+});
+
 test("without a button, the first tap on a day lights it and hands it over, and a second tap does nothing", async () => {
   const { onSet } = await renderSheet({ setsOnTap: true });
   expect(screen.queryByTestId("date-picker-set")).toBeNull();

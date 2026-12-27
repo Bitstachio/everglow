@@ -71,10 +71,13 @@ export const BottomSheetShell = ({
   }, [visible]);
 
   const [scrolled, setScrolled] = useState(0);
-  const surfaceHeight = useRef(0);
+  // Each is measured on its own, in any order. 0 until this opening has measured it.
+  const [surfaceHeight, setSurfaceHeight] = useState(0);
+  const [bodyHeight, setBodyHeight] = useState(0);
+  const [contentHeight, setContentHeight] = useState(0);
   /** Once the content asked for it, the height the sheet keeps. */
   const [keptHeight, setKeptHeight] = useState<number | null>(null);
-  const keepHeight = useCallback(() => setKeptHeight((kept) => kept ?? (surfaceHeight.current || null)), []);
+  const keepHeight = useCallback(() => setKeptHeight((kept) => kept ?? (surfaceHeight || null)), [surfaceHeight]);
 
   // The nested step and the one before it each start at their top, however far the other was scrolled.
   // A closing sheet keeps the step it shows.
@@ -96,6 +99,12 @@ export const BottomSheetShell = ({
       !Object.is(retained.footer, footer))
   ) {
     setRetained({ children, header, footer });
+    // Opened anew. Not when it has closed: an emptied sheet can still be measured once after that.
+    if (retained === EMPTY_CONTENT) {
+      setSurfaceHeight(0);
+      setBodyHeight(0);
+      setContentHeight(0);
+    }
   } else if (!visible && !presented && retained !== EMPTY_CONTENT) {
     setRetained(EMPTY_CONTENT);
     setScrolled(0);
@@ -108,12 +117,12 @@ export const BottomSheetShell = ({
   const shownFooter = (visible ? footer : retained.footer) ?? ownButtons;
 
   // Content taller than the sheet may be scrolls, and then a drag on it can't also move the sheet.
-  const [bodyHeight, setBodyHeight] = useState(0);
-  const [contentHeight, setContentHeight] = useState(0);
+  // Until both are known nothing counts as out of view, or content would make room before there is a height to keep.
+  const isMeasured = surfaceHeight > 0 && bodyHeight > 0;
   // The same object until something changes: content that reads it and puts buttons in the footer would go round forever.
   const room = useMemo(
-    () => ({ height: bodyHeight, overflow: contentHeight - bodyHeight, keepHeight }),
-    [bodyHeight, contentHeight, keepHeight],
+    () => ({ height: bodyHeight, overflow: isMeasured ? contentHeight - bodyHeight : 0, keepHeight }),
+    [bodyHeight, contentHeight, isMeasured, keepHeight],
   );
   const scrolls = contentHeight > bodyHeight + 1;
   const hasMoreBelow = scrolls && scrolled + bodyHeight < contentHeight - 1;
@@ -171,9 +180,7 @@ export const BottomSheetShell = ({
           <View
             testID="sheet-surface"
             pointerEvents={waitsToSettle && !atRest ? "box-only" : "auto"}
-            onLayout={({ nativeEvent }) => {
-              surfaceHeight.current = nativeEvent.layout.height;
-            }}
+            onLayout={({ nativeEvent }) => setSurfaceHeight(nativeEvent.layout.height)}
             {...(bodyDrags ? panHandlers : undefined)}
             className="shrink rounded-t-3xl bg-sheet"
             style={{ paddingBottom: 24 + insets.bottom, height: keptHeight ?? undefined }}
