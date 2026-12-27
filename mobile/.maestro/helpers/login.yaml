@@ -4,59 +4,78 @@
 # Passwords if inputText fails on the password field.
 appId: ${APP_ID}
 ---
-- extendedWaitUntil:
-    visible:
-      id: "login-submit"
-    timeout: 30000
-- tapOn:
-    id: "login-submit"
-# iOS ASWebAuthenticationSession: “app Wants to Use auth0…”. On a busy runner it can
-# take longer than an optional tap waits, so wait for it or for what comes after it.
-# Dots in the last text: a timeout prints this line, and with spaces it would read as
-# the app's sign-in error, which gets no second try (maestro-failure-class.ts).
-- extendedWaitUntil:
-    visible: ".*Wants to Use.*|Email address|Accept|Couldn.t.sign.in"
-    timeout: 60000
-- runFlow:
-    when:
-      visible: ".*Wants to Use.*"
+# Android's Chrome sometimes shows a page but never gives its texts to Maestro, and only
+# opening the page again helps. So a try that gets stuck starts again from the app, up to
+# the password; the password itself is sent once.
+- retry:
+    maxRetries: 2
     commands:
-      - tapOn: "Continue"
-# Fail fast when the app shows its sign-in error (for example a Keychain
-# OSStatus) instead of opening Auth0. "." matches either apostrophe.
-- assertNotVisible: "Couldn.t sign in"
-# Auth0 shows one of two pages. A fresh simulator gets the login form. A retry on
-# the same simulator gets the "Authorize App" consent page instead: the Auth0 web
-# session from the earlier attempt lives in the system web view's cookies, which
-# clearState and clearKeychain do not remove, so Universal Login skips the form.
-- extendedWaitUntil:
-    visible: "Email address|Accept"
-    timeout: 120000
+      # On a second try the browser page is still open over the app.
+      - runFlow:
+          when:
+            notVisible:
+              id: "login-submit"
+          commands:
+            - launchApp:
+                clearState: false
+      - extendedWaitUntil:
+          visible:
+            id: "login-submit"
+          timeout: 30000
+      - tapOn:
+          id: "login-submit"
+      # iOS ASWebAuthenticationSession: “app Wants to Use auth0…”. On a busy runner it can
+      # take longer than an optional tap waits, so wait for it or for what comes after it.
+      # Dots in the last text: a timeout prints this line, and with spaces it would read as
+      # the app's sign-in error, which gets no second run (maestro-failure-class.ts).
+      # [ *]*: Android reads the mark of a required field with its label, as "Email address ".
+      - extendedWaitUntil:
+          visible: ".*Wants to Use.*|Email address[ *]*|Accept|Couldn.t.sign.in"
+          timeout: 60000
+      - runFlow:
+          when:
+            visible: ".*Wants to Use.*"
+          commands:
+            - tapOn: "Continue"
+      # Say so when the app shows its sign-in error (for example a Keychain OSStatus)
+      # instead of opening Auth0. "." matches either apostrophe.
+      - assertNotVisible: "Couldn.t sign in"
+      # Auth0 shows one of two pages. A fresh simulator gets the login form. A retry on
+      # the same simulator gets the "Authorize App" consent page instead: the Auth0 web
+      # session from the earlier attempt lives in the system web view's cookies, which
+      # clearState and clearKeychain do not remove, so Universal Login skips the form.
+      - extendedWaitUntil:
+          visible: "Email address[ *]*|Accept"
+          timeout: 120000
+      # Auth0 asks for the email first and shows the password on a second page (staging,
+      # identifier_first in infra/auth0), or shows both on one page. Send the email only when
+      # there is no password field yet: on one page, sending early shows "Password is required",
+      # and (?i)password then matches that error text. Enter, not a tap on Continue: the iPhone
+      # keyboard can cover that button.
+      - runFlow:
+          when:
+            visible: "Email address[ *]*"
+          commands:
+            - tapOn: "Email address[ *]*"
+            - inputText: ${E2E_EMAIL}
+            - runFlow:
+                when:
+                  notVisible: "Password[ *]*"
+                commands:
+                  - pressKey: Enter
+            - extendedWaitUntil:
+                visible: "Password[ *]*"
+                timeout: 30000
 - runFlow:
     when:
       visible: "Accept"
     commands:
       - tapOn: "Accept"
-# Auth0 asks for the email first and shows the password on a second page (staging,
-# identifier_first in infra/auth0), or shows both on one page. Send the email only when
-# there is no password field yet: on one page, sending early shows "Password is required",
-# and (?i)password then matches that error text. Enter, not a tap on Continue: the iPhone
-# keyboard can cover that button.
 - runFlow:
     when:
-      visible: "Email address"
+      visible: "Password[ *]*"
     commands:
-      - tapOn: "Email address"
-      - inputText: ${E2E_EMAIL}
-      - runFlow:
-          when:
-            notVisible: "Password"
-          commands:
-            - pressKey: Enter
-      - extendedWaitUntil:
-          visible: "Password"
-          timeout: 30000
-      - tapOn: "Password"
+      - tapOn: "Password[ *]*"
       - inputText: ${E2E_PASSWORD}
       - pressKey: Enter
 # iOS sometimes offers to save the password, and its sheet covers the app. It can
