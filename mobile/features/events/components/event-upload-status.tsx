@@ -6,7 +6,7 @@ import { UploadStatusLine } from "./upload-status-line";
 
 type EventUploadStatusProps = {
   queue: UploadSummary;
-  /** Without a connection, what waits in the queue waits for that, not its turn. */
+  /** No network: what waits, or didn't take, says so. */
   offline: boolean;
   /** How far above the foot of the page it sits. */
   bottom: number;
@@ -39,7 +39,7 @@ export const EventUploadStatus = ({ queue, offline, bottom, onOpen }: EventUploa
     if (queue.retryable > 0) {
       return {
         text:
-          queue.offline === queue.retryable
+          offline && queue.lostConnection === queue.retryable
             ? t("queue.line.offline", { count: queue.retryable })
             : t("queue.line.didntTake", { count: queue.retryable }),
         action: open,

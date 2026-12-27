@@ -152,6 +152,8 @@ The dashboard also runs without this. It then has no Work section, and you can c
    | Advanced → [Skew Protection](https://vercel.com/docs/skew-protection), on Pro only                                                                                                              | On, with a Maximum Age of 30 days                                                        | A page that is open during a deploy goes on with the version it came from. The 12 hours it starts with count from when a version was built, and ours are often older than that when the next one replaces them |
    | Security → Git Fork Protection                                                                                                                                                                  | On, as it is                                                                             | Anyone can open a pull request here                                                                                                                                                                            |
 
+   **Deployments are paused for now:** `"deploymentEnabled": false` in [`vercel.json`](../vercel.json) stops Vercel from starting one for any push, `main` too. What is online stays online. To turn them on again for `main` only, replace `false` with `{ "**": false, "main": true }`. The Ignored Build Step alone isn't enough: a build it cancels [still counts](https://vercel.com/docs/project-configuration/project-settings#ignored-build-step) towards [the daily limit](https://vercel.com/docs/limits), 100 on Hobby, and this repository can push more often than that in a day.
+
    Leave Attack Mode and other bot challenges under Firewall off, unless you are under attack: an AI agent can't pass one.
 
    Did you change the region? It counts from the next deployment. Redeploy: Deployments → … → [Redeploy](https://vercel.com/docs/deployments/managing-deployments#redeploy-a-project), then promote it (part 7).
@@ -225,7 +227,9 @@ When something doesn't work:
 
 ### Every later deploy
 
-A merge to `main` builds a new version and leaves the old one online. So:
+While deployments are paused (part 4, step 6), a merge builds nothing: turn them on for `main` first.
+
+A merge to `main` then builds a new version and leaves the old one online. So:
 
 1. **If `lib/api/generated/` changed,** check that the API is new enough (part 1, step 2). Deploy the API first.
 2. **If `prisma/migrations/` has something new,** run part 5 again. `migrate status` tells you. Do it before the next step: new code may need the new tables. The old version keeps running on the new tables until every page that came from it is reloaded, so a migration may add things, but may only remove what no version of the last 30 days still uses.

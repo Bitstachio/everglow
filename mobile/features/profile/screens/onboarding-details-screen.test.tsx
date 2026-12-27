@@ -26,12 +26,13 @@ jest.mock("@/hooks/use-reduce-motion", () => ({ useReduceMotion: () => true }));
 const mockCompleteOnboarding = jest.fn();
 const mockRefreshProfile = jest.fn();
 let mockIdentity: { name?: string } | null = null;
+let mockIsLoading = false;
 jest.mock("@/context/auth-context", () => ({
   useAuth: () => ({
     identity: mockIdentity,
     completeOnboarding: mockCompleteOnboarding,
     refreshProfile: mockRefreshProfile,
-    isLoading: false,
+    isLoading: mockIsLoading,
   }),
 }));
 
@@ -73,6 +74,7 @@ const renderStep = (username?: string, draft: { name?: string; acceptedTerms?: b
 beforeEach(() => {
   jest.clearAllMocks();
   mockIdentity = null;
+  mockIsLoading = false;
   mockCompleteOnboarding.mockResolvedValue(undefined);
   mockAvailability.mockReturnValue(state({}));
 });
@@ -217,8 +219,23 @@ test("offers free names when it's taken, and tapping one fills it in", async () 
 
   expect(screen.getByText("Taken")).toBeOnTheScreen();
   expect(screen.getByText("Someone has @maya. These are free:")).toBeOnTheScreen();
+  // Nothing is chosen yet, so nothing looks chosen.
+  const suggestions = screen.getByRole("button", { name: "Use @maya.chen" }).parent!;
+  expect(suggestions.children).toHaveLength(2);
+  expect(JSON.stringify(suggestions.toJSON())).not.toContain("RNSVG");
   await user.press(screen.getByRole("button", { name: "Use @maya.chen" }));
   expect(screen.getByLabelText("Username")).toHaveDisplayValue("maya.chen");
+});
+
+test("a check that failed can be tried again, and Continue stays off", async () => {
+  const user = userEvent.setup();
+  const retry = jest.fn();
+  mockAvailability.mockReturnValue(state({ status: "unavailable", username: "maya", retry }));
+  await renderStep("maya", { name: "Maya Chen", acceptedTerms: true });
+  expect(screen.getByText("Couldn’t check that one.")).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+  await user.press(screen.getByRole("button", { name: "Try again" }));
+  expect(retry).toHaveBeenCalledTimes(1);
 });
 
 test("Continue waits for an available name and the terms, completes onboarding, then asks for a photo", async () => {
@@ -338,4 +355,55 @@ test("Continue stays above the keyboard", async () => {
   await renderStep("maya.c");
   await openKeyboard(screen.getByRole("button", { name: "Continue" }));
   expect(keyboardLift(screen.getByRole("button", { name: "Continue" }))).toBe(KEYBOARD_HEIGHT);
+});
+
+test("while Continue is saving, typing in either field is ignored and the terms stay locked", async () => {
+  const user = userEvent.setup();
+  mockIsLoading = true;
+  mockAvailability.mockReturnValue(state({ status: "available", username: "maya.chen", canSubmit: true }));
+  await renderStep("maya.chen", { name: "Maya Chen", acceptedTerms: true });
+
+  const name = screen.getByLabelText("Your name");
+  const username = screen.getByLabelText("Username");
+  const terms = screen.getByRole("checkbox", { name: "I agree to the terms and the privacy policy" });
+
+  await user.type(name, "!");
+  await user.type(username, "!");
+  expect(name).toHaveDisplayValue("Maya Chen");
+  expect(username).toHaveDisplayValue("maya.chen");
+  expect(name.props.editable).not.toBe(false);
+  expect(username.props.editable).not.toBe(false);
+
+  expect(terms).toBeDisabled();
+  expect(terms).toBeChecked();
+  expect(terms).toHaveProp("className", expect.stringContaining("opacity-50"));
+  await fireEvent.press(terms);
+  expect(terms).toBeChecked();
+
+  await fireEvent(username, "submitEditing");
+  expect(mockCompleteOnboarding).not.toHaveBeenCalled();
+});
+
+test("the username field uses the done key and submits once the form is ready", async () => {
+  const user = userEvent.setup();
+  mockAvailability.mockReturnValue(state({ status: "available", username: "maya.chen", canSubmit: true }));
+  await renderStep("maya.chen");
+
+  const username = screen.getByLabelText("Username");
+  expect(username).toHaveProp("returnKeyType", "done");
+
+  await fireEvent(username, "submitEditing");
+  expect(mockCompleteOnboarding).not.toHaveBeenCalled();
+
+  await user.press(screen.getByRole("checkbox", { name: "I agree to the terms and the privacy policy" }));
+  await fireEvent(username, "submitEditing");
+
+  await waitFor(() =>
+    expect(mockCompleteOnboarding).toHaveBeenCalledWith({
+      name: "Maya Chen",
+      username: "maya.chen",
+      acceptedTerms: true,
+    }),
+  );
+  expect(mockReplace).toHaveBeenCalledWith("/onboarding/photo");
 });

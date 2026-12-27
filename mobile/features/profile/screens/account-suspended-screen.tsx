@@ -1,6 +1,5 @@
 import { Button } from "@/components/ui/button";
 import { Display, Wordmark } from "@/components/ui/display";
-import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { IndexRow } from "@/components/ui/index-row";
 import { ProfileCard } from "@/components/ui/profile-card";
@@ -28,8 +27,7 @@ const AccountSuspendedScreen = () => {
           <ProfileCard {...card} />
         </View>
         <View className="mt-11.5 border-t-2 border-pencil pt-3">
-          <EdgePrint tone="pencil">{t("suspended.edge")}</EdgePrint>
-          <Display variant="slip" className="mt-2.5" dim={t("suspended.titleDim")}>
+          <Display variant="slip" dim={t("suspended.titleDim")}>
             {t("suspended.title")}
           </Display>
           <Text className="mt-3 font-sans text-body text-text-2">{t("suspended.body")}</Text>
@@ -42,7 +40,7 @@ const AccountSuspendedScreen = () => {
           <IndexRow label={t("suspended.contact")} value={contactEmail} preserveCase onPress={onContactUs} />
         </View>
       </ScrollView>
-      <View className="gap-2.5 px-5 pb-footer">
+      <View className="gap-2.5 px-5 pb-footer pt-3">
         <Button title={t("suspended.signOut")} variant="secondary" onPress={onSignOut} isLoading={isSigningOut} />
         <Button
           title={t("suspended.delete")}

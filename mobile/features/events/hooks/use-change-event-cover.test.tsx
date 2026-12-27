@@ -1,4 +1,4 @@
-import { createApiError, toApiError } from "@/lib/api/errors";
+import { createApiError, createConnectionError, toApiError } from "@/lib/api/errors";
 import { I18nProvider } from "@/providers/i18n-provider";
 import { act, renderHook } from "@testing-library/react-native";
 import { Alert, type AlertButton } from "react-native";
@@ -6,22 +6,21 @@ import { useChangeEventCover } from "./use-change-event-cover";
 
 const wrapper = ({ children }: { children: React.ReactNode }) => <I18nProvider>{children}</I18nProvider>;
 const renderCover = (eventId: string, hasCover: boolean) =>
-  renderHook(() => useChangeEventCover(eventId, hasCover), { wrapper });
+  renderHook(() => useChangeEventCover(eventId, "Lake weekend", hasCover), { wrapper });
 
+let mockCantOpenEvent = false;
 const mockSetCover = jest.fn();
 const mockRemoveCover = jest.fn();
-const mockPrepare = jest.fn();
 const mockRequestCamera = jest.fn();
 const mockLaunchLibrary = jest.fn();
 const mockLaunchCamera = jest.fn();
 
 jest.mock("../api/mutations", () => ({
+  useEventCoverChange: () => null,
   useSetEventCoverMutation: () => ({ mutateAsync: mockSetCover, isPending: false }),
   useRemoveEventCoverMutation: () => ({ mutateAsync: mockRemoveCover, isPending: false }),
 }));
-jest.mock("../lib/cover-image", () => ({
-  prepareCoverImage: (...args: unknown[]) => mockPrepare(...args),
-}));
+jest.mock("../api/queries", () => ({ useCantOpenEvent: () => () => mockCantOpenEvent }));
 jest.mock("expo-image-picker", () => ({
   requestCameraPermissionsAsync: () => mockRequestCamera(),
   launchImageLibraryAsync: (...args: unknown[]) => mockLaunchLibrary(...args),
@@ -31,7 +30,6 @@ jest.mock("expo-image-picker", () => ({
 const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
 
 const heicAsset = { uri: "file://IMG_0001.HEIC", width: 4032, height: 3024, mimeType: "image/heic" };
-const prepared = { uri: "file://cover.jpg", contentType: "image/jpeg" };
 const picked = { uri: heicAsset.uri, width: heicAsset.width, height: heicAsset.height };
 const frame = { originX: 0, originY: 378, width: 4032, height: 2268 };
 
@@ -61,15 +59,15 @@ const useFrame = async (hook: { current: ReturnType<typeof useChangeEventCover> 
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockCantOpenEvent = false;
   mockRequestCamera.mockResolvedValue({ granted: true });
   mockLaunchLibrary.mockResolvedValue({ canceled: false, assets: [heicAsset] });
   mockLaunchCamera.mockResolvedValue({ canceled: false, assets: [heicAsset] });
-  mockPrepare.mockResolvedValue(prepared);
   mockSetCover.mockResolvedValue({});
   mockRemoveCover.mockResolvedValue(undefined);
 });
 
-test("frames a library photo at 16:9, prepares it and uploads the result", async () => {
+test("frames a library photo at 16:9 and uploads it with that frame", async () => {
   const { result } = await renderCover("event-1", false);
 
   await choose(result, "Choose from Photos");
@@ -80,8 +78,7 @@ test("frames a library photo at 16:9, prepares it and uploads the result", async
 
   await useFrame(result);
   expect(result.current.coverCrop.photo).toBeNull();
-  expect(mockPrepare).toHaveBeenCalledWith(picked, frame);
-  expect(mockSetCover).toHaveBeenCalledWith(prepared);
+  expect(mockSetCover).toHaveBeenCalledWith({ photo: picked, crop: frame });
   expect(alert).not.toHaveBeenCalled();
 });
 
@@ -145,45 +142,90 @@ test("backs off for Retry-After after a 429", async () => {
   expect(alert).toHaveBeenCalledWith("Too many cover changes", expect.stringMatching(/^Try again in \d+ seconds\.$/));
 });
 
-test.each([
-  ["fails", createApiError("down", { status: 500 })],
-  ["is turned away for too many requests", createApiError("slow down", { status: 429, code: "RATE_LIMIT_EXCEEDED" })],
-])("says nothing when the upload %s after the screen was left", async (_, error) => {
-  let fail!: (reason: Error) => void;
-  mockSetCover.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
-  const { result, unmount } = await renderCover("event-1", false);
-  await choose(result, "Choose from Photos");
-  await useFrame(result);
-  expect(mockSetCover).toHaveBeenCalledTimes(1);
-  await unmount();
+describe("no answer: the change may have been made", () => {
+  const body = "Check your connection, then look at the cover again.";
 
-  await act(async () => fail(error));
+  test.each([
+    ["no answer", createConnectionError(new Error("timeout"))],
+    ["a gateway timeout", createApiError("gateway", { status: 504 })],
+  ])("%s says so in settings, for a change and a removal", async (_case, error) => {
+    mockSetCover.mockRejectedValue(error);
+    mockRemoveCover.mockRejectedValue(error);
+    const { result } = await renderCover("event-1", true);
+    await choose(result, "Choose from Photos");
+    await useFrame(result);
+    expect(alert.mock.calls).toEqual([["We couldn’t confirm the cover was changed", body]]);
+    await choose(result, "Remove the cover");
+    expect(alert.mock.calls).toEqual([["We couldn’t confirm the cover was removed", body]]);
+  });
 
-  expect(alert).not.toHaveBeenCalled();
+  test("after settings were left it names the event", async () => {
+    let fail!: (reason: Error) => void;
+    mockSetCover.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
+    const { result, unmount } = await renderCover("event-1", false);
+    await choose(result, "Choose from Photos");
+    await useFrame(result);
+    await unmount();
+    await act(async () => fail(createConnectionError(new Error("timeout"))));
+    expect(alert.mock.calls).toEqual([["We couldn’t confirm the cover of Lake weekend was changed", body]]);
+  });
 });
 
-test("still explains a lost organizer role, which closes the screen by itself", async () => {
-  let fail!: (reason: Error) => void;
-  mockSetCover.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
-  const { result, unmount } = await renderCover("event-1", false);
-  await choose(result, "Choose from Photos");
-  await useFrame(result);
-  await unmount();
+describe("after settings were left", () => {
+  /** Starts an upload, leaves settings, and hands back how it fails. */
+  const leaveWhileUploading = async () => {
+    let fail!: (reason: Error) => void;
+    mockSetCover.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
+    const { result, unmount } = await renderCover("event-1", false);
+    await choose(result, "Choose from Photos");
+    await act(async () => result.current.coverCrop.onUse(frame));
+    await unmount();
+    return (error: Error) => act(async () => fail(error));
+  };
 
-  await act(async () => fail(createApiError("no longer an organizer", { status: 403, code: "ORGANIZER_ONLY" })));
+  test.each([
+    ["the server fails", createApiError("down", { status: 500 }), "Something went wrong. Try again."],
+    [
+      "there were too many requests",
+      createApiError("slow down", { status: 429, code: "RATE_LIMIT_EXCEEDED" }),
+      "Too many requests. Try again later.",
+    ],
+    [
+      "photo storage refuses it",
+      createApiError("Something went wrong. Try again.", { status: 403 }),
+      "Something went wrong. Try again.",
+    ],
+    [
+      "they are no longer an organizer, which closes settings by itself",
+      createApiError("no longer an organizer", { status: 403, code: "ORGANIZER_ONLY" }),
+      "Only organizers can do that.",
+    ],
+  ])("one message names the event when %s", async (_case, error, body) => {
+    const fail = await leaveWhileUploading();
+    // Back in settings by then: still the one message.
+    await renderCover("event-1", false);
+    await fail(error);
+    expect(alert.mock.calls).toEqual([["Couldn’t change the cover of Lake weekend", body]]);
+  });
 
-  expect(alert).toHaveBeenCalledTimes(1);
-});
+  test("a removal that failed says so too", async () => {
+    let fail!: (reason: Error) => void;
+    mockRemoveCover.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
+    const { result, unmount } = await renderCover("event-1", true);
+    const remove = (await menuButtons(result)).find(({ text }) => text === "Remove the cover");
+    alert.mockClear();
+    await act(async () => void remove?.onPress?.());
+    await unmount();
+    await act(async () => fail(createApiError("down", { status: 500 })));
+    expect(alert.mock.calls).toEqual([
+      ["Couldn’t remove the cover of Lake weekend", "Something went wrong. Try again."],
+    ]);
+  });
 
-test("says nothing when photo storage refuses the upload after the screen was left", async () => {
-  let fail!: (reason: Error) => void;
-  mockSetCover.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
-  const { result, unmount } = await renderCover("event-1", false);
-  await choose(result, "Choose from Photos");
-  await useFrame(result);
-  await unmount();
-
-  await act(async () => fail(createApiError("Storage refused", { status: 403 })));
-
-  expect(alert).not.toHaveBeenCalled();
+  test("nothing for an event they can't open any more", async () => {
+    const fail = await leaveWhileUploading();
+    mockCantOpenEvent = true;
+    await fail(createApiError("down", { status: 500 }));
+    expect(alert).not.toHaveBeenCalled();
+  });
 });

@@ -39,42 +39,7 @@ onFlowComplete:
     id: "new-event-name"
 - inputText: ${output.rollName}
 
-# Photos can be added only once the event has opened. A new event starts tonight
-# by default, so move it to the half hour under way now: a time already past
-# opens it at once. The times strip lists only the times on screen, earlier
-# ones to the left, so swipe until that one shows.
-- evalScript: ${output.pastSlot = String(Math.floor((new Date().getHours() * 60 + new Date().getMinutes()) / 30) * 30)}
-- evalScript: ${output.swiped = false}
-- tapOn:
-    id: "new-event-when"
-- extendedWaitUntil:
-    visible:
-      id: "date-picker-times"
-    timeout: 10000
-- repeat:
-    times: 40
-    while:
-      notVisible:
-        id: "date-picker-time-${output.pastSlot}"
-    commands:
-      - swipe:
-          from:
-            id: "date-picker-times"
-          direction: RIGHT
-      - evalScript: ${output.swiped = true}
-# It can stop with that time half off the left edge; one more swipe brings it in.
-- runFlow:
-    when:
-      true: ${output.swiped}
-    commands:
-      - swipe:
-          from:
-            id: "date-picker-times"
-          direction: RIGHT
-- tapOn:
-    id: "date-picker-time-${output.pastSlot}"
-- tapOn:
-    id: "date-picker-set"
+# A new event is for today, so it opens at once and photos can be added.
 - tapOn:
     id: "new-event-load"
 

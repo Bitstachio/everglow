@@ -9,6 +9,7 @@ import { calendarDayIn } from "@/lib/time-zone";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useWindowDimensions } from "react-native";
 import { useUpdateEventMutation } from "../api/mutations";
 import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
 import { deleteWaitsFor } from "../lib/delete-event";
@@ -29,6 +30,7 @@ const ENVELOPE_COUNT_KEYS = [
 
 /** Roll settings for upcoming and open galleries. */
 export const useEventSettingsScreen = () => {
+  const { height: windowHeight } = useWindowDimensions();
   const { t } = useTranslation(["event", "create", "common"]);
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -43,7 +45,7 @@ export const useEventSettingsScreen = () => {
   const [deleteVisible, setDeleteVisible] = useState(false);
   const deleteEvent = useDeleteEvent(event, { onDeleted: () => setDeleteVisible(false) });
   const isEventDeleted = deleteEvent.isDeleted;
-  const cover = useChangeEventCover(eventId ?? "", Boolean(event?.coverUrl));
+  const cover = useChangeEventCover(eventId ?? "", event?.title ?? "", Boolean(event?.coverUrl));
   const role = event ? memberRole(event) : "viewer";
   const isOrganizer = role === "organizer";
   const isLoading = eventQuery.isLoading;
@@ -109,7 +111,14 @@ export const useEventSettingsScreen = () => {
     deleteEvent.reset();
     setDeleteVisible(true);
   };
-  const deleteRow: { value?: string; needsYou?: boolean; disabled?: boolean; onPress?: () => void } = !isClosed
+  // `ready`: a tap asks to delete, instead of the row saying what it waits for.
+  const deleteRow: {
+    ready?: boolean;
+    value?: string;
+    needsYou?: boolean;
+    disabled?: boolean;
+    onPress?: () => void;
+  } = !isClosed
     ? { value: t("event:settings.deleteAfter"), disabled: true }
     : deleteWaits
       ? {
@@ -122,7 +131,7 @@ export const useEventSettingsScreen = () => {
               }
             : undefined,
         }
-      : { onPress: openDelete };
+      : { ready: true, onPress: openDelete };
 
   // The calendar counts in the event's days: today is the day it is there.
   const now = calendarDayIn(new Date(), event?.timezone);
@@ -186,13 +195,6 @@ export const useEventSettingsScreen = () => {
     setFilmVisible(true);
   };
 
-  const filmNames = t("create:duration.names", { returnObjects: true }) as Record<string, string | undefined>;
-  const filmOptions = (event?.galleryWindowOptions ?? []).map((days) => {
-    const name = filmNames[String(days)] ?? t("create:duration.days", { count: days });
-    return { days, name, accessibilityLabel: t("create:duration.a11y", { name, count: days }) };
-  });
-  const filmPreview = galleryWindow(eventDate, filmDraft, now);
-
   const saveFilm = async () => {
     if (!eventId || filmSaving || filmDraft == null) return;
     if (filmDraft === filmDays) {
@@ -240,7 +242,7 @@ export const useEventSettingsScreen = () => {
       control: form.control,
       isDirty,
       isSubmitting,
-      error: errors.root?.server?.message,
+      saveError: errors.root?.server?.message,
       onSave: onSubmit,
     };
   };
@@ -263,7 +265,11 @@ export const useEventSettingsScreen = () => {
     title: event?.title ?? "",
     subtitle,
     nameValue: event?.title ?? "",
-    coverValue: event?.coverUrl ? t("event:settings.coverChange") : t("event:settings.coverAdd"),
+    coverValue: cover.busy
+      ? t(cover.busy === "uploading" ? "event:settings.coverUploading" : "event:settings.coverRemoving")
+      : event?.coverUrl
+        ? t("event:settings.coverChange")
+        : t("event:settings.coverAdd"),
     noteValue: note || t("event:settings.noteAdd"),
     hasNote: Boolean(note),
     whenValue: scheduleLocked ? t("event:settings.locked", { value: whenValue }) : whenValue,
@@ -272,8 +278,8 @@ export const useEventSettingsScreen = () => {
     invitesValue,
     onBack: () => router.back(),
     onOpenName: () => openTextSheet("title", nameForm),
-    onOpenCover: cover.handleChangeCover,
-    isUpdatingCover: cover.isUpdatingCover,
+    /** Nothing to press while the cover uploads or is removed; the row says which. */
+    onOpenCover: cover.busy ? undefined : cover.handleChangeCover,
     coverCrop: cover.coverCrop,
     onOpenNote: () => openTextSheet("description", noteForm),
     onOpenWhen: canOpenWhen ? openWhen : undefined,
@@ -302,13 +308,16 @@ export const useEventSettingsScreen = () => {
       placeholder: t("event:settings.editName.placeholder"),
       accessibilityLabel: t("event:settings.editName.a11y"),
       saveLabel: t("common:actions.save"),
+      maxLines: 2,
       autoCapitalize: "sentences" as const,
     },
     note: {
       ...textSheetProps("description", noteForm),
       testID: "edit-note-sheet",
       title: t("event:settings.editNote.title"),
-      label: t("event:settings.editNote.label"),
+      // On a short phone a fifth line would push the count under the footer.
+      maxLines: windowHeight < 700 ? 4 : 5,
+      lineBreaks: true,
       hint: t("event:settings.editNote.hint"),
       placeholder: t("event:settings.editNote.placeholder"),
       accessibilityLabel: t("event:settings.editNote.a11y"),
@@ -320,11 +329,11 @@ export const useEventSettingsScreen = () => {
         if (whenSaving) return;
         setWhenVisible(false);
       },
-      edge: t("event:settings.editWhen.edge"),
+      edge: t("create:when.edge"),
       day: eventDate,
       earliest: now,
       latest,
-      windowFor: (day: Date) => galleryWindow(day, filmDays, now),
+      closesAt: (day: Date) => galleryWindow(day, filmDays, now).closesAt,
       // An event moved to its today opens as it is saved, and its schedule locks (docs/event-quotas.md).
       opensNow: (day: Date) => isSameDay(day, now),
       people: othersOnEvent > 0 ? t("event:settings.editWhen.people", { count: othersOnEvent }) : null,
@@ -342,11 +351,10 @@ export const useEventSettingsScreen = () => {
         setFilmVisible(false);
       },
       heading: t("event:settings.editDuration.heading"),
-      unit: t("event:settings.editDuration.unit"),
-      options: filmOptions,
+      options: event?.galleryWindowOptions ?? [],
       selected: filmDraft,
       onSelect: setFilmDraft,
-      closes: filmPreview.closesAt ? formatDate(filmPreview.closesAt) : null,
+      closesAfter: (days: number) => galleryWindow(eventDate, days, now).closesAt,
       error: filmError,
       saveLabel: t("common:actions.save"),
       onSave: () => {

@@ -15,7 +15,8 @@ test("shows the person and unblocks from the row", async () => {
     />,
   );
   expect(screen.getByText("01")).toBeOnTheScreen();
-  expect(screen.getByText("LH", { includeHiddenElements: true })).toBeOnTheScreen();
+  // In a square of a fixed size, so large text can't push them out of it.
+  expect(screen.getByText("LH", { includeHiddenElements: true })).toHaveProp("allowFontScaling", false);
   expect(screen.getByText("@leila.h")).toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "Unblock Leila Haddad" }));
   expect(onUnblock).toHaveBeenCalledTimes(1);

@@ -1,0 +1,80 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+# The production API on Render. How to set it up and change it: docs/deployment.md, "Render".
+# One file per environment, so a change to one never touches the other.
+# https://render.com/docs/blueprint-spec
+
+services:
+  - type: web
+    name: everglow-api-production
+    runtime: docker
+    rootDir: api
+    plan: 0.5c-512mb
+    # Next to the photo buckets (us-east-1). Render can't change it later.
+    region: virginia
+    numInstances: 1
+    healthCheckPath: /api/v2
+    # A deploy has to wait for its migrations, so Render starts none by itself.
+    autoDeployTrigger: "off"
+    # Longer than STOP_DEADLINE_MS in src/app.server.ts, so the API ends by itself first.
+    maxShutdownDelaySeconds: 30
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_ENV
+        value: production
+      - key: PORT
+        value: "3000"
+      # Not checked on Render yet. A wrong number breaks the limits per IP address (docs/rate-limiting.md).
+      - key: TRUST_PROXY
+        value: "1"
+      - key: AWS_REGION
+        value: us-east-1
+      - key: AWS_S3_BUCKET
+        value: everglow-photos-production
+      - key: AUTH0_DOMAIN
+        value: everglow-production.us.auth0.com
+      - key: AUTH0_AUDIENCE
+        value: https://api.everglow.social
+
+      # Jobs that delete or change stored data stay off until their alerts work.
+      - key: ACCOUNT_DELETION_RECONCILER_ENABLED
+        value: "false"
+      - key: PHOTO_ORPHAN_RECONCILER_ENABLED
+        value: "false"
+      - key: GALLERY_CLOSE_ENABLED
+        value: "false"
+      - key: MODERATION_EVIDENCE_JOB_ENABLED
+        value: "false"
+      - key: PHOTO_HASH_BACKFILL_ENABLED
+        value: "false"
+
+      # "sync: false" keeps a value out of this file. Render asks for it once, when it creates the
+      # service. One added here later has to be set in the dashboard by hand.
+      - key: DATABASE_URL
+        sync: false
+      # The key of the IAM user everglow-api-production (infra/README.md).
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      # Not a secret: the mobile app's client id, from `terraform output mobile_client_id` once
+      # production's Auth0 is applied. The API won't start without it.
+      - key: AUTH0_NATIVE_CLIENT_ID
+        sync: false
+      # Deleting an account and changing a password. Without them both are refused.
+      - key: AUTH0_MANAGEMENT_CLIENT_ID
+        sync: false
+      - key: AUTH0_MANAGEMENT_CLIENT_SECRET
+        sync: false
+      # Not a secret. Without it, /admin accepts the mobile app's tokens.
+      - key: AUTH0_ADMIN_CLIENT_ID
+        sync: false
+      # Deleting an account that signed in with Apple: Apple requires its token to be revoked.
+      - key: APPLE_SIWA_TEAM_ID
+        sync: false
+      - key: APPLE_SIWA_KEY_ID
+        sync: false
+      - key: APPLE_SIWA_CLIENT_ID
+        sync: false
+      - key: APPLE_SIWA_PRIVATE_KEY
+        sync: false

@@ -62,10 +62,25 @@ describe("parseEnv", () => {
   it("accepts a custom-domain host and each known NODE_ENV, or none", () => {
     expect(parseEnv({ ...valid, AUTH0_DOMAIN: "login.everglow.app" }).AUTH0_DOMAIN).toBe("login.everglow.app");
     for (const NODE_ENV of ["development", "production", "test"]) {
-      expect(parseEnv({ ...valid, NODE_ENV }).NODE_ENV).toBe(NODE_ENV);
+      expect(parseEnv({ ...valid, NODE_ENV, APP_ENV: "development" }).NODE_ENV).toBe(NODE_ENV);
     }
     expect(parseEnv({ ...valid }).NODE_ENV).toBeUndefined();
     expect(parseEnv({ ...valid, NODE_ENV: "" }).NODE_ENV).toBeUndefined();
+  });
+
+  it("needs APP_ENV with NODE_ENV=production, and not otherwise", () => {
+    for (const APP_ENV of [undefined, ""]) {
+      expect(() => parseEnv({ ...valid, NODE_ENV: "production", APP_ENV })).toThrow(/Invalid API env:.*APP_ENV/s);
+      expect(parseEnv({ ...valid, NODE_ENV: "development", APP_ENV }).APP_ENV).toBeUndefined();
+      expect(parseEnv({ ...valid, APP_ENV }).APP_ENV).toBeUndefined();
+    }
+  });
+
+  it("accepts each known APP_ENV and refuses any other", () => {
+    for (const APP_ENV of ["development", "staging", "production"]) {
+      expect(parseEnv({ ...valid, NODE_ENV: "production", APP_ENV }).APP_ENV).toBe(APP_ENV);
+    }
+    expect(() => parseEnv({ ...valid, APP_ENV: "prod" })).toThrow(/Invalid API env:.*APP_ENV/s);
   });
 
   it.each([

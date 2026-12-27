@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
-import { screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { buildEvent, buildParticipant, buildPhoto } from "@/features/events/testing/fixtures";
 import type { ReportResponseDto } from "../types";
@@ -20,6 +20,8 @@ const mockParticipants = [
   buildParticipant({ userId: "u-organizer", name: "Sam Rivera", username: "sam" }),
   buildParticipant({ userId: "u-marcus", name: "Marcus Bell", username: "marcus", accessLevel: "PARTICIPANT" }),
 ];
+/** Answers with one photo and newly signed links. */
+const mockFindPhoto = jest.fn();
 // Newest first: photo-144 is the roll's 2nd frame.
 const mockPhotos = [
   buildPhoto({ id: "photo-144", addedById: "u-marcus" }),
@@ -28,6 +30,7 @@ const mockPhotos = [
 
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
 jest.mock("@/lib/api/generated", () => ({
+  photosControllerFindOne: (options: unknown) => mockFindPhoto(options),
   eventsControllerFindOne: () => Promise.resolve({ data: { data: mockEvent, meta: {} } }),
   eventsControllerGetParticipants: () => Promise.resolve({ data: { data: mockParticipants, meta: {} } }),
   photosControllerListPhotos: () =>
@@ -101,6 +104,8 @@ const removeTheFrame = async () => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockEvent.timezone = "UTC";
+  mockEvent.galleryState = "OPEN";
+  mockEvent.status = "ACTIVE";
   mockParticipants[1] = { ...mockParticipants[1], photoCount: 0 };
   mockParams.mockReturnValue({ id: "event-1", key: "frame:photo-144" });
   mockResolve.mockResolvedValue({ data: { data: report({ status: "ACTIONED" }), meta: {} } });
@@ -119,7 +124,9 @@ test("10.8 lists one ticket per frame with its reasons, never who reported it", 
   );
   await renderWithClient(<ReportsScreen />);
 
-  expect(await screen.findByRole("header", { name: "Reports · 2 to check" })).toBeOnTheScreen();
+  expect(await screen.findByRole("header", { name: "2 to check in your event." })).toBeOnTheScreen();
+  expect(screen.getByRole("header", { name: "Reports" })).toBeOnTheScreen();
+  expect(screen.queryByText("With Everglow")).not.toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Photo 2 · by Marcus, 3 reports · nudity · hidden" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Marcus Bell, 1 report · harassment" })).toBeOnTheScreen();
   expect(screen.getByText("Done · 1 this week")).toBeOnTheScreen();
@@ -137,10 +144,10 @@ test("10.9 one decision closes the photo's reports, then goes back to the list",
   await renderWithClient(<ReportCheckScreen />);
 
   expect(await screen.findByRole("header", { name: "Photo 2 · 2 reports" })).toBeOnTheScreen();
-  expect(screen.getByText("Nudity · 1")).toBeOnTheScreen();
+  expect(screen.getByText("Nudity · 1\nSpam · 1")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Remove Marcus from the event" })).toBeOnTheScreen();
 
-  await userEvent.setup().press(screen.getByRole("button", { name: "Keep it, it’s fine" }));
+  await userEvent.setup().press(screen.getByRole("button", { name: "Send to Everglow" }));
 
   await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
   expect(mockResolve).toHaveBeenCalledWith(
@@ -149,6 +156,115 @@ test("10.9 one decision closes the photo's reports, then goes back to the list",
       body: { action: "DISMISS", shown: { newestTargetReportAt: newest } },
     }),
   );
+});
+
+test("reads each reporter's note out with its label, under one heading, and shows it whole", async () => {
+  const long = "She asked us not to share this one. ".repeat(13).trim();
+  mockListReports.mockImplementation(() =>
+    listed([
+      report({ reason: "OTHER", note: long }),
+      report({ reason: "OTHER", note: "Please take it down" }),
+      report(),
+    ]),
+  );
+  await renderWithClient(<ReportCheckScreen />);
+
+  expect(await screen.findByLabelText(`Note, ${long}`)).toHaveTextContent(long);
+  expect(screen.getByLabelText("Note, Please take it down")).toBeOnTheScreen();
+  expect(screen.getAllByText("Notes", { includeHiddenElements: true })).toHaveLength(1);
+  expect(screen.getByText(long).props.numberOfLines).toBeUndefined();
+});
+
+test("counts the reports beside a reason only when there are several", async () => {
+  mockListReports.mockImplementation(() => listed([report({ reason: "SPAM" })]));
+  await renderWithClient(<ReportCheckScreen />);
+
+  expect(await screen.findByRole("header", { name: "Photo 2 · 1 report" })).toBeOnTheScreen();
+  expect(screen.getByText("Spam")).toBeOnTheScreen();
+});
+
+describe("the picture leaves room for why it was reported", () => {
+  const lay = async (page: number, details: { width: number; height: number }) => {
+    await fireEvent(screen.getByTestId("report-check-page"), "layout", { nativeEvent: { layout: { height: page } } });
+    await fireEvent(screen.getByTestId("report-check-details"), "layout", { nativeEvent: { layout: details } });
+  };
+  const details = { width: 325, height: 77 };
+
+  test("lower than square on a small phone, and lower still with a note", async () => {
+    mockListReports.mockImplementation(() => listed([report({ reason: "SPAM" })]));
+    await renderWithClient(<ReportCheckScreen />);
+    const height = async () => {
+      const photo = await screen.findByRole("imagebutton", { name: "The reported photo, blurred. Tap to look." });
+      await lay(420, details);
+      return photo.props.style.height;
+    };
+    const alone = await height();
+    expect(alone).toBeLessThan(details.width);
+    expect(alone + details.height).toBeLessThan(420);
+    await screen.unmount();
+
+    mockListReports.mockImplementation(() => listed([report({ reason: "OTHER", note: "Please take it down" })]));
+    await renderWithClient(<ReportCheckScreen />);
+    expect(await height()).toBeLessThan(alone);
+  });
+
+  test("shows nothing until its height is known, so nothing on the page moves", async () => {
+    mockListReports.mockImplementation(() => listed([report({ reason: "SPAM" })]));
+    await renderWithClient(<ReportCheckScreen />);
+    const hidden = async () =>
+      String((await screen.findByTestId("report-check-body")).props.className ?? "").includes("opacity-0");
+    expect(await hidden()).toBe(true);
+
+    await lay(420, details);
+    expect(await hidden()).toBe(false);
+    expect(screen.getByRole("imagebutton").props.style.height).toBeLessThan(details.width);
+  });
+
+  test("doesn't use the page's height from before the buttons were there", async () => {
+    let answer: () => void = () => {};
+    const waiting = new Promise<void>((resolve) => (answer = resolve));
+    mockListReports.mockImplementation(async () => {
+      await waiting;
+      return listed([report({ reason: "SPAM" })]);
+    });
+    await renderWithClient(<ReportCheckScreen />);
+    await fireEvent(screen.getByTestId("report-check-page"), "layout", { nativeEvent: { layout: { height: 700 } } });
+    await act(async () => answer());
+
+    await fireEvent(await screen.findByTestId("report-check-details"), "layout", { nativeEvent: { layout: details } });
+    expect(screen.getByTestId("report-check-body").props.className).toContain("opacity-0");
+  });
+
+  test("a page without a picture has nothing to wait for", async () => {
+    mockParams.mockReturnValue({ id: "event-1", key: "frame:photo-deleted" });
+    mockListReports.mockImplementation(() => listed([report({ photoId: "photo-deleted", reason: "SPAM" })]));
+    await renderWithClient(<ReportCheckScreen />);
+
+    expect(String((await screen.findByTestId("report-check-body")).props.className ?? "")).not.toContain("opacity-0");
+  });
+
+  test("square when there is room, for a person too", async () => {
+    mockParams.mockReturnValue({ id: "event-1", key: "person:u-marcus" });
+    mockListReports.mockImplementation(() => listed([report({ targetType: "MEMBER", photoId: null })]));
+    await renderWithClient(<ReportCheckScreen />);
+    await screen.findByTestId("report-check-picture");
+    await lay(700, details);
+    expect(screen.getByTestId("report-check-picture")).toHaveStyle({ height: details.width });
+  });
+
+  test("a tap shows the whole photo, in its own shape", async () => {
+    mockListReports.mockImplementation(() => listed([report()]));
+    await renderWithClient(<ReportCheckScreen />);
+    const photo = await screen.findByRole("imagebutton", { name: "The reported photo, blurred. Tap to look." });
+    await lay(420, details);
+    await userEvent.setup().press(photo);
+    await fireEvent(screen.getByTestId("report-check-photo", { includeHiddenElements: true }), "load", {
+      nativeEvent: { source: { width: 3000, height: 4000 } },
+    });
+    const looked = screen.getByRole("imagebutton", { name: "The reported photo." });
+    expect(looked).toHaveStyle({ aspectRatio: 0.75 });
+    expect(looked.props.style.height).toBeUndefined();
+  });
 });
 
 describe("keeping a photo that someone else reported meanwhile", () => {
@@ -215,7 +331,9 @@ test("tells when a photo was added on the event's clock, and doesn't cut the lab
   mockListReports.mockImplementation(() => listed([report()]));
   await renderWithClient(<ReportCheckScreen />);
 
-  expect(await screen.findByText(/^Marcus Bell · .*, \d\d:\d\d$/)).toBeOnTheScreen();
+  expect(await screen.findByText("Marcus Bell")).toBeOnTheScreen();
+  expect(screen.getByText("When")).toBeOnTheScreen();
+  expect(screen.getByText(/^[^·]*, \d\d:\d\d$/)).toBeOnTheScreen();
   expect(String(screen.getByText("Added by").props.className).split(" ")).toContain("shrink-0");
 });
 
@@ -268,6 +386,55 @@ describe("a photo without copies (HEIC)", () => {
   });
 });
 
+describe("a reported photo that doesn't load", () => {
+  const renewed = (n: number) => ({
+    data: { data: { ...mockPhotos[0], displayUrl: null, url: `https://photos.test/renewed-${n}` }, meta: {} },
+  });
+  const photo = () => screen.findByTestId("report-check-photo", { includeHiddenElements: true });
+  const failToLoad = async () => fireEvent(await photo(), "error", { nativeEvent: { error: "403" } });
+  /** The copy, the original, and the original with a renewed link. */
+  const failForGood = async () => {
+    await failToLoad();
+    await waitFor(async () => expect((await photo()).props.source[0].cacheKey).toBe("photo:photo-144:original"));
+    await failToLoad();
+    await waitFor(async () => expect((await photo()).props.source[0].uri).toBe("https://photos.test/renewed-1"));
+    await failToLoad();
+  };
+
+  beforeEach(() => {
+    let links = 0;
+    mockFindPhoto.mockImplementation(() => Promise.resolve(renewed(++links)));
+    mockListReports.mockImplementation(() => listed([report({ reason: "SPAM" })]));
+  });
+
+  test("says so instead of asking for a look, and a tap loads it with a new link", async () => {
+    await renderWithClient(<ReportCheckScreen />);
+    await failForGood();
+
+    expect(await screen.findByText("Didn’t load. Tap to try again.")).toBeOnTheScreen();
+    expect(screen.queryByText("Tap to look")).not.toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Remove the photo" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Keep it, it’s fine" })).toBeEnabled();
+
+    await userEvent
+      .setup()
+      .press(screen.getByRole("imagebutton", { name: "The reported photo didn’t load. Tap to try again." }));
+    expect((await photo()).props.source[0].uri).toBe("https://photos.test/renewed-2");
+    expect((await photo()).props.blurRadius).toBe(40);
+    expect(screen.getByText("Tap to look")).toBeOnTheScreen();
+  });
+
+  test("says so after a tap to look too, and stays in the clear once it loads", async () => {
+    await renderWithClient(<ReportCheckScreen />);
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("imagebutton", { name: "The reported photo, blurred. Tap to look." }));
+    await failForGood();
+
+    await user.press(await screen.findByText("Didn’t load. Tap to try again."));
+    expect((await photo()).props.blurRadius).toBe(0);
+  });
+});
+
 test("10.10 a frame with Everglow tells organizers no more than that", async () => {
   mockListReports.mockImplementation(() => listed([report({ queue: "PLATFORM" })]));
   await renderWithClient(<ReportCheckScreen />);
@@ -279,7 +446,7 @@ test("10.10 a frame with Everglow tells organizers no more than that", async () 
   expect(mockRouter.back).toHaveBeenCalled();
 });
 
-test("10.8 counts only what organizers can decide, and names someone who left", async () => {
+test("10.8 counts only what organizers can decide, lists the rest last, and names someone who left", async () => {
   mockParams.mockReturnValue({ id: "event-1" });
   mockListReports.mockImplementation(() =>
     listed([
@@ -289,11 +456,13 @@ test("10.8 counts only what organizers can decide, and names someone who left", 
   );
   await renderWithClient(<ReportsScreen />);
 
-  expect(await screen.findByRole("header", { name: "Reports · 1 to check" })).toBeOnTheScreen();
-  expect(
-    screen.getByRole("button", { name: "Photo 2 · by Marcus, 1 report · nudity · with Everglow" }),
-  ).toBeOnTheScreen();
-  expect(screen.getByRole("button", { name: "Someone who left, 1 report · spam" })).toBeOnTheScreen();
+  expect(await screen.findByRole("header", { name: "1 to check in your event." })).toBeOnTheScreen();
+  // Everglow's come last, under their own heading, whichever is newest.
+  expect(screen.getByRole("header", { name: "With Everglow" })).toBeOnTheScreen();
+  expect(screen.getAllByRole("button", { name: /report ·/ }).map((row) => row.props.accessibilityLabel)).toEqual([
+    "Someone who left, 1 report · spam",
+    "Photo 2 · by Marcus, 1 report · nudity",
+  ]);
 });
 
 test("10.8 a list that is only for organizers says why, without a Try again that can't help", async () => {
@@ -331,14 +500,38 @@ test("10.9 a report the organizer filed is decided through another one on the ph
   expect(mockResolve.mock.calls.map(([options]) => options.path.reportId)).toEqual([own.id, other.id]);
 });
 
-test("10.9 a frame no longer on the roll can only be kept", async () => {
+test("a photo that can't be shown leaves only its report to close, with no empty frame", async () => {
   mockParams.mockReturnValue({ id: "event-1", key: "frame:photo-deleted" });
   mockListReports.mockImplementation(() => listed([report({ photoId: "photo-deleted", reason: "SPAM" })]));
   await renderWithClient(<ReportCheckScreen />);
 
-  expect(await screen.findByText("Deleted")).toBeOnTheScreen();
+  expect(await screen.findByText("This photo can’t be shown.")).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Remove the photo" })).not.toBeOnTheScreen();
-  expect(screen.getByRole("button", { name: "Keep it, it’s fine" })).toBeOnTheScreen();
+  expect(screen.queryByText("When")).not.toBeOnTheScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Close the report" }));
+  await waitFor(() => expect(mockResolve).toHaveBeenCalled());
+  expect(mockResolve.mock.calls[0][0].body.action).toBe("DISMISS");
+});
+
+test("someone who left has no empty picture, and their reports can only be closed", async () => {
+  mockParams.mockReturnValue({ id: "event-1", key: "person:u-gone" });
+  const gone = { targetType: "MEMBER", photoId: null, reportedUserId: "u-gone", reason: "SPAM" } as const;
+  mockListReports.mockImplementation(() => listed([report(gone), report(gone)]));
+  await renderWithClient(<ReportCheckScreen />);
+
+  expect(await screen.findByRole("button", { name: "Close the reports" })).toBeOnTheScreen();
+  expect(screen.getByText("Someone who left")).toBeOnTheScreen();
+  expect(screen.queryByTestId("report-check-picture")).not.toBeOnTheScreen();
+});
+
+test("a serious report still goes to Everglow when the photo or the person is gone", async () => {
+  mockParams.mockReturnValue({ id: "event-1", key: "frame:photo-deleted" });
+  mockListReports.mockImplementation(() => listed([report({ photoId: "photo-deleted" })]));
+  await renderWithClient(<ReportCheckScreen />);
+
+  expect(await screen.findByRole("button", { name: "Send to Everglow" })).toBeOnTheScreen();
+  expect(screen.getByText("If you send it to Everglow, their safety team decides.")).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Close the report" })).not.toBeOnTheScreen();
 });
 
 test("10.8 offline, the list says so instead of what failed", async () => {
@@ -415,13 +608,83 @@ test("10.9 removing the person confirms on 11.4's slip and sends what happens to
   );
 });
 
-test("10.9 Keep on a severe report says it goes to Everglow, not that it closes", async () => {
+test.each([
+  ["an open", { galleryState: "OPEN" }, /^They leave the event now, .* Organizers can let them back in from People\.$/],
+  [
+    "a closed",
+    { galleryState: "CLOSED" },
+    /^They leave the event now, .* The event has closed, so they can’t join again\.$/,
+  ],
+  // People doesn't list who to let back in until the hold ends.
+  ["an on-hold", { status: "UNDER_REVIEW" }, /^They leave the event now, and the reported photo is removed\.$/],
+] as const)("in %s event, removing the person says whether they can come back", async (_, state, body) => {
+  Object.assign(mockEvent, state);
+  mockListReports.mockImplementation(() => listed([report({ reason: "SPAM" })]));
+  await renderWithClient(<ReportCheckScreen />);
+  await userEvent.setup().press(await screen.findByRole("button", { name: "Remove Marcus from the event" }));
+
+  expect(await screen.findByText(body)).toBeOnTheScreen();
+});
+
+test("a serious report is sent to Everglow, not kept", async () => {
+  mockListReports.mockImplementation(() => listed([report({ reason: "SPAM" }), report({ reason: "VIOLENCE" })]));
+  await renderWithClient(<ReportCheckScreen />);
+
+  expect(await screen.findByRole("button", { name: "Send to Everglow" })).toBeOnTheScreen();
+  expect(
+    screen.getByText("If you send it to Everglow, their safety team decides. The photo stays hidden until then."),
+  ).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Keep it, it’s fine" })).not.toBeOnTheScreen();
+});
+
+test("the line about Everglow stays above the buttons instead of scrolling away", async () => {
   mockListReports.mockImplementation(() => listed([report({ reason: "VIOLENCE" })]));
   await renderWithClient(<ReportCheckScreen />);
 
-  expect(
-    await screen.findByText("Keep hands this to Everglow’s safety team. The photo stays hidden until they decide."),
-  ).toBeOnTheScreen();
+  expect(await screen.findByText(/^If you send it to Everglow/)).toBeOnTheScreen();
+  expect(within(screen.getByTestId("report-check-page")).queryByText(/^If you send it/)).not.toBeOnTheScreen();
+});
+
+test.each([
+  { theirs: 1, ours: 1, button: "Close the report", line: "1 report is with Everglow. They decide that one." },
+  { theirs: 2, ours: 1, button: "Close the report", line: "2 reports are with Everglow. They decide those." },
+  { theirs: 1, ours: 2, button: "Close the reports", line: "1 report is with Everglow. They decide that one." },
+])(
+  "with $theirs already at Everglow and $ours here, only ours can be closed",
+  async ({ theirs, ours, button, line }) => {
+    const own = Array.from({ length: ours }, () => report({ reason: "SPAM" }));
+    const moved = Array.from({ length: theirs }, () => report({ reason: "SPAM", queue: "PLATFORM" }));
+    mockListReports.mockImplementation(() => listed([...own, ...moved]));
+    await renderWithClient(<ReportCheckScreen />);
+
+    expect(await screen.findByText(line)).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Keep it, it’s fine" })).not.toBeOnTheScreen();
+    await userEvent.setup().press(screen.getByRole("button", { name: button }));
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+    expect(mockResolve.mock.calls.map(([options]) => options.path.reportId)).toEqual([own[0].id]);
+  },
+);
+
+test("a serious report still here is sent to Everglow, also when another one already is there", async () => {
+  mockListReports.mockImplementation(() =>
+    listed([report({ reason: "VIOLENCE" }), report({ reason: "SPAM", queue: "PLATFORM" })]),
+  );
+  await renderWithClient(<ReportCheckScreen />);
+
+  expect(await screen.findByRole("button", { name: "Send to Everglow" })).toBeOnTheScreen();
+  expect(screen.getByText(/^If you send it to Everglow/)).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: /^Close the report/ })).not.toBeOnTheScreen();
+  expect(screen.queryByText(/They decide that one/)).not.toBeOnTheScreen();
+});
+
+test("a person with ordinary reports can be kept", async () => {
+  mockParams.mockReturnValue({ id: "event-1", key: "person:u-marcus" });
+  mockListReports.mockImplementation(() => listed([report({ targetType: "MEMBER", photoId: null, reason: "SPAM" })]));
+  await renderWithClient(<ReportCheckScreen />);
+
+  await userEvent.setup().press(await screen.findByRole("button", { name: "Keep them, it’s fine" }));
+  await waitFor(() => expect(mockResolve).toHaveBeenCalled());
+  expect(mockResolve.mock.calls[0][0].body.action).toBe("DISMISS");
 });
 
 test("10.9 Keep on an ordinary report has no note", async () => {
@@ -429,7 +692,7 @@ test("10.9 Keep on an ordinary report has no note", async () => {
   await renderWithClient(<ReportCheckScreen />);
 
   expect(await screen.findByRole("button", { name: "Keep it, it’s fine" })).toBeOnTheScreen();
-  expect(screen.queryByText(/hands this to Everglow/)).not.toBeOnTheScreen();
+  expect(screen.queryByText(/send it to Everglow/)).not.toBeOnTheScreen();
 });
 
 test("10.8 reads every page of open reports, and only recent ones for Done", async () => {
@@ -452,7 +715,7 @@ test("10.8 reads every page of open reports, and only recent ones for Done", asy
   });
   await renderWithClient(<ReportsScreen />);
 
-  expect(await screen.findByRole("header", { name: `Reports · ${pages} to check` })).toBeOnTheScreen();
+  expect(await screen.findByRole("header", { name: `${pages} to check in your event.` })).toBeOnTheScreen();
   expect(screen.getByText("Done · 1 this week")).toBeOnTheScreen();
   const openCalls = mockListReports.mock.calls.filter(([options]) => options.query.status === "OPEN");
   expect(openCalls).toHaveLength(pages);
@@ -462,7 +725,7 @@ test("two quick taps decide once", async () => {
   mockListReports.mockImplementation(() => listed([report()]));
   mockResolve.mockReturnValue(new Promise(() => {}));
   await renderWithClient(<ReportCheckScreen />);
-  await pressTwice(await screen.findByRole("button", { name: "Keep it, it’s fine" }));
+  await pressTwice(await screen.findByRole("button", { name: "Send to Everglow" }));
   await waitFor(() => expect(mockResolve).toHaveBeenCalled());
   expect(mockResolve).toHaveBeenCalledTimes(1);
 });

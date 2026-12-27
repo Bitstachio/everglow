@@ -1,14 +1,16 @@
 import { useEventParticipantsQuery, useEventQuery } from "@/features/events/api/queries";
 import { firstName as firstNameOf } from "@/features/events/lib/event-page";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
+import { useTellIfLeft } from "@/hooks/use-tell-if-left";
 import { useWhenInFront } from "@/hooks/use-when-in-front";
-import { getErrorMessage, isApiError } from "@/lib/api/errors";
+import { getErrorMessage, isApiError, isConnectionError } from "@/lib/api/errors";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BackHandler } from "react-native";
 import { useReportMutation } from "../api/mutations";
 import { useReportedPhotoQuery } from "../api/queries";
+import { awayMessage } from "../lib/away-message";
 import {
   goesOnlyToEverglow,
   lastOrganizerReason,
@@ -19,7 +21,7 @@ import {
 } from "../lib/reasons";
 import type { ReportReason } from "../types";
 
-type Params = { id: string; photoId?: string; userId?: string; number?: string };
+type Params = { id: string; photoId?: string; userId?: string; from?: string };
 
 /** What the roll shows once a report is sent (10.4): `reported=frame` and so on. */
 export type ReportedParam = ReportTarget;
@@ -37,7 +39,8 @@ export const useReportScreen = () => {
   const eventId = first(params.id) ?? "";
   const photoId = first(params.photoId);
   const userId = first(params.userId);
-  const photoNumber = Number(first(params.number));
+  // Chosen for a photo in the grid, not for the open one.
+  const fromGrid = first(params.from) === "grid";
   const target: ReportTarget = photoId ? "frame" : userId ? "person" : "roll";
 
   const [reason, setReason] = useState<ReportReason | null>(null);
@@ -46,6 +49,7 @@ export const useReportScreen = () => {
   const report = useReportMutation();
   const { start, finish } = useOneAtATime();
   const whenInFront = useWhenInFront();
+  const tellIfLeft = useTellIfLeft();
 
   const eventQuery = useEventQuery(eventId, !report.isSuccess);
   const participantsQuery = useEventParticipantsQuery(eventId, target !== "roll" && !report.isSuccess);
@@ -61,7 +65,6 @@ export const useReportScreen = () => {
   // Until the roll call loads, or for someone who has left it.
   const name = subject?.name || t("event:people.unknown");
   const firstName = firstNameOf(name) || name;
-  const number = Number.isInteger(photoNumber) && photoNumber > 0 ? photoNumber : null;
   const serious = reason !== null && goesOnlyToEverglow(reason);
   // The API sends these to Everglow at once: the organizers can't judge them.
   const goesToEverglow = subject?.accessLevel === "ORGANIZER" || event?.galleryState === "CLOSED";
@@ -71,37 +74,30 @@ export const useReportScreen = () => {
 
   const title =
     target === "frame"
-      ? number
-        ? t("top.photo", { number })
-        : t("top.photoNoNumber")
+      ? t("top.photo")
       : target === "person"
         ? t("top.person", { name })
         : event?.title
           ? t("top.event", { title: event.title })
           : t("menu.reportEvent");
 
-  const frameLabel = number
-    ? subject
-      ? t("subject.photo", { number, name: firstName })
-      : t("subject.photoNoName", { number })
-    : name;
-  const subjectLabel = `▸ ${
-    target === "frame"
-      ? frameLabel
-      : target === "person"
-        ? subject?.username
-          ? t("subject.person", { name: firstName, username: subject.username })
-          : firstName
-        : t("subject.event")
-  }`;
+  const subjectLabel =
+    target === "roll"
+      ? t("subject.event")
+      : target === "person" && subject?.username
+        ? t("subject.person", { username: subject.username })
+        : subject
+          ? firstName
+          : null;
 
-  // A frame report came from the viewer: going back reopens that frame.
+  // Reported from the viewer, going back reopens that photo. From the grid, it goes back there.
+  const reopensPhoto = Boolean(photoId) && !fromGrid;
   const backToPhoto = useCallback(
     () => router.dismissTo({ pathname: "/events/[id]", params: { id: eventId, resume: photoId } }),
     [eventId, photoId],
   );
   const onBack = () =>
-    photoId
+    reopensPhoto
       ? backToPhoto()
       : router.canGoBack()
         ? router.back()
@@ -110,44 +106,40 @@ export const useReportScreen = () => {
   // Android's back does the same as the X; on its own it would land on the event.
   useFocusEffect(
     useCallback(() => {
-      if (!photoId) return;
+      if (!reopensPhoto) return;
       const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
         backToPhoto();
         return true;
       });
       return () => subscription.remove();
-    }, [photoId, backToPhoto]),
+    }, [reopensPhoto, backToPhoto]),
   );
 
-  const onSend = () => {
+  const onSend = async () => {
     if (!reason || !start()) return;
     setError(null);
-    report.mutate(
-      {
-        eventId,
-        target,
-        photoId,
-        userId,
-        reason,
-        note: reason === "OTHER" ? note.trim().slice(0, REPORT_NOTE_MAX) || undefined : undefined,
-      },
-      {
-        onSuccess: () => {
-          const reported: ReportedParam = target;
-          whenInFront(() => router.dismissTo({ pathname: "/events/[id]", params: { id: eventId, reported } }));
-        },
-        onError: (failure) => {
-          finish();
-          // A frame hidden or removed since the menu opened, or a roll that's gone.
-          // Someone who has left the roll is a 403 with its own message.
-          if (isApiError(failure) && failure.status === 404) {
-            setError(t(target === "frame" ? "gone.photo" : "gone.event"));
-            return;
-          }
-          setError(getErrorMessage(failure, t("failed")));
-        },
-      },
-    );
+    const request = {
+      eventId,
+      target,
+      photoId,
+      userId,
+      reason,
+      note: reason === "OTHER" ? note.trim().slice(0, REPORT_NOTE_MAX) || undefined : undefined,
+    };
+    try {
+      if (!(await tellIfLeft(report.mutateAsync(request), (failure) => awayMessage("report", failure)))) return;
+      const reported: ReportedParam = target;
+      whenInFront(() => router.dismissTo({ pathname: "/events/[id]", params: { id: eventId, reported } }));
+    } catch (failure) {
+      finish();
+      // A frame hidden or removed since the menu opened, or a roll that's gone.
+      // Someone who has left the roll is a 403 with its own message.
+      if (isApiError(failure) && failure.status === 404) {
+        setError(t(target === "frame" ? "gone.photo" : "gone.event"));
+        return;
+      }
+      setError(isConnectionError(failure) ? t("unconfirmed") : getErrorMessage(failure, t("failed")));
+    }
   };
 
   return {

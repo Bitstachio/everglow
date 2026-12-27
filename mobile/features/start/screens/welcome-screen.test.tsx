@@ -45,7 +45,7 @@ test("the header is the shared bar", async () => {
 
 test("pitches the app and creates an account through sign-up", async () => {
   await renderWelcome();
-  expect(screen.getByRole("header", { name: "Everyone’s photos.\nOne event for the night." })).toBeOnTheScreen();
+  expect(screen.getByRole("header", { name: "Everyone’s photos.\nAll in one place." })).toBeOnTheScreen();
   fireEvent.press(screen.getByRole("button", { name: "Create an account" }));
   await waitFor(() => expect(mockSignup).toHaveBeenCalledTimes(1));
   expect(mockLogin).not.toHaveBeenCalled();
@@ -85,6 +85,15 @@ test("after a 401 the welcome opens with the signed-out slip", async () => {
   expect(screen.getByRole("header", { name: "Sign in again\nto see your events." })).toBeOnTheScreen();
   fireEvent.press(screen.getAllByRole("button", { name: "Sign in" }).at(-1)!);
   await waitFor(() => expect(mockLogin).toHaveBeenCalledTimes(1));
+});
+
+test.each([
+  ["1", /^For your safety, Everglow can sign you out after a while or after a password change\./],
+  ["password", /^Changing your password signs you out\. Use the new one to sign in\./],
+])("the signed-out slip gives the right reason (signedOut=%s)", async (signedOut, body) => {
+  mockParams = { signedOut };
+  await renderWelcome();
+  expect(screen.getByText(body)).toBeOnTheScreen();
 });
 
 test("an account being deleted opens the welcome with a slip that says so, and no sign-in offer", async () => {

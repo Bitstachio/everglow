@@ -34,7 +34,7 @@ export const ViewerThumbnail = memo(
           height: Math.round(((step - 4) * 9) / 11),
           marginHorizontal: 2,
         }}
-        className={selected ? "border-2 border-text" : "opacity-50"}
+        className={selected ? "border-2 border-text active:opacity-80" : "opacity-50"}
       >
         <RetryingPhoto
           testID="viewer-thumbnail-photo"

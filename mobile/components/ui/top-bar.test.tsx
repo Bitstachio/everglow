@@ -1,3 +1,4 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import { fireEvent, render, screen, userEvent } from "@testing-library/react-native";
 import { Text } from "react-native";
 import { BackButton, CloseButton, TopBar } from "./top-bar";
@@ -16,6 +17,7 @@ test("a long title stays on one line between the sides", async () => {
   const title = "Invite · Nadia and Theo’s engagement party by the lake";
   await render(<TopBar title={title} left={<BackButton accessibilityLabel="Back" onPress={jest.fn()} />} />);
   expect(screen.getByRole("header", { name: title })).toHaveProp("numberOfLines", 1);
+  expect(screen.getByRole("header", { name: title })).toHaveProp("maxFontSizeMultiplier", MaxTextScale.bar);
 });
 
 test("both sides take the width of the wider control", async () => {

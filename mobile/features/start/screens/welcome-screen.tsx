@@ -20,6 +20,7 @@ const WelcomeScreen = () => {
     onCreateAccount,
     onSignIn,
     showSignedOut,
+    signedOutBody,
     showDeleting,
     onDismissSignedOut,
     onSignInAgain,
@@ -61,9 +62,12 @@ const WelcomeScreen = () => {
         kind="confirm"
         accessibilityLabel={t("signedOut.title")}
       >
-        <DialogCard edge={t("signedOut.edge")} title={t("signedOut.title")} body={t("signedOut.body")}>
-          <Button title={t("signedOut.signIn")} forward onPress={onSignInAgain} />
-        </DialogCard>
+        <DialogCard
+          edge={t("signedOut.edge")}
+          title={t("signedOut.title")}
+          body={signedOutBody}
+          actions={<Button title={t("signedOut.signIn")} forward onPress={onSignInAgain} />}
+        />
       </BottomSheet>
 
       <BottomSheet
@@ -72,9 +76,12 @@ const WelcomeScreen = () => {
         kind="confirm"
         accessibilityLabel={t("deleting.title")}
       >
-        <DialogCard edge={t("deleting.edge")} title={t("deleting.title")} body={t("deleting.body")}>
-          <Button title={t("common:actions.close")} variant="secondary" onPress={onDismissSignedOut} />
-        </DialogCard>
+        <DialogCard
+          edge={t("deleting.edge")}
+          title={t("deleting.title")}
+          body={t("deleting.body")}
+          actions={<Button title={t("common:actions.close")} variant="secondary" onPress={onDismissSignedOut} />}
+        />
       </BottomSheet>
     </SafeAreaView>
   );

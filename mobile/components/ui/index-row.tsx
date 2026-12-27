@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { MaxTextScale } from "@/constants/text-scale";
+import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { EdgePrint } from "./edge-print";
 
 type IndexRowProps = {
@@ -10,12 +11,12 @@ type IndexRowProps = {
   valueNeedsYou?: boolean;
   /** Drawn in the value's place, such as people's faces. Screen readers still get the `value`. */
   picture?: ReactNode;
-  /** Opens the row; without it the row only shows its value. */
+  /** Opens the row. Without it there is nowhere else to read the value, so it's shown in full, on as many lines as it takes. */
   onPress?: () => void;
   disabled?: boolean;
   /** The first row of an index: a heavier rule above it. */
   first?: boolean;
-  /** A way out, such as Delete the event: the row dims. */
+  /** Has to wait, such as Delete while the event is open: the row dims. Not for a row that works: gray reads as off. */
   muted?: boolean;
   /** Can't be undone, such as Delete account: the row is red. */
   danger?: boolean;
@@ -27,17 +28,15 @@ type IndexRowProps = {
    * stay edge print.
    */
   preserveCase?: boolean;
-  /**
-   * Which side gives way when both don't fit. A setting's value (a name, a
-   * note) shortens by default; `label` for a row named by a roll's title, so
-   * its state stays whole.
-   */
-  truncate?: "label" | "value";
 };
+
+/** The narrowest screen, in points at normal text size, on which the longest label fits its half of the row. */
+const SIDE_BY_SIDE_MIN = 300;
 
 /**
  * One line of an index, like the back of a contact sheet: a label in edge
  * print on the left, its value on the right, "›" when it opens somewhere.
+ * With large text the label is never cut, and a value that doesn't fit beside it goes under it.
  */
 export const IndexRow = ({
   label,
@@ -51,40 +50,68 @@ export const IndexRow = ({
   danger = false,
   action = false,
   preserveCase = false,
-  truncate = "value",
 }: IndexRowProps) => {
   const tone = danger ? "pencil" : muted ? "edge" : "text";
   const arrow = Boolean(onPress) && !action;
   const hasRightContent = Boolean(value || picture);
-  const capLabel = truncate === "value" && hasRightContent;
   const hasValueText = Boolean(value && !picture);
+  const { width, fontScale } = useWindowDimensions();
+  const wraps = width / fontScale < SIDE_BY_SIDE_MIN;
   const className = [
-    "flex-row items-center justify-between gap-4 border-b border-line py-4.25",
+    wraps ? "gap-2" : "gap-4",
+    "flex-row items-center justify-between border-b border-line py-4.25",
     first ? "border-t-2 border-t-text" : "",
-    onPress ? "active:bg-sheet" : "",
+    onPress ? "active:opacity-60" : "",
     disabled ? "opacity-50" : "",
   ]
     .filter(Boolean)
     .join(" ");
-  const content = (
+  const valueText = valueNeedsYou ? <Text className="text-attention">{value}</Text> : value;
+  const content = wraps ? (
     <>
-      <EdgePrint tone={tone} numberOfLines={1} className={capLabel ? "max-w-[50%] shrink-0" : "min-w-0 flex-1"}>
+      <View className="min-w-0 flex-1 flex-row flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <EdgePrint tone={tone} maxFontSizeMultiplier={MaxTextScale.titleRow} className="max-w-full">
+          {label}
+        </EdgePrint>
+        {picture}
+        {hasValueText && preserveCase ? (
+          <Text
+            numberOfLines={onPress ? 2 : undefined}
+            maxFontSizeMultiplier={MaxTextScale.title}
+            className="max-w-full font-sans text-body text-text"
+          >
+            {value}
+          </Text>
+        ) : hasValueText ? (
+          <EdgePrint tone={tone} maxFontSizeMultiplier={MaxTextScale.titleRow} className="max-w-full">
+            {valueText}
+          </EdgePrint>
+        ) : null}
+      </View>
+      {arrow ? (
+        <EdgePrint tone={tone} maxFontSizeMultiplier={MaxTextScale.titleRow} className="shrink-0">
+          ›
+        </EdgePrint>
+      ) : null}
+    </>
+  ) : (
+    <>
+      <EdgePrint tone={tone} numberOfLines={1} className={hasRightContent ? "max-w-[50%] shrink-0" : "min-w-0 flex-1"}>
         {label}
       </EdgePrint>
       {/* Taller than a line of text, so its margins keep the row at its height. */}
       {picture ? <View className="-my-3 ml-auto">{picture}</View> : null}
       {hasValueText && preserveCase ? (
         // Its lines are taller than the label's, so here too margins keep the row at its height.
-        <Text numberOfLines={1} className="-my-3 min-w-0 flex-1 text-right font-sans text-body text-text">
+        <Text
+          numberOfLines={onPress ? 1 : undefined}
+          className={`min-w-0 flex-1 text-right font-sans text-body text-text ${onPress ? "-my-3" : "-my-0.5"}`}
+        >
           {value}
         </Text>
       ) : hasValueText ? (
-        <EdgePrint
-          tone={tone}
-          numberOfLines={1}
-          className={truncate === "value" ? "min-w-0 flex-1 text-right" : "shrink"}
-        >
-          {valueNeedsYou ? <Text className="text-attention">{value}</Text> : value}
+        <EdgePrint tone={tone} numberOfLines={onPress ? 1 : undefined} className="min-w-0 flex-1 text-right">
+          {valueText}
         </EdgePrint>
       ) : null}
       {/* On its own, so a long value is cut before it. After a value it sits one space away, not a whole gap. */}

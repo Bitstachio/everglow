@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { DialogCard } from "@/components/ui/dialog-card";
 import type { EventSheet, MemberRole } from "../lib/event-page";
 import { formatEventDay } from "../lib/event-clock";
-import { closedOn } from "../lib/invite-status";
+import { closedOn, saysPhotosAreRemoved } from "../lib/invite-status";
 import type { EventResponseDto } from "../types";
 import { formatEventStorage, formatStorageBytes } from "../utils";
 import { DeleteEventDialog } from "./delete-event-dialog";
@@ -112,14 +112,16 @@ export const EventDialog = ({
             when: formatEventDay(event, event.galleryState === "CLOSED" ? closedOn(event) : closedSending.at),
           })}
           title={t("closedSending.title", { count: closedSending.count })}
-          body={
+          body={[
             closedSending.landed > 0
-              ? t("closedSending.body", { count: closedSending.landed })
-              : t("closedSending.bodyNone", { count: closedSending.count })
-          }
-        >
-          <Button title={t("closedSending.ok")} onPress={onDismissClosed} />
-        </DialogCard>
+              ? t("closedSending.body", { count: closedSending.count })
+              : t("closedSending.bodyNone", { count: closedSending.count }),
+            saysPhotosAreRemoved(event) ? t("closed.photosRemoved") : null,
+          ]
+            .filter(Boolean)
+            .join(" ")}
+          actions={<Button title={t("closedSending.ok")} onPress={onDismissClosed} />}
+        />
       ) : null}
 
       {sheet === "deleteEvent" ? <DeleteEventDialog {...deleteEvent} onKeep={onClose} /> : null}
@@ -130,10 +132,17 @@ export const EventDialog = ({
 
       {sheet === "freeUpSpace" ? (
         // Only deleting photos frees up space, so the slip says so and leads straight to picking them.
-        <DialogCard edge={formatEventStorage(event)} title={t("freeUp.title")} body={t("freeUp.body")}>
-          <Button title={t("gallery.selectPhotos")} onPress={onSelectToFreeUp} />
-          <Button title={t("common:actions.notNow")} variant="secondary" onPress={onClose} />
-        </DialogCard>
+        <DialogCard
+          edge={formatEventStorage(event)}
+          title={t("freeUp.title")}
+          body={t("freeUp.body")}
+          actions={
+            <>
+              <Button title={t("gallery.selectPhotos")} onPress={onSelectToFreeUp} />
+              <Button title={t("common:actions.notNow")} variant="secondary" onPress={onClose} />
+            </>
+          }
+        />
       ) : null}
 
       {sheet === "fullNotice" ? (
@@ -142,15 +151,16 @@ export const EventDialog = ({
           edge={formatEventStorage(event)}
           title={t("fullNotice.title")}
           body={organizer ? t("fullNotice.body", { organizer }) : t("fullNotice.bodyNoOrganizer")}
-        >
-          <Button title={t("fullNotice.ok")} onPress={onClose} />
-        </DialogCard>
+          actions={<Button title={t("fullNotice.ok")} onPress={onClose} />}
+        />
       ) : null}
 
       {sheet === "onHoldNotice" ? (
-        <DialogCard title={t("onHoldNotice.title")} body={t("onHoldNotice.body")}>
-          <Button title={t("onHoldNotice.ok")} onPress={onClose} />
-        </DialogCard>
+        <DialogCard
+          title={t("onHoldNotice.title")}
+          body={t("onHoldNotice.body")}
+          actions={<Button title={t("onHoldNotice.ok")} onPress={onClose} />}
+        />
       ) : null}
 
       {sheet === "room" && room ? (
@@ -162,16 +172,19 @@ export const EventDialog = ({
               : t("room.noneTitle", { count: room.wanted })
           }
           body={roomBody(t, room.fits.length, formatStorageBytes(room.leftBytes), role, organizer)}
-        >
-          {room.fits.length > 0 ? (
-            <Button title={t("room.send", { count: room.fits.length })} forward onPress={onSendWhatFits} />
-          ) : null}
-          <Button
-            title={t("room.pickAgain")}
-            variant={room.fits.length > 0 ? "secondary" : "primary"}
-            onPress={onPickAgain}
-          />
-        </DialogCard>
+          actions={
+            <>
+              {room.fits.length > 0 ? (
+                <Button title={t("room.send", { count: room.fits.length })} forward onPress={onSendWhatFits} />
+              ) : null}
+              <Button
+                title={t("room.pickAgain")}
+                variant={room.fits.length > 0 ? "secondary" : "primary"}
+                onPress={onPickAgain}
+              />
+            </>
+          }
+        />
       ) : null}
     </BottomSheet>
   );

@@ -1,9 +1,14 @@
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
 import i18n from "@/i18n/instance";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { colorTokens } from "@/theme/tokens";
+import { LinearGradient } from "expo-linear-gradient";
+import { NavigationBar } from "expo-navigation-bar";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SheetFooterContext } from "./sheet-footer";
 import { useBottomSheetMotion } from "./use-bottom-sheet";
+import { SheetRoomContext } from "./use-sheet-room";
 
 type BottomSheetShellProps = {
   visible: boolean;
@@ -13,15 +18,28 @@ type BottomSheetShellProps = {
   onBack?: () => void;
   children: ReactNode;
   header?: ReactNode;
+  /** The sheet's buttons. They stay in view under the body when it scrolls. */
+  footer?: ReactNode;
   testID?: string;
   dismissAccessibilityLabel?: string;
   /** Accessible name of the sheet. Task sheets pass their title. */
   accessibilityLabel?: string;
   /** While an action is running, every dismiss path is blocked. */
   dismissible?: boolean;
+  /**
+   * Taps in the sheet count only once it stands still. For an action that can't
+   * be undone: the sheet slides up under the finger that opened it, so the
+   * second tap of a double tap would land on it.
+   */
+  waitsToSettle?: boolean;
 };
 
-const EMPTY_CONTENT: { children: ReactNode; header: ReactNode } = { children: null, header: null };
+type SheetContent = { children: ReactNode; header: ReactNode; footer: ReactNode };
+
+const EMPTY_CONTENT: SheetContent = { children: null, header: null, footer: null };
+
+/** From clear to the sheet's own color. */
+const FADE = [`${colorTokens.sheet}00`, colorTokens.sheet] as const;
 
 export const BottomSheetShell = ({
   visible,
@@ -30,16 +48,18 @@ export const BottomSheetShell = ({
   onBack,
   children,
   header,
+  footer,
   testID,
   dismissAccessibilityLabel,
   accessibilityLabel,
   dismissible = true,
+  waitsToSettle = false,
 }: BottomSheetShellProps) => {
   const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
   // Android: fire after the exit animation. iOS: fire from Modal onDismiss once
   // the native modal is gone (opening a picker or another screen too early drops).
-  const { presented, position, shown, onLayout, panHandlers } = useBottomSheetMotion({
+  const { presented, atRest, position, shown, onLayout, panHandlers } = useBottomSheetMotion({
     visible,
     onDismiss: onClose,
     onClosed: Platform.OS === "ios" ? undefined : onClosed,
@@ -50,22 +70,54 @@ export const BottomSheetShell = ({
     visibleRef.current = visible;
   }, [visible]);
 
-  // Keep the last open header and body mounted through the exit animation so callers that
+  const [scrolled, setScrolled] = useState(0);
+  const surfaceHeight = useRef(0);
+  /** Once the content asked for it, the height the sheet keeps. */
+  const [keptHeight, setKeptHeight] = useState<number | null>(null);
+  const keepHeight = useCallback(() => setKeptHeight((kept) => kept ?? (surfaceHeight.current || null)), []);
+
+  // The nested step and the one before it each start at their top, however far the other was scrolled.
+  // A closing sheet keeps the step it shows.
+  const [isNested, setIsNested] = useState(Boolean(onBack));
+  if (visible && isNested !== Boolean(onBack)) {
+    setIsNested(Boolean(onBack));
+    setScrolled(0);
+  }
+
+  // Keep the last open header, body and footer mounted through the exit animation so callers that
   // clear children on close don't collapse the closing sheet to an empty stub.
-  const [retained, setRetained] = useState(() => (visible ? { children, header } : EMPTY_CONTENT));
-  if (visible && (!Object.is(retained.children, children) || !Object.is(retained.header, header))) {
-    setRetained({ children, header });
+  const [retained, setRetained] = useState<SheetContent>(() =>
+    visible ? { children, header, footer } : EMPTY_CONTENT,
+  );
+  if (
+    visible &&
+    (!Object.is(retained.children, children) ||
+      !Object.is(retained.header, header) ||
+      !Object.is(retained.footer, footer))
+  ) {
+    setRetained({ children, header, footer });
   } else if (!visible && !presented && retained !== EMPTY_CONTENT) {
     setRetained(EMPTY_CONTENT);
+    setScrolled(0);
+    setKeptHeight(null);
   }
   const shownHeader = visible ? header : retained.header;
   const shownChildren = visible ? children : retained.children;
+  /** Buttons the content put here itself. They go when the content does. */
+  const [ownButtons, setOwnButtons] = useState<ReactNode>(null);
+  const shownFooter = (visible ? footer : retained.footer) ?? ownButtons;
 
   // Content taller than the sheet may be scrolls, and then a drag on it can't also move the sheet.
   const [bodyHeight, setBodyHeight] = useState(0);
   const [contentHeight, setContentHeight] = useState(0);
+  // The same object until something changes: content that reads it and puts buttons in the footer would go round forever.
+  const room = useMemo(
+    () => ({ height: bodyHeight, overflow: contentHeight - bodyHeight, keepHeight }),
+    [bodyHeight, contentHeight, keepHeight],
+  );
   const scrolls = contentHeight > bodyHeight + 1;
-  // A nested step is a list that scrolls by itself.
+  const hasMoreBelow = scrolls && scrolled + bodyHeight < contentHeight - 1;
+  // A nested step is a list, dragged to scroll.
   const bodyDrags = !scrolls && !onBack;
 
   const dismiss = dismissible ? onClose : undefined;
@@ -89,6 +141,7 @@ export const BottomSheetShell = ({
           : undefined
       }
     >
+      {visible ? <NavigationBar style="light" /> : null}
       <KeyboardAvoidingView
         behavior="padding"
         // The sheet already ends with the bottom inset, which the keyboard covers.
@@ -117,9 +170,13 @@ export const BottomSheetShell = ({
         >
           <View
             testID="sheet-surface"
+            pointerEvents={waitsToSettle && !atRest ? "box-only" : "auto"}
+            onLayout={({ nativeEvent }) => {
+              surfaceHeight.current = nativeEvent.layout.height;
+            }}
             {...(bodyDrags ? panHandlers : undefined)}
             className="shrink rounded-t-3xl bg-sheet"
-            style={{ paddingBottom: 24 + insets.bottom }}
+            style={{ paddingBottom: 24 + insets.bottom, height: keptHeight ?? undefined }}
           >
             <View {...(bodyDrags ? undefined : panHandlers)} className="pb-1">
               <Pressable
@@ -137,16 +194,40 @@ export const BottomSheetShell = ({
               {shownHeader ? <View className="px-4 pb-3 pt-1">{shownHeader}</View> : null}
             </View>
             <ScrollView
+              key={isNested ? "nested" : "first"}
               testID="sheet-body"
-              className="shrink grow-0"
-              contentContainerClassName="gap-6 px-4"
+              scrollEventThrottle={16}
+              onScroll={({ nativeEvent }) => setScrolled(nativeEvent.contentOffset.y)}
+              // In a sheet that keeps its height the body takes up what is left, so the footer stays at the bottom.
+              className={`shrink ${keptHeight === null ? "grow-0" : "grow"}`}
+              // Scrolled down, content that gets shorter would be pulled back and move under the finger. It never
+              // gets longer than it was: a pull past either end springs back.
+              contentContainerStyle={{
+                minHeight: keptHeight !== null && scrolled > 0 ? Math.min(contentHeight, scrolled + bodyHeight) : 0,
+              }}
               scrollEnabled={scrolls}
               keyboardShouldPersistTaps="handled"
               onLayout={({ nativeEvent }) => setBodyHeight(nativeEvent.layout.height)}
               onContentSizeChange={(_, next) => setContentHeight(next)}
             >
-              {shownChildren}
+              {/* Its own view: on a phone, a class for the content next to `contentContainerStyle` is dropped. */}
+              <View className="gap-6 px-4">
+                <SheetRoomContext value={room}>
+                  <SheetFooterContext value={setOwnButtons}>{shownChildren}</SheetFooterContext>
+                </SheetRoomContext>
+              </View>
             </ScrollView>
+            {shownFooter ? (
+              <View testID="sheet-footer" className="px-4 pt-4">
+                {hasMoreBelow ? (
+                  // Over the last lines in view, so they are seen to go on under the buttons.
+                  <View testID="sheet-more-below" pointerEvents="none" className="absolute inset-x-0 bottom-full h-8">
+                    <LinearGradient colors={FADE} style={{ flex: 1 }} />
+                  </View>
+                ) : null}
+                {shownFooter}
+              </View>
+            ) : null}
           </View>
         </Animated.View>
       </KeyboardAvoidingView>

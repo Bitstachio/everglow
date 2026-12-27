@@ -1,14 +1,16 @@
 import { useMyLimitsQuery } from "@/features/profile/api/queries";
-import { formatDate } from "@/lib/format-date";
 import { useFocusEffect, useNavigation, useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { useLoadFailure } from "@/hooks/use-load-failure";
+import { useTellIfLeft } from "@/hooks/use-tell-if-left";
 import i18n from "@/i18n/instance";
+import { isConnectionError } from "@/lib/api/errors";
 import { Alert, Keyboard, type TextInput } from "react-native";
 import { useSetNewEventCoverMutation } from "../api/mutations";
-import { calendarDateString, galleryWindow, parseEventDate } from "../lib/new-event";
+import { useCantOpenEvent } from "../api/queries";
+import { calendarDateString, galleryWindow, isSameDay, parseEventDate } from "../lib/new-event";
 import { useLeaveUnsaved } from "./use-leave-unsaved";
 import { useNewEventCover } from "./use-new-event-cover";
 import { useNewEventForm } from "./use-new-event-form";
@@ -30,6 +32,8 @@ export const useNewEventScreen = () => {
   const newEvent = limitsQuery.data?.newEvent;
   const { cover, isPreparing: isPreparingCover, onPickCover, crop: coverCrop } = useNewEventCover();
   const setCoverMutation = useSetNewEventCoverMutation();
+  const cantOpenEvent = useCantOpenEvent();
+  const tellIfLeft = useTellIfLeft(navigation.isFocused);
   const [hitLimit, setHitLimit] = useState(false);
   const {
     form,
@@ -40,14 +44,28 @@ export const useNewEventScreen = () => {
     newEvent,
     // The roll is loaded either way; a cover that didn't take can be added from its settings.
     // The answer can come after the form was left, or with another screen opened over it: the
-    // event is then on Home, and nothing opens or is said over what they are doing.
+    // event is then on Home, and nothing opens over what they are doing. Only a failed cover is said.
     onCreated: async (event) => {
       leave.allowLeave();
       if (cover) {
+        const failure = (error: unknown) =>
+          isConnectionError(error)
+            ? {
+                title: t("cover.unconfirmedTitle"),
+                away: t("cover.unconfirmedAway", { title: event.title }),
+                body: t("cover.unconfirmed"),
+              }
+            : {
+                title: t("cover.didntTakeTitle"),
+                away: t("cover.didntTakeAway", { title: event.title }),
+                body: t("cover.didntTake"),
+              };
         try {
-          await setCoverMutation.mutateAsync({ eventId: event.id, image: cover });
-        } catch {
-          if (navigation.isFocused()) Alert.alert(t("cover.didntTakeTitle"), t("cover.didntTake"));
+          await tellIfLeft(setCoverMutation.mutateAsync({ eventId: event.id, image: cover }), (error) =>
+            cantOpenEvent(event.id, error) ? null : { title: failure(error).away, body: failure(error).body },
+          );
+        } catch (error) {
+          Alert.alert(failure(error).title, failure(error).body);
         }
       }
       if (navigation.isFocused()) router.replace(`/events/${event.id}/invite?ready=1`);
@@ -79,15 +97,6 @@ export const useNewEventScreen = () => {
   const now = new Date();
   const latest = parseEventDate(newEvent?.latestDate ?? calendarDateString(now));
 
-  // Names for the usual lengths; any other length is printed in days.
-  const names = t("duration.names", { returnObjects: true }) as Record<string, string | undefined>;
-  const filmOptions = (newEvent?.galleryWindowOptions ?? []).map((days) => {
-    const name = names[String(days)] ?? t("duration.days", { count: days });
-    return { days, name, accessibilityLabel: t("duration.a11y", { name, count: days }) };
-  });
-
-  const gallery = galleryWindow(date, galleryWindowDays, now);
-
   return {
     // Offline, the first read pauses instead of failing: say so rather than spin.
     status: (loadFailure
@@ -112,10 +121,12 @@ export const useNewEventScreen = () => {
     guestLineRef,
     onNameSubmit: () => guestLineRef.current?.focus(),
     film: {
-      options: filmOptions,
+      options: newEvent?.galleryWindowOptions ?? [],
       selected: galleryWindowDays,
       onSelect: (days: number) => form.setValue("galleryWindowDays", days, { shouldDirty: true }),
-      closes: gallery.closesAt ? formatDate(gallery.closesAt) : null,
+      closesAfter: (days: number) => galleryWindow(date, days, now).closesAt,
+      // An event for today opens as it is created, and its schedule locks (docs/event-quotas.md).
+      opensNow: isSameDay(date, now),
     },
     cover: {
       uri: cover?.uri,
@@ -130,7 +141,6 @@ export const useNewEventScreen = () => {
     when: {
       date,
       latest,
-      galleryWindowDays,
       onChange: (next: Date) => form.setValue("date", next, { shouldDirty: true }),
     },
     leave: {
