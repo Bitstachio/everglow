@@ -173,14 +173,15 @@ export const useJoinInviteScreen = () => {
     status,
     refusal,
     isSignedOut: !isAuthenticated,
-    /** What to write on a signed-out guest's invite, or null while it's sealed. */
-    publicInvite: publicInvite
-      ? {
-          title: publicInvite.title,
-          from: publicInvite.hostName ?? undefined,
-          startsAt: formatDate(publicInvite.date),
-        }
-      : null,
+    /** What to write on a signed-out guest's invite, or null while it's sealed. Their own answer replaces it whole. */
+    publicInvite:
+      publicInvite && (!isAuthenticated || status === "signedOut")
+        ? {
+            title: publicInvite.title,
+            from: publicInvite.hostName ?? undefined,
+            startsAt: formatDate(publicInvite.date),
+          }
+        : null,
     /** What to write on the invite, or null when the event isn't named: it's suspended. */
     invite:
       data && data.title !== null

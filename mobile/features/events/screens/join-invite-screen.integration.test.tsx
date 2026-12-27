@@ -823,6 +823,20 @@ describe("Signing in from an invite", () => {
     await act(async () => pending.resolve({ data: { data: buildInvitePreview() } }));
     expect(await screen.findByRole("button", { name: "Join and add photos" })).toBeEnabled();
     expect(screen.getByTestId("invite-paper")).toBe(paper);
+    expect(screen.getByText("Tue, 17 Nov")).toBeOnTheScreen();
+    expect(screen.queryByText("Sam Rivera")).not.toBeOnTheScreen();
+  });
+
+  test("a suspended event loses the name the paper had", async () => {
+    mockPreview.mockImplementation(() => previewed({ state: "EVENT_SUSPENDED", title: null, host: null }));
+    const client = newClient();
+    const { rerender } = await renderScreen(client);
+    await screen.findByText("Sam & Jo’s wedding");
+    mockAuth = signedIn;
+    await rerender(app(client));
+
+    await waitFor(() => expect(stampText("Suspended")).toBeOnTheScreen());
+    expect(screen.queryByText("Sam & Jo’s wedding")).not.toBeOnTheScreen();
   });
 
   test("goes from that paper to an event they are already in", async () => {
