@@ -278,7 +278,7 @@ code.
 
 - **Not for the host's own health check.** That stays on `GET /api/v2`, which doesn't ask the database. A host restarts
   a copy that fails its check, and a restart doesn't bring a database back
-  ([deployment.md](./deployment.md#behind-the-load-balancer)).
+  ([deployment.md](./deployment.md#behind-renders-proxy)).
 - **Safe to call by anyone.** An answer is given again for 5 seconds, and each copy sends one `SELECT 1` at a time, so
   many callers cost no more than one. The global rate limit per address applies.
 - **What a 503 means.** A request that needs the database would fail too: the database is down, unreachable, or every

@@ -119,21 +119,17 @@ export class S3Service implements OnApplicationShutdown {
     if (!bucket) throw new Error(S3_SERVICE_ERRORS.BUCKET_NOT_CONFIGURED());
     this.bucket = bucket;
 
-    // A static key (local development, where the shared dev key is in .env), or
-    // none: the SDK's default credential chain, which on Copilot is the ECS task
-    // role. Half a key is a mistake, not a request for the chain.
-    const accessKeyId = configService.get<string>("aws.accessKeyId");
-    const secretAccessKey = configService.get<string>("aws.secretAccessKey");
-    if (!accessKeyId !== !secretAccessKey) throw new Error(S3_SERVICE_ERRORS.CREDENTIALS_INCOMPLETE());
-
     this.client = new S3Client({
       region,
+      credentials: {
+        accessKeyId: configService.getOrThrow<string>("aws.accessKeyId"),
+        secretAccessKey: configService.getOrThrow<string>("aws.secretAccessKey"),
+      },
       requestHandler: {
         connectionTimeout: S3_CONNECT_TIMEOUT_MS,
         requestTimeout: S3_REQUEST_TIMEOUT_MS,
         throwOnRequestTimeout: true,
       },
-      ...(accessKeyId && secretAccessKey ? { credentials: { accessKeyId, secretAccessKey } } : {}),
     });
     this.downloadUrls = new DownloadUrlSigner(this.client, bucket);
   }
