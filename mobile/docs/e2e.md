@@ -16,7 +16,7 @@ This document covers end-to-end testing for the Everglow mobile app: what we use
 | `flows/join-paste-invalid.yaml` | `smoke`, `join`    | Validates invalid paste input on Join, then opens an invalid `everglowmobile://` invite link (native only) |
 | `flows/event-upload.yaml`       | `smoke`, `event`   | Starts an event, adds a photo from the photo library, sees the photo in the event, then deletes the event  |
 
-`config.yaml` runs them in that order (`executionOrder`), and stops at the first failure. The other flows reuse the session the login flow leaves on the device. The event flow comes last because a run can leave it out by its tag (`--exclude-tags event`): Maestro ends the order at the first flow that is left out, and runs the ones after it on their own, even when the login fails.
+`config.yaml` runs them in that order (`executionOrder`), and stops at the first failure. The other flows reuse the session the login flow leaves on the device. The event flow comes after those that only look, because a run can leave it out by its tag (`--exclude-tags event`): Maestro ends the order at the first flow that is left out, and runs any flow listed after it on its own, even when the login fails. Leave those out too.
 
 ## Layout
 
