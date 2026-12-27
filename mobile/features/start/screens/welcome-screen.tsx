@@ -20,6 +20,7 @@ const WelcomeScreen = () => {
     onCreateAccount,
     onSignIn,
     showSignedOut,
+    signedOutBody,
     showDeleting,
     onDismissSignedOut,
     onSignInAgain,
@@ -64,7 +65,7 @@ const WelcomeScreen = () => {
         <DialogCard
           edge={t("signedOut.edge")}
           title={t("signedOut.title")}
-          body={t("signedOut.body")}
+          body={signedOutBody}
           actions={<Button title={t("signedOut.signIn")} forward onPress={onSignInAgain} />}
         />
       </BottomSheet>
