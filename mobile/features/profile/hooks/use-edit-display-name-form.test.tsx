@@ -21,7 +21,8 @@ const Probe = ({ initialName = "Ada", onSuccess = jest.fn() }: { initialName?: s
           onChangeText={field.onChange}
           onBlur={field.onBlur}
           accessibilityLabel="Display Name"
-          error={fieldState.error?.message ?? errors.root?.server?.message}
+          error={fieldState.error?.message}
+          saveError={errors.root?.server?.message}
           saveLabel="Save"
           onSave={onSubmit}
           onSubmitEditing={onSubmit}
@@ -83,6 +84,16 @@ test("preserves the draft after a failure and allows retry", async () => {
   expect(success).not.toHaveBeenCalled();
   await user.press(screen.getByRole("button", { name: "Save" }));
   expect(success).toHaveBeenCalledTimes(1);
+});
+
+test("typing takes away why the last save failed", async () => {
+  mockSave.mockRejectedValueOnce(new Error("Could not save"));
+  await renderWithI18n(<Probe />);
+  const user = await fillName("Grace");
+  await user.press(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByRole("alert")).toBeOnTheScreen();
+  await user.paste(screen.getByLabelText("Display Name"), "Grace Hopper");
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 test("saves once and ignores typing while the request is pending", async () => {
