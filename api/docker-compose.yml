@@ -44,6 +44,7 @@ services:
       - .env
     environment:
       NODE_ENV: production
+      APP_ENV: development
       DATABASE_URL: postgresql://${POSTGRES_USER:-everglow_dev}:${POSTGRES_PASSWORD:-everglow_pass}@db:5432/${POSTGRES_DB:-everglow_db}
     depends_on:
       migrate:
