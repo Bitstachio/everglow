@@ -1,3 +1,4 @@
+import i18n from "@/i18n/instance";
 import { createApiError } from "@/lib/api/errors";
 
 /**
@@ -76,7 +77,8 @@ const putFile = async (blob: Blob, contentType: string, slot: UploadSlot): Promi
   // A retried PUT whose first attempt landed: confirm checks what is stored.
   if (uploadResponse.status === PUT_ALREADY_LANDED_STATUS) return;
   if (!uploadResponse.ok) {
-    throw createApiError(`Upload to storage failed (${uploadResponse.status})`, { status: uploadResponse.status });
+    if (__DEV__) console.warn("image.upload.refused", { status: uploadResponse.status });
+    throw createApiError(i18n.t("error.generic", { ns: "common" }), { status: uploadResponse.status });
   }
 };
 

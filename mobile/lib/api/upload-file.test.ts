@@ -57,7 +57,8 @@ test("treats 412 as an earlier attempt having landed the bytes, so confirm can g
   await expect(uploadFile({ uri: "file://avatar.jpg", contentType: "image/jpeg", mint })).resolves.toBe(slot);
 });
 
-test("reports the storage status when the PUT is refused", async () => {
+test("a refusal by storage reads as a sentence, with the status only for the log and callers", async () => {
+  const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
   fetchMock.mockResolvedValueOnce({ blob: async () => new Blob(["x"]) }).mockResolvedValueOnce({
     ok: false,
     status: 403,
@@ -67,7 +68,9 @@ test("reports the storage status when the PUT is refused", async () => {
   const error = await uploadFile({ uri: "file://avatar.jpg", contentType: "image/jpeg", mint }).catch((e) => e);
 
   expect(isApiError(error)).toBe(true);
-  expect(error.message).toBe("Upload to storage failed (403)");
+  expect(error.message).toBe("Something went wrong. Try again.");
+  expect(warn).toHaveBeenCalledWith("image.upload.refused", { status: 403 });
+  warn.mockRestore();
   expect(error.status).toBe(403);
 });
 
