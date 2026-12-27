@@ -2104,7 +2104,7 @@ describe("saving and deleting photos", () => {
     await act(async () => dismissViewer());
     expect(mockPush).toHaveBeenCalledWith({
       pathname: "/events/[id]/report",
-      params: { id: "event-1", photoId: "photo-1", number: "1" },
+      params: { id: "event-1", photoId: "photo-1" },
     });
     expect(screen.queryByTestId("photo-viewer-dialog", { includeHiddenElements: true })).not.toBeOnTheScreen();
 
@@ -3617,7 +3617,7 @@ describe("a photo's actions for a screen reader", () => {
     await choose("report");
     expect(mockPush).toHaveBeenCalledWith({
       pathname: "/events/[id]/report",
-      params: { id: "event-1", photoId: "theirs", number: "1", from: "grid" },
+      params: { id: "event-1", photoId: "theirs", from: "grid" },
     });
   });
 
@@ -3848,7 +3848,7 @@ describe("holding a photo", () => {
     await waitFor(() =>
       expect(mockPush).toHaveBeenCalledWith({
         pathname: "/events/[id]/report",
-        params: { id: "event-1", photoId: "theirs", number: "1", from: "grid" },
+        params: { id: "event-1", photoId: "theirs", from: "grid" },
       }),
     );
   });

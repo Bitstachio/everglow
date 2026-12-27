@@ -112,20 +112,21 @@ export const HomeEventsFiltersSheet = ({
 
       <View className="gap-3 pb-2">
         <FilterSheetLabel>{t("filters.sort")}</FilterSheetLabel>
-        <View className="flex-row gap-2">
+        {/* Two halves of the row; with large text each keeps its whole word and takes a line. */}
+        <View className="flex-row flex-wrap gap-2">
           <Chip
             label={t("filters.sortEarliest")}
             selected={draft.sortDirection === "asc"}
             accessibilityLabel={t("filters.sortEarliest")}
             onPress={() => onChangeSort("asc")}
-            className="flex-1"
+            className="min-w-[48%] grow"
           />
           <Chip
             label={t("filters.sortLatest")}
             selected={draft.sortDirection === "desc"}
             accessibilityLabel={t("filters.sortLatest")}
             onPress={() => onChangeSort("desc")}
-            className="flex-1"
+            className="min-w-[48%] grow"
           />
         </View>
       </View>
