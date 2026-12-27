@@ -37,7 +37,8 @@ export const PasteInviteDialog = ({
   onChangeText,
   onOpen,
 }: PasteInviteDialogProps) => (
-  <DialogCard edge={edge} title={title}>
+  // Its button stays under the field, close to the keyboard.
+  <DialogCard edge={edge} title={title} actions={null}>
     <RuledInput
       size="link"
       value={value}

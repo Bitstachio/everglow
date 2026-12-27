@@ -686,6 +686,36 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
     expect((await a.report.findUniqueOrThrow({ where: { id: reportId } })).status).toBe(ReportStatus.OPEN);
   });
 
+  it.each<[string, (service: ReportsService, reportId: string) => Promise<unknown>]>([
+    ["organizer", (service, reportId) => service.resolveReport(reportId, organizerId, "REMOVE_MEMBER")],
+    ["moderator", (service, reportId) => service.resolveAsPlatform(reportId, moderatorId, "REMOVE_MEMBER")],
+  ])("makes a join wait while the %s removes the same person, who had left", async (_, remove) => {
+    await a.eventAccess.delete({ where: { userId_eventId: { userId: memberId, eventId } } });
+    await a.user.update({ where: { id: memberId }, data: { termsAcceptedAt: new Date() } });
+    await a.eventInvite.create({ data: { eventId, token: `dbtest-${eventId}`, accessLevel: AccessLevel.PARTICIPANT } });
+    const events = new EventsService(
+      b as never,
+      new AbilityFactory(b as never),
+      {} as never,
+      {} as never,
+      new EventPlanService(b as never),
+      {} as never,
+      {} as never,
+      quietLogger() as never,
+    );
+    let joined: Promise<unknown> = Promise.resolve();
+    const removing = reportsOn(
+      changedAfter(a, "EventBan", "upsert", async () => {
+        joined = outcomeOf(events.joinByInvitationUrl(memberId, `dbtest-${eventId}`));
+        await Promise.race([joined, untilOneWaits(b)]);
+      }),
+    );
+
+    expect(await outcomeOf(remove(removing, await newReport()))).toBe("succeeded");
+    expect(await joined).toBe("REMOVED_FROM_EVENT");
+    expect(await a.eventAccess.count({ where: { eventId, userId: memberId } })).toBe(0);
+  });
+
   it("lets two organizers remove the same member at once", async () => {
     const reports = [await newReport(), await newReport({ reporterId: await newMember(AccessLevel.PARTICIPANT) })];
     const outcomes = await Promise.all([
