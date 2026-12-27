@@ -26,10 +26,7 @@ locals {
 
   # Every photo-storage instance (photos.tf). The trail, the topic and the
   # control-change alert below cover each one listed here.
-  photo_storage = concat(
-    [module.photos_dev, module.photos_staging],
-    module.photos_production,
-  )
+  photo_storage = [module.photos_dev, module.photos_staging, module.photos_production]
 
   alert_rules = concat(
     [for photos in local.photo_storage : photos.read_alert_rule_arn],
