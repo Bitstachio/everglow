@@ -83,7 +83,6 @@ export const GallerySectionHeader = ({
           <FilterButton
             testID="gallery-filter"
             active={filterActive}
-            iconOnly
             label={t("gallery.filter.on")}
             accessibilityLabel={t("gallery.filter.label")}
             onPress={onFilterPress}

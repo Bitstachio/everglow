@@ -9,6 +9,7 @@ import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/rea
 import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import BlockedPeopleScreen from "./blocked-people-screen";
+import { runAccountCleared } from "@/lib/account-cleared";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
 
 const mockList = jest.fn();
@@ -110,6 +111,58 @@ test("a failed unblock puts back only that row when another went through", async
   expect(screen.queryByText("No profile")).not.toBeOnTheScreen();
   // One refetch, after both have settled.
   await waitFor(() => expect(mockList).toHaveBeenCalledTimes(2));
+});
+
+test("a first unblock that fails after the second has started puts its row back and says so", async () => {
+  const leila = Promise.withResolvers<never>();
+  const gone = Promise.withResolvers<object>();
+  mockUnblock.mockImplementation(({ path }: { path: { userId: string } }) =>
+    path.userId === "u-leila" ? leila.promise : gone.promise,
+  );
+  await renderScreen();
+  await screen.findByText("Leila Haddad");
+  const user = userEvent.setup();
+
+  await user.press(screen.getByRole("button", { name: "Unblock Leila Haddad" }));
+  await pause();
+  await user.press(screen.getByRole("button", { name: "Unblock No profile" }));
+  expect(mockUnblock).toHaveBeenCalledTimes(2);
+  leila.reject(new Error("Offline"));
+
+  expect(await screen.findByText("Leila Haddad")).toBeOnTheScreen();
+  await waitFor(() => expect(alert.mock.calls).toEqual([["Couldn’t unblock", expect.any(String)]]));
+});
+
+describe("after leaving the page before the answers", () => {
+  /** Unblocks both people, leaves, and hands back what makes both fail. */
+  const leaveWhileUnblocking = async () => {
+    const answers = [Promise.withResolvers<never>(), Promise.withResolvers<never>()];
+    for (const { promise } of answers) mockUnblock.mockReturnValueOnce(promise);
+    const { unmount } = await renderScreen();
+    await screen.findByText("Leila Haddad");
+    const user = userEvent.setup();
+    await user.press(screen.getByRole("button", { name: "Unblock Leila Haddad" }));
+    await pause();
+    await user.press(screen.getByRole("button", { name: "Unblock No profile" }));
+    expect(mockUnblock).toHaveBeenCalledTimes(2);
+    await unmount();
+    return async () => {
+      for (const { reject } of answers) await act(async () => reject(new Error("Offline")));
+    };
+  };
+
+  test("one message is enough when both fail", async () => {
+    const fail = await leaveWhileUnblocking();
+    await fail();
+    expect(alert.mock.calls).toEqual([["Couldn’t unblock", expect.any(String)]]);
+  });
+
+  test("nothing is said once they have signed out", async () => {
+    const fail = await leaveWhileUnblocking();
+    runAccountCleared("signedOut");
+    await fail();
+    expect(alert).not.toHaveBeenCalled();
+  });
 });
 
 test("nobody blocked", async () => {

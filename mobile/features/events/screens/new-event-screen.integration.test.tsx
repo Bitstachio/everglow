@@ -2,7 +2,7 @@ import "../testing/native-mocks";
 // The integration harness supplies the real data provider.
 // eslint-disable-next-line no-restricted-imports
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createApiError } from "@/lib/api/errors";
+import { createApiError, createConnectionError } from "@/lib/api/errors";
 import { renderWithI18n } from "@/testing/render";
 import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
 // Observe the native alert boundary without replacing screen hooks.
@@ -54,6 +54,8 @@ const mockListPhotos = jest.fn();
 let mockPrevent: { prevent: boolean; callback: (event: { data: { action: unknown } }) => void };
 /** Comes back to New event from a screen opened over it. */
 let mockReturnToScreen: () => void = () => undefined;
+/** False once the form was left. */
+let mockInFront = true;
 jest.mock("expo-router", () => ({
   useFocusEffect: (callback: () => void) => {
     const { useEffect } = jest.requireActual<typeof import("react")>("react");
@@ -63,7 +65,7 @@ jest.mock("expo-router", () => ({
     }, [callback]);
   },
   useRouter: () => ({ replace: mockReplace, navigate: mockNavigate, back: mockBack }),
-  useNavigation: () => ({ dispatch: mockDispatch, isFocused: () => true }),
+  useNavigation: () => ({ dispatch: mockDispatch, isFocused: () => mockInFront }),
 }));
 // React Navigation asks this before the screen goes, by Close, a swipe or the system back.
 jest.mock("expo-router/react-navigation", () => ({
@@ -109,6 +111,7 @@ const renderScreen = async () => {
 };
 
 beforeEach(() => {
+  mockInFront = true;
   // Only the clock is fake; React Query and userEvent keep real timers.
   jest.useFakeTimers({
     now: NOW,
@@ -154,6 +157,8 @@ test("labels a new roll for today with the plan's default film", async () => {
 
   expect(screen.getByText("Name")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Add a cover" })).toBeOnTheScreen();
+  // With large text it takes a second line.
+  expect(screen.getByText("Add a cover").props.numberOfLines).toBeUndefined();
   expect(screen.getByRole("button", { name: "When it starts: Today. Change" })).toBeOnTheScreen();
   expect(screen.getAllByRole("radio").map((box) => box.props.accessibilityLabel)).toEqual([
     "3 days, until Tue, 3 Nov",
@@ -331,6 +336,61 @@ test("loads the roll even when its first frame didn't take", async () => {
   expect(screen.queryByText("The event didn’t open. Try again.")).not.toBeOnTheScreen();
 });
 
+test.each([
+  [
+    "a cover that fails",
+    new Error("Refused"),
+    ["Couldn’t add a cover to Nadia turns 30", "The event is ready. Add the cover from its settings."],
+  ],
+  [
+    "a cover without an answer",
+    createConnectionError(new Error("timeout")),
+    ["We couldn’t confirm the cover of Nadia turns 30 was added", "The event is ready. Check its cover in settings."],
+  ],
+])("%s after the form was left is said by name, and nothing opens", async (_case, error, words) => {
+  const confirm = deferred<never>();
+  const created = buildEvent({ id: "roll-1", title: "Nadia turns 30" });
+  mockCreate.mockResolvedValue({ data: { data: created } });
+  mockFindAll.mockResolvedValue({ data: { data: [created] } });
+  mockConfirmCover.mockReturnValue(confirm.promise);
+  await renderScreen();
+  await chooseCover();
+  await screen.findByRole("button", { name: "Change the cover" });
+  const user = userEvent.setup();
+  await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
+  await user.press(screen.getByRole("button", { name: "Create the event" }));
+  await waitFor(() => expect(mockConfirmCover).toHaveBeenCalled());
+  jest.mocked(Alert.alert).mockClear();
+
+  mockInFront = false;
+  await screen.unmount();
+  await act(async () => confirm.reject(error));
+
+  await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+  expect(jest.mocked(Alert.alert).mock.calls).toEqual([words]);
+  expect(mockReplace).not.toHaveBeenCalled();
+});
+
+test("a cover without an answer isn't said to have failed, and the event is loaded again", async () => {
+  mockConfirmCover.mockRejectedValue(createConnectionError(new Error("timeout")));
+  await renderScreen();
+  await chooseCover();
+  await screen.findByRole("button", { name: "Change the cover" });
+  const user = userEvent.setup();
+  await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
+  mockFindAll.mockClear();
+  await user.press(screen.getByRole("button", { name: "Create the event" }));
+
+  await waitFor(() =>
+    expect(Alert.alert).toHaveBeenCalledWith(
+      "We couldn’t confirm the cover was added",
+      "The event is ready. Check its cover in settings.",
+    ),
+  );
+  // Once for the new event, once for its cover.
+  expect(mockFindAll).toHaveBeenCalledTimes(2);
+});
+
 test("tries again after a lost answer with the same key, and adds the cover once", async () => {
   mockCreate.mockRejectedValueOnce(createApiError("Network unavailable"));
   await renderScreen();
@@ -433,12 +493,53 @@ test("keeps the roll and says so when it didn't load", async () => {
   await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
   await user.press(screen.getByRole("button", { name: "Create the event" }));
 
-  expect(screen.getByLabelText("Event name")).toHaveProp("editable", false);
+  expect(screen.getByLabelText("Event name").props.editable).not.toBe(false);
   pending.reject(new Error("Network unavailable"));
 
   expect(await screen.findByText("The event didn’t open. Try again.")).toBeOnTheScreen();
   expect(screen.getByLabelText("Event name")).toHaveDisplayValue("Nadia turns 30");
   expect(mockReplace).not.toHaveBeenCalled();
+});
+
+test("disables duration options while creating, and ignores edits without closing the keyboard", async () => {
+  mockCreate.mockReturnValueOnce(deferred<unknown>().promise);
+  await renderScreen();
+  const user = userEvent.setup();
+  const nameField = screen.getByLabelText("Event name");
+  const descriptionField = screen.getByLabelText("Description, optional");
+
+  await user.paste(nameField, "Nadia turns 30");
+  await user.paste(descriptionField, "Weekend in Lisbon");
+  await user.press(screen.getByRole("button", { name: "Create the event" }));
+
+  for (const option of screen.getAllByRole("radio")) {
+    expect(option).toBeDisabled();
+  }
+  await user.press(screen.getByRole("radio", { name: /^7 days/ }));
+  expect(screen.getByRole("radio", { name: /^14 days/ })).toBeChecked();
+  expect(screen.getByRole("radio", { name: /^7 days/ })).not.toBeChecked();
+
+  expect(nameField.props.editable).not.toBe(false);
+  expect(descriptionField.props.editable).not.toBe(false);
+  await user.type(nameField, "!");
+  await user.type(descriptionField, "!");
+  expect(nameField).toHaveDisplayValue("Nadia turns 30");
+  expect(descriptionField).toHaveDisplayValue("Weekend in Lisbon");
+});
+
+test("scrolls a covered description field into view when the keyboard shrinks the form", async () => {
+  const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo").mockImplementation(() => {});
+  jest.spyOn(TextInput.State, "currentlyFocusedInput").mockReturnValue({
+    measureLayout: (_content: unknown, report: (...box: number[]) => void) => report(0, 420, 350, 40),
+  } as unknown as ReturnType<typeof TextInput.State.currentlyFocusedInput>);
+
+  await renderScreen();
+  const descriptionField = screen.getByLabelText("Description, optional");
+  await fireEvent(descriptionField, "layout", {
+    nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 300 } },
+  });
+
+  expect(scrollTo).toHaveBeenCalledWith({ y: 420 + 40 + 16 - 300 });
 });
 
 test("waits for the film, and offers to try again if it can't be had", async () => {

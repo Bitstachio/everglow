@@ -14,7 +14,7 @@ type DatePickerSheetProps = Pick<DatePickerCardProps, "day" | "earliest" | "late
   /** The button: "Move to Sat, 14 Nov". Without it, the first tap on a day sets it. */
   setLabel?: (day: string) => string;
   onSet: (day: Date) => void;
-  /** Disable the button while a move is saving. */
+  /** A move is being saved: the sheet stays open and nothing in it changes. */
   isSetting?: boolean;
   /** Why the day couldn't be set, next to the button so it is always in view. */
   error?: string | null;
@@ -56,6 +56,7 @@ export const DatePickerSheet = ({
       onClose={onClose}
       kind="confirm"
       accessibilityLabel={edge}
+      dismissible={!isSetting}
       footer={
         setLabel ? (
           <View className="gap-4">
@@ -84,6 +85,7 @@ export const DatePickerSheet = ({
         note={noteFor?.(picked)}
         onPick={setLabel ? setPicked : pickAndSet}
         once={!setLabel}
+        locked={isSetting}
       />
     </BottomSheet>
   );

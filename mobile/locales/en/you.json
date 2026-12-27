@@ -71,6 +71,9 @@
     "remove": "Remove the photo",
     "updateFailed": "Couldn’t change your photo",
     "removeFailed": "Couldn’t remove your photo",
+    "updateUnconfirmed": "We couldn’t confirm your photo was changed",
+    "removeUnconfirmed": "We couldn’t confirm your photo was removed",
+    "unconfirmedBody": "Check your connection, then look at your photo again.",
     "rateLimitedTitle": "Too many photo changes"
   },
   "username": {
@@ -82,6 +85,9 @@
     "body": "Your unique handle on Everglow. You can change it twice every 14 days.",
     "change": "Change to @{{username}}",
     "failed": "Couldn’t change your username. Try again.",
+    "failedAway": "Couldn’t change your username",
+    "unconfirmed": "We couldn’t confirm your username was changed",
+    "unconfirmedBody": "Check your connection, then look at your username again.",
     "laterTitle": "You can change it",
     "laterTitleDim": "again on {{date}}.",
     "laterBody": "Usernames change at most twice every 14 days, so people can find each other."
@@ -133,8 +139,10 @@
     },
     "failedTitle": "Couldn’t delete your account",
     "unavailableTitle": "Can’t delete your account right now",
-    "failedBody": "The deletion started but didn’t finish. Try again to finish it.",
+    "unavailableAgainBody": "Deleting accounts isn’t working right now. Try again later.",
+    "failedBody": "Deleting may already have started. Try again.",
     "unconfirmedTitle": "We couldn’t confirm your account was deleted",
+    "noAnswerBody": "Deleting may already have started. Check your connection and try again.",
     "unconfirmedBody": "You were signed out first. Sign in again to check. If your account is still there, delete it again."
   },
   "deleted": {

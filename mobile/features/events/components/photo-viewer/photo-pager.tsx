@@ -46,6 +46,7 @@ const PhotoPage = ({
         full={loadsPhoto(page, index)}
         zoomedSize={active && zoomed ? pager.zoomedSize : null}
         fadeMs={fadeMs}
+        onAspect={(aspect) => pager.onPhotoAspect(frame.photo.id, aspect)}
         onRetry={onRetry}
       />
     </Animated.View>
