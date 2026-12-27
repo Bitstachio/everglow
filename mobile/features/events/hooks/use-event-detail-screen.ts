@@ -30,6 +30,7 @@ import {
   hasOpened,
   memberRole,
   eventStage,
+  photosGone,
   galleryPhotos,
   sameNumbersTotal,
   type EventSheet,
@@ -63,7 +64,7 @@ type EventOnScreen = {
 };
 
 /** Whose frame owner is about to be blocked from the viewer (10.11). */
-type BlockTarget = { userId: string; name: string };
+type BlockTarget = { userId: string; name: string; theyOrganize: boolean };
 
 /** How a report hands back to the roll: `reported` once sent (10.4), `resume` to reopen the frame it left. */
 const REPORTED = ["frame", "person", "roll"] as const;
@@ -481,7 +482,11 @@ export const useEventDetailScreen = () => {
   const askToBlockOwner = ({ uploader }: GalleryPhoto) => {
     if (!uploader) return;
     setBlockError(null);
-    setBlockTarget({ userId: uploader.userId, name: uploader.name || t("people.unknown") });
+    setBlockTarget({
+      userId: uploader.userId,
+      name: uploader.name || t("people.unknown"),
+      theyOrganize: uploader.accessLevel === "ORGANIZER",
+    });
   };
 
   // What each option on a photo in the grid does, from its preview or a screen reader's actions.
@@ -561,7 +566,16 @@ export const useEventDetailScreen = () => {
     onSaveOpenFrame: () => openFrame && gallery.onSaveFrame(openFrame),
     onShareOpenFrame: () => openFrame && gallery.onShareFrame(openFrame),
     onDeleteOpenFrame: () => openFrame && gallery.onDeleteFrame(openFrame),
-    blocking: blockTarget ? { name: blockTarget.name, busy: blockMutation.isPending, error: blockError } : null,
+    blocking: blockTarget
+      ? {
+          name: blockTarget.name,
+          youOrganize: role === "organizer",
+          theyOrganize: blockTarget.theyOrganize,
+          photosGone: event !== null && photosGone(event),
+          busy: blockMutation.isPending,
+          error: blockError,
+        }
+      : null,
     appliedFilters,
     filterActive: filtersActive,
     filtersOpen,

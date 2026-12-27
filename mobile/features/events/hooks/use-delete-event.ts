@@ -14,6 +14,12 @@ type DeleteEventOptions = {
   onDeleted: () => void;
 };
 
+/** What goes. The photos go within an hour of closing, so an event deleted right after that may still have them. */
+const bodyKey = (event: EventResponseDto) => {
+  if (neverOpened(event)) return "settings.deleteEvent.bodyNeverOpened";
+  return Number(event.usage.storageBytes) > 0 ? "settings.deleteEvent.bodyPhotosLeft" : "settings.deleteEvent.body";
+};
+
 /**
  * Delete a closed roll from its slip, wherever the slip is shown: roll
  * settings, or the roll's menu. A roll can be deleted only once it has closed
@@ -65,10 +71,7 @@ export const useDeleteEvent = (event: EventResponseDto | null, { onDeleted }: De
       edge: event
         ? t("settings.deleteEvent.edge", { date: formatEventDay(event, closedOn(event)), count: event.usage.members })
         : "",
-      body: t(event && neverOpened(event) ? "settings.deleteEvent.bodyNeverOpened" : "settings.deleteEvent.body", {
-        count: event?.usage.members ?? 0,
-      }),
-      confirmLabel: t("settings.deleteEvent.confirm", { title: event?.title ?? "" }),
+      body: event ? t(bodyKey(event), { count: event.usage.members }) : "",
       error,
       isDeleting: mutation.isPending,
       onConfirm,

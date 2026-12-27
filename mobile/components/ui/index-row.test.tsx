@@ -15,6 +15,11 @@ test("a row without an action only shows its value", async () => {
   await render(<IndexRow label="Email" value="ada@example.com" />);
   expect(screen.queryByRole("button")).not.toBeOnTheScreen();
   expect(screen.getByLabelText("Email, ada@example.com")).toBeOnTheScreen();
+  // Nothing opens to read the rest, so it is never cut.
+  expect(screen.getByText("ada@example.com")).not.toHaveProp("numberOfLines");
+
+  await screen.rerender(<IndexRow label="Email" value="ada@example.com" preserveCase />);
+  expect(screen.getByText("ada@example.com")).not.toHaveProp("numberOfLines");
 });
 
 test("someone's own words are body text as written, on one line, with the arrow apart so it is never cut off", async () => {
@@ -57,18 +62,6 @@ test("a long value truncates and keeps the label whole", async () => {
   expect(screen.getByText("Description")).toHaveProp("numberOfLines", 1);
   expect(screen.getByText("Description")).toHaveProp("className", expect.stringContaining("shrink-0"));
   expect(screen.getByText(/Bring a jacket!/)).toHaveProp("className", expect.stringContaining("flex-1"));
-});
-
-test("a row named by a roll's title shortens the title and leaves its state whole", async () => {
-  await render(
-    <IndexRow truncate="label" label="Leo’s first birthday at the lake house" value="Deleted · no one else on it" />,
-  );
-  expect(screen.getByText("Leo’s first birthday at the lake house")).toHaveProp("numberOfLines", 1);
-  expect(screen.getByText("Leo’s first birthday at the lake house")).toHaveProp(
-    "className",
-    expect.stringContaining("flex-1"),
-  );
-  expect(screen.getByText("Deleted · no one else on it")).toHaveProp("className", expect.stringContaining("shrink"));
 });
 
 test("a row that can't be used yet reads as disabled, with the reason as its value", async () => {

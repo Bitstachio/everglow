@@ -26,11 +26,17 @@ export const PaperHead = ({ title, number }: { title: string; number?: string })
   </View>
 );
 
-/**
- * A printed label with a value filled in by hand, on a ruled line. With `lead`
- * it's what the paper is about: large, under its label, on up to two lines.
- */
-export const PaperField = ({ label, value, lead = false }: { label: string; value?: ReactNode; lead?: boolean }) => (
+type PaperFieldProps = {
+  label: string;
+  value?: ReactNode;
+  /** It's what the paper is about: large, under its label. */
+  lead?: boolean;
+  /** How many lines the value may take before it's cut. */
+  maxLines?: number;
+};
+
+/** A printed label with a value filled in by hand. */
+export const PaperField = ({ label, value, lead = false, maxLines = 2 }: PaperFieldProps) => (
   <View
     className={`border-b border-paper-rule pb-1 pt-2.5 ${lead ? "flex-col gap-0.5" : "flex-row items-baseline gap-3"}`}
   >
@@ -42,7 +48,7 @@ export const PaperField = ({ label, value, lead = false }: { label: string; valu
     </Text>
     <Text
       className={`font-hand text-ink-blue ${lead ? "text-filled-in-name" : "flex-1 text-filled-in"}`}
-      numberOfLines={lead ? 2 : 1}
+      numberOfLines={maxLines}
       maxFontSizeMultiplier={lead ? MaxTextScale.bigName : MaxTextScale.bar}
     >
       {value ?? " "}

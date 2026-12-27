@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { BlockDialog } from "@/features/moderation/components/block-dialog";
@@ -9,7 +10,7 @@ export const BlockOwnerSheet = ({
   onConfirm,
 }: {
   /** Whose block is being confirmed, if anyone's. */
-  blocking: { name: string; busy: boolean; error: string | null } | null;
+  blocking: Omit<ComponentProps<typeof BlockDialog>, "onConfirm" | "onCancel"> | null;
   onCancel: () => void;
   onConfirm: () => void;
 }) => {
@@ -20,18 +21,10 @@ export const BlockOwnerSheet = ({
       visible={blocking !== null}
       onClose={onCancel}
       kind="confirm"
-      accessibilityLabel={t("block.title")}
+      accessibilityLabel={t("block.edge", { name: blocking?.name ?? "" })}
       dismissible={!blocking?.busy}
     >
-      {blocking ? (
-        <BlockDialog
-          name={blocking.name}
-          busy={blocking.busy}
-          error={blocking.error}
-          onConfirm={onConfirm}
-          onCancel={onCancel}
-        />
-      ) : null}
+      {blocking ? <BlockDialog {...blocking} onConfirm={onConfirm} onCancel={onCancel} /> : null}
     </BottomSheet>
   );
 };

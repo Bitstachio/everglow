@@ -1,4 +1,5 @@
 import { renderWithI18n } from "@/testing/render";
+import { renderInSheet } from "@/testing/render-in-sheet";
 import { screen } from "@testing-library/react-native";
 import { RemovePersonDialog } from "./remove-person-dialog";
 
@@ -51,4 +52,15 @@ test("a report on their only photo says it all in one line", async () => {
     ),
   ).toBeOnTheScreen();
   expect(screen.queryByText("They leave the event now. Only an organizer can let them back in.")).toBeNull();
+});
+
+test("in a sheet, Remove and Cancel stay in view while the choices scroll", async () => {
+  const { body, footer } = await renderInSheet(
+    <RemovePersonDialog name="Grace Hopper" frameCount={12} onConfirm={jest.fn()} onCancel={jest.fn()} />,
+  );
+
+  expect(footer.getByRole("button", { name: "Remove Grace" })).toBeOnTheScreen();
+  expect(footer.getByRole("button", { name: "Cancel" })).toBeOnTheScreen();
+  expect(body.getAllByRole("radio")).toHaveLength(2);
+  expect(body.queryByRole("button")).toBeNull();
 });

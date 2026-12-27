@@ -26,7 +26,7 @@ Slick, dense, content-first. Think Instagram and WhatsApp, not a marketing landi
 4. Spell class names in full. Do not interpolate (`text-${size}` will not generate a utility).
 5. Put a repeating control in `@/components/ui` (`Button`, `FilterButton`, `RuledInput`, `BottomSheet`) and use it. Feature JSX chooses gutter, section gap, and composition. Do not restyle the same action per screen. See [Shared UI](./code-conventions.md#components-shared-ui).
 6. Respect safe areas with `SafeAreaView` or `useSafeAreaInsets`. Do not fake a status bar or home indicator with guessed `pt-*` / `pb-*`.
-7. Leave `allowFontScaling` on (React Native default). Layouts must wrap, not clip, when the user enlarges text. The exceptions are in `constants/text-scale.ts`, for text beside controls it can't push away: 1.4x on one line with a fixed place for each thing (a top bar, the actions beside the round button or while selecting, a row of the invite), 2x for a section's title with buttons beside it, 1.35x for an event's name where it is the biggest text of the screen, so that a usual word does not break in the middle. Only the letters in place of a face (`Avatar`, the "+9" beside the faces, blocked people) use `allowFontScaling={false}`: they belong to a picture of a fixed size.
+7. Leave `allowFontScaling` on (React Native default). Layouts must wrap, not clip, when the user enlarges text. The exceptions are in `constants/text-scale.ts`, for text beside controls it can't push away: 1.4x on one line with a fixed place for each thing (a top bar, the actions beside the round button or while selecting, a row of the invite), 2x for a section's title with buttons beside it, 1.35x for an event's name where it is the biggest text of the screen, so that a usual word does not break in the middle, and 1.35x for the small line at the top of a dialog, so that a long name leaves room for the question and the choices. On an event's card, large text moves the badge above the name instead, so that a usual word still fits. Only the letters in place of a face (`Avatar`, the "+9" beside the faces, blocked people) use `allowFontScaling={false}`: they belong to a picture of a fixed size.
 8. Minimum tap target is 44pt. Primary controls are 48pt tall (`h-12`).
 9. On full screens, put the primary action in a pinned bottom footer. Do not leave Save/Create/Done sitting mid-canvas under the last field.
 
@@ -262,9 +262,9 @@ Registered in `app/global.css` as `--text-*`, with line height and letter spacin
 | `text-input-name`     | 40   | none | -1.4     | display       | The name field in onboarding                    |
 | `text-input-handle`   | 28   | none | -0.8     | display       | The username field in onboarding                |
 | `text-input-roll`     | 30   | none | -0.9     | display       | A new roll's name, on its label                 |
-| `text-input-line`     | 18   | none | -0.5     | display       | The optional line for guests on a new roll      |
+| `text-input-line`     | 18   | none | -0.5     | display       | The description of an event, a name in a sheet  |
 
-Text inputs use the `text-input-*` sizes, which set no line height: on iOS a line height on a `TextInput` makes the first typed letter jump. Give the input a fixed height instead.
+Text inputs use the `text-input-*` sizes, which set no line height: on iOS a line height on a `TextInput` makes the first typed letter jump. Give the input a fixed height instead, or a smallest and a largest one when it has several lines (`maxLines` in `RuledInput`).
 
 A size name must never repeat a colour name: `text-edge` would mean both the 12pt size and the `edge` colour, and the colour wins. Hence `text-edge-print` and `text-leader-label`.
 

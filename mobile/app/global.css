@@ -126,7 +126,7 @@
   /* Text inputs take no line height: iOS re-measures the field and the first
      letter jumps when one is set. Sizes and tracking match title-event and
      title-slip; input-card matches filled-in-card. input-roll is the name on
-     a new roll's label, input-line the line for guests under it. */
+     a new roll's label, input-line the description under it. */
   --text-input-name: 40px;
   --text-input-name--letter-spacing: -1.4px;
   --text-input-handle: 28px;
