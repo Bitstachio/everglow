@@ -4,7 +4,7 @@ import { View } from "react-native";
 
 // The mocked `View` has no `getBoundingClientRect`, which every view has on a phone. Nothing is laid out
 // here, so all is 0; a test that needs places gives its own.
-View.prototype.getBoundingClientRect = () => ({ left: 0, right: 0, width: 0 }) as DOMRect;
+View.prototype.getBoundingClientRect = () => ({ left: 0, right: 0, top: 0, bottom: 0, width: 0 }) as DOMRect;
 
 // Wrap TanStack Query listener flushes in synchronous `React.act()` so async
 // cache updates settle cleanly without emitting spurious act() warnings.

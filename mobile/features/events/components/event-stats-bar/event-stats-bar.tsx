@@ -3,15 +3,19 @@ import { Circled } from "@/components/ui/circled";
 import { cn } from "@/lib/cn";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
-import { useCenteredTime } from "./use-centered-time";
+import type { EventParticipantResponseDto } from "../../types";
+import { EventFaces, FACE_PLACES } from "../event-faces";
+import { BAND_GAP, useStatsBarLayout } from "./use-stats-bar-layout";
 
 type EventStatsBarProps = {
   /** Storage on the left (or Hidden when suspended). */
   stock: ReactNode;
   /** When it opens, the time left, or why it's held. */
   time: ReactNode;
-  /** The faces of the people in the event, on the right; opens them when `onPeople` is set. */
-  people: ReactNode;
+  /** Their faces are on the right, and open them when `onPeople` is set. Empty while they load. */
+  people: EventParticipantResponseDto[];
+  /** Everyone in the event. */
+  count: number;
   peopleLabel: string;
   onPeople?: () => void;
   /** Circle the time on the last day. */
@@ -23,48 +27,63 @@ type EventStatsBarProps = {
 // How far the pencil ring reaches past the value it circles.
 const RING_MARGIN = { x: 18, y: 12 };
 
-/** The band under the roll's name: storage, time left, and people. */
+/** Beside a ring around the time, on both sides, so it never touches what is there. */
+const RING_ROOM = 7;
+
+/** With fewer faces the button is smaller; this keeps what a finger can hit as wide as with all of them. */
+const FEWER_FACES_SLOP = { top: 12, bottom: 12, right: 12, left: 52 };
+
+/**
+ * The band under the roll's name: storage, time left, and people. When they
+ * don't fit on one line, the time goes under the storage and the faces stay
+ * beside them.
+ */
 export const EventStatsBar = ({
   stock,
   time,
   people,
+  count,
   peopleLabel,
   onPeople,
   circleTime = false,
   circleStock = false,
 }: EventStatsBarProps) => {
-  const { stockRef, timeRef, peopleRef, shift, onLayout } = useCenteredTime();
-  const circled = circleTime || circleStock;
+  const ringRoom = circleTime ? RING_ROOM : 0;
+  const { stockRef, timeRef, peopleRef, places, facesOverlap, shift, onLayout } = useStatsBarLayout(count, ringRoom);
+  const faces = <EventFaces people={people} count={count} places={places} />;
 
   return (
     <View testID="event-stats" className="mt-4 border-t border-b border-outline-soft bg-rebate">
-      <View
-        className={cn(
-          "min-h-12 flex-row flex-wrap items-center justify-between gap-x-3 px-5 py-2",
-          circled ? "gap-y-4" : "gap-y-2",
-        )}
-      >
-        {/* The padding is room for the ring, so it never touches what is beside it. */}
+      <View className="min-h-12 flex-row items-center px-5 py-2" style={{ columnGap: BAND_GAP }}>
         <View
-          ref={stockRef}
-          testID="event-stats-stock"
-          onLayout={onLayout}
-          className={cn("max-w-full shrink-0", circleStock && "py-1.5 pr-4")}
+          testID="event-stats-texts"
+          className={cn("flex-1 flex-row flex-wrap items-center", circleTime || circleStock ? "gap-y-4" : "gap-y-2")}
+          style={{ columnGap: BAND_GAP }}
         >
-          <Circled circled={circleStock} margin={RING_MARGIN} strokeWidth={2.5} seed={5}>
-            <EdgePrint>{stock}</EdgePrint>
-          </Circled>
-        </View>
-        <View
-          ref={timeRef}
-          testID="event-stats-time"
-          onLayout={onLayout}
-          className={cn("max-w-full shrink-0", circleTime && "px-2 py-1.5")}
-          style={{ transform: [{ translateX: shift }] }}
-        >
-          <Circled circled={circleTime} margin={RING_MARGIN} strokeWidth={2.5} seed={7}>
-            <EdgePrint>{time}</EdgePrint>
-          </Circled>
+          <View
+            ref={stockRef}
+            testID="event-stats-stock"
+            onLayout={onLayout}
+            className={cn("max-w-full shrink-0", circleStock && "py-1.5 pr-4")}
+          >
+            <Circled circled={circleStock} margin={RING_MARGIN} strokeWidth={2.5} seed={5}>
+              <EdgePrint>{stock}</EdgePrint>
+            </Circled>
+          </View>
+          <View
+            ref={timeRef}
+            testID="event-stats-time"
+            onLayout={onLayout}
+            className={cn("max-w-full shrink-0", circleTime && "py-1.5")}
+            style={{ paddingHorizontal: ringRoom }}
+          >
+            {/* Moved inside its own place, so that place can be measured again. */}
+            <View testID="event-stats-time-text" style={{ transform: [{ translateX: shift }] }}>
+              <Circled circled={circleTime} margin={RING_MARGIN} strokeWidth={2.5} seed={7}>
+                <EdgePrint>{time}</EdgePrint>
+              </Circled>
+            </View>
+          </View>
         </View>
         {onPeople ? (
           <Pressable
@@ -74,10 +93,11 @@ export const EventStatsBar = ({
             accessibilityLabel={peopleLabel}
             onPress={onPeople}
             onLayout={onLayout}
-            hitSlop={12}
+            hitSlop={places < FACE_PLACES ? FEWER_FACES_SLOP : 12}
             className="shrink-0 active:opacity-60"
+            style={{ marginLeft: -facesOverlap }}
           >
-            {people}
+            {faces}
           </Pressable>
         ) : (
           <View
@@ -87,8 +107,9 @@ export const EventStatsBar = ({
             accessibilityLabel={peopleLabel}
             onLayout={onLayout}
             className="shrink-0"
+            style={{ marginLeft: -facesOverlap }}
           >
-            {people}
+            {faces}
           </View>
         )}
       </View>
