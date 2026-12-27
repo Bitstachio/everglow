@@ -83,7 +83,7 @@ const pageScript = (signedIn: boolean, onePageLogin: boolean) => {
 };
 
 /** The made-up API, with what the flows write: it remembers the profile, the events and the photos. */
-const smokeApi = (signedIn: boolean): ((request: Omit<Parameters<Api>[0], "world">) => Answer | undefined) => {
+const smokeApi = (signedIn: boolean) => {
   const me = signedIn ? person() : newPerson();
   const data = { ...world(), me, events: [], people: [buildParticipant()], photos: [] } as ReturnType<typeof world>;
   data.limits.usage.activeEvents = 0;
@@ -144,12 +144,17 @@ const smokeApi = (signedIn: boolean): ((request: Omit<Parameters<Api>[0], "world
     }
     return undefined;
   };
-  return (request) => writes({ ...request, world: data }) ?? defaultApi({ ...request, world: data });
+  return {
+    answerTo: (request: Omit<Parameters<Api>[0], "world">): Answer | undefined =>
+      writes({ ...request, world: data }) ?? defaultApi({ ...request, world: data }),
+    /** The events a flow made and never deleted. */
+    left: () => data.events.map((event) => event.title),
+  };
 };
 
 /** The build and its made-up API, at a free port. */
 const serve = async (startsSignedIn: boolean, onePageLogin: boolean, missing: Set<string>) => {
-  const answerTo = smokeApi(startsSignedIn);
+  const { answerTo, left } = smokeApi(startsSignedIn);
   let signedIn = startsSignedIn;
   const server = createServer(async (request, response) => {
     const { pathname, searchParams } = new URL(request.url ?? "/", "http://127.0.0.1");
@@ -189,28 +194,32 @@ const serve = async (startsSignedIn: boolean, onePageLogin: boolean, missing: Se
     );
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  return { origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, stop: () => server.close() };
+  return { origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, left, stop: () => server.close() };
 };
 
-/** The flows as they are, but opened at an address: Maestro wants `url` in a browser and `appId` on a phone. */
+/**
+ * The flows as they are, but opened at an address: Maestro wants `url` in a browser and `appId` on a phone.
+ * An id next to a text goes too: a phone has both on one element, a browser on two, so nothing would match.
+ */
 const copyFlows = (to: string, origin: string) => {
   cpSync(path.join(MOBILE, ".maestro"), to, { recursive: true, filter: (file) => path.basename(file) !== "results" });
   for (const file of readdirSync(to, { recursive: true, encoding: "utf8" })) {
     if (!/^(flows|helpers)\/.*\.yaml$/.test(file)) continue;
     const target = path.join(to, file);
-    writeFileSync(target, readFileSync(target, "utf8").replace(/^appId: .*$/m, `url: ${origin}`));
+    const flow = readFileSync(target, "utf8").replace(/^appId: .*$/m, `url: ${origin}`);
+    writeFileSync(target, flow.replace(/^( +)id: .*\n(?=\1text: )/gm, ""));
   }
 };
 
 /** One flow in its own Chrome. Every flow but the login one starts signed in, as it does on the phone. */
 const runFlow = async (name: string, out: string, onePageLogin: boolean) => {
   const missing = new Set<string>();
-  const { origin, stop } = await serve(name !== LOGIN, onePageLogin, missing);
+  const { origin, left, stop } = await serve(name !== LOGIN, onePageLogin, missing);
   copyFlows(path.join(out, ".maestro"), origin);
   const args = ["test", "--headless", "--screen-size", "390x844", "--test-output-dir", out, "--debug-output", out];
   const account = ["-e", "E2E_EMAIL=ada@example.com", "-e", "E2E_PASSWORD=preview"];
   let printed = "";
-  const passed = await new Promise<boolean>((resolve, reject) => {
+  const finished = await new Promise<boolean>((resolve, reject) => {
     const maestro = spawn("maestro", [...args, ...account, path.join(out, ".maestro/flows", `${name}.yaml`)]);
     maestro.stdout.on("data", (text) => (printed += text));
     maestro.stderr.on("data", (text) => (printed += text));
@@ -218,8 +227,12 @@ const runFlow = async (name: string, out: string, onePageLogin: boolean) => {
     maestro.once("close", (code) => resolve(code === 0));
   });
   stop();
+  // Maestro can pass without deleting: "no such event" is also true when it looks in the wrong place.
+  const notDeleted = left();
+  const passed = finished && notDeleted.length === 0;
   console.log(`${passed ? "passed" : "FAILED"}  ${path.basename(out)}`);
   missing.forEach((line) => console.log(`        ${line}`));
+  notDeleted.forEach((title) => console.log(`        not deleted: ${title}`));
   if (!passed) console.log(printed);
   return passed;
 };
