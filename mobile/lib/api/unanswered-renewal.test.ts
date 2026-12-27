@@ -4,10 +4,14 @@ import { createAxiosInstance, setUnauthorizedHandler } from "./axios-instance";
 import { isConnectionError } from "./errors";
 
 const mockGetCredentials = jest.fn();
+const mockHasValidCredentials = jest.fn();
 jest.mock("react-native-auth0", () => ({
   __esModule: true,
   default: jest.fn().mockImplementation(() => ({
-    credentialsManager: { hasValidCredentials: async () => true, getCredentials: () => mockGetCredentials() },
+    credentialsManager: {
+      hasValidCredentials: () => mockHasValidCredentials(),
+      getCredentials: () => mockGetCredentials(),
+    },
   })),
 }));
 jest.mock("expo-web-browser", () => ({ openAuthSessionAsync: jest.fn() }));
@@ -33,6 +37,7 @@ const failure = (type: string) => Object.assign(new Error(type), { type });
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockHasValidCredentials.mockResolvedValue(true);
   setUnauthorizedHandler(onUnauthorized);
 });
 afterAll(() => setUnauthorizedHandler(null));
@@ -51,6 +56,34 @@ test("Auth0 failing to answer signs nobody out, and the next try works", async (
 
 test("a login Auth0 refuses still ends the session", async () => {
   mockGetCredentials.mockRejectedValue(failure("RENEW_FAILED"));
+  await request().catch(() => undefined);
+  expect(onUnauthorized).toHaveBeenCalledWith("UNAUTHORIZED");
+});
+
+test("two requests at once, while Auth0 doesn't answer, sign nobody out", async () => {
+  mockGetCredentials
+    .mockRejectedValueOnce(failure("NO_NETWORK"))
+    .mockRejectedValueOnce(failure("API_ERROR"))
+    .mockResolvedValue({ accessToken: "renewed" });
+
+  const errors = await Promise.all([request(), request()].map((asked) => asked.catch((caught: unknown) => caught)));
+  expect(errors.map(isConnectionError)).toEqual([true, true]);
+  expect(sent).not.toHaveBeenCalled();
+  expect(onUnauthorized).not.toHaveBeenCalled();
+
+  await Promise.all([request(), request()]);
+  expect(sent.mock.calls).toEqual([["Bearer renewed"], ["Bearer renewed"]]);
+});
+
+test("a login the library deletes itself, as when the phone lost its key, ends at the next request", async () => {
+  mockGetCredentials.mockImplementation(async () => {
+    mockHasValidCredentials.mockResolvedValue(false);
+    throw failure("DPOP_KEY_MISSING");
+  });
+
+  await request().catch(() => undefined);
+  expect(onUnauthorized).not.toHaveBeenCalled();
+
   await request().catch(() => undefined);
   expect(onUnauthorized).toHaveBeenCalledWith("UNAUTHORIZED");
 });

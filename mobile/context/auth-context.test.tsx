@@ -672,6 +672,25 @@ test("a 401 clears the account but tells local stores the session expired, so th
   }
 });
 
+test("two requests refused at once end the session as one does", async () => {
+  const reasons: string[] = [];
+  const stop = onAccountCleared((reason) => reasons.push(reason));
+  try {
+    mockGetUserProfile.mockResolvedValue(profile);
+    await renderProvider();
+    await screen.findByText("App");
+    await act(async () => {
+      mockUnauthorized?.();
+      mockUnauthorized?.();
+    });
+    const welcome = [{ pathname: "/login", params: { signedOut: "1" } }];
+    await waitFor(() => expect(mockReplace.mock.calls).toEqual([welcome, welcome]));
+    expect(reasons).toEqual(["sessionExpired", "sessionExpired"]);
+  } finally {
+    stop();
+  }
+});
+
 test("an account being deleted is cleared for good, and the welcome says it is being deleted", async () => {
   const reasons: string[] = [];
   const stop = onAccountCleared((reason) => reasons.push(reason));
@@ -716,6 +735,36 @@ test("a deliberate sign-out clears the account for good", async () => {
   } finally {
     stop();
   }
+});
+
+test("a login page that fails says so, and the next try signs in", async () => {
+  mockHasValidSession.mockResolvedValue(false);
+  mockGetUserProfile.mockResolvedValue(profile);
+  mockLogin.mockRejectedValueOnce(new Error("Auth0 is busy"));
+  const { result } = await renderAuth();
+
+  let failure: unknown;
+  await act(() => result.current.login().catch((error: unknown) => (failure = error)));
+  expect(failure).toEqual(new Error("Auth0 is busy"));
+  expect(result.current.isLoading).toBe(false);
+
+  await act(() => result.current.login());
+  expect(result.current.identity).toEqual(ben);
+  expect(mockReplace).toHaveBeenLastCalledWith("/events");
+});
+
+test("a login that can't be used right after signing in offers to try again, and goes on", async () => {
+  await renderSignedOut();
+  mockGetUserProfile
+    .mockRejectedValueOnce(createSignInCheckError(new Error("Auth0 is busy")))
+    .mockResolvedValue(profile);
+
+  fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
+  fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
+
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events"));
+  expect(mockLogin).toHaveBeenCalledTimes(1);
+  expect(mockClearLocalCredentials).not.toHaveBeenCalled();
 });
 
 test("signing in says so when Everglow answers with an error", async () => {

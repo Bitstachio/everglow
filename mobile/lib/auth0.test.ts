@@ -3,6 +3,8 @@ import {
   getSignedInIdentity,
   hasValidSession,
   isTokenRenewalOffline,
+  isUserCancellation,
+  loginWithUniversalLogin,
   logoutFromAuth0,
   sessionStillValid,
 } from "./auth0";
@@ -14,19 +16,25 @@ const mockNetInfoFetch = jest.fn();
 const mockRevoke = jest.fn();
 const mockClearSession = jest.fn();
 const mockClearCredentials = jest.fn();
+const mockAuthorize = jest.fn();
+const mockSaveCredentials = jest.fn();
 
 jest.mock("react-native-auth0", () => ({
   __esModule: true,
   default: jest.fn().mockImplementation(() => ({
     auth: { revoke: (...args: unknown[]) => mockRevoke(...args) },
-    webAuth: { clearSession: (...args: unknown[]) => mockClearSession(...args) },
+    webAuth: {
+      authorize: (...args: unknown[]) => mockAuthorize(...args),
+      clearSession: (...args: unknown[]) => mockClearSession(...args),
+    },
     credentialsManager: {
       getCredentials: (...args: unknown[]) => mockGetCredentials(...args),
       hasValidCredentials: () => mockHasValidCredentials(),
       clearCredentials: () => mockClearCredentials(),
+      saveCredentials: (...args: unknown[]) => mockSaveCredentials(...args),
     },
   })),
-  parseIdToken: jest.fn(),
+  parseIdToken: (idToken: string) => ({ sub: idToken, email: "ada@example.com", name: "Ada" }),
 }));
 jest.mock("expo-web-browser", () => ({ openAuthSessionAsync: jest.fn() }));
 jest.mock("@react-native-community/netinfo", () => ({
@@ -77,6 +85,32 @@ beforeEach(() => {
   mockClearCredentials.mockImplementation(async () => void mockSteps.push("clearCredentials"));
   mockHasValidCredentials.mockResolvedValue(true);
   mockNetInfoFetch.mockResolvedValue({ isConnected: true, isInternetReachable: true });
+});
+
+describe("signing in", () => {
+  // The person picks the way in on Auth0's page; the app can't tell them apart until the login comes back.
+  test.each([
+    ["an email", "auth0|ada"],
+    ["Apple", "apple|001234.abc"],
+    ["Google", "google-oauth2|123"],
+  ])("with %s asks for a login that can be renewed, and saves it", async (_way, sub) => {
+    const credentials = { accessToken: "access", idToken: sub, refreshToken: "refresh-1" };
+    mockAuthorize.mockResolvedValue(credentials);
+
+    await expect(loginWithUniversalLogin()).resolves.toEqual({ sub, email: "ada@example.com", name: "Ada" });
+
+    expect(mockAuthorize.mock.calls[0][0].scope.split(" ")).toContain("offline_access");
+    expect(mockSaveCredentials).toHaveBeenCalledWith(credentials);
+  });
+
+  test("closing the page saves nothing", async () => {
+    mockAuthorize.mockRejectedValue(Object.assign(new Error("Closed"), { code: "USER_CANCELLED" }));
+
+    const error = await loginWithUniversalLogin().catch((caught: unknown) => caught);
+
+    expect(isUserCancellation(error)).toBe(true);
+    expect(mockSaveCredentials).not.toHaveBeenCalled();
+  });
 });
 
 describe("getAccessToken", () => {
