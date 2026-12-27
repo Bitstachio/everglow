@@ -29,4 +29,6 @@ test("the places are there before the people load", async () => {
   const hidden = { includeHiddenElements: true };
   expect(screen.getAllByTestId("event-face-empty", hidden)).toHaveLength(3);
   expect(screen.getByText("+9", hidden)).toBeOnTheScreen();
+  // The circle around it doesn't grow with the phone's text size.
+  expect(screen.getByText("+9", hidden).parent).toHaveProp("allowFontScaling", false);
 });

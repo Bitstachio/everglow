@@ -10,6 +10,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { Text, TextInput, View } from "react-native";
 import { OnboardingStepBar } from "../components/onboarding-step-bar";
 import { TermsCheck } from "../components/terms-check";
+import { UsernameCheckFailed } from "../components/username-check-failed";
 import { UsernameSuggestions } from "../components/username-suggestions";
 import { useOnboardingDetailsScreen } from "../hooks/use-onboarding-details-screen";
 
@@ -54,7 +55,7 @@ const OnboardingDetailsScreen = () => {
       <FormColumn
         contentClassName="px-5 pb-4 pt-6"
         footer={
-          <View className="px-5 pb-1 pt-3">
+          <View className="px-5 pb-footer pt-3">
             <Button
               title={t("username.continue")}
               forward
@@ -146,6 +147,7 @@ const OnboardingDetailsScreen = () => {
               <EdgePrint>{t("username.ruleSentence")}</EdgePrint>
             </>
           ) : null}
+          {view.kind === "checkFailed" ? <UsernameCheckFailed onRetry={view.onRetry} /> : null}
           {view.kind === "notice" ? <EdgePrint tone="pencil">{view.message}</EdgePrint> : null}
         </View>
 

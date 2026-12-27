@@ -1,11 +1,14 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import { renderWithI18n } from "@/testing/render";
+import { renderInSheet } from "@/testing/render-in-sheet";
 import { screen, userEvent } from "@testing-library/react-native";
 import { LeaveEventDialog } from "./leave-event-dialog";
 
 const props = {
   rollTitle: "Sam & Jo’s wedding",
   frameCount: 12,
-  closed: false,
+  invite: "open" as const,
+  countsAsYours: false,
   photos: "KEEP" as const,
   error: null,
   isLeaving: false,
@@ -54,7 +57,7 @@ test("a roll with no frames of yours, or a closed roll, does not ask", async () 
   expect(screen.queryByRole("radio")).not.toBeOnTheScreen();
   expect(screen.getByText("You can join again with an invite link.")).toBeOnTheScreen();
 
-  await view.rerender(<LeaveEventDialog {...props} closed frameCount={12} />);
+  await view.rerender(<LeaveEventDialog {...props} invite="closed" frameCount={12} />);
   expect(screen.getByText("It has closed, so you can’t join it again.")).toBeOnTheScreen();
   expect(screen.queryByRole("radio")).not.toBeOnTheScreen();
 });
@@ -71,4 +74,43 @@ test("a refusal stays on the slip with the choice you made", async () => {
     "Every event needs an organizer. Make one more person an organizer, then try again.",
   );
   expect(screen.getByRole("radio", { name: /Delete them/, checked: true })).toBeOnTheScreen();
+});
+
+test.each([
+  ["on hold", "onHold" as const, "You can’t join again while Everglow is reviewing it."],
+  ["suspended", "suspended" as const, "You can’t join again while it’s suspended."],
+])("an event %s doesn't promise a way back, with or without photos", async (_, invite, words) => {
+  const view = await renderWithI18n(<LeaveEventDialog {...props} invite={invite} />);
+  expect(screen.getByText(words)).toBeOnTheScreen();
+  expect(screen.queryByText(/You can join again/)).toBeNull();
+
+  await view.rerender(<LeaveEventDialog {...props} invite={invite} frameCount={0} />);
+  expect(screen.getByText(words)).toBeOnTheScreen();
+  expect(screen.queryByText(/You can join again|photo/)).toBeNull();
+});
+
+test("an event you created says it still counts as yours, with or without photos", async () => {
+  const words = "You can join again with an invite link. It still counts as one of your events until it closes.";
+  const view = await renderWithI18n(<LeaveEventDialog {...props} countsAsYours />);
+  expect(screen.getByText(words)).toBeOnTheScreen();
+
+  await view.rerender(<LeaveEventDialog {...props} countsAsYours frameCount={0} />);
+  expect(screen.getByText(words)).toBeOnTheScreen();
+});
+
+test("in a sheet, a refusal and the buttons stay in view while the choices scroll", async () => {
+  const { body, footer } = await renderInSheet(<LeaveEventDialog {...props} error="You didn’t leave. Try again." />);
+
+  expect(footer.getByRole("alert")).toHaveTextContent("You didn’t leave. Try again.");
+  expect(footer.getByRole("button", { name: "Stay" })).toBeOnTheScreen();
+  expect(body.getAllByRole("radio")).toHaveLength(2);
+});
+
+test("with the largest text a usual word of the event's name stays whole", async () => {
+  await renderWithI18n(<LeaveEventDialog {...props} frameCount={0} />);
+
+  expect(screen.getByRole("header", { name: "Leave Sam & Jo’s wedding?" })).toHaveProp(
+    "maxFontSizeMultiplier",
+    MaxTextScale.bigName,
+  );
 });

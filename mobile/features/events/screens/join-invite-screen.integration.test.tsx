@@ -302,7 +302,9 @@ describe("Refusals", () => {
     mockPreview.mockImplementation(() => refused(404, "NOT_FOUND"));
     await renderScreen();
 
-    expect(await screen.findByText("This invite doesn’t open. Ask whoever sent it for a new one.")).toBeOnTheScreen();
+    expect(
+      await screen.findByText("This invite doesn’t open. Try again later, or ask whoever sent it for a new one."),
+    ).toBeOnTheScreen();
     expect(stampText("Not valid")).toBeOnTheScreen();
     expect(screen.getByRole("header", { name: "Invite" })).toBeOnTheScreen();
     // Nothing is filled in on an invite that doesn't open.
@@ -343,10 +345,25 @@ describe("Refusals", () => {
     expect(screen.getByText("Back to your events")).toHaveProp("className", expect.stringContaining("text-paper-ink"));
   });
 
+  test("an event ended before it opened says so, and has no end date or photos to speak of", async () => {
+    mockPreview.mockImplementation(() =>
+      previewed({
+        state: "EVENT_GALLERY_CLOSED",
+        galleryState: "CLOSED",
+        galleryOpensAt: "2026-12-10T12:00:00.000Z",
+        galleryClosesAt: "2026-11-17T12:00:00.000Z",
+      }),
+    );
+    await renderScreen();
+
+    expect(await screen.findByText("This event ended on Tue, 17 Nov, before it opened.")).toBeOnTheScreen();
+    expect(screen.queryByText("Tue, 17 Nov")).toBeNull();
+  });
+
   test("06.11 closed without a date", async () => {
     mockPreview.mockImplementation(() => previewed({ state: "EVENT_GALLERY_CLOSED", galleryClosesAt: null }));
     await renderScreen();
-    expect(await screen.findByText("This event has closed and its photos were removed.")).toBeOnTheScreen();
+    expect(await screen.findByText("This event has closed.")).toBeOnTheScreen();
   });
 
   test("06.12 joining is on hold while Everglow reviews the roll", async () => {
@@ -473,7 +490,7 @@ describe("When it can't open", () => {
       await press("Back");
       expect(mockRouter.back).toHaveBeenCalled();
     } finally {
-      onlineManager.setOnline(true);
+      await act(async () => onlineManager.setOnline(true));
     }
   });
 });
@@ -530,6 +547,8 @@ describe("Not signed in yet", () => {
     expect(screen.getByText("Sam Rivera")).toBeOnTheScreen();
     expect(screen.getByText("Sun, 18 Oct")).toBeOnTheScreen();
     expect(screen.getByText("Create an account or sign in to join.")).toBeOnTheScreen();
+    // The bar every other page has.
+    expect(screen.getByTestId("top-bar-start")).toHaveTextContent("Everglow");
     expect(screen.getByRole("button", { name: "Create an account" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
     expect(screen.queryByLabelText("A sealed invite")).not.toBeOnTheScreen();
@@ -564,7 +583,7 @@ describe("Not signed in yet", () => {
   });
 
   test.each([
-    ["it isn't found", () => refused(404, "NOT_FOUND")],
+    ["Everglow has a problem", () => refused(500, "INTERNAL_ERROR")],
     ["there is no connection", () => Promise.reject(createConnectionError(new Error("Network request failed")))],
   ])("stays sealed when %s", async (_, answer) => {
     mockPublicInvite.mockImplementation(answer);
@@ -580,11 +599,30 @@ describe("Not signed in yet", () => {
     expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
   });
 
+  test("an invite that doesn't work says so, and offers no account", async () => {
+    mockPublicInvite.mockImplementation(() => refused(404, "NOT_FOUND"));
+    mockRouter.canGoBack.mockReturnValue(false);
+    await renderScreen();
+
+    expect(
+      await screen.findByText("This invite doesn’t open. Try again later, or ask whoever sent it for a new one."),
+    ).toBeOnTheScreen();
+    expect(stampText("Not valid")).toBeOnTheScreen();
+    expect(mockPublicInvite).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Create an account" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Sign in" })).not.toBeOnTheScreen();
+    // The scanner needs an account.
+    expect(screen.queryByRole("button", { name: "Scan another" })).not.toBeOnTheScreen();
+
+    await userEvent.setup().press(screen.getAllByRole("button", { name: "Back" }).at(-1)!);
+    expect(mockRouter.replace).toHaveBeenCalledWith("/login");
+  });
+
   test("a closed event says so, and offers no account", async () => {
     says({ galleryState: "CLOSED" });
     await renderScreen();
 
-    expect(await screen.findByText("This event has closed and its photos were removed.")).toBeOnTheScreen();
+    expect(await screen.findByText("This event has closed.")).toBeOnTheScreen();
     expect(stampText("Closed")).toBeOnTheScreen();
     expect(screen.getByRole("header", { name: "Sam & Jo’s wedding" })).toBeOnTheScreen();
     expect(screen.queryByText("Photos until")).not.toBeOnTheScreen();
@@ -592,11 +630,19 @@ describe("Not signed in yet", () => {
     expect(screen.queryByRole("button", { name: "Back to your events" })).not.toBeOnTheScreen();
   });
 
+  test("a closed event says nothing about photos, since it may have ended before it opened", async () => {
+    says({ galleryState: "CLOSED", date: "2026-12-10" });
+    await renderScreen();
+
+    expect(await screen.findByText("This event has closed.")).toBeOnTheScreen();
+    expect(screen.queryByText(/photos were removed/)).not.toBeOnTheScreen();
+  });
+
   test("Back from a closed event that opened the app goes to the welcome", async () => {
     says({ galleryState: "CLOSED" });
     mockRouter.canGoBack.mockReturnValue(false);
     await renderScreen();
-    await screen.findByText("This event has closed and its photos were removed.");
+    await screen.findByText("This event has closed.");
 
     await userEvent.setup().press(screen.getAllByRole("button", { name: "Back" }).at(-1)!);
     expect(mockRouter.replace).toHaveBeenCalledWith("/login");

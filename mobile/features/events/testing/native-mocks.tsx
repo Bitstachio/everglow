@@ -5,10 +5,13 @@ import "@/testing/photo-cropper-mock";
 export const mockRequestPermission = jest.fn();
 export const mockCameraPermission = jest.fn((): { granted: boolean } | null => ({ granted: true }));
 
+const DEFAULT_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
+export const mockSafeAreaInsets = jest.fn(() => DEFAULT_INSETS);
+
 jest.mock("react-native-safe-area-context", () => {
   const { View } = jest.requireActual<typeof import("react-native")>("react-native");
   return {
-    useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+    useSafeAreaInsets: () => mockSafeAreaInsets() ?? DEFAULT_INSETS,
     SafeAreaView: View,
     SafeAreaProvider: ({ children }: { children: ReactNode }) => children,
   };

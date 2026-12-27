@@ -55,7 +55,6 @@ describe("what the checks say", () => {
     ["free", { kind: "available" }, "Available"],
     ["taken", { kind: "taken", suggestions: [] }, "Someone has @ada.l. Try another."],
     ["a wrong character", { kind: "notAllowed", message: "No spaces" }, "No spaces"],
-    ["a check that failed", { kind: "notice", message: "Couldn’t check that one." }, "Couldn’t check that one."],
   ];
 
   test.each(lines)("%s: one line, and the text under it keeps its place", async (_name, view, line) => {
@@ -65,5 +64,14 @@ describe("what the checks say", () => {
     expect(texts).toEqual(line ? [line, BODY] : [BODY]);
     // The line has its own place above the text whether or not it says anything.
     expect(screen.root!.children).toHaveLength(2);
+  });
+
+  test("a check that failed can be tried again, in the same place", async () => {
+    const onRetry = jest.fn();
+    await renderWithI18n(<EditUsernameForm username="ada.l" view={{ kind: "checkFailed", onRetry }} />);
+    expect(screen.getByText("Couldn’t check that one.")).toBeOnTheScreen();
+    expect(screen.root!.children).toHaveLength(2);
+    await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });

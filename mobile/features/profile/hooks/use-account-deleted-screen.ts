@@ -6,8 +6,10 @@ import { router, useLocalSearchParams } from "expo-router";
  * from its Apple ID, in case the API could not revoke the token.
  */
 export const useAccountDeletedScreen = () => {
-  const { apple } = useLocalSearchParams<{ apple?: string }>();
+  const { photos, apple } = useLocalSearchParams<{ photos?: string; apple?: string }>();
   return {
+    /** What was chosen for the photos; null when this phone doesn't know it any more. */
+    photos: photos === "KEEP" || photos === "DELETE" ? photos : null,
     showAppleNote: apple === "1",
     onStart: () => router.replace("/login"),
   };

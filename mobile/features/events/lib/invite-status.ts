@@ -23,9 +23,23 @@ export const inviteState = (event: Pick<EventResponseDto, "galleryState" | "stat
   return "open";
 };
 
+/**
+ * No more people fit. The invites stay as they are and admit someone again once
+ * a place frees up; until then the API refuses a join (EVENT_MEMBER_LIMIT_REACHED).
+ */
+export const isFullOfPeople = (event: Pick<EventResponseDto, "limits" | "usage">): boolean =>
+  event.limits.members !== null && event.usage.members >= event.limits.members;
+
 /** When a closed roll's photos went: cut short by an organizer, or at the end of its window. */
 export const closedOn = (event: Pick<EventResponseDto, "deactivatedAt" | "galleryClosesAt" | "updatedAt">): string =>
   event.deactivatedAt ?? event.galleryClosesAt ?? event.updatedAt;
+
+/**
+ * An organizer ended it before it opened: it closed ahead of the day it was set
+ * for, and never had photos. Every other event closes after it opens.
+ */
+export const neverOpened = (event: Pick<EventResponseDto, "galleryOpensAt" | "galleryClosesAt">): boolean =>
+  event.galleryClosesAt !== null && new Date(event.galleryClosesAt) < new Date(event.galleryOpensAt);
 
 /** The link an invite carries. The API lists invites for organizers only, so anyone else gets none. */
 export const inviteUrl = (event: Pick<EventResponseDto, "invites">, kind: InviteKind): string | null =>

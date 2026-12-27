@@ -23,6 +23,12 @@ export type UploadSummary = {
 export const uploadsNeedAttention = (queue: UploadSummary) =>
   queue.retryable + queue.noRoom + queue.closed + queue.rejected > 0;
 
+/** Photos not in the event that nothing is sending: they didn't take, or wait for a connection. */
+export const notUploadedCount = (queue: UploadQueue, online: boolean) => {
+  const { inFlight, retryable, noRoom, closed, rejected } = summarizeQueue(queue);
+  return retryable + noRoom + closed + rejected + (online ? 0 : inFlight);
+};
+
 export const summarizeQueue = (queue: UploadQueue): UploadSummary => {
   const summary: UploadSummary = {
     sendable: 0,
@@ -105,7 +111,7 @@ export const uploadingPhotos = (
       ({ status }) =>
         status.kind !== "rejected" &&
         status.kind !== "inEvent" &&
-        !(status.kind === "uploaded" && onRoll.has(status.photoId)),
+        !(status.kind === "uploaded" && (status.listed || onRoll.has(status.photoId))),
     )
     .sort(sheetOrder);
   return pending.map((item, index) => ({
