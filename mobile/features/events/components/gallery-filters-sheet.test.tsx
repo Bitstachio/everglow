@@ -177,6 +177,13 @@ test("tints both upload-date calendar icons with a real color token for native S
   }
 });
 
+test("Reset and Apply stay in view when large text makes the first page scroll", async () => {
+  await renderWithI18n(<Filters />);
+  const footer = within(screen.getByTestId("sheet-footer"));
+  expect(footer.getByRole("button", { name: "Reset" })).toBeOnTheScreen();
+  expect(footer.getByRole("button", { name: "Apply" })).toBeOnTheScreen();
+});
+
 test("Reset and Done stay in view under a long list of people", async () => {
   const people = Array.from({ length: 30 }, (_, i) =>
     buildParticipant({ userId: `user-${i}`, name: `Guest ${i}`, photoCount: 1 }),

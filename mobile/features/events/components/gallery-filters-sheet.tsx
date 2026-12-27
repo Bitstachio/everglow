@@ -223,10 +223,29 @@ export const GalleryFiltersSheet = ({
       kind="task"
       title={t("gallery.filter.sheetTitle")}
       dismissAccessibilityLabel={t("gallery.filter.dismiss")}
+      footer={
+        <View className="flex-row gap-3">
+          <Button
+            title={t("gallery.filter.reset")}
+            accessibilityLabel={t("gallery.filter.reset")}
+            variant="secondary"
+            onPress={onReset}
+            fullWidth={false}
+            className="flex-1"
+          />
+          <Button
+            title={t("gallery.filter.apply")}
+            accessibilityLabel={t("gallery.filter.apply")}
+            onPress={onApply}
+            fullWidth={false}
+            className="flex-1"
+          />
+        </View>
+      }
     >
       <IndexRow first label={t("gallery.filter.addedBy")} value={addedBySummary} onPress={openAddedBy} />
 
-      <View className="gap-3">
+      <View className="gap-3 pb-2">
         <FilterSheetLabel>{t("gallery.filter.uploaded")}</FilterSheetLabel>
         <View className="flex-row gap-3">
           <View className="flex-1 gap-2">
@@ -258,24 +277,6 @@ export const GalleryFiltersSheet = ({
             </Pressable>
           </View>
         </View>
-      </View>
-
-      <View className="flex-row gap-3">
-        <Button
-          title={t("gallery.filter.reset")}
-          accessibilityLabel={t("gallery.filter.reset")}
-          variant="secondary"
-          onPress={onReset}
-          fullWidth={false}
-          className="flex-1"
-        />
-        <Button
-          title={t("gallery.filter.apply")}
-          accessibilityLabel={t("gallery.filter.apply")}
-          onPress={onApply}
-          fullWidth={false}
-          className="flex-1"
-        />
       </View>
     </BottomSheet>
   );
