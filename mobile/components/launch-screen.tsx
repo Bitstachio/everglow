@@ -54,8 +54,8 @@ export const LaunchScreen = ({ onDrawn }: LaunchScreenProps) => {
 };
 
 const CURTAIN_FADE_MS = 250;
-// If the start route never redirects, or the image never draws, lift the curtain anyway.
-const CURTAIN_TIMEOUT_MS = 1500;
+/** If the start route never redirects, or the image never draws, the curtain lifts anyway. */
+export const LAUNCH_LIMIT_MS = 1500;
 
 let holds = 0;
 const watchers = new Set<() => void>();
@@ -70,7 +70,7 @@ const watchHolds = (tell: () => void) => {
 
 /**
  * Keeps the launch screen up while the first screen doesn't know yet what to
- * show, but no longer than CURTAIN_TIMEOUT_MS. Once the app is open it does nothing.
+ * show, but no longer than LAUNCH_LIMIT_MS. Once the app is open it does nothing.
  */
 export const useHoldLaunch = (waiting: boolean) => {
   // Before the first paint, so the curtain doesn't start to fade.
@@ -80,6 +80,11 @@ export const useHoldLaunch = (waiting: boolean) => {
     return () => setHolds(holds - 1);
   }, [waiting]);
 };
+
+let curtainUp = false;
+
+/** Whether the launch screen still covers the app, or is fading out over it. */
+export const isLaunchScreenUp = () => curtainUp;
 
 type LaunchCurtainProps = {
   /** The session is known, so the start route can redirect. */
@@ -105,7 +110,7 @@ export const LaunchCurtain = ({ ready }: LaunchCurtainProps) => {
 
   useEffect(() => {
     if (!ready) return;
-    const timer = setTimeout(() => setTimedOut(true), CURTAIN_TIMEOUT_MS);
+    const timer = setTimeout(() => setTimedOut(true), LAUNCH_LIMIT_MS);
     return () => clearTimeout(timer);
   }, [ready]);
 
@@ -120,6 +125,13 @@ export const LaunchCurtain = ({ ready }: LaunchCurtainProps) => {
     fade.start(({ finished }) => finished && setLifted(true));
     return () => fade.stop();
   }, [arrived, opacity, reduceMotion]);
+
+  useLayoutEffect(() => {
+    curtainUp = !lifted;
+    return () => {
+      curtainUp = false;
+    };
+  }, [lifted]);
 
   if (lifted) return null;
   return (

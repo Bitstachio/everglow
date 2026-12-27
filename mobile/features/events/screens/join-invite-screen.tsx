@@ -6,10 +6,12 @@ import { PencilNote } from "@/components/ui/pencil-note";
 import { ScreenState } from "@/components/ui/screen-state";
 import { Stamp } from "@/components/ui/stamp";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
+import { isLaunchScreenUp } from "@/components/launch-screen";
 import type { TFunction } from "i18next";
-import { type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, useWindowDimensions, View } from "react-native";
+import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { EventInvite } from "../components/event-invite";
 import { useJoinInviteScreen, type JoinRefusal } from "../hooks/use-join-invite-screen";
 
@@ -18,6 +20,25 @@ const SEAL_SEED = 3;
 
 /** Most invites load sooner than this, and need no spinner. */
 const SPINNER_AFTER_MS = 800;
+
+/** A fade isn't movement, so it stays with Reduce Motion on. */
+const FADE_IN = FadeIn.duration(200).reduceMotion(ReduceMotion.Never);
+
+/**
+ * The invite's paper with everything on it. After the dark page it fades in
+ * over the same dark, unless the launch screen is fading out over it. While the
+ * paper stays, what is on it changes without a fade.
+ */
+const InvitePaper = ({ afterDark, children }: { afterDark: boolean; children: ReactNode }) => {
+  const [fades] = useState(() => afterDark && !isLaunchScreenUp());
+  return (
+    <View className="flex-1 bg-ground">
+      <Animated.View testID="invite-paper" entering={fades ? FADE_IN : undefined} style={{ flex: 1 }}>
+        <PaperScreen>{children}</PaperScreen>
+      </Animated.View>
+    </View>
+  );
+};
 
 type RefusalFacts = {
   organizer: string | null;
@@ -122,9 +143,13 @@ const JoinInviteScreen = () => {
   // An invite that doesn't open, or leads to a suspended event, has no name to print.
   const refusedEdge = refusal === "NOT_VALID" || !named ? t("refused.edgeUnnamed") : named.title;
 
+  const dark = status === "loading" || status === "failed";
+  const [afterDark, setAfterDark] = useState(dark);
+  if (dark && !afterDark) setAfterDark(true);
+
   if (status === "signedOut") {
     return (
-      <PaperScreen>
+      <InvitePaper afterDark={afterDark}>
         <TopBar tone="paper" left={<Wordmark tone="paper" />} />
         <InviteBody>
           {publicInvite ? (
@@ -176,7 +201,7 @@ const JoinInviteScreen = () => {
             disabled={isAuthLoading}
           />
         </View>
-      </PaperScreen>
+      </InvitePaper>
     );
   }
 
@@ -208,7 +233,7 @@ const JoinInviteScreen = () => {
   }
 
   return (
-    <PaperScreen>
+    <InvitePaper afterDark={afterDark}>
       <TopBar
         tone="paper"
         title={refused ? refusedEdge : undefined}
@@ -278,7 +303,7 @@ const JoinInviteScreen = () => {
           </>
         )}
       </View>
-    </PaperScreen>
+    </InvitePaper>
   );
 };
 
