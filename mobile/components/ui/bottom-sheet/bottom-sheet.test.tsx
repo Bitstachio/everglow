@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, userEvent, within } from "@testing-libr
 import type { ReactElement } from "react";
 import { Animated, Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { DialogCard } from "../dialog-card";
+import { settleSheet } from "@/testing/settle-sheet";
 import { BottomSheet } from "./bottom-sheet";
 
 const initialMetrics = {
@@ -119,6 +121,32 @@ test("onBack sits left of the title and does not close", async () => {
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
+test.each([
+  { waitsToSettle: true, early: 0 },
+  { waitsToSettle: false, early: 1 },
+])("a tap while it slides up counts $early times (waitsToSettle: $waitsToSettle)", async ({ waitsToSettle, early }) => {
+  const onPress = jest.fn();
+  await renderSheet(
+    <BottomSheet
+      visible
+      testID="question"
+      onClose={jest.fn()}
+      kind="confirm"
+      accessibilityLabel="Delete it?"
+      waitsToSettle={waitsToSettle}
+    >
+      <Text accessibilityRole="button" onPress={onPress}>
+        Delete
+      </Text>
+    </BottomSheet>,
+  );
+  await fireEvent.press(screen.getByRole("button", { name: "Delete" }));
+  expect(onPress).toHaveBeenCalledTimes(early);
+  await settleSheet("question");
+  await fireEvent.press(screen.getByRole("button", { name: "Delete" }));
+  expect(onPress).toHaveBeenCalledTimes(early + 1);
+});
+
 describe("content taller than the sheet may be", () => {
   const renderBody = async (content: number) => {
     await renderSheet(
@@ -174,6 +202,26 @@ describe("the footer", () => {
     expect(moreBelow()).toBeNull();
   });
 
+  test("holds the buttons a dialog brings, and lets them go with it", async () => {
+    const sheet = (dialog: boolean) => (
+      <SafeAreaProvider initialMetrics={initialMetrics}>
+        <BottomSheet visible onClose={jest.fn()} kind="confirm" accessibilityLabel="Leave the event?">
+          {dialog ? <DialogCard title="Leave the event?" actions={<Text>Leave</Text>} /> : <Text>Menu</Text>}
+        </BottomSheet>
+      </SafeAreaProvider>
+    );
+    const { rerender } = await render(sheet(true));
+    expect(within(screen.getByTestId("sheet-footer")).getByText("Leave")).toBeOnTheScreen();
+    expect(within(screen.getByTestId("sheet-body")).queryByText("Leave")).toBeNull();
+    await rerender(sheet(false));
+    expect(screen.queryByTestId("sheet-footer")).toBeNull();
+  });
+
+  test("a dialog outside a sheet keeps its buttons", async () => {
+    await render(<DialogCard title="Leave the event?" actions={<Text>Leave</Text>} />);
+    expect(screen.getByText("Leave")).toBeOnTheScreen();
+  });
+
   test("shows nothing more when everything fits", async () => {
     await renderWithFooter(400);
     expect(moreBelow()).toBeNull();
@@ -187,6 +235,30 @@ test("a nested step has its own list, so only the top of the sheet drags", async
     </BottomSheet>,
   );
   expect(screen.getByTestId("sheet-surface").props.onMoveShouldSetResponder).toBeUndefined();
+});
+
+test("a nested step and the first one each start at their top", async () => {
+  const sheet = (onBack?: () => void) => (
+    <SafeAreaProvider initialMetrics={initialMetrics}>
+      <BottomSheet visible onClose={jest.fn()} onBack={onBack} kind="task" title="Filter" footer={<Text>Done</Text>}>
+        <Text>Sheet body</Text>
+      </BottomSheet>
+    </SafeAreaProvider>
+  );
+  const measure = async () => {
+    await fireEvent(screen.getByTestId("sheet-body"), "layout", { nativeEvent: { layout: { height: 400 } } });
+    await fireEvent(screen.getByTestId("sheet-body"), "contentSizeChange", 358, 700);
+  };
+  const { rerender } = await render(sheet(jest.fn()));
+  await measure();
+  await fireEvent.scroll(screen.getByTestId("sheet-body"), { nativeEvent: { contentOffset: { x: 0, y: 300 } } });
+  expect(screen.queryByTestId("sheet-more-below")).toBeNull();
+  const nested = screen.getByTestId("sheet-body");
+
+  await rerender(sheet());
+  await measure();
+  expect(screen.getByTestId("sheet-body")).not.toBe(nested);
+  expect(screen.getByTestId("sheet-more-below")).toBeOnTheScreen();
 });
 
 test("a tap on a button lands while the keyboard is up", async () => {

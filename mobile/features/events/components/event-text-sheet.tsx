@@ -9,12 +9,14 @@ export type EventTextSheetProps = {
   visible: boolean;
   onClose: () => void;
   title: string;
-  label?: string;
   hint?: string;
   placeholder: string;
   accessibilityLabel: string;
   saveLabel: string;
   maxLength: number;
+  /** How far the field grows with the text, and whether Return starts a new line in it. */
+  maxLines: number;
+  lineBreaks?: boolean;
   autoCapitalize?: TextInputProps["autoCapitalize"];
   control: Control<EditEventTextValues>;
   isDirty: boolean;

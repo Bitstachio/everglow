@@ -156,17 +156,13 @@ const EventPeopleScreen = () => {
           {...shared}
           kind="confirm"
           accessibilityLabel={
-            sheet === "block" ? t("report:block.title") : t("event:remove.title", { name: personName.split(" ")[0] })
+            sheet === "block"
+              ? t("report:block.edge", { name: personName })
+              : t("event:remove.title", { name: personName.split(" ")[0] })
           }
         >
           {sheet === "block" && screen.blocking ? (
-            <BlockDialog
-              name={screen.blocking.name}
-              busy={screen.blocking.busy}
-              error={screen.blocking.error}
-              onConfirm={screen.onConfirmBlock}
-              onCancel={screen.onCancelBlock}
-            />
+            <BlockDialog {...screen.blocking} onConfirm={screen.onConfirmBlock} onCancel={screen.onCancelBlock} />
           ) : null}
 
           {sheet === "remove" && screen.person ? (
