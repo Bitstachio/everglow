@@ -205,7 +205,7 @@ const privacy: LegalDocument = {
       blocks: [
         {
           kind: "p",
-          text: "We protect your information with encryption in transit and at rest, strict access controls and audit logging designed to prevent unauthorized access to your photos. However, no method of transmission or storage is 100% secure, and we cannot guarantee absolute security. If a security incident creates a real risk of significant harm or triggers legal notice duties, we will notify affected users and regulators as required by law.",
+          text: "We protect your information with encryption in transit and at rest, strict access controls and audit logging designed to prevent unauthorized access to your photos. Our photo storage is set up so that staff can't browse it. However, no method of transmission or storage is 100% secure, and we cannot guarantee absolute security. If a security incident creates a real risk of significant harm or triggers legal notice duties, we will notify affected users and regulators as required by law.",
         },
       ],
     },
