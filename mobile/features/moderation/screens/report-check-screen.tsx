@@ -5,32 +5,55 @@ import { Display } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { Monochrome } from "@/components/ui/monochrome";
-import { RetryingPhoto } from "@/components/ui/retrying-photo";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
 import { Spinner } from "@/components/ui/spinner";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { GalleryDeleteDialog } from "@/features/events/components/gallery-delete-dialog";
-import { originalCacheKey, photoPreview } from "@/features/events/lib/photo-preview";
 import { RemovePersonDialog } from "@/features/events/components/remove-person-dialog";
+import { ReportPhoto } from "../components/report-photo";
+import { PAGE_TOP, PICTURE_GAP, usePictureHeight } from "../hooks/use-picture-height";
 import { useReportCheckScreen } from "../hooks/use-report-check-screen";
 
 /**
- * A label and its value on a ruled line. A reporter's note is their own words, so it stays in plain type.
- * The label keeps to one line, and the value is never cut: with large text it moves under the label.
+ * A label and its short value on a ruled line; several values have a line each. The label keeps to one line, level with the value's first,
+ * and the value is never cut: with large text it moves under the label.
  */
-const Fact = ({ label, value, words = false }: { label: string; value: string; words?: boolean }) => (
-  <View className="min-h-11 flex-row flex-wrap items-center gap-x-4 gap-y-1 border-b border-line py-2.5">
+const Fact = ({ label, value }: { label: string; value: string }) => (
+  <View className="min-h-11 flex-row flex-wrap content-center items-baseline gap-x-3 gap-y-1 border-b border-line py-2.5">
     <EdgePrint className="shrink-0">{label}</EdgePrint>
-    {words ? (
-      <Text className="shrink grow basis-44 text-right font-sans text-body text-text">{value}</Text>
-    ) : (
-      <EdgePrint tone="text" className="shrink grow basis-44 text-right">
-        {value}
-      </EdgePrint>
-    )}
+    <EdgePrint tone="text" className="shrink grow basis-44 text-right">
+      {value}
+    </EdgePrint>
+  </View>
+);
+
+type NotesProps = {
+  /** Drawn once above the notes: "Note", or "Notes" for several. */
+  heading: string;
+  /** Read out before each note. */
+  label: string;
+  notes: string[];
+};
+
+/** What reporters wrote, in plain type and in full, each on its own ruled line under one label. */
+const Notes = ({ heading, label, notes }: NotesProps) => (
+  <View className="pt-2.5">
+    <EdgePrint accessibilityElementsHidden importantForAccessibility="no">
+      {heading}
+    </EdgePrint>
+    {notes.map((note, index) => (
+      <View
+        key={index}
+        accessible
+        accessibilityLabel={`${label}, ${note}`}
+        className={`border-b border-line pb-2.5 ${index === 0 ? "pt-1" : "pt-2.5"}`}
+      >
+        <Text className="font-sans text-body text-text">{note}</Text>
+      </View>
+    ))}
   </View>
 );
 
@@ -38,49 +61,33 @@ const Fact = ({ label, value, words = false }: { label: string; value: string; w
 const ReportCheckScreen = () => {
   const { t } = useTranslation(["report", "common", "event"]);
   const screen = useReportCheckScreen();
+  const picture = usePictureHeight(!screen.withEverglow && screen.notes.length > 0);
+  const pictureSize = picture.height ? { height: picture.height } : { aspectRatio: 1 };
 
   const print =
     screen.kind === "frame" ? (
-      screen.withEverglow || !screen.photo ? (
-        <View className="aspect-square items-center justify-center bg-frame-empty">
-          <EdgePrint>{screen.withEverglow ? t("everglow.hidden") : t("decide.photoGone")}</EdgePrint>
+      screen.withEverglow ? (
+        <View testID="report-check-picture" className="items-center justify-center bg-frame-empty" style={pictureSize}>
+          <EdgePrint>{t("everglow.hidden")}</EdgePrint>
         </View>
-      ) : (
-        <Pressable
-          accessibilityRole="imagebutton"
-          accessibilityLabel={screen.revealed ? t("decide.lookedLabel") : t("decide.lookLabel")}
-          disabled={screen.revealed}
-          onPress={screen.onReveal}
-          className="aspect-square overflow-hidden bg-frame-empty active:opacity-80"
-        >
-          <RetryingPhoto
-            {...(screen.revealed
-              ? { uri: screen.photo.url, cacheKey: originalCacheKey(screen.photo.id) }
-              : photoPreview(screen.photo))}
-            testID="report-check-photo"
-            className="h-full w-full"
-            contentFit="cover"
-            blurRadius={screen.revealed ? 0 : 40}
-          />
-          {screen.revealed ? null : (
-            <View pointerEvents="none" className="absolute inset-0 items-center justify-center">
-              <EdgePrint tone="text">{t("decide.tapToLook")}</EdgePrint>
-            </View>
-          )}
-        </Pressable>
+      ) : !screen.photo ? null : (
+        <ReportPhoto photo={screen.photo} revealed={screen.revealed} onReveal={screen.onReveal} size={pictureSize} />
       )
-    ) : (
-      <Monochrome className="aspect-square overflow-hidden bg-frame-empty">
-        {screen.subject ? (
+    ) : !screen.subject ? null : (
+      <View testID="report-check-picture" className="overflow-hidden bg-frame-empty" style={pictureSize}>
+        <Monochrome className="h-full w-full">
           <Avatar
             userId={screen.subject.userId}
             name={screen.subject.name}
             uri={screen.subject.avatarUrl}
             size="fill"
           />
-        ) : null}
-      </Monochrome>
+        </Monochrome>
+      </View>
     );
+
+  const ready = !screen.isLoading && !screen.loadFailure;
+  const detailsTop = print ? { marginTop: PICTURE_GAP } : undefined;
 
   const body = screen.isLoading ? (
     <Spinner label={t("common:actions.loading")} />
@@ -90,16 +97,18 @@ const ReportCheckScreen = () => {
       state="error"
       message={screen.loadFailure.message}
       offline={screen.loadFailure.offline}
-      onRetry={screen.onRetry}
+      onRetry={screen.loadFailure.refused ? undefined : screen.onRetry}
       retrying={screen.retryingLoad}
     />
   ) : screen.isGone ? (
     <Text className="font-sans text-body text-text-2">{t("decide.gone")}</Text>
   ) : (
-    <>
-      <View className="px-5">{print}</View>
+    // Out of sight for the first layout, which tells how tall the picture can be: the picture and the rows below it
+    // are first seen where they stay.
+    <View testID="report-check-body" className={print && !picture.height ? "opacity-0" : undefined}>
+      {print}
       {screen.withEverglow ? (
-        <View className="mt-6 gap-3">
+        <View className="gap-3" style={detailsTop} onLayout={picture.onDetailsLayout}>
           <Display variant="slip" dim={t("everglow.titleDim")}>
             {t("everglow.title")}
           </Display>
@@ -108,19 +117,28 @@ const ReportCheckScreen = () => {
           </Text>
         </View>
       ) : (
-        <View className="mt-6">
-          <Fact label={t("decide.reason")} value={screen.reasonValue} />
-          <Fact
-            label={screen.kind === "frame" ? t("decide.addedBy") : t("decide.person")}
-            value={screen.addedByValue}
-          />
-          {screen.notes.map((note, index) => (
-            <Fact key={index} words label={t("decide.note")} value={note} />
-          ))}
-          {screen.keepNote ? <Text className="mt-4 font-sans text-body text-text-2">{screen.keepNote}</Text> : null}
+        <View style={detailsTop}>
+          {screen.kind === "frame" && !screen.photo ? (
+            <Text className="mb-2.5 font-sans text-body text-text-2">{t("decide.photoGone")}</Text>
+          ) : null}
+          <View testID="report-check-details" onLayout={picture.onDetailsLayout}>
+            <Fact label={t("decide.reason", { count: screen.reasons.length })} value={screen.reasons.join("\n")} />
+            <Fact
+              label={screen.kind === "frame" ? t("decide.addedBy") : t("decide.person")}
+              value={screen.personName}
+            />
+            {screen.addedAt ? <Fact label={t("decide.addedAt")} value={screen.addedAt} /> : null}
+          </View>
+          {screen.notes.length ? (
+            <Notes
+              heading={t("decide.notes", { count: screen.notes.length })}
+              label={t("decide.note")}
+              notes={screen.notes}
+            />
+          ) : null}
         </View>
       )}
-    </>
+    </View>
   );
 
   // Decided elsewhere and 10.10 both leave nothing to do but acknowledge it.
@@ -129,6 +147,8 @@ const ReportCheckScreen = () => {
       <Button title={t("everglow.ok")} variant="secondary" onPress={screen.onBack} />
     ) : screen.isLoading || screen.loadFailure ? null : (
       <>
+        {/* Here and not on the page, so it is in view whenever the buttons are. */}
+        {screen.everglowNote ? <Text className="font-sans text-body text-text-2">{screen.everglowNote}</Text> : null}
         {screen.error ? (
           <Text accessibilityRole="alert" className="font-sans text-body text-pencil">
             {screen.error}
@@ -154,7 +174,7 @@ const ReportCheckScreen = () => {
           />
         ) : null}
         <Button
-          title={screen.kind === "frame" ? t("decide.keepPhoto") : t("decide.keepPerson")}
+          title={screen.keepLabel}
           variant="ghost"
           className={screen.pending ? undefined : "opacity-80"}
           isLoading={screen.pending === "DISMISS"}
@@ -170,10 +190,18 @@ const ReportCheckScreen = () => {
         title={screen.title}
         left={<BackButton accessibilityLabel={t("common:actions.back")} onPress={screen.onBack} />}
       />
-      <ScrollView className="flex-1" contentContainerClassName="px-5 pb-6 pt-4">
-        {body}
+      <ScrollView
+        // Measured anew once the report is there: the buttons that come with it take room from the page.
+        key={ready ? "report" : "waiting"}
+        testID="report-check-page"
+        className="flex-1"
+        onLayout={ready ? picture.onPageLayout : undefined}
+      >
+        <View className="px-5 pb-6" style={{ paddingTop: PAGE_TOP }}>
+          {body}
+        </View>
       </ScrollView>
-      {actions ? <View className="gap-2.5 px-5 pb-2 pt-3">{actions}</View> : null}
+      {actions ? <View className="gap-2.5 px-5 pb-footer pt-3">{actions}</View> : null}
       <FilmGrain />
       {/* 10.9 departs from its drawing here: a removal confirms first, with the same slips as the roll. */}
       <BottomSheet
@@ -204,6 +232,7 @@ const ReportCheckScreen = () => {
             name={screen.subject.name || t("check.left")}
             frameCount={screen.subject.photoCount}
             reportedFrame={screen.kind === "frame"}
+            joining={screen.joining}
             onConfirm={screen.onConfirmRemovePerson}
             onCancel={screen.onCancelConfirm}
           />

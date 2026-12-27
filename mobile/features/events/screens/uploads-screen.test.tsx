@@ -5,6 +5,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import type { UploadItem } from "../lib/upload-queue";
 import UploadsScreen from "./uploads-screen";
 
+let mockOffline = false;
 const mockBack = jest.fn();
 const mockCancelRest = jest.fn();
 const mockRetry = jest.fn();
@@ -21,6 +22,7 @@ jest.mock("../hooks/use-uploads-screen", () => ({
     summary: jest
       .requireActual<typeof import("../lib/upload-queue-view")>("../lib/upload-queue-view")
       .summarizeQueue({ items: mockEntries, running: false, closed: null }),
+    offline: mockOffline,
     onBack: mockBack,
     onCancelRest: mockCancelRest,
     onRetry: mockRetry,
@@ -149,10 +151,13 @@ test("offers Retry for files that didn't take, not Cancel", async () => {
   await renderScreen();
 
   expect(title()).toHaveTextContent("1 needs attention.");
-  expect(screen.getByLabelText("IMG_2231, Didn’t take · offline")).toBeOnTheScreen();
+  expect(screen.getByLabelText("IMG_2231, Didn’t take")).toBeOnTheScreen();
   expect(screen.queryByRole("progressbar")).not.toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Cancel the rest" })).not.toBeOnTheScreen();
-  await userEvent.setup().press(screen.getByRole("button", { name: "Retry" }));
+  const retry = screen.getByRole("button", { name: "Retry" });
+  // The page's main button, across its whole width.
+  expect(retry).toHaveProp("className", expect.stringMatching(/w-full.*bg-leader/));
+  await userEvent.setup().press(retry);
   expect(mockRetry).toHaveBeenCalled();
 });
 
@@ -171,6 +176,8 @@ test("each recoverable failure can be retried or removed independently", async (
   const user = userEvent.setup();
   const retry = screen.getByRole("button", { name: "Retry First" });
   const remove = screen.getByRole("button", { name: "Remove Second from uploads" });
+  // The two sit side by side: each is a full 44 for a finger.
+  for (const action of [retry, remove]) expect(action).toHaveProp("className", expect.stringContaining("size-[44px]"));
   expect(within(retry).queryByText(/Retry/)).not.toBeOnTheScreen();
   expect(within(remove).queryByText(/Remove/)).not.toBeOnTheScreen();
   expect(within(retry).getByTestId("phosphor-ArrowClockwise", { includeHiddenElements: true })).toBeOnTheScreen();
@@ -222,4 +229,15 @@ test("the header says the same two things while photos send next to ones with pr
   const cancel = screen.getByRole("button", { name: "Cancel the rest" });
   // Full strength: only the press wash dims it.
   expect(cancel.props.className).not.toMatch(/(^|\s)opacity-/);
+});
+
+test("a file that got no answer says offline only while the phone is", async () => {
+  mockEntries = [entry("IMG_2231", { kind: "failed", reason: "connection" })];
+  mockOffline = true;
+  try {
+    await renderScreen();
+    expect(screen.getByLabelText("IMG_2231, Didn’t take · offline")).toBeOnTheScreen();
+  } finally {
+    mockOffline = false;
+  }
 });

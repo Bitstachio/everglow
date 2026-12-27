@@ -43,9 +43,9 @@ const UploadsScreen = () => {
         className="flex-1"
         contentContainerClassName="px-5 pb-8 pt-4"
         ListHeaderComponent={
-          <Display className="mb-6" dim={dim}>
-            {title}
-          </Display>
+          <View className="mb-6">
+            <Display dim={dim}>{title}</Display>
+          </View>
         }
         renderItem={({ item }) => (
           <UploadQueueRow
@@ -58,13 +58,14 @@ const UploadsScreen = () => {
         )}
       />
 
-      {summary.inFlight > 0 || summary.retryable > 0 ? (
-        <View className="flex-row items-center px-3 pb-2">
-          {summary.inFlight > 0 ? (
-            <Button variant="ghost" fullWidth={false} title={t("queue.cancelRest")} onPress={screen.onCancelRest} />
-          ) : (
-            <Button variant="ghost" fullWidth={false} title={t("queue.retry")} onPress={screen.onRetry} />
-          )}
+      {summary.inFlight > 0 ? (
+        // A small text button: it cancels without asking.
+        <View className="px-3 pb-footer">
+          <Button variant="ghost" fullWidth={false} title={t("queue.cancelRest")} onPress={screen.onCancelRest} />
+        </View>
+      ) : summary.retryable > 0 ? (
+        <View className="px-5 pb-footer pt-3">
+          <Button title={t("queue.retry")} onPress={screen.onRetry} />
         </View>
       ) : null}
       <FilmGrain />

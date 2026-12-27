@@ -211,9 +211,16 @@ export class AccountDeletionOutboxService {
 
     const photo = await this.prisma.photo.findUnique({ where: { id: photoId }, select: { s3Key: true } });
     if (!photo) {
-      // Deleted meanwhile, by a path that purged the key it knew. A copy this
-      // entry made before is nobody's: take it.
-      await this.s3Service.deleteObjects(withPhotoDerivativeS3Keys([to]));
+      // Deleted meanwhile, by a path that purged the key it knew. Purge both
+      // the target copy and the original through PhotoPurgeService so any
+      // retained ReportEvidence is preserved and neither key is left orphaned.
+      const purge = await this.photoPurge.purgeObjects([from, to], {
+        event: "user.account.rekey_deleted_photo.purged",
+        photoId,
+      });
+      if (purge.failedKeys.length > 0) {
+        throw new Error(`S3 refused to purge keys of deleted photo ${photoId}`);
+      }
       return;
     }
     if (photo.s3Key === from) {

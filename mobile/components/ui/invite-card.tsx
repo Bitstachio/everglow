@@ -1,12 +1,14 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import { colorTokens } from "@/theme/tokens";
-import { useState, type ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { GreasePencil } from "./grease-pencil";
 import { PaperBox, PaperField } from "./lab-paper";
 import { PencilNote } from "./pencil-note";
 
-type InviteField = { label: string; value?: ReactNode };
+type InviteField = ComponentProps<typeof PaperField>;
+
 /** A printed box. With `onPress` it's a radio button: tapping it ticks that box. */
 type InviteOption = { label: string; checked: boolean; onPress?: () => void };
 
@@ -72,7 +74,7 @@ export const InviteCard = ({
         {/* One summary for what's written in; the boxes stay separate so they can be tapped. */}
         <View accessible accessibilityLabel={accessibilityLabel} className="pt-1">
           {fields.map((field) => (
-            <PaperField key={field.label} label={field.label} value={field.value} />
+            <PaperField key={field.label} {...field} />
           ))}
         </View>
         {options?.length ? (
@@ -97,7 +99,13 @@ export const InviteCard = ({
                 className="min-h-11 flex-row items-center gap-1.5 active:opacity-60"
               >
                 <PaperBox checked={option.checked} />
-                <Text className="font-mono text-edge-print uppercase text-paper-ink">{option.label}</Text>
+                {/* Both boxes stay on one line, so that the note's arrow can point at either. */}
+                <Text
+                  maxFontSizeMultiplier={MaxTextScale.bar}
+                  className="font-mono text-edge-print uppercase text-paper-ink"
+                >
+                  {option.label}
+                </Text>
               </Pressable>
             ))}
           </View>
@@ -119,11 +127,11 @@ export const InviteCard = ({
             </PencilNote>
           </View>
         ) : null}
-        {code ? <View className="items-center pb-2 pt-6">{code}</View> : null}
+        {code ? <View className="items-center pb-2 pt-2">{code}</View> : null}
         {action ? <View className="items-center pt-5">{action}</View> : null}
       </View>
       {stampInMiddle ? (
-        <View testID="invite-stamp-middle" className="flex-1 items-center justify-center pb-4">
+        <View testID="invite-stamp-middle" className="grow items-center justify-center pb-4">
           {stamp}
         </View>
       ) : stamp ? (
@@ -145,7 +153,7 @@ const FLAP_SHADE = [12, 9, 6, 3];
  * once you sign in (06.3); the filled-in `InviteCard` is its front.
  */
 export const InviteCardBack = ({ stamp, accessibilityLabel }: { stamp?: ReactNode; accessibilityLabel: string }) => (
-  <View accessible accessibilityLabel={accessibilityLabel} className="flex-1 overflow-hidden bg-paper">
+  <View accessible accessibilityLabel={accessibilityLabel} className="min-h-52 grow overflow-hidden bg-paper">
     <View className="absolute inset-0">
       <Svg width="100%" height="100%" viewBox="0 0 160 100" preserveAspectRatio="none">
         {/* The side folds, meeting under the flap's point. */}

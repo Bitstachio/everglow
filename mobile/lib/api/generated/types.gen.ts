@@ -3476,7 +3476,7 @@ export type EventsControllerPreviewInviteData = {
   body?: never;
   path: {
     /**
-     * The invite token: the last path segment of an invitation link
+     * The invite token: the code in an invitation link
      */
     token: string;
   };
@@ -4042,7 +4042,7 @@ export type PublicInvitesControllerFindOneData = {
   body?: never;
   path: {
     /**
-     * The invite token: the last path segment of an invitation link
+     * The invite token: the code in an invitation link
      */
     token: string;
   };

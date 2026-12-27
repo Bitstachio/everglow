@@ -124,8 +124,11 @@ export class UsersService {
       data.username = this.requireWritableUsername(dto.username);
     }
     // Saving the username you already have is not a change and costs nothing.
+    // Drop it from the write payload too so a concurrent save cannot overwrite
+    // a newer username written by another request without checking the limit.
     const newUsername =
       data.username !== undefined && data.username !== current.details.username ? data.username : null;
+    if (!newUsername) delete data.username;
 
     try {
       const updated = await this.prisma.$transaction(async (tx) => {
@@ -451,7 +454,10 @@ export class UsersService {
     // A row mid-deletion is returned as it is: JwtAuthGuard refuses it with
     // ACCOUNT_DELETION_IN_PROGRESS on every route but DELETE /users/me, which
     // resumes the deletion.
-    if (existing) return existing;
+    if (existing) {
+      await this.assertNotIssuedBeforePriorDeletion(sub, existing, issuedAt);
+      return existing;
+    }
 
     return this.provisionUnlessTombstoned(sub, issuedAt);
   }
@@ -464,7 +470,10 @@ export class UsersService {
   async findByProviderSub(sub: string, issuedAt?: number): Promise<User | null> {
     const existing = await this.prisma.user.findUnique({ where: { providerSub: sub } });
     // Mid-deletion rows are JwtAuthGuard's to refuse, as in resolveByProviderSub.
-    if (existing) return existing;
+    if (existing) {
+      await this.assertNotIssuedBeforePriorDeletion(sub, existing, issuedAt);
+      return existing;
+    }
 
     const tombstone = await this.prisma.deletedProviderSub.findUnique({
       where: { providerSubHash: hashProviderSub(sub) },
@@ -473,6 +482,25 @@ export class UsersService {
       this.rejectTombstoned(tombstone.formerUserId);
     }
     return null;
+  }
+
+  /**
+   * Social connections reuse the same Auth0 `sub` after deletion and re-signup.
+   * Once the new account row exists, a JWT minted before the prior deletion
+   * must still be rejected as ACCOUNT_DELETED. Only tokens issued before the
+   * current row existed (or missing `iat`) check the tombstone, so a new
+   * account's first token (minted just before JIT creation) costs one extra
+   * lookup per request until it is renewed; renewed tokens pay no extra query.
+   */
+  private async assertNotIssuedBeforePriorDeletion(sub: string, existing: User, issuedAt?: number): Promise<void> {
+    if (issuedAt !== undefined && (!existing.createdAt || issuedAt * 1000 >= existing.createdAt.getTime())) return;
+
+    const tombstone = await this.prisma.deletedProviderSub.findUnique({
+      where: { providerSubHash: hashProviderSub(sub) },
+    });
+    if (tombstone && !isIssuedAfterDeletion(issuedAt, tombstone.deletedAt)) {
+      this.rejectTombstoned(tombstone.formerUserId);
+    }
   }
 
   private rejectTombstoned(formerUserId: string): never {
@@ -598,7 +626,10 @@ export class UsersService {
       include: userWithDetailsInclude,
     });
 
-    if (existing) return existing;
+    if (existing) {
+      await this.assertNotIssuedBeforePriorDeletion(sub, existing, issuedAt);
+      return existing;
+    }
 
     const tombstone = await this.prisma.deletedProviderSub.findUnique({
       where: { providerSubHash: hashProviderSub(sub) },

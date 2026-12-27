@@ -2,8 +2,10 @@ import {
   eventsControllerFindAllQueryKey,
   eventsControllerFindOneQueryKey,
   eventsControllerGetParticipantsQueryKey,
+  eventsControllerListBansQueryKey,
   eventsControllerPreviewInviteQueryKey,
   photosControllerListPhotosQueryKey,
+  publicInvitesControllerFindOneQueryKey,
 } from "@/lib/api/generated/@tanstack/react-query.gen";
 
 export const eventsKeys = {
@@ -11,6 +13,8 @@ export const eventsKeys = {
   list: (userId: string | undefined) => [...eventsKeys.all, { userId }] as const,
   detail: (eventId: string) => eventsControllerFindOneQueryKey({ path: { eventId } }),
   participants: (eventId: string) => eventsControllerGetParticipantsQueryKey({ path: { eventId } }),
+  /** People removed from the event. */
+  removed: (eventId: string) => eventsControllerListBansQueryKey({ path: { eventId } }),
   photos: (eventId: string) => photosControllerListPhotosQueryKey({ path: { eventId } }),
   /**
    * Contact-sheet pages. Pass gallery filters to scope the query key; defaults
@@ -39,4 +43,6 @@ export const eventsKeys = {
   refusedWhileAway: (eventId: string) => ["refusedWhileAway", eventId] as const,
   /** The invite behind an invite token (06.4–06.13). */
   invitePreview: (token: string) => eventsControllerPreviewInviteQueryKey({ path: { token } }),
+  /** What an invite says to someone signed out. */
+  publicInvite: (token: string) => publicInvitesControllerFindOneQueryKey({ path: { token } }),
 };

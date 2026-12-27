@@ -72,9 +72,9 @@ describe("configureServer", () => {
     exit.mockRestore();
   });
 
-  it("keeps idle connections longer than the load balancer does", () => {
+  it("keeps idle connections longer than an AWS load balancer (60 s) or Render (75 s) does", () => {
     expect(server.keepAliveTimeout).toBe(KEEP_ALIVE_TIMEOUT_MS);
-    expect(KEEP_ALIVE_TIMEOUT_MS).toBeGreaterThan(60_000);
+    expect(KEEP_ALIVE_TIMEOUT_MS).toBeGreaterThan(75_000);
   });
 
   it("asked to stop, answers the request in progress, lets background work end, then closes the database and exits", async () => {

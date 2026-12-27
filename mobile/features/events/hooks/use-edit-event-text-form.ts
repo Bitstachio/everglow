@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useClearSaveError } from "@/hooks/use-clear-save-error";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { getErrorMessage } from "@/lib/api/errors";
 import { useEffect } from "react";
@@ -10,7 +11,7 @@ import type { EditEventTextValues, UpdateEventDto } from "../types";
 
 export type EventTextField = "title" | "description";
 
-/** What differs between the event's name and its note for guests. */
+/** What differs between the event's name and its description. */
 export const EVENT_TEXT_FIELDS = {
   title: {
     maxLength: 100,
@@ -36,7 +37,7 @@ type UseEditEventTextFormParams = {
   onSuccess: () => void;
 };
 
-/** Saves the event's name or its note for guests from settings. */
+/** Saves the event's name or its description from settings. */
 export const useEditEventTextForm = ({ eventId, field, initialText, onSuccess }: UseEditEventTextFormParams) => {
   const { t } = useTranslation("event");
   const mutation = useUpdateEventMutation(eventId);
@@ -50,30 +51,30 @@ export const useEditEventTextForm = ({ eventId, field, initialText, onSuccess }:
     mode: "onTouched",
   });
   const { reset } = form;
+  useClearSaveError(form);
 
   useEffect(() => {
     reset({ text: initialText }, { keepDirtyValues: true });
   }, [initialText, reset]);
 
-  const onSubmit = () =>
-    form.handleSubmit(async ({ text: next }) => {
-      if (next === initialText) {
-        reset({ text: next });
-        onSuccess();
-        return;
-      }
-      if (!start()) return;
-      form.clearErrors("root");
-      try {
-        await mutation.mutateAsync(config.payload(next));
-        reset({ text: next });
-        onSuccess();
-      } catch (error) {
-        form.setError("root.server", { message: getErrorMessage(error, t(config.failed)) });
-      } finally {
-        finish();
-      }
-    })();
+  const save = form.handleSubmit(async ({ text: next }) => {
+    if (next === initialText) {
+      reset({ text: next });
+      onSuccess();
+      return;
+    }
+    form.clearErrors("root");
+    try {
+      await mutation.mutateAsync(config.payload(next));
+      reset({ text: next });
+      onSuccess();
+    } catch (error) {
+      form.setError("root.server", { message: getErrorMessage(error, t(config.failed)) });
+    }
+  });
+  const onSubmit = async () => {
+    if (start()) await save().finally(finish);
+  };
 
   return { form, onSubmit };
 };

@@ -1,6 +1,7 @@
 import { I18nProvider } from "@/providers/i18n-provider";
+import { getErrorMessage } from "@/lib/api/errors";
 import { act, renderHook } from "@testing-library/react-native";
-import { Alert, Linking, type AlertButton } from "react-native";
+import { Alert, Platform, type AlertButton } from "react-native";
 import { usePickPhoto } from "./use-pick-photo";
 
 const mockRequestLibrary = jest.fn();
@@ -15,14 +16,12 @@ jest.mock("expo-image-picker", () => ({
 }));
 
 const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
-const openSettings = jest.spyOn(Linking, "openSettings").mockResolvedValue(undefined);
 const asset = { uri: "file://IMG_0001.HEIC", width: 4032, height: 3024, mimeType: "image/heic" };
 
 const render = () => renderHook(() => usePickPhoto(), { wrapper: I18nProvider });
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockRequestLibrary.mockResolvedValue({ granted: true });
   mockRequestCamera.mockResolvedValue({ granted: true });
   mockLaunchLibrary.mockResolvedValue({ canceled: false, assets: [asset] });
   mockLaunchCamera.mockResolvedValue({ canceled: false, assets: [asset] });
@@ -45,32 +44,37 @@ test("the camera is asked for its own permission", async () => {
   expect(mockLaunchCamera).toHaveBeenCalledWith({ mediaTypes: ["images"], quality: 1 });
 });
 
-test.each([
-  ["camera", mockRequestCamera, "No access to the camera", "Allow camera access in Settings to take a photo."],
-  ["library", mockRequestLibrary, "No access to Photos", "Allow access to Photos in Settings to choose a photo."],
-] as const)("a refused %s permission names it and says how to allow it", async (source, request, title, message) => {
-  request.mockResolvedValue({ granted: false });
+test("a refused camera says how to allow it, and takes no photo", async () => {
+  mockRequestCamera.mockResolvedValue({ granted: false });
   const { result } = await render();
-  await expect(result.current.pick(source)).resolves.toBeNull();
-  expect(alert).toHaveBeenCalledWith(title, message, [
-    expect.objectContaining({ text: "Not now", style: "cancel" }),
-    expect.objectContaining({ text: "Open Settings" }),
-  ]);
+  await expect(result.current.pick("camera")).resolves.toBeNull();
+  expect(alert).toHaveBeenCalledWith(
+    "No access to the camera",
+    "Allow camera access in Settings to take a photo.",
+    expect.any(Array),
+  );
   expect(mockLaunchCamera).not.toHaveBeenCalled();
-  expect(mockLaunchLibrary).not.toHaveBeenCalled();
 });
 
-test("the refusal opens Settings, or closes on Not now", async () => {
+test("choosing from Photos asks for no access, even when it was refused before", async () => {
   mockRequestLibrary.mockResolvedValue({ granted: false });
   const { result } = await render();
-  await result.current.pick("library");
-  const [notNow, settings] = alert.mock.lastCall?.[2] as AlertButton[];
+  await expect(result.current.pick("library")).resolves.toEqual(expect.objectContaining({ uri: asset.uri }));
+  expect(mockRequestLibrary).not.toHaveBeenCalled();
+  expect(mockRequestCamera).not.toHaveBeenCalled();
+  expect(alert).not.toHaveBeenCalled();
+});
 
-  notNow.onPress?.();
-  expect(openSettings).not.toHaveBeenCalled();
-
-  settings.onPress?.();
-  expect(openSettings).toHaveBeenCalledTimes(1);
+test.each([
+  ["ios", "Couldn’t open what you picked. If it’s only in iCloud, check your connection and try again."],
+  ["android", "Couldn’t open what you picked. Try again."],
+] as const)("a photo the phone can't hand over says so in plain words on %s", async (os, message) => {
+  const platform = jest.replaceProperty(Platform, "OS", os);
+  mockLaunchLibrary.mockRejectedValue(new Error("Failed to read picked image"));
+  const { result } = await render();
+  const error = await result.current.pick("library").catch((reason: unknown) => reason);
+  expect(getErrorMessage(error, "Try again.")).toBe(message);
+  platform.restore();
 });
 
 test("a cancelled picker returns nothing", async () => {

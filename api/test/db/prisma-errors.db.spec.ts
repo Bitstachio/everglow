@@ -5,7 +5,7 @@
  */
 import { PrismaClient } from "generated/prisma/client";
 import { stdSerializers } from "pino-http";
-import { withoutQuery } from "src/common/logging/without-query";
+import { sanitizeError } from "src/common/logging/sanitize-error";
 import { isWriteConflict } from "src/prisma/prisma.errors";
 import { describeDbSuite, newClient } from "./helpers";
 
@@ -29,7 +29,7 @@ describeDbSuite("prisma errors")("A query Prisma refuses (Postgres)", () => {
       .catch((error: unknown) => error);
     expect((refused as Error).message).toContain("Doe");
 
-    const logged = JSON.stringify(withoutQuery(stdSerializers.err(refused as Error)));
+    const logged = JSON.stringify(sanitizeError(stdSerializers.err(refused as Error)));
 
     expect(logged).not.toContain("Jane");
     expect(logged).not.toContain("Doe");

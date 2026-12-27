@@ -170,22 +170,36 @@ export const restingScale = (scale: number) => {
   return clamp(scale, 1, MAX_ZOOM);
 };
 
-/** How far a photo zoomed to `scale` can move from the centre before its edge shows. */
-export const panLimit = (size: number, scale: number) => {
+/**
+ * The place a photo takes on the screen, fitted inside it. `aspect` is its
+ * width divided by its height; until that is known, the whole screen.
+ */
+export const fittedSize = (width: number, height: number, aspect: number | undefined) => {
   "worklet";
-  return Math.max(0, (size * scale - size) / 2);
+  if (!aspect) return { width, height };
+  return { width: Math.min(width, height * aspect), height: Math.min(height, width / aspect) };
 };
 
-export const clampPan = (value: number, size: number, scale: number) => {
+/**
+ * How far a photo zoomed to `scale` can move from the centre before its edge
+ * shows; not at all while it is smaller than the screen. `size` is the screen's
+ * width or height, `fitted` the photo's own at 1×.
+ */
+export const panLimit = (size: number, fitted: number, scale: number) => {
   "worklet";
-  const limit = panLimit(size, scale);
+  return Math.max(0, (fitted * scale - size) / 2);
+};
+
+export const clampPan = (value: number, size: number, fitted: number, scale: number) => {
+  "worklet";
+  const limit = panLimit(size, fitted, scale);
   return clamp(value, -limit, limit);
 };
 
 /** Panning a zoomed photo, rubber-banding past its edges. */
-export const dragPan = (raw: number, size: number, scale: number) => {
+export const dragPan = (raw: number, size: number, fitted: number, scale: number) => {
   "worklet";
-  const limit = panLimit(size, scale);
+  const limit = panLimit(size, fitted, scale);
   if (raw > limit) return limit + rubberBand(raw - limit, size);
   if (raw < -limit) return -limit + rubberBand(raw + limit, size);
   return raw;
@@ -201,9 +215,9 @@ export const focalTranslate = (focal: number, start: number, startScale: number,
 };
 
 /** A double tap zooms in on the tapped point, kept inside the photo's edges. */
-export const doubleTapTranslate = (point: number, size: number, scale: number) => {
+export const doubleTapTranslate = (point: number, size: number, fitted: number, scale: number) => {
   "worklet";
-  return clampPan(-point * (scale - 1), size, scale);
+  return clampPan(-point * (scale - 1), size, fitted, scale);
 };
 
 /** 0 at rest to 1 when a downward drag is half the frame's height. */

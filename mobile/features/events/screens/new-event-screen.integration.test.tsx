@@ -2,12 +2,12 @@ import "../testing/native-mocks";
 // The integration harness supplies the real data provider.
 // eslint-disable-next-line no-restricted-imports
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createApiError } from "@/lib/api/errors";
+import { createApiError, createConnectionError } from "@/lib/api/errors";
 import { renderWithI18n } from "@/testing/render";
-import { act, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
 // Observe the native alert boundary without replacing screen hooks.
 // eslint-disable-next-line no-restricted-imports
-import { Alert, type AlertButton } from "react-native";
+import { Alert, ScrollView, TextInput, type AlertButton } from "react-native";
 import NewEventScreen from "./new-event-screen";
 // Seed the limits cache at the integration boundary.
 import { profileKeys } from "@/features/profile/api/keys";
@@ -32,7 +32,6 @@ jest.mock("@/lib/api/generated", () => ({
 }));
 // Native boundaries: the photo picker, the on-device crop and the byte upload.
 jest.mock("expo-image-picker", () => ({
-  requestMediaLibraryPermissionsAsync: () => Promise.resolve({ granted: true }),
   launchImageLibraryAsync: () =>
     Promise.resolve({ canceled: false, assets: [{ uri: "file://picked.heic", width: 4032, height: 3024 }] }),
 }));
@@ -55,6 +54,8 @@ const mockListPhotos = jest.fn();
 let mockPrevent: { prevent: boolean; callback: (event: { data: { action: unknown } }) => void };
 /** Comes back to New event from a screen opened over it. */
 let mockReturnToScreen: () => void = () => undefined;
+/** False once the form was left. */
+let mockInFront = true;
 jest.mock("expo-router", () => ({
   useFocusEffect: (callback: () => void) => {
     const { useEffect } = jest.requireActual<typeof import("react")>("react");
@@ -64,7 +65,7 @@ jest.mock("expo-router", () => ({
     }, [callback]);
   },
   useRouter: () => ({ replace: mockReplace, navigate: mockNavigate, back: mockBack }),
-  useNavigation: () => ({ dispatch: mockDispatch, isFocused: () => true }),
+  useNavigation: () => ({ dispatch: mockDispatch, isFocused: () => mockInFront }),
 }));
 // React Navigation asks this before the screen goes, by Close, a swipe or the system back.
 jest.mock("expo-router/react-navigation", () => ({
@@ -110,6 +111,7 @@ const renderScreen = async () => {
 };
 
 beforeEach(() => {
+  mockInFront = true;
   // Only the clock is fake; React Query and userEvent keep real timers.
   jest.useFakeTimers({
     now: NOW,
@@ -155,15 +157,17 @@ test("labels a new roll for today with the plan's default film", async () => {
 
   expect(screen.getByText("Name")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Add a cover" })).toBeOnTheScreen();
-  expect(screen.getByRole("button", { name: "When it happens: Today. Change" })).toBeOnTheScreen();
+  // With large text it takes a second line.
+  expect(screen.getByText("Add a cover").props.numberOfLines).toBeUndefined();
+  expect(screen.getByRole("button", { name: "When it starts: Today. Change" })).toBeOnTheScreen();
   expect(screen.getAllByRole("radio").map((box) => box.props.accessibilityLabel)).toEqual([
-    "Weekend, 3 days",
-    "A week, 7 days",
-    "Two weeks, 14 days",
-    "A month, 30 days",
+    "3 days, until Tue, 3 Nov",
+    "7 days, until Sat, 7 Nov",
+    "14 days, until Sat, 14 Nov",
+    "30 days, until Mon, 30 Nov",
   ]);
-  expect(screen.getByRole("radio", { name: "Two weeks, 14 days" })).toBeChecked();
-  expect(screen.getByText(/Photos kept until Sat, 14 Nov/)).toBeOnTheScreen();
+  expect(screen.getByRole("radio", { name: /^14 days/ })).toBeChecked();
+  expect(screen.getByText("Photos kept until Sat, 14 Nov, then deleted for everyone")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Create the event" })).toBeDisabled();
 });
 
@@ -172,15 +176,14 @@ test("names the roll, sets when it happens and the film, then opens it", async (
   const user = userEvent.setup();
 
   await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
-  await user.press(screen.getByRole("radio", { name: "A week, 7 days" }));
-  expect(screen.getByRole("radio", { name: "A week, 7 days" })).toBeChecked();
+  await user.press(screen.getByRole("radio", { name: /^7 days/ }));
+  expect(screen.getByRole("radio", { name: /^7 days/ })).toBeChecked();
 
-  await user.press(screen.getByRole("button", { name: /^When it happens: Today/ }));
+  await user.press(screen.getByRole("button", { name: /^When it starts: Today/ }));
   expect(screen.getByText("November 2026")).toBeOnTheScreen();
   await user.press(screen.getByRole("button", { name: "Sat, 7 Nov" }));
-  await user.press(screen.getByRole("button", { name: "Set Sat, 7 Nov" }));
 
-  expect(await screen.findByRole("button", { name: "When it happens: Sat, 7 Nov. Change" })).toBeOnTheScreen();
+  expect(await screen.findByRole("button", { name: "When it starts: Sat, 7 Nov. Change" })).toBeOnTheScreen();
   expect(screen.getByText(/Photos kept until Fri, 13 Nov/)).toBeOnTheScreen();
 
   await user.press(screen.getByRole("button", { name: "Create the event" }));
@@ -199,19 +202,63 @@ test("names the roll, sets when it happens and the film, then opens it", async (
   await waitFor(() => expect(mockLimits).toHaveBeenCalledTimes(2));
 });
 
-test("the field follows a tapped day, and closing the calendar without setting it changes nothing", async () => {
+test("a long name wraps while it is typed, and Return still goes on to the description", async () => {
+  await renderScreen();
+  const field = screen.getByLabelText("Event name");
+  expect(field).toHaveProp("multiline", true);
+  expect(field).toHaveProp("submitBehavior", "submit");
+});
+
+const whenField = (day: string) => screen.findByRole("button", { name: `When it starts: ${day}. Change` });
+const calendar = () => screen.queryByTestId("date-picker-months", { includeHiddenElements: true });
+
+test("one tap on a day chooses it and closes the calendar, with the day lit until it has gone", async () => {
   await renderScreen();
   const user = userEvent.setup();
 
-  await user.press(screen.getByRole("button", { name: "When it happens: Today. Change" }));
+  await user.press(await whenField("Today"));
+  expect(screen.queryByRole("button", { name: /^Set / })).toBeNull();
   await user.press(screen.getByRole("button", { name: "Sat, 7 Nov" }));
-  expect(
-    screen.getByRole("button", { name: "When it happens: Sat, 7 Nov. Change", includeHiddenElements: true }),
-  ).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Sat, 7 Nov", includeHiddenElements: true })).toBeSelected();
 
+  // Only that day: the 14 days it stays open aren't shaded.
+  const dayAfter = screen.getByRole("button", { name: "Sun, 8 Nov", includeHiddenElements: true });
+  expect(dayAfter.children[0]).toHaveProp("className", expect.not.stringContaining("bg-sprocket"));
+
+  expect(await whenField("Sat, 7 Nov")).toBeOnTheScreen();
+  await waitFor(() => expect(calendar()).toBeNull());
+});
+
+test("closing the calendar without a tap on a day changes nothing", async () => {
+  await renderScreen();
+  const user = userEvent.setup();
+
+  await user.press(await whenField("Today"));
   await user.press(screen.getAllByLabelText("Dismiss")[0]);
-  await user.press(await screen.findByRole("button", { name: "When it happens: Today. Change" }));
-  expect(screen.getByRole("button", { name: "Set Sun, 1 Nov" })).toBeOnTheScreen();
+  expect(await whenField("Today")).toBeOnTheScreen();
+});
+
+test("a tap on the day already chosen closes the calendar and leaves nothing to throw away", async () => {
+  await renderScreen();
+  const user = userEvent.setup();
+
+  await user.press(await whenField("Today"));
+  await user.press(screen.getByRole("button", { name: "Sun, 1 Nov" }));
+  await waitFor(() => expect(calendar()).toBeNull());
+  expect(await whenField("Today")).toBeOnTheScreen();
+  expect(mockPrevent.prevent).toBe(false);
+});
+
+test("an event for today says it opens right away and then locks, one for a later day doesn't", async () => {
+  await renderScreen();
+  const user = userEvent.setup();
+  const warning = "It opens right away. The date and duration can’t change after that.";
+  expect(screen.getByText(warning)).toBeOnTheScreen();
+
+  await user.press(await whenField("Today"));
+  await user.press(screen.getByRole("button", { name: "Mon, 2 Nov" }));
+  expect(await whenField("Tomorrow")).toBeOnTheScreen();
+  expect(screen.queryByText(warning)).toBeNull();
 });
 
 /** Opens the first photo's menu and picks a photo from the library, which opens the cover crop. */
@@ -289,6 +336,61 @@ test("loads the roll even when its first frame didn't take", async () => {
   expect(screen.queryByText("The event didn’t open. Try again.")).not.toBeOnTheScreen();
 });
 
+test.each([
+  [
+    "a cover that fails",
+    new Error("Refused"),
+    ["Couldn’t add a cover to Nadia turns 30", "The event is ready. Add the cover from its settings."],
+  ],
+  [
+    "a cover without an answer",
+    createConnectionError(new Error("timeout")),
+    ["We couldn’t confirm the cover of Nadia turns 30 was added", "The event is ready. Check its cover in settings."],
+  ],
+])("%s after the form was left is said by name, and nothing opens", async (_case, error, words) => {
+  const confirm = deferred<never>();
+  const created = buildEvent({ id: "roll-1", title: "Nadia turns 30" });
+  mockCreate.mockResolvedValue({ data: { data: created } });
+  mockFindAll.mockResolvedValue({ data: { data: [created] } });
+  mockConfirmCover.mockReturnValue(confirm.promise);
+  await renderScreen();
+  await chooseCover();
+  await screen.findByRole("button", { name: "Change the cover" });
+  const user = userEvent.setup();
+  await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
+  await user.press(screen.getByRole("button", { name: "Create the event" }));
+  await waitFor(() => expect(mockConfirmCover).toHaveBeenCalled());
+  jest.mocked(Alert.alert).mockClear();
+
+  mockInFront = false;
+  await screen.unmount();
+  await act(async () => confirm.reject(error));
+
+  await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+  expect(jest.mocked(Alert.alert).mock.calls).toEqual([words]);
+  expect(mockReplace).not.toHaveBeenCalled();
+});
+
+test("a cover without an answer isn't said to have failed, and the event is loaded again", async () => {
+  mockConfirmCover.mockRejectedValue(createConnectionError(new Error("timeout")));
+  await renderScreen();
+  await chooseCover();
+  await screen.findByRole("button", { name: "Change the cover" });
+  const user = userEvent.setup();
+  await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
+  mockFindAll.mockClear();
+  await user.press(screen.getByRole("button", { name: "Create the event" }));
+
+  await waitFor(() =>
+    expect(Alert.alert).toHaveBeenCalledWith(
+      "We couldn’t confirm the cover was added",
+      "The event is ready. Check its cover in settings.",
+    ),
+  );
+  // Once for the new event, once for its cover.
+  expect(mockFindAll).toHaveBeenCalledTimes(2);
+});
+
 test("tries again after a lost answer with the same key, and adds the cover once", async () => {
   mockCreate.mockRejectedValueOnce(createApiError("Network unavailable"));
   await renderScreen();
@@ -309,16 +411,32 @@ test("tries again after a lost answer with the same key, and adds the cover once
   expect(mockConfirmCover).toHaveBeenCalledTimes(1);
 });
 
-test("sends the description", async () => {
+test("the field being typed in is scrolled above the keyboard", async () => {
+  await renderScreen();
+  jest.spyOn(TextInput.State, "currentlyFocusedInput").mockReturnValue({
+    measureLayout: (_content: unknown, report: (...box: number[]) => void) => report(0, 400, 350, 112),
+  } as unknown as ReturnType<typeof TextInput.State.currentlyFocusedInput>);
+  jest.mocked(ScrollView.prototype as unknown as { getInnerViewRef: jest.Mock }).getInnerViewRef.mockReturnValue({});
+  const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo").mockImplementation(() => {});
+
+  await fireEvent(screen.getByLabelText("Event name"), "layout", {
+    nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 300 } },
+  });
+
+  expect(scrollTo).toHaveBeenCalledWith({ y: 400 + 112 + 16 - 300 });
+  jest.restoreAllMocks();
+});
+
+test("sends the description, with its line breaks", async () => {
   await renderScreen();
   const user = userEvent.setup();
   await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
-  await user.paste(screen.getByLabelText("Description, optional"), "Weekend in Lisbon");
+  await user.paste(screen.getByLabelText("Description, optional"), "Weekend in Lisbon.\nBring a jacket.");
 
   await user.press(screen.getByRole("button", { name: "Create the event" }));
   await waitFor(() =>
     expect(mockCreate).toHaveBeenCalledWith({
-      body: expect.objectContaining({ description: "Weekend in Lisbon" }),
+      body: expect.objectContaining({ description: "Weekend in Lisbon.\nBring a jacket." }),
       throwOnError: true,
     }),
   );
@@ -329,7 +447,7 @@ test("offers only the days the API allows", async () => {
   await renderScreen();
   const user = userEvent.setup();
 
-  await user.press(screen.getByRole("button", { name: /^When it happens/ }));
+  await user.press(screen.getByRole("button", { name: /^When it starts/ }));
   expect(screen.getByRole("button", { name: "Sat, 21 Nov, can’t be picked" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Fri, 20 Nov" })).toBeEnabled();
   expect(screen.getByRole("button", { name: "Previous month" })).toBeDisabled();
@@ -348,7 +466,7 @@ test("chooses the plan's default film when the limits are already loaded", async
     </QueryClientProvider>,
   );
 
-  expect(screen.getByRole("radio", { name: "A week, 7 days" })).toBeChecked();
+  expect(screen.getByRole("radio", { name: /^7 days/ })).toBeChecked();
   const user = userEvent.setup();
   await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
   await user.press(screen.getByRole("button", { name: "Create the event" }));
@@ -360,11 +478,11 @@ test("chooses the plan's default film when the limits are already loaded", async
   );
 });
 
-test("prints any other length the API offers in days", async () => {
+test("shows any other length the API offers", async () => {
   mockLimits.mockResolvedValue(limits({ galleryWindowOptions: [3, 90], defaultGalleryWindowDays: 90 }));
   await renderScreen();
 
-  expect(screen.getByRole("radio", { name: "90 days, 90 days" })).toBeChecked();
+  expect(screen.getByRole("radio", { name: /^90 days, until/ })).toBeChecked();
 });
 
 test("keeps the roll and says so when it didn't load", async () => {
@@ -375,12 +493,53 @@ test("keeps the roll and says so when it didn't load", async () => {
   await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
   await user.press(screen.getByRole("button", { name: "Create the event" }));
 
-  expect(screen.getByLabelText("Event name")).toHaveProp("editable", false);
+  expect(screen.getByLabelText("Event name").props.editable).not.toBe(false);
   pending.reject(new Error("Network unavailable"));
 
   expect(await screen.findByText("The event didn’t open. Try again.")).toBeOnTheScreen();
   expect(screen.getByLabelText("Event name")).toHaveDisplayValue("Nadia turns 30");
   expect(mockReplace).not.toHaveBeenCalled();
+});
+
+test("disables duration options while creating, and ignores edits without closing the keyboard", async () => {
+  mockCreate.mockReturnValueOnce(deferred<unknown>().promise);
+  await renderScreen();
+  const user = userEvent.setup();
+  const nameField = screen.getByLabelText("Event name");
+  const descriptionField = screen.getByLabelText("Description, optional");
+
+  await user.paste(nameField, "Nadia turns 30");
+  await user.paste(descriptionField, "Weekend in Lisbon");
+  await user.press(screen.getByRole("button", { name: "Create the event" }));
+
+  for (const option of screen.getAllByRole("radio")) {
+    expect(option).toBeDisabled();
+  }
+  await user.press(screen.getByRole("radio", { name: /^7 days/ }));
+  expect(screen.getByRole("radio", { name: /^14 days/ })).toBeChecked();
+  expect(screen.getByRole("radio", { name: /^7 days/ })).not.toBeChecked();
+
+  expect(nameField.props.editable).not.toBe(false);
+  expect(descriptionField.props.editable).not.toBe(false);
+  await user.type(nameField, "!");
+  await user.type(descriptionField, "!");
+  expect(nameField).toHaveDisplayValue("Nadia turns 30");
+  expect(descriptionField).toHaveDisplayValue("Weekend in Lisbon");
+});
+
+test("scrolls a covered description field into view when the keyboard shrinks the form", async () => {
+  const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo").mockImplementation(() => {});
+  jest.spyOn(TextInput.State, "currentlyFocusedInput").mockReturnValue({
+    measureLayout: (_content: unknown, report: (...box: number[]) => void) => report(0, 420, 350, 40),
+  } as unknown as ReturnType<typeof TextInput.State.currentlyFocusedInput>);
+
+  await renderScreen();
+  const descriptionField = screen.getByLabelText("Description, optional");
+  await fireEvent(descriptionField, "layout", {
+    nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 300 } },
+  });
+
+  expect(scrollTo).toHaveBeenCalledWith({ y: 420 + 40 + 16 - 300 });
 });
 
 test("waits for the film, and offers to try again if it can't be had", async () => {
@@ -397,7 +556,7 @@ test("waits for the film, and offers to try again if it can't be had", async () 
   expect(await screen.findByText("Didn’t load")).toBeOnTheScreen();
   expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong. Try again.");
   await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
-  expect(await screen.findByRole("button", { name: "When it happens: Today. Change" })).toBeOnTheScreen();
+  expect(await screen.findByRole("button", { name: "When it starts: Today. Change" })).toBeOnTheScreen();
 });
 
 test("offline, the options say so instead of spinning", async () => {
@@ -414,7 +573,7 @@ test("offline, the options say so instead of spinning", async () => {
     expect(await screen.findByText("No connection")).toBeOnTheScreen();
     expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
   } finally {
-    onlineManager.setOnline(true);
+    await act(async () => onlineManager.setOnline(true));
   }
 });
 
@@ -454,6 +613,21 @@ test("asks before throwing away a roll with anything filled in", async () => {
   await leaveScreen();
   await user.press(await screen.findByRole("button", { name: "Throw it away" }));
   expect(mockDispatch).toHaveBeenCalledWith(back);
+});
+
+test("asks with the action first and the way out second, and dismissing keeps the draft", async () => {
+  await renderScreen();
+  const user = userEvent.setup();
+  await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
+  await leaveScreen();
+  await screen.findByText("Throw this event away?");
+
+  const buttons = screen.getAllByRole("button").map((button) => button.props.accessibilityLabel as string);
+  expect(buttons.slice(-2)).toEqual(["Throw it away", "Keep editing"]);
+
+  await user.press(screen.getAllByRole("button", { name: "Dismiss" })[0]!);
+  expect(mockDispatch).not.toHaveBeenCalled();
+  expect(await screen.findByLabelText("Event name")).toHaveDisplayValue("Nadia turns 30");
 });
 
 const NOTHING_CREATED = "Nothing has been created. You can start again any time.";
@@ -567,6 +741,9 @@ test("shows the open events as cards instead of the form when the plan's slots a
   expect(screen.getByLabelText(/Sam & Jo,/)).toBeOnTheScreen();
   expect(screen.getAllByTestId("event-card")).toHaveLength(2);
   expect(screen.queryByLabelText("Event name")).not.toBeOnTheScreen();
+  // The grain is drawn before the cards, so it stays behind them.
+  const layers = screen.getAllByTestId(/^(film-grain|event-card)$/, { includeHiddenElements: true });
+  expect(layers.map((layer) => layer.props.testID).lastIndexOf("film-grain")).toBe(0);
   expect(mockPrevent.prevent).toBe(false);
 
   const user = userEvent.setup();
