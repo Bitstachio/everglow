@@ -92,13 +92,13 @@ Maestro replaces `report.xml` on each run. Before a retry, the first attempt is 
 
 `scripts/maestro-attempt-summary.ts` keeps each attempt's result, failure class and duration in three places:
 
-| Where                                | What                                                                                                         | Kept               |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------ | ------------------ |
-| Job summary (the run's Summary page) | Simulator and runtime, one row per attempt, the results artifact name and download link                      | As long as the run |
-| `Mac smoke retry` warning annotation | Only when a retry rescued the run: `Login smoke passed on attempt 2 after a flake failure.` (or `ambiguous`) | As long as the run |
-| `attempts.json` in the artifact      | `outcome`, `rescuedFrom`, device, runtime and the attempts array                                             | Artifact, 7 days   |
+| Where                                         | What                                                                                                         | Kept               |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------ |
+| Job summary (the run's Summary page)          | Simulator and runtime, one row per attempt, the results artifact name and download link                      | As long as the run |
+| `Phone test: iPhone retry` warning annotation | Only when a retry rescued the run: `Login smoke passed on attempt 2 after a flake failure.` (or `ambiguous`) | As long as the run |
+| `attempts.json` in the artifact               | `outcome`, `rescuedFrom`, device, runtime and the attempts array                                             | Artifact, 7 days   |
 
-A first-try pass records no warning. A clear failure is never retried, so it is never counted as a rescued flake. To list rescued runs, query the annotations; the job id is also its check run id:
+A first-try pass records no warning. A clear failure is never retried, so it is never counted as a rescued flake. To list rescued runs, query the annotations; the job id is also its check run id. Runs from before the workflow's new name have `Mac smoke retry`:
 
 ```sh
 gh run list --workflow macos-smoke.yml --limit 50 --json databaseId -q '.[].databaseId' |
@@ -106,7 +106,7 @@ gh run list --workflow macos-smoke.yml --limit 50 --json databaseId -q '.[].data
     gh api "repos/Bitstachio/everglow/actions/runs/$run/jobs" -q '.jobs[].id' |
       while read -r job; do
         gh api "repos/Bitstachio/everglow/check-runs/$job/annotations" \
-          -q ".[] | select(.title == \"Mac smoke retry\") | \"$run \(.message)\""
+          -q ".[] | select(.title == \"Phone test: iPhone retry\" or .title == \"Mac smoke retry\") | \"$run \(.message)\""
       done
   done
 ```

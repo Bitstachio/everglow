@@ -12,7 +12,7 @@ import { runMaestroSmoke } from "./run-maestro-smoke";
 const main = (): Promise<void> =>
   runMaestroSmoke({
     npmScript: "test:e2e:login:ios",
-    suite: "Mac smoke",
+    suite: "Phone test: iPhone",
     deviceKind: "Simulator",
     device: process.env.SIM_NAME,
     runtime: process.env.SIM_RUNTIME_USED,

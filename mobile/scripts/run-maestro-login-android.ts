@@ -12,7 +12,7 @@ import { runMaestroSmoke } from "./run-maestro-smoke";
 const main = (): Promise<void> =>
   runMaestroSmoke({
     npmScript: "test:e2e:login:android",
-    suite: "Android smoke",
+    suite: "Phone test: Android",
     deviceKind: "Emulator",
     device: process.env.ANDROID_AVD_PROFILE,
     runtime: process.env.ANDROID_API_LEVEL ? `Android API ${process.env.ANDROID_API_LEVEL}` : undefined,

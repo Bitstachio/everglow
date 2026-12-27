@@ -1,5 +1,5 @@
 /**
- * Records what each Mac smoke Maestro attempt did, so a run that passed only
+ * Records what each phone test attempt did, so a run that passed only
  * on its retry stays visible after the log scrolls away.
  *
  * `scripts/run-maestro-login-ios.ts` uses these to write the GitHub job summary,
@@ -22,7 +22,7 @@ export type MaestroAttempt = {
 };
 
 export type MaestroRun = {
-  /** Human-readable workflow name used in the job summary and warning title (defaults to "Mac smoke"). */
+  /** Human-readable workflow name used in the job summary and warning title (defaults to "Phone test: iPhone"). */
   suite?: string;
   /** Label for the device line in the job summary (defaults to "Simulator"). */
   deviceKind?: string;
@@ -67,19 +67,20 @@ const attemptResult = (attempt: MaestroAttempt): string => {
 
 /**
  * One line for a `::warning::` annotation when a retry rescued the run.
+ * GitHub reads `%3A` in the title as a colon; a plain one could end the title.
  */
-const rescueWarning = (attempts: MaestroAttempt[], artifact?: string, suite = "Mac smoke"): string | null => {
+const rescueWarning = (attempts: MaestroAttempt[], artifact?: string, suite = "Phone test: iPhone"): string | null => {
   const from = rescuedFrom(attempts);
   if (from === null) return null;
   const where = artifact ? ` Attempt 1 is in attempt-1/ of the ${artifact} artifact.` : "";
-  return `::warning title=${suite} retry::Login smoke passed on attempt ${attempts.length} after ${withArticle(from)} failure.${where}`;
+  return `::warning title=${suite.replaceAll(":", "%3A")} retry::Login smoke passed on attempt ${attempts.length} after ${withArticle(from)} failure.${where}`;
 };
 
 /**
  * GitHub-flavoured Markdown for `$GITHUB_STEP_SUMMARY`.
  */
 const summaryMarkdown = ({
-  suite = "Mac smoke",
+  suite = "Phone test: iPhone",
   deviceKind = "Simulator",
   device,
   runtime,
@@ -87,7 +88,7 @@ const summaryMarkdown = ({
   attempts,
 }: MaestroRun): string => {
   const lines = [
-    `## ${suite}: Maestro login`,
+    `## ${suite}`,
     "",
     `**Result:** ${outcome(attempts)}`,
     "",

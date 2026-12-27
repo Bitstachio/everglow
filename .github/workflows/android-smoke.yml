@@ -23,7 +23,7 @@ jobs:
          (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'android-smoke'))))
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    # Shares the Mac smoke concurrency group because both workflows sign in as
+    # Shares the iPhone test's concurrency group because both workflows sign in as
     # the same seeded staging E2E user. A running smoke is never cancelled, and
     # a newer run that has to wait replaces the one already waiting.
     concurrency:
@@ -46,7 +46,7 @@ jobs:
       ANDROID_API_LEVEL: "35"
       ANDROID_AVD_PROFILE: pixel_7
       IS_FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
-      # Bump to invalidate every Android smoke cache this workflow keeps.
+      # Bump to invalidate every cache this workflow keeps.
       CACHE_EPOCH: v1
 
     steps:
@@ -265,6 +265,6 @@ jobs:
           if [ "$RESULT" = "success" ]; then
             [ -z "$issue" ] || gh issue close "$issue" --comment "The nightly run passed again: $RUN_URL"
           elif [ "$RESULT" != "skipped" ] && [ -z "$issue" ]; then
-            gh issue create --label android-smoke --title "Android smoke fails at night" \
+            gh issue create --label android-smoke --title "Android phone test fails at night" \
               --body "The nightly test of the Android app failed: $RUN_URL. The guide is mobile/docs/android-smoke.md. This issue closes by itself when a nightly run passes."
           fi
