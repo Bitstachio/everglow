@@ -19,9 +19,7 @@ tags:
     notVisible:
       id: "home-loading"
     timeout: 30000
-- tapOn:
-    text: "(?i)^Join.*"
-    retryTapIfNoChange: true
+- tapOn: "(?i)^Join.*"
 
 # Dismiss any system camera permission dialog if the OS prompts anyway.
 - runFlow:
