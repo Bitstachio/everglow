@@ -15,6 +15,7 @@ jest.mock("react-native-safe-area-context", () => {
   const { View } = jest.requireActual<typeof import("react-native")>("react-native");
   return {
     useSafeAreaInsets: () => mockSafeAreaInsets() ?? DEFAULT_INSETS,
+    useSafeAreaFrame: () => ({ x: 0, y: 0, width: 390, height: 844 }),
     SafeAreaView: View,
     SafeAreaProvider: ({ children }: { children: ReactNode }) => children,
   };
