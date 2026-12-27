@@ -63,7 +63,7 @@ Each run, failed or not, uploads these files from `.maestro/results/` and keeps 
 
 The list is `UPLOADED` in `scripts/scrub-maestro-results.ts`, which deletes everything else first. To upload another file, add it there. For device logs or screen hierarchies, run the flow on your own simulator.
 
-The repository is public, so its workflow artifacts are too. Maestro writes every `-e` value into `commands.json`, including `E2E_EMAIL` and `E2E_PASSWORD`, so the same script then replaces both values with `***` in text files, deletes any binary file that holds either value, and fails the step if either value is still present. The upload is skipped when the scrub step fails. Pass any new secret you add as a Maestro `-e` value to that step too.
+The repository is public, so its workflow artifacts are too. Maestro writes every `-e` value into `commands.json`, including `E2E_EMAIL` and `E2E_PASSWORD`, so the same script then replaces both values with `***` in text files, deletes any binary file that holds either value, and fails the step if either value is still present. It looks for each value whole and typed in parts, and refuses a value shorter than 8 characters. The upload is skipped when the scrub step fails. Pass any new secret you add as a Maestro `-e` value to that step too.
 
 ## Fail fast
 

@@ -11,10 +11,11 @@
  * `UPLOADED` lists the files that are kept. Everything else is deleted first, so a
  * file that a later Maestro version adds stays out until it is listed.
  *
- * Text files have each secret replaced with `***`. A binary file that contains
- * a secret is deleted, because rewriting bytes inside it would corrupt it. The
- * directory is scanned again afterwards, and the script exits 1 if any secret
- * is still present, so the workflow can refuse to upload.
+ * Text files have each secret, whole or typed in parts, replaced with `***`. A
+ * binary file that contains a secret is deleted, because rewriting bytes inside
+ * it would corrupt it. The directory is scanned again afterwards, and the script
+ * exits 1 if any part of a secret is still present, so the workflow can refuse
+ * to upload.
  */
 
 import fs from "node:fs";
@@ -27,6 +28,30 @@ const REDACTED = "***";
 export const secretForms = (secret: string): string[] => {
   const forms = new Set([secret, JSON.stringify(secret).slice(1, -1), encodeURIComponent(secret)]);
   return [...forms].filter((form) => form.length > 0);
+};
+
+const MIN_SECRET_LENGTH = 8;
+const MIN_PART_LENGTH = 6;
+const EMAIL = /^[^@\s]+@[^@\s]+$/;
+
+/**
+ * A secret and its endings, longest first, for a value that is typed in parts.
+ *
+ * The ending after the first character is always there. The others are at least
+ * half of the secret and 6 characters: a shorter one also matches ordinary text.
+ * An email's endings stop before the `@`, because its domain alone is ordinary
+ * text too. A secret under 8 characters can't be told from ordinary text at all,
+ * so it throws and nothing is uploaded.
+ */
+export const secretParts = (secret: string): string[] => {
+  const chars = [...secret];
+  if (chars.length < MIN_SECRET_LENGTH) throw new Error(`A secret needs at least ${MIN_SECRET_LENGTH} characters.`);
+  const lastStart = EMAIL.test(secret)
+    ? Math.max(1, chars.indexOf("@") - 1)
+    : chars.length - Math.max(MIN_PART_LENGTH, Math.ceil(chars.length / 2));
+  const parts = [secret];
+  for (let start = 1; start <= lastStart; start++) parts.push(chars.slice(start).join(""));
+  return parts;
 };
 
 const listFiles = (dir: string): string[] => {
@@ -78,7 +103,7 @@ export type ScrubResult = {
 
 /** Scrubs every file under `dir`. Empty secret values are ignored. */
 export const scrubDirectory = (dir: string, secrets: string[]): ScrubResult => {
-  const forms = secrets.filter((secret) => secret && secret.length > 0).flatMap(secretForms);
+  const forms = secrets.filter(Boolean).flatMap(secretParts).flatMap(secretForms);
   // Longest first, so a form that contains another is replaced whole.
   forms.sort((a, b) => b.length - a.length);
   const redacted: string[] = [];
