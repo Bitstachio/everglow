@@ -34,7 +34,7 @@ const layOut = ({ screen: width, stock, time, count }: Sizes) => {
   const rects = {
     stock: { left: PADDING, right: PADDING + stock, width: stock, top: 0, bottom: 16 },
     time: { left: timeLeft, right: timeLeft + time, width: time, top: isUnder ? 24 : 0, bottom: isUnder ? 40 : 16 },
-    people: { right: end },
+    texts: { right: end - facesWidth(count, 2) - LEAST },
   };
   const spy = jest.spyOn(View.prototype, "getBoundingClientRect");
   spy.mockImplementation(() => {
@@ -114,39 +114,10 @@ describe("how many faces there are", () => {
   });
 });
 
-test("a count drawn a little wider than calculated can't make the band change without end", async () => {
-  // Phones round "+3" up to whole pixels. Here a face and a count are half a point wider than `facesWidth`,
-  // and the texts fit on one line beside exactly the calculated width.
-  const count = 4;
-  const [width, stock, time] = [414, 139.5, 414 - 2 * PADDING - 139.5 - 2 * LEAST - facesWidth(count, 2)];
-  const spy = jest.spyOn(View.prototype, "getBoundingClientRect");
-  /** What the people take from the texts, as their part of the band says it now. At first four plain faces, exactly. */
-  const taken = () => {
-    const people = spy.mock.contexts.findLast((view) => view.props.testID === "event-stats-people");
-    if (!people) return facesWidth(count, 2);
-    const { width: own, marginLeft = 0 } = people.props.style;
-    const { places } = people.props.children.props;
-    return own ?? facesWidth(count, places) + (count > places ? 0.5 : 0) + marginLeft;
-  };
-  spy.mockImplementation(() => {
-    const isUnder = stock + LEAST + time + LEAST + taken() > width - 2 * PADDING + 0.01;
-    const timeLeft = isUnder ? PADDING : PADDING + stock + LEAST;
-    const rects = {
-      "event-stats-stock": { left: PADDING, right: PADDING + stock, width: stock, top: 0, bottom: 28 },
-      "event-stats-time": { left: timeLeft, width: time, top: isUnder ? 35 : 0 },
-      "event-stats-people": { right: width - PADDING },
-    };
-    return rects[spy.mock.contexts.at(-1)?.props.testID as keyof typeof rects] as DOMRect;
-  });
-
-  await render(<Bar count={count} />);
-  expect(drawnFaces()).toEqual({ faces: 1, more: true });
-  // Each of the three parts when it opens, and again after the one change.
-  expect(spy.mock.calls.length).toBeLessThanOrEqual(6);
-});
-
-test("what the texts are laid out beside never depends on how many faces are drawn", async () => {
-  const slots = [];
+// Phones round what they draw to whole pixels. If the faces took part in the layout that decides how many there
+// are, a count half a point wider than calculated could change the band back and forth without end.
+test("the texts are laid out the same however many faces are drawn", async () => {
+  const styles = [];
   for (const [screenWidth, faces] of [
     [393, 3],
     [320, 1],
@@ -154,11 +125,21 @@ test("what the texts are laid out beside never depends on how many faces are dra
     layOut({ screen: screenWidth, stock: 101.4, time: 93.6, count: 30 });
     await render(<Bar count={30} />);
     expect(drawnFaces().faces).toBe(faces);
-    slots.push(screen.getByTestId("event-stats-people").props.style);
+    expect(screen.getByTestId("event-stats-people")).toHaveProp("className", expect.stringMatching(/\babsolute\b/));
+    styles.push(screen.getByTestId("event-stats-texts").props.style);
     await screen.unmount();
   }
-  expect(slots[1]).toEqual(slots[0]);
-  expect(slots[0]).toEqual({ width: facesWidth(30, 2) });
+  expect(styles[1]).toEqual(styles[0]);
+  expect(styles[0]).toMatchObject({ marginRight: LEAST + facesWidth(30, 2) });
+});
+
+// Android can leave out of a screen reader's reach what lies outside a parent.
+test.each([undefined, jest.fn()])("the people are in the band itself, as wide as their faces", async (onPeople) => {
+  layOut({ screen: 393, stock: 101.4, time: 93.6, count: 30 });
+  await render(<Bar count={30} onPeople={onPeople} />);
+  const people = screen.getByLabelText("30 people in the event");
+  expect(people.parent).toBe(screen.getByTestId("event-stats-texts").parent);
+  expect(people.props.style).toMatchObject({ width: facesWidth(30, 4) });
 });
 
 test("only the storage and the time share lines, and the faces stay beside them", async () => {

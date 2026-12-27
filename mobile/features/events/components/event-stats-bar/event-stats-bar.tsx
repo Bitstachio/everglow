@@ -49,17 +49,19 @@ export const EventStatsBar = ({
   circleStock = false,
 }: EventStatsBarProps) => {
   const ringRoom = circleTime ? RING_ROOM : 0;
-  const { stockRef, timeRef, slotRef, slotWidth, places, shift, onLayout } = useStatsBarLayout(count, ringRoom);
+  const { textsRef, stockRef, timeRef, facesRoom, places, shift, onLayout } = useStatsBarLayout(count, ringRoom);
   const faces = <EventFaces people={people} count={count} places={places} />;
   const facesStyle = { width: facesWidth(count, places) };
 
   return (
     <View testID="event-stats" className="mt-4 border-t border-b border-outline-soft bg-rebate">
-      <View className="min-h-12 flex-row items-center px-5 py-2" style={{ columnGap: BAND_GAP }}>
+      <View className="min-h-12 flex-row items-center px-5 py-2">
         <View
+          ref={textsRef}
           testID="event-stats-texts"
+          onLayout={onLayout}
           className={cn("flex-1 flex-row flex-wrap items-center", circleTime || circleStock ? "gap-y-4" : "gap-y-2")}
-          style={{ columnGap: BAND_GAP }}
+          style={{ columnGap: BAND_GAP, marginRight: facesRoom }}
         >
           <View
             ref={stockRef}
@@ -86,31 +88,30 @@ export const EventStatsBar = ({
             </View>
           </View>
         </View>
-        {/* The faces reach out of their slot to the left, so how many there are never moves the texts. */}
-        <View
-          ref={slotRef}
-          testID="event-stats-people"
-          onLayout={onLayout}
-          className="shrink-0 flex-row justify-end"
-          style={{ width: slotWidth }}
-        >
-          {onPeople ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={peopleLabel}
-              onPress={onPeople}
-              hitSlop={places < FACE_PLACES ? FEWER_FACES_SLOP : 12}
-              className="shrink-0 active:opacity-60"
-              style={facesStyle}
-            >
-              {faces}
-            </Pressable>
-          ) : (
-            <View accessible accessibilityLabel={peopleLabel} className="shrink-0" style={facesStyle}>
-              {faces}
-            </View>
-          )}
-        </View>
+        {/* Out of the layout, so how many faces there are never moves the texts. */}
+        {onPeople ? (
+          <Pressable
+            testID="event-stats-people"
+            accessibilityRole="button"
+            accessibilityLabel={peopleLabel}
+            onPress={onPeople}
+            hitSlop={places < FACE_PLACES ? FEWER_FACES_SLOP : 12}
+            className="absolute right-5 active:opacity-60"
+            style={facesStyle}
+          >
+            {faces}
+          </Pressable>
+        ) : (
+          <View
+            testID="event-stats-people"
+            accessible
+            accessibilityLabel={peopleLabel}
+            className="absolute right-5"
+            style={facesStyle}
+          >
+            {faces}
+          </View>
+        )}
       </View>
     </View>
   );

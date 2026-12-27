@@ -19,21 +19,23 @@ const FEWEST = 2;
  *   close to a neighbour, it is in the middle of the space between the two.
  *
  * Nothing measured here may depend on `places`, or the two could change each
- * other without end. So the layout knows only a slot as wide as the fewest
- * faces, whatever is drawn in it, and one look is always enough.
+ * other without end. So the texts always leave the room of the fewest faces
+ * (`facesRoom`), whatever is drawn there, and one look is always enough.
  */
 export const useStatsBarLayout = (count: number, ringRoom: number) => {
+  const textsRef = useRef<View>(null);
   const stockRef = useRef<View>(null);
   const timeRef = useRef<View>(null);
-  const slotRef = useRef<View>(null);
   const [places, setPlaces] = useState(FACE_PLACES);
   const [shift, setShift] = useState(0);
 
+  const facesRoom = BAND_GAP + facesWidth(count, FEWEST);
+
   const arrange = () => {
-    if (!stockRef.current || !timeRef.current || !slotRef.current) return;
+    if (!textsRef.current || !stockRef.current || !timeRef.current) return;
+    const end = textsRef.current.getBoundingClientRect().right + facesRoom;
     const stock = stockRef.current.getBoundingClientRect();
     const time = timeRef.current.getBoundingClientRect();
-    const end = slotRef.current.getBoundingClientRect().right;
     const isUnderStock = time.top >= stock.bottom;
 
     const texts = isUnderStock ? Math.max(stock.width, time.width) : stock.width + BAND_GAP + time.width;
@@ -55,11 +57,11 @@ export const useStatsBarLayout = (count: number, ringRoom: number) => {
   useLayoutEffect(arrange);
 
   return {
+    textsRef,
     stockRef,
     timeRef,
-    slotRef,
     places,
-    slotWidth: facesWidth(count, FEWEST),
+    facesRoom,
     shift,
     /** For what changes without a render, such as the phone's text size. */
     onLayout: arrange,
