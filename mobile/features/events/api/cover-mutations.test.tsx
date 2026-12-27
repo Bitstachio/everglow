@@ -4,6 +4,7 @@ import type { PropsWithChildren } from "react";
 import { createApiError } from "@/lib/api/errors";
 import { buildEvent } from "../testing/fixtures";
 import { eventsKeys } from "./keys";
+import { useLeftHomesList } from "./queries";
 import {
   useEventCoverChange,
   useRemoveEventCoverMutation,
@@ -185,6 +186,22 @@ describe("what is happening to the cover, for a screen opened again meanwhile", 
     expect(change.current).toBeNull();
   });
 
+  test("New event's cover counts for its own event until it is confirmed", async () => {
+    let confirm!: () => void;
+    mockConfirm.mockReturnValue(new Promise((resolve) => (confirm = () => resolve({ data: { data: updatedEvent } }))));
+    const { wrapper } = setup();
+    const form = await renderHook(() => useSetNewEventCoverMutation(), { wrapper });
+    await settle(async () => void form.result.current.mutateAsync({ eventId: "event-1", image }));
+    await form.unmount();
+
+    const change = await changeOf("event-1", wrapper);
+    expect(change.current).toBe("uploading");
+    expect((await changeOf("event-2", wrapper)).current).toBeNull();
+    await settle(async () => confirm());
+    await tick();
+    expect(change.current).toBeNull();
+  });
+
   test("a removal counts until it is done, or fails", async () => {
     let fail!: (reason: Error) => void;
     mockRemove.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
@@ -199,4 +216,14 @@ describe("what is happening to the cover, for a screen opened again meanwhile", 
     await tick();
     expect(change.current).toBeNull();
   });
+});
+
+test("an event is off Home's list only once a loaded list doesn't have it", async () => {
+  const { client, wrapper } = setup();
+  const { result } = await renderHook(() => useLeftHomesList("event-1"), { wrapper });
+  expect(result.current()).toBe(false);
+  client.setQueryData(eventsKeys.list("user-1"), []);
+  expect(result.current()).toBe(true);
+  client.removeQueries({ queryKey: eventsKeys.list("user-1") });
+  expect(result.current()).toBe(false);
 });

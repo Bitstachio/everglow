@@ -285,13 +285,20 @@ const useRefreshEventAfterCoverError = (eventId: string) => {
 };
 
 const setCoverKey = (eventId: string) => ["events", eventId, "setCover"];
+/** New event's cover is one hook for any event, so its event is in the variables. */
+const setNewCoverKey = ["events", "setNewCover"];
+type NewEventCover = { eventId: string; image: CoverImage };
 const removeCoverKey = (eventId: string) => ["events", eventId, "removeCover"];
 
 /** What is happening to an event's cover, also when it was started before the screen was left and opened again. */
 export const useEventCoverChange = (eventId: string): "uploading" | "removing" | null => {
   const uploading = useIsMutating({ mutationKey: setCoverKey(eventId) });
+  const uploadingNew = useIsMutating({
+    mutationKey: setNewCoverKey,
+    predicate: ({ state }) => (state.variables as NewEventCover | undefined)?.eventId === eventId,
+  });
   const removing = useIsMutating({ mutationKey: removeCoverKey(eventId) });
-  return uploading ? "uploading" : removing ? "removing" : null;
+  return uploading || uploadingNew ? "uploading" : removing ? "removing" : null;
 };
 
 /** Preparing the photo takes a moment for a large one, so it is part of the upload. */
@@ -352,7 +359,8 @@ export const useRegenerateInviteMutation = (eventId: string) => {
 export const useSetNewEventCoverMutation = () => {
   const queryClient = useQueryClient();
 
-  return useMutation<EventResponseDto, Error, { eventId: string; image: CoverImage }>({
+  return useMutation<EventResponseDto, Error, NewEventCover>({
+    mutationKey: setNewCoverKey,
     mutationFn: ({ eventId, image }) => uploadEventCover(eventId, image),
     onSuccess: async (event) => {
       queryClient.setQueryData(eventsKeys.detail(event.id), event);
