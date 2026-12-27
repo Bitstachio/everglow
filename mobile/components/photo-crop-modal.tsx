@@ -1,6 +1,7 @@
 import { PhotoCropper } from "@/components/photo-cropper";
 import { Button } from "@/components/ui/button";
 import { EdgePrint } from "@/components/ui/edge-print";
+import { MaxTextScale } from "@/constants/text-scale";
 import { cropRect, type CropTransform, type Size } from "@/lib/photo-crop";
 import type { CropRect, PickedImage } from "@/lib/prepare-image";
 import { useRef } from "react";
@@ -72,22 +73,26 @@ export const PhotoCropModal = ({ photo, shape, isSaving = false, onCancel, onUse
           className="flex-1"
           style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}
         >
-          <View className="h-14 flex-row items-center justify-between px-3">
-            <View>
+          <View className="min-h-14 flex-row items-center justify-between gap-2 px-3 py-1.5">
+            <View className="flex-1 flex-row items-center justify-start">
               <Button
                 title={t("actions.cancel")}
                 variant="ghost"
                 fullWidth={false}
+                maxFontSizeMultiplier={MaxTextScale.bar}
                 onPress={onCancel}
                 disabled={isSaving}
               />
             </View>
-            <EdgePrint>{t("picker.cropTitle")}</EdgePrint>
-            <View>
+            <EdgePrint maxFontSizeMultiplier={MaxTextScale.bar} className="shrink text-center">
+              {t("picker.cropTitle")}
+            </EdgePrint>
+            <View className="flex-1 flex-row items-center justify-end">
               <Button
                 title={t("picker.cropUse")}
                 variant="ghost"
                 fullWidth={false}
+                maxFontSizeMultiplier={MaxTextScale.bar}
                 onPress={onUseFrame}
                 isLoading={isSaving}
               />

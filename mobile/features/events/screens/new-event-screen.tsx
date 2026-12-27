@@ -2,15 +2,15 @@ import { PhotoCropModal } from "@/components/photo-crop-modal";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { FilmGrain } from "@/components/ui/film-grain";
+import { FormColumn } from "@/components/ui/form-column";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { Spinner } from "@/components/ui/spinner";
 import { CloseButton, TopBar } from "@/components/ui/top-bar";
-import { useFocusedFieldInView } from "@/hooks/use-focused-field-in-view";
 import { Controller } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import { KeyboardAvoidingView, ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { COVER_ASPECT } from "../lib/cover-image";
 import { DurationChoice } from "../components/duration-choice";
 import { CoverPicker } from "../components/cover-picker";
@@ -50,7 +50,6 @@ const NewEventScreen = () => {
     leave,
     onClose,
   } = useNewEventScreen();
-  const inView = useFocusedFieldInView();
 
   return (
     <SafeAreaView className="flex-1 bg-ground">
@@ -92,89 +91,86 @@ const NewEventScreen = () => {
           />
         </View>
       ) : (
-        <KeyboardAvoidingView className="flex-1" behavior="padding">
-          <ScrollView
-            {...inView}
-            className="flex-1"
-            contentContainerClassName="gap-4 px-5 pb-4 pt-4"
-            keyboardShouldPersistTaps="handled"
-          >
-            <Controller
-              control={form.control}
-              name="title"
-              render={({ field }) => (
-                <EventNameField
-                  testID="new-event-name"
-                  label={t("label.name")}
-                  placeholder={t("label.namePlaceholder")}
-                  accessibilityLabel={t("label.nameA11y")}
-                  value={field.value}
-                  onChangeText={field.onChange}
-                  onBlur={field.onBlur}
-                  onSubmitEditing={onNameSubmit}
-                  editable={!isLoading}
-                />
-              )}
-            />
-
-            <CoverPicker
-              testID="new-event-cover"
-              heading={t("cover.heading")}
-              emptyLabel={t("cover.empty")}
-              preparingLabel={t("cover.preparing")}
-              disabled={isLoading}
-              {...cover}
-            />
-
-            <Controller
-              control={form.control}
-              name="description"
-              render={({ field }) => (
-                <GuestLine
-                  ref={guestLineRef}
-                  label={t("guests.label")}
-                  placeholder={t("guests.placeholder")}
-                  accessibilityLabel={t("guests.a11y")}
-                  value={field.value}
-                  onChangeText={field.onChange}
-                  onBlur={field.onBlur}
-                  editable={!isLoading}
-                />
-              )}
-            />
-
-            <WhenPicker disabled={isLoading} {...when} />
-
-            <View>
-              <DurationChoice
-                heading={t("duration.heading")}
-                options={film.options}
-                selected={film.selected}
-                onSelect={film.onSelect}
-                closesAfter={film.closesAfter}
-              />
-              {film.opensNow ? (
-                <Text className="mt-2 font-sans text-body text-text-2">{t("event:settings.editWhen.opensNow")}</Text>
+        <FormColumn
+          contentClassName="gap-4 px-5 pb-4 pt-4"
+          footer={
+            <View className="gap-2.5 px-5 pb-footer pt-3">
+              {error ? (
+                <Text accessibilityRole="alert" className="font-sans text-body text-pencil">
+                  {error}
+                </Text>
               ) : null}
+              <Button
+                testID="new-event-load"
+                title={t("load")}
+                forward
+                onPress={onLoad}
+                isLoading={isLoading}
+                disabled={!canLoad}
+              />
             </View>
-          </ScrollView>
+          }
+        >
+          <Controller
+            control={form.control}
+            name="title"
+            render={({ field }) => (
+              <EventNameField
+                testID="new-event-name"
+                label={t("label.name")}
+                placeholder={t("label.namePlaceholder")}
+                accessibilityLabel={t("label.nameA11y")}
+                value={field.value}
+                onChangeText={field.onChange}
+                onBlur={field.onBlur}
+                onSubmitEditing={onNameSubmit}
+                saving={isLoading}
+              />
+            )}
+          />
 
-          <View className="gap-2.5 px-5 pb-footer pt-3">
-            {error ? (
-              <Text accessibilityRole="alert" className="font-sans text-body text-pencil">
-                {error}
-              </Text>
-            ) : null}
-            <Button
-              testID="new-event-load"
-              title={t("load")}
-              forward
-              onPress={onLoad}
-              isLoading={isLoading}
-              disabled={!canLoad}
+          <CoverPicker
+            testID="new-event-cover"
+            heading={t("cover.heading")}
+            emptyLabel={t("cover.empty")}
+            preparingLabel={t("cover.preparing")}
+            disabled={isLoading}
+            {...cover}
+          />
+
+          <Controller
+            control={form.control}
+            name="description"
+            render={({ field }) => (
+              <GuestLine
+                ref={guestLineRef}
+                label={t("guests.label")}
+                placeholder={t("guests.placeholder")}
+                accessibilityLabel={t("guests.a11y")}
+                value={field.value}
+                onChangeText={field.onChange}
+                onBlur={field.onBlur}
+                saving={isLoading}
+              />
+            )}
+          />
+
+          <WhenPicker disabled={isLoading} {...when} />
+
+          <View>
+            <DurationChoice
+              heading={t("duration.heading")}
+              options={film.options}
+              selected={film.selected}
+              onSelect={film.onSelect}
+              disabled={isLoading}
+              closesAfter={film.closesAfter}
             />
+            {film.opensNow ? (
+              <Text className="mt-2 font-sans text-body text-text-2">{t("event:settings.editWhen.opensNow")}</Text>
+            ) : null}
           </View>
-        </KeyboardAvoidingView>
+        </FormColumn>
       )}
 
       {status === "full" ? null : <FilmGrain />}

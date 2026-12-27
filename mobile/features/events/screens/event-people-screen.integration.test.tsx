@@ -5,7 +5,7 @@ import { render, screen, userEvent, waitFor, within } from "@testing-library/rea
 // eslint-disable-next-line no-restricted-imports
 import { Alert } from "react-native";
 import EventPeopleScreen from "./event-people-screen";
-import { buildEvent, buildParticipant } from "../testing/fixtures";
+import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
 import { pressTwice } from "@/testing/press-twice";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
 
@@ -354,6 +354,57 @@ describe("two taps that land together ask the API once", () => {
     await openPerson();
     await sentOnce(mockUnblock, await screen.findByRole("button", { name: /^Unblock/ }));
   });
+
+  test("unblocking closes the action sheet right away", async () => {
+    let finish: () => void = () => undefined;
+    mockGetParticipants.mockResolvedValue({ data: { data: [organizer, { ...grace, isBlockedByCaller: true }] } });
+    mockUnblock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ data: undefined });
+        }),
+    );
+    const user = await openPerson();
+    await user.press(await screen.findByRole("button", { name: /^Unblock/ }));
+
+    await waitFor(() => expect(screen.queryByTestId("person-menu")).not.toBeOnTheScreen());
+    finish();
+    expect(await screen.findByText("Grace Hopper is unblocked")).toBeOnTheScreen();
+  });
+});
+
+test("a second person can be unblocked while the first is still being unblocked", async () => {
+  const alan = buildParticipant({ userId: "user-3", name: "Alan Turing", username: "alan", accessLevel: "VIEWER" });
+  const blocked = [grace, alan].map((person) => ({ ...person, isBlockedByCaller: true }));
+  mockGetParticipants.mockResolvedValue({ data: { data: [organizer, ...blocked] } });
+  const answers = { "user-2": deferred<object>(), "user-3": deferred<object>() };
+  mockUnblock
+    .mockReset()
+    .mockImplementation(({ path }: { path: { userId: keyof typeof answers } }) => answers[path.userId].promise);
+  await renderScreen();
+  const user = userEvent.setup();
+  const unblock = async (name: RegExp) => {
+    await user.press(await screen.findByRole("button", { name }));
+    await user.press(await screen.findByRole("button", { name: /^Unblock/ }));
+    await waitFor(() => expect(screen.queryByTestId("person-menu")).not.toBeOnTheScreen());
+  };
+
+  await unblock(/Grace Hopper/);
+  await unblock(/Alan Turing/);
+  // Grace once more, before the answer: her request is already on its way.
+  await unblock(/Grace Hopper/);
+  expect(mockUnblock.mock.calls.map(([{ path }]) => path.userId)).toEqual(["user-2", "user-3"]);
+
+  // Each answer is told, also the first one, which another request came after.
+  answers["user-2"].reject(createConnectionError(new Error("Network request failed")));
+  await waitFor(() => expect(Alert.alert).toHaveBeenCalledTimes(1));
+  answers["user-3"].resolve({});
+  expect(await screen.findByText("Alan Turing is unblocked")).toBeOnTheScreen();
+
+  // Grace's failed, so she can be tried again.
+  mockUnblock.mockResolvedValue({});
+  await unblock(/Grace Hopper/);
+  expect(await screen.findByText("Grace Hopper is unblocked")).toBeOnTheScreen();
 });
 
 test("an event they're not in any more says so, without a Try again that can't help", async () => {
