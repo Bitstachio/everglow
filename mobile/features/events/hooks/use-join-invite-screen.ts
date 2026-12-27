@@ -1,3 +1,4 @@
+import { useHoldLaunch } from "@/components/launch-screen";
 import { useAuth } from "@/context/auth-context";
 import { useUnblockMutation } from "@/features/profile/api/mutations";
 import { useLoadFailure } from "@/hooks/use-load-failure";
@@ -98,8 +99,11 @@ export const useJoinInviteScreen = () => {
     if (!isAuthenticated) return "signedOut";
     if (data && !alreadyIn) return "ready";
     if (loadFailure) return "failed";
+    // Also when they are already in: the event opens in this screen's place, and they never see the invite.
     return "loading";
   })();
+  // Opened by a link, the launch screen stays until it's known what to show.
+  useHoldLaunch(status === "loading");
 
   const joinNow = () => {
     if (!token) return finish();

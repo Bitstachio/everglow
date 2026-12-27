@@ -27,6 +27,8 @@ jest.mock("@/lib/api/generated", () => ({
   eventsControllerJoin: (...args: unknown[]) => mockJoin(...args),
   blocksControllerUnblock: (...args: unknown[]) => mockUnblock(...args),
 }));
+const mockHoldLaunch = jest.fn();
+jest.mock("@/components/launch-screen", () => ({ useHoldLaunch: (waiting: boolean) => mockHoldLaunch(waiting) }));
 const mockLogin = jest.fn();
 const mockSignup = jest.fn();
 let mockAuth = { isAuthenticated: true, isOnboarded: true, isSuspended: false, isLoading: false };
@@ -130,15 +132,41 @@ describe("06.4 The envelope", () => {
     expect(screen.getByText("No end date")).toBeOnTheScreen();
   });
 
-  test("waits on the envelope before offering to join", async () => {
+  test("while it loads there is no invite, not even an empty one, and then it is there complete", async () => {
     const pending = deferred<unknown>();
     mockPreview.mockReturnValue(pending.promise);
     await renderScreen();
 
-    expect(screen.getByLabelText("Opening the invite")).toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "Join and add photos" })).toBeDisabled();
+    expect(screen.queryByTestId("invite-body")).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: /^Join/ })).not.toBeOnTheScreen();
     pending.resolve({ data: { data: buildInvitePreview() } });
-    expect(await screen.findByText("Sam & Jo’s wedding")).toBeOnTheScreen();
+
+    await screen.findByTestId("invite-body");
+    expect(screen.getByText("Sam & Jo’s wedding")).toBeOnTheScreen();
+    expect(screen.getByText("Sun, 18 Oct")).toBeOnTheScreen();
+    expect(stampText("by Sam")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Join and add photos" })).toBeEnabled();
+  });
+
+  test("a slow invite shows a spinner after a moment, not at once, and Back leaves", async () => {
+    mockPreview.mockReturnValue(new Promise(() => {}));
+    await renderScreen();
+    expect(screen.queryByLabelText("Opening the invite")).not.toBeOnTheScreen();
+    await press("Back");
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+
+    expect(await screen.findByLabelText("Opening the invite")).toBeOnTheScreen();
+  });
+
+  test("holds the launch screen until it knows what to show", async () => {
+    const pending = deferred<unknown>();
+    mockPreview.mockReturnValue(pending.promise);
+    await renderScreen();
+    expect(mockHoldLaunch).toHaveBeenLastCalledWith(true);
+
+    pending.resolve({ data: { data: buildInvitePreview() } });
+    await screen.findByTestId("invite-body");
+    expect(mockHoldLaunch).toHaveBeenLastCalledWith(false);
   });
 
   test("reads the token from the route even when it comes as a list", async () => {
@@ -223,7 +251,7 @@ describe("06.6 Joining", () => {
 });
 
 describe("06.7 Already in", () => {
-  test("opens the roll with a note instead of the envelope", async () => {
+  test("opens the event with a note, and never draws the invite", async () => {
     mockPreview.mockImplementation(() => previewed({ state: "ALREADY_A_MEMBER", eventId: "roll-1" }));
     await renderScreen();
 
@@ -233,7 +261,10 @@ describe("06.7 Already in", () => {
         params: { id: "roll-1", arrival: "already" },
       }),
     );
-    expect(screen.queryByRole("button", { name: "Join and add photos" })).toBeDisabled();
+    // Still in front until the event is there: nothing of the invite, and the launch screen stays.
+    expect(screen.queryByText("Sam & Jo’s wedding")).not.toBeOnTheScreen();
+    expect(screen.queryByTestId("invite-body")).not.toBeOnTheScreen();
+    expect(mockHoldLaunch).toHaveBeenLastCalledWith(true);
   });
 });
 
@@ -502,6 +533,7 @@ describe("When it can't open", () => {
 describe("Leaving", () => {
   test("goes back the way they came", async () => {
     await renderScreen();
+    await screen.findByTestId("invite-body");
     await press("Back");
     expect(mockRouter.back).toHaveBeenCalled();
   });
@@ -509,6 +541,7 @@ describe("Leaving", () => {
   test("goes to the rolls when a link opened the app", async () => {
     mockRouter.canGoBack.mockReturnValue(false);
     await renderScreen();
+    await screen.findByTestId("invite-body");
     await press("Back");
     expect(mockRouter.dismissTo).toHaveBeenCalledWith("/events");
   });

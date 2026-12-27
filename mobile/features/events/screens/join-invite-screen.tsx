@@ -16,6 +16,9 @@ import { useJoinInviteScreen, type JoinRefusal } from "../hooks/use-join-invite-
 /** The ring drawn around the seal's words, the same one every time. */
 const SEAL_SEED = 3;
 
+/** Most invites load sooner than this, and need no spinner. */
+const SPINNER_AFTER_MS = 400;
+
 type RefusalFacts = {
   organizer: string | null;
   memberLimit: number | null;
@@ -78,7 +81,8 @@ const InviteBody = ({ children }: { children: ReactNode }) => (
 /**
  * 06.4–06.13 The invite someone opens before joining: whose event it is,
  * its date and how long its photos stay, or, returned and dimmed, why
- * it doesn't admit them. Signed out, it shows the name, host and day with the
+ * it doesn't admit them. Until that is known the page is plain and dark, never
+ * an empty invite. Signed out, it shows the name, host and day with the
  * two ways in, and is sealed (06.3) while those load or when they can't. An
  * invite that doesn't work says so before anyone makes an account for it.
  */
@@ -176,6 +180,18 @@ const JoinInviteScreen = () => {
     );
   }
 
+  if (status === "loading") {
+    return (
+      <ScreenState
+        state="loading"
+        label={t("invite.labelLoading")}
+        spinnerAfterMs={SPINNER_AFTER_MS}
+        onBack={onBack}
+        backLabel={t("open.back")}
+      />
+    );
+  }
+
   if (status === "failed" && loadFailure) {
     return (
       <ScreenState
@@ -201,7 +217,7 @@ const JoinInviteScreen = () => {
 
       <InviteBody>
         <EventInvite
-          dimmed={status !== "ready"}
+          dimmed={!!refused}
           title={named?.title ?? ""}
           leadName={!refused}
           from={publicInvite?.from}
@@ -211,13 +227,11 @@ const JoinInviteScreen = () => {
           stamp={
             refused ? (
               <Stamp title={refused.stamp} tone="pencil" size={refusalStampSize(width, height)} />
-            ) : status === "ready" ? (
+            ) : (
               <Stamp title={t("open.stamp")} subtitle={t("open.stampBy", { organizer: organizerName })} />
-            ) : undefined
+            )
           }
-          accessibilityLabel={
-            named ? t("invite.label", { title: named.title }) : refused ? refusedEdge : t("invite.labelLoading")
-          }
+          accessibilityLabel={named ? t("invite.label", { title: named.title }) : refusedEdge}
         />
 
         {refused ? (
@@ -259,7 +273,7 @@ const JoinInviteScreen = () => {
               title={isViewerInvite ? t("open.joinViewer") : t("open.joinParticipant")}
               forward
               onPress={onJoin}
-              isLoading={isJoining || status === "loading"}
+              isLoading={isJoining}
             />
           </>
         )}
