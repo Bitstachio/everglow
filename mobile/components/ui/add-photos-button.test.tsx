@@ -1,3 +1,4 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { AddPhotosButton } from "./add-photos-button";
 
@@ -30,4 +31,15 @@ test("carries a word in place of the plus when adding is stopped, and still pres
   expect(screen.queryByTestId("phosphor-Plus")).toBeNull();
   await fireEvent.press(screen.getByRole("button", { name: "Event full. Free up space" }));
   expect(onPress).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  ["Full", "Full"],
+  ["On hold", "On\nhold"],
+])("large text stops growing before %s leaves the circle, one line per word", async (word, lines) => {
+  await render(<AddPhotosButton accessibilityLabel={`Event ${word}`} word={word} onPress={jest.fn()} />);
+  const shown = screen.getByText(word);
+  expect(shown).toHaveProp("children", lines);
+  expect(shown).toHaveProp("maxFontSizeMultiplier", MaxTextScale.shutterWord);
+  expect(shown).not.toHaveProp("adjustsFontSizeToFit", true);
 });

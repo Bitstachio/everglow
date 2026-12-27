@@ -1,3 +1,4 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import { render, screen, userEvent } from "@testing-library/react-native";
 import { View } from "react-native";
 import { Chip } from "./chip";
@@ -33,4 +34,9 @@ test("uses a minimum height with vertical padding so large system text does not 
   expect(classes).toContain("min-h-11");
   expect(classes).toContain("py-2");
   expect(classes).not.toContain("h-11");
+});
+
+test("its word stops growing at twice the size, so the longest one stays inside the chip", async () => {
+  await render(<Chip label="Participant" onPress={jest.fn()} />);
+  expect(screen.getByText("Participant")).toHaveProp("maxFontSizeMultiplier", MaxTextScale.titleRow);
 });

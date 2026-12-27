@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useClearSaveError } from "@/hooks/use-clear-save-error";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { getErrorMessage } from "@/lib/api/errors";
 import { useEffect } from "react";
@@ -50,6 +51,7 @@ export const useEditEventTextForm = ({ eventId, field, initialText, onSuccess }:
     mode: "onTouched",
   });
   const { reset } = form;
+  useClearSaveError(form);
 
   useEffect(() => {
     reset({ text: initialText }, { keepDirtyValues: true });

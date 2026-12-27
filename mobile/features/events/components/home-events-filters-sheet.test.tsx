@@ -31,6 +31,16 @@ test.each(["Open", "Upcoming", "Closed", "Organizer", "Participant", "Viewer"])(
   },
 );
 
+test("the two sort chips share the row, and wrap before a word would be cut", async () => {
+  await renderFilters();
+  for (const word of ["Earliest", "Latest"]) {
+    const chip = screen.getByRole("button", { name: word });
+    expect(chip).toHaveProp("className", expect.stringMatching(/min-w-\[48%\] grow/));
+    expect(chip).toHaveProp("className", expect.not.stringMatching(/\bflex-1\b/));
+    expect(chip.parent).toHaveProp("className", expect.stringMatching(/\bflex-wrap\b/));
+  }
+});
+
 test("Reset and Apply stay in view while the choices scroll", async () => {
   await renderFilters();
   const footer = within(screen.getByTestId("sheet-footer"));
