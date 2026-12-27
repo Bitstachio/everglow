@@ -146,8 +146,8 @@ A change they would think went through is different. If its page can be left whi
 it runs, send it through `useTellIfLeft()` (`hooks/use-tell-if-left.ts`): while the
 page is there the failure is the page's to show, and after that one alert says it,
 naming the event if there is one. It covers event covers, the profile photo and
-the username. A failed account deletion has its own alerts, which follow the
-person too.
+the username. Unblocking someone (`use-unblock.ts`) and a failed account deletion
+have their own alerts, which follow the person too.
 
 When a change got no answer (`isConnectionError`), it may have been made. Say that
 it isn't known, not that it failed, and load what it changed again. A step before
