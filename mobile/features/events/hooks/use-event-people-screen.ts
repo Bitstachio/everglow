@@ -40,7 +40,8 @@ export const useEventPeopleScreen = () => {
   const unblockMutation = useUnblockMutation();
   const roleSave = useOneAtATime();
   const blocking = useOneAtATime();
-  const unblocking = useOneAtATime();
+  /** Everyone whose unblock is being sent. The menu is closed by then, so there can be more than one. */
+  const unblocking = useRef(new Set<string>());
   const removing = useOneAtATime();
 
   const event = eventQuery.data ?? null;
@@ -170,14 +171,20 @@ export const useEventPeopleScreen = () => {
       setSheet("block");
     },
     onUnblockPerson: () => {
-      if (!person || !unblocking.start()) return;
+      if (!person) return;
+      const { userId } = person;
       const name = person.name || t("event:people.unknown");
       closeSheet();
-      unblockMutation.mutate(person.userId, {
-        onSuccess: () => showNotice(t("report:menu.unblocked", { name })),
-        onError: (error) => Alert.alert(getErrorMessage(error)),
-        onSettled: unblocking.finish,
-      });
+      if (unblocking.current.has(userId)) return;
+      unblocking.current.add(userId);
+      // Not `mutate`: its callbacks don't run once the next person's unblock has started.
+      void unblockMutation
+        .mutateAsync(userId)
+        .then(
+          () => showNotice(t("report:menu.unblocked", { name })),
+          (error: unknown) => Alert.alert(getErrorMessage(error)),
+        )
+        .finally(() => unblocking.current.delete(userId));
     },
     onRemovePerson: () => {
       if (!person) return;
