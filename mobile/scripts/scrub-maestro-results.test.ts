@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -156,4 +157,33 @@ test("lists the endings of a value, down to half of it", () => {
 test("refuses a value too short to look for", () => {
   write("attempt-1.log", "typed abcdefg");
   expect(() => scrubDirectory(dir, ["abcdefg"])).toThrow("at least 8 characters");
+});
+
+describe("the script", () => {
+  const run = (password: string) =>
+    spawnSync(
+      process.execPath,
+      [require.resolve("tsx/cli"), path.join(__dirname, "scrub-maestro-results.ts"), dir, "E2E_EMAIL", "E2E_PASSWORD"],
+      { env: { ...process.env, E2E_EMAIL: "smoke@example.test", E2E_PASSWORD: password }, encoding: "utf8" },
+    );
+
+  test("removes unlisted files and redacts the others", () => {
+    const unlisted = write("run/Log in/logs/other.log", "x");
+    const log = write("run/Log in/logs/maestro.log", `text: ${SECRET.slice(1)}\n`);
+
+    expect(run(SECRET).status).toBe(0);
+
+    expect(fs.existsSync(unlisted)).toBe(false);
+    expect(fs.readFileSync(log, "utf8")).toBe("text: ***\n");
+  });
+
+  test("exits 1 when a part of a value is still there", () => {
+    // Redacting the first "***xyz" leaves "***" in front of the second "xyz", which is that part again.
+    write("attempt-1.log", "text: ***xyzxyz\n");
+
+    const result = run("abcdef***xyz");
+
+    expect(result.stderr).toContain("Secret still present in attempt-1.log");
+    expect(result.status).toBe(1);
+  });
 });
