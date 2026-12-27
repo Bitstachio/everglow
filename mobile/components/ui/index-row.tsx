@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { MaxTextScale } from "@/constants/text-scale";
+import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { EdgePrint } from "./edge-print";
 
 type IndexRowProps = {
@@ -29,9 +30,13 @@ type IndexRowProps = {
   preserveCase?: boolean;
 };
 
+/** The narrowest screen, in points at normal text size, on which the longest label fits its half of the row. */
+const SIDE_BY_SIDE_MIN = 300;
+
 /**
  * One line of an index, like the back of a contact sheet: a label in edge
  * print on the left, its value on the right, "›" when it opens somewhere.
+ * With large text the label is never cut, and a value that doesn't fit beside it goes under it.
  */
 export const IndexRow = ({
   label,
@@ -50,15 +55,46 @@ export const IndexRow = ({
   const arrow = Boolean(onPress) && !action;
   const hasRightContent = Boolean(value || picture);
   const hasValueText = Boolean(value && !picture);
+  const { width, fontScale } = useWindowDimensions();
+  const wraps = width / fontScale < SIDE_BY_SIDE_MIN;
   const className = [
-    "flex-row items-center justify-between gap-4 border-b border-line py-4.25",
+    wraps ? "gap-2" : "gap-4",
+    "flex-row items-center justify-between border-b border-line py-4.25",
     first ? "border-t-2 border-t-text" : "",
     onPress ? "active:bg-sheet" : "",
     disabled ? "opacity-50" : "",
   ]
     .filter(Boolean)
     .join(" ");
-  const content = (
+  const valueText = valueNeedsYou ? <Text className="text-attention">{value}</Text> : value;
+  const content = wraps ? (
+    <>
+      <View className="min-w-0 flex-1 flex-row flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <EdgePrint tone={tone} maxFontSizeMultiplier={MaxTextScale.titleRow} className="max-w-full">
+          {label}
+        </EdgePrint>
+        {picture}
+        {hasValueText && preserveCase ? (
+          <Text
+            numberOfLines={onPress ? 2 : undefined}
+            maxFontSizeMultiplier={MaxTextScale.title}
+            className="max-w-full font-sans text-body text-text"
+          >
+            {value}
+          </Text>
+        ) : hasValueText ? (
+          <EdgePrint tone={tone} maxFontSizeMultiplier={MaxTextScale.titleRow} className="max-w-full">
+            {valueText}
+          </EdgePrint>
+        ) : null}
+      </View>
+      {arrow ? (
+        <EdgePrint tone={tone} maxFontSizeMultiplier={MaxTextScale.titleRow} className="shrink-0">
+          ›
+        </EdgePrint>
+      ) : null}
+    </>
+  ) : (
     <>
       <EdgePrint tone={tone} numberOfLines={1} className={hasRightContent ? "max-w-[50%] shrink-0" : "min-w-0 flex-1"}>
         {label}
@@ -75,7 +111,7 @@ export const IndexRow = ({
         </Text>
       ) : hasValueText ? (
         <EdgePrint tone={tone} numberOfLines={onPress ? 1 : undefined} className="min-w-0 flex-1 text-right">
-          {valueNeedsYou ? <Text className="text-attention">{value}</Text> : value}
+          {valueText}
         </EdgePrint>
       ) : null}
       {/* On its own, so a long value is cut before it. After a value it sits one space away, not a whole gap. */}

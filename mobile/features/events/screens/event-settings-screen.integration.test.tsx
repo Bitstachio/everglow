@@ -327,7 +327,7 @@ test("a second Return while the name is being saved doesn't open the field again
   expect(mockUpdate).toHaveBeenCalledTimes(1);
 });
 
-test("on a short phone the description grows less, so Save stays above the keyboard", async () => {
+test("on a short phone the description grows less, so its count and error stay in view above the keyboard", async () => {
   const usual = Dimensions.get("window");
   await renderScreen(buildEvent({ galleryState: "UPCOMING" }));
   await userEvent.setup().press(await screen.findByRole("button", { name: "Description, An afternoon with friends" }));

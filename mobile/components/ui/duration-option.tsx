@@ -1,3 +1,4 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import { Pressable, Text, View, type PressableProps } from "react-native";
 import { EdgePrint } from "./edge-print";
 
@@ -12,7 +13,8 @@ type DurationOptionProps = Omit<PressableProps, "children"> & {
 
 /**
  * One gallery length to choose. Four sit in a row (`flex-1` each, `gap-2`);
- * the chosen one is white. The box grows with the text.
+ * the chosen one is white. The box grows with the text, as far as "14" fits a
+ * quarter of the row: shrunk to fit, it would stand small beside a large "3".
  */
 export const DurationOption = ({ days, label, selected = false, className = "", ...props }: DurationOptionProps) => {
   const tone = selected ? "paper" : "edge";
@@ -41,11 +43,18 @@ export const DurationOption = ({ days, label, selected = false, className = "", 
       <Text
         numberOfLines={1}
         adjustsFontSizeToFit
+        maxFontSizeMultiplier={MaxTextScale.bar}
         className={`font-display text-title-screen ${selected ? "text-on-leader" : "text-text"}`}
       >
         {days}
       </Text>
-      <EdgePrint size="frame-label" tone={tone} numberOfLines={1} adjustsFontSizeToFit>
+      <EdgePrint
+        size="frame-label"
+        tone={tone}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        maxFontSizeMultiplier={MaxTextScale.titleRow}
+      >
         {label}
       </EdgePrint>
     </Pressable>
