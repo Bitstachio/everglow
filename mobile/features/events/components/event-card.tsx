@@ -6,7 +6,7 @@ import { MaxTextScale } from "@/constants/text-scale";
 import { LinearGradient } from "expo-linear-gradient";
 import { styled } from "nativewind";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { describeTime } from "../lib/describe-time";
 import { formatEventDay } from "../lib/event-clock";
 import { eventStatus, type EventStatus } from "../lib/event-page";
@@ -29,6 +29,9 @@ type EventCardProps = {
    */
   showUntil?: boolean;
 };
+
+/** The least width, counted in normal-size text, that fits a word such as "Neighbourhood" beside the longest badge. */
+const SIDE_BY_SIDE_MIN = 340;
 
 // The ground colour, fading in over the photo so the text stays readable.
 const SCRIM = ["#0E0E0E59", "#0E0E0EE6"] as const;
@@ -97,6 +100,9 @@ export const EventCard = ({ event, onPress, now: clock, savedAt = null, showUnti
   // Not a default value: React Compiler skips a component with one that isn't constant.
   const now = clock ?? new Date();
   const { t } = useTranslation(["home", "common"]);
+  const { width, fontScale } = useWindowDimensions();
+  // The badge goes above the name: beside it, a word such as "Neighbourhood" would break in the middle.
+  const stacked = width / fontScale < SIDE_BY_SIDE_MIN;
   const closed = event.galleryState === "CLOSED";
   const status = eventStatus(event);
   const held = status === "underReview" || status === "suspended";
@@ -135,12 +141,12 @@ export const EventCard = ({ event, onPress, now: clock, savedAt = null, showUnti
     >
       {event.coverUrl ? <CardBackground coverUrl={event.coverUrl} event={event} /> : null}
       <View className="gap-2 p-4">
-        <View className="flex-row items-start justify-between gap-3">
+        <View className={stacked ? "flex-col-reverse items-start gap-2" : "flex-row items-start justify-between gap-3"}>
           <Display
             variant="roll"
             numberOfLines={2}
             maxFontSizeMultiplier={MaxTextScale.bar}
-            className={`min-w-0 flex-1 ${closed ? "text-text-2" : ""}`}
+            className={`${stacked ? "" : "min-w-0 flex-1"} ${closed ? "text-text-2" : ""}`}
           >
             {event.title}
           </Display>
