@@ -9,8 +9,8 @@ import type { PhotoResponseDto } from "@/features/events/types";
 import { View } from "react-native";
 
 type ReportSubjectProps = {
-  /** Under the print: "Marcus", or "@marcus_w" for a person. */
-  label: string;
+  /** Under the print: "Marcus", or "@marcus_w" for a person. Null while nobody is known: its line stays empty. */
+  label: string | null;
   /** Circle it in pencil, as a reported frame is (10.1). */
   circled?: boolean;
 } & (
@@ -39,7 +39,7 @@ const LABEL_GAP = 8;
 export const ReportSubject = (props: ReportSubjectProps) => {
   const height = PRINT_HEIGHT[props.kind];
   return (
-    <View accessible accessibilityLabel={props.label} className="items-center">
+    <View accessible accessibilityLabel={props.label ?? undefined} className="items-center">
       <View
         className="rounded-frame bg-rebate"
         style={{
@@ -89,7 +89,7 @@ export const ReportSubject = (props: ReportSubjectProps) => {
         className="self-stretch text-center"
         style={{ marginTop: props.circled ? RING.bottom + LABEL_GAP : LABEL_GAP }}
       >
-        {props.label}
+        {props.label ?? "\u00a0"}
       </EdgePrint>
     </View>
   );

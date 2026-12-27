@@ -81,7 +81,9 @@ export const useReportScreen = () => {
       ? t("subject.event")
       : target === "person" && subject?.username
         ? t("subject.person", { username: subject.username })
-        : firstName;
+        : subject
+          ? firstName
+          : null;
 
   // A frame report came from the viewer: going back reopens that frame.
   const backToPhoto = useCallback(

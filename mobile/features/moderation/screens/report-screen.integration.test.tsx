@@ -142,6 +142,7 @@ describe("a frame (10.1–10.4)", () => {
     await user().press(screen.getByRole("button", { name: "Send report" }));
 
     expect(await screen.findByText("This photo isn’t in the event anymore.")).toBeOnTheScreen();
+    expect(screen.queryByText("Someone")).not.toBeOnTheScreen();
     expect(screen.getByRole("checkbox", { name: "Spam" })).toBeChecked();
     expect(mockRouter.dismissTo).not.toHaveBeenCalled();
   });

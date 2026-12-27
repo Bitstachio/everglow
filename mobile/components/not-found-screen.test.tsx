@@ -12,7 +12,7 @@ test.each([true, false])("says the page isn't there and leads Home, with pages u
   await renderWithI18n(<NotFoundScreen />);
 
   expect(screen.getByRole("header", { name: "This page doesn’t exist" })).toBeOnTheScreen();
-  await userEvent.setup().press(screen.getByRole("button", { name: "Back to your events" }));
+  await userEvent.setup().press(screen.getByRole("button", { name: "Back to Everglow" }));
   expect(mockRouter.dismissAll).toHaveBeenCalledTimes(hasPages ? 1 : 0);
   expect(mockRouter.replace).toHaveBeenCalledWith("/");
 });

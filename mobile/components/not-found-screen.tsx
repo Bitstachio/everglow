@@ -7,7 +7,7 @@ export const NotFoundScreen = () => {
   const { t } = useTranslation("common");
   const router = useRouter();
 
-  // The first page decides where someone belongs: their events, sign-in or onboarding.
+  // The first page decides where someone belongs: their events, or signed out, the way in.
   const goHome = () => {
     if (router.canDismiss()) router.dismissAll();
     router.replace("/");
