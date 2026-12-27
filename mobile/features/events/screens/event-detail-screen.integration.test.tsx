@@ -1,5 +1,4 @@
 import { MaxTextScale } from "@/constants/text-scale";
-import { pressTwice } from "@/testing/press-twice";
 import { mockSafeAreaInsets, mockSharePhotos } from "../testing/native-mocks";
 // The integration harness supplies the real data provider and observes native services.
 // eslint-disable-next-line no-restricted-imports
