@@ -56,9 +56,10 @@ export const useDeletionPreviewQuery = (photos: DeleteAccountPhotoPolicy) =>
   });
 
 /** The people you blocked, most recent first. */
-export const useBlocksQuery = () =>
+export const useBlocksQuery = (enabled = true) =>
   useQuery({
     queryKey: profileKeys.blocks(),
+    enabled,
     queryFn: async ({ signal }): Promise<BlockedUserResponseDto[]> => {
       const { data } = await blocksControllerList({ signal, throwOnError: true });
       return unwrapEnvelope(data).items;

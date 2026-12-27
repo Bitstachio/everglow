@@ -5,6 +5,7 @@ import {
   useEventQuery,
 } from "@/features/events/api/queries";
 import { formatEventMoment } from "@/features/events/lib/event-clock";
+import { inviteState } from "@/features/events/lib/invite-status";
 import { useAuth } from "@/context/auth-context";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
@@ -182,6 +183,7 @@ export const useReportCheckScreen = () => {
     /** Only a frame still on the roll can be removed. */
     canRemoveFrame: !!photo,
     canRemovePerson,
+    joining: eventQuery.data ? inviteState(eventQuery.data) : undefined,
     error,
     pending: resolve.isPending ? resolve.variables?.action : undefined,
     /** What the last button does: hand it to Everglow, keep what is there, or only close the organizers' reports. */
