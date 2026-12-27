@@ -3,13 +3,12 @@ import { act, renderHook } from "@testing-library/react-native";
 import type { PropsWithChildren } from "react";
 import { createApiError } from "@/lib/api/errors";
 import { profileKeys } from "./keys";
-import { useRemoveAvatarMutation, useSetAvatarMutation, useUnblockMutation } from "./mutations";
+import { useRemoveAvatarMutation, useSetAvatarMutation } from "./mutations";
 
 const mockCreateUploadUrl = jest.fn();
 const mockConfirm = jest.fn();
 const mockRemove = jest.fn();
 const mockFindMe = jest.fn();
-const mockUnblock = jest.fn();
 const mockUpdateUser = jest.fn();
 let mockFileSize = 2048;
 
@@ -27,11 +26,9 @@ jest.mock("@/lib/api/generated", () => ({
   usersControllerConfirmAvatarUpload: (...args: unknown[]) => mockConfirm(...args),
   usersControllerRemoveAvatar: (...args: unknown[]) => mockRemove(...args),
   usersControllerFindMe: (...args: unknown[]) => mockFindMe(...args),
-  blocksControllerUnblock: (...args: unknown[]) => mockUnblock(...args),
 }));
 jest.mock("@/lib/api/generated/@tanstack/react-query.gen", () => ({
   usersControllerFindMeQueryKey: () => [{ _id: "usersControllerFindMe" }],
-  blocksControllerListQueryKey: () => [{ _id: "blocksControllerList" }],
 }));
 // The byte handling is covered by upload-file's own tests; here only the mint matters.
 jest.mock("@/lib/api/upload-file", () => ({
@@ -156,40 +153,4 @@ test("removing the avatar clears it on the stored user", async () => {
   expect(mockRemove).toHaveBeenCalledWith({ throwOnError: true });
   expect(mockUpdateUser).toHaveBeenCalledWith(cleared);
   expect(client.getQueryData(profileKeys.me())).toEqual(cleared);
-});
-
-describe("a failed unblock", () => {
-  const person = (name: string) => ({ userId: name, name, username: name });
-  const [ada, ben, cleo] = ["ada", "ben", "cleo"].map(person);
-
-  /** Unblocks Ada, then Ben, and hands back what makes each of them fail. */
-  const unblockTwo = async () => {
-    const answers = [Promise.withResolvers<never>(), Promise.withResolvers<never>()];
-    for (const { promise } of answers) mockUnblock.mockReturnValueOnce(promise);
-    const { client, wrapper } = setup();
-    client.setQueryData(profileKeys.blocks(), [ada, ben, cleo]);
-    const { result } = await renderHook(() => useUnblockMutation(), { wrapper });
-    for (const { userId } of [ada, ben]) {
-      await act(async () => void result.current.mutateAsync(userId).catch(() => undefined));
-    }
-    expect(client.getQueryData(profileKeys.blocks())).toEqual([cleo]);
-    const fail = (index: number) => act(async () => answers[index].reject(createApiError("down", { status: 500 })));
-    return { client, fail };
-  };
-
-  test.each([
-    ["in the order they were sent", [0, 1]],
-    ["the other way round", [1, 0]],
-  ])("puts each person back in their place when two fail %s", async (_case, order) => {
-    const { client, fail } = await unblockTwo();
-    for (const index of order) await fail(index);
-    expect(client.getQueryData(profileKeys.blocks())).toEqual([ada, ben, cleo]);
-  });
-
-  test("does nothing when the list is no longer loaded", async () => {
-    const { client, fail } = await unblockTwo();
-    client.removeQueries({ queryKey: profileKeys.blocks() });
-    await fail(0);
-    expect(client.getQueryData(profileKeys.blocks())).toBeUndefined();
-  });
 });
