@@ -3717,6 +3717,8 @@ describe("chapter 09 gallery", () => {
   });
 
   test("deleting one more photo during a selection says nothing about the selected ones", async () => {
+    // With switch control: a screen reader gets only Select while selecting.
+    jest.spyOn(AccessibilityInfo, "isScreenReaderEnabled").mockResolvedValue(false);
     await renderScreen({ photos: threeWithUrls, participants: [organizer, participant] });
     const user = userEvent.setup();
     await user.longPress(await screen.findByLabelText(/^Photo 3/));
