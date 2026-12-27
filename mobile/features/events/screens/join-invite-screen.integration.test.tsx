@@ -556,6 +556,7 @@ test("an invite that doesn't open stays so while it is asked for again", async (
   await act(async () => onlineManager.setOnline(true));
 
   await waitFor(() => expect(mockPreview).toHaveBeenCalledTimes(2));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
   expect(screen.getByText(/^This invite doesn’t open\./)).toBeOnTheScreen();
   await act(async () => pending.resolve({ data: { data: buildInvitePreview() } }));
   expect(await screen.findByRole("button", { name: "Join and add photos" })).toBeEnabled();
