@@ -156,6 +156,7 @@ export const useReportCheckScreen = () => {
     /** Only a frame still on the roll can be removed. */
     canRemoveFrame: !!photo,
     canRemovePerson,
+    eventClosed: eventQuery.data?.galleryState === "CLOSED",
     error,
     pending: resolve.isPending ? resolve.variables?.action : undefined,
     /** What the last button does: hand it to Everglow, keep what is there, or only close the organizers' reports. */

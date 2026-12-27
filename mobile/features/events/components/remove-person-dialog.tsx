@@ -12,6 +12,8 @@ type RemovePersonDialogProps = {
   frameCount: number;
   /** Removing them settles a report on one of their frames, which goes either way (10.9). */
   reportedFrame?: boolean;
+  /** Nobody can join a closed event, so there is no way back in. */
+  eventClosed?: boolean;
   busy?: boolean;
   onConfirm: (photos: MemberPhotos) => void;
   onCancel: () => void;
@@ -25,6 +27,7 @@ export const RemovePersonDialog = ({
   name,
   frameCount,
   reportedFrame = false,
+  eventClosed = false,
   busy = false,
   onConfirm,
   onCancel,
@@ -32,6 +35,7 @@ export const RemovePersonDialog = ({
   const { t } = useTranslation(["event", "common"]);
   const [photos, setPhotos] = useState<MemberPhotos>("KEEP");
   const firstName = name.split(" ")[0];
+  const leaves = t(eventClosed ? "remove.bodyClosed" : "remove.body");
   const others = Math.max(frameCount - (reportedFrame ? 1 : 0), 0);
 
   return (
@@ -47,8 +51,8 @@ export const RemovePersonDialog = ({
       body={
         others === 0
           ? reportedFrame
-            ? t("remove.bodyReported")
-            : t("remove.body")
+            ? t(eventClosed ? "remove.bodyReportedClosed" : "remove.bodyReported")
+            : leaves
           : reportedFrame
             ? t("remove.reported")
             : undefined
@@ -83,7 +87,7 @@ export const RemovePersonDialog = ({
               disabled={busy}
             />
           </View>
-          <Text className="mt-3 font-sans text-body text-text-2">{t("remove.body")}</Text>
+          <Text className="mt-3 font-sans text-body text-text-2">{leaves}</Text>
         </View>
       ) : null}
     </DialogCard>

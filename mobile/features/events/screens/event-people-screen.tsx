@@ -172,6 +172,7 @@ const EventPeopleScreen = () => {
             <RemovePersonDialog
               name={screen.person.name || t("event:people.unknown")}
               frameCount={screen.person.photoCount}
+              eventClosed={screen.eventClosed}
               busy={screen.isRemoving}
               onConfirm={screen.onConfirmRemove}
               onCancel={screen.onCancelRemove}

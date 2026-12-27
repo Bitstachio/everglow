@@ -3,12 +3,13 @@ import { renderInSheet } from "@/testing/render-in-sheet";
 import { screen } from "@testing-library/react-native";
 import { RemovePersonDialog } from "./remove-person-dialog";
 
-const open = (frameCount: number, reportedFrame = false) =>
+const open = (frameCount: number, reportedFrame = false, eventClosed = false) =>
   renderWithI18n(
     <RemovePersonDialog
       name="Grace Hopper"
       frameCount={frameCount}
       reportedFrame={reportedFrame}
+      eventClosed={eventClosed}
       onConfirm={jest.fn()}
       onCancel={jest.fn()}
     />,
@@ -39,19 +40,33 @@ test.each([
   ["no photos", 0, false],
   ["photos", 12, false],
   ["a reported photo and others", 3, true],
-])("says they leave now and who can let them back in: %s", async (_, frameCount, reportedFrame) => {
+])("says they leave now and where to let them back in: %s", async (_, frameCount, reportedFrame) => {
   await open(frameCount, reportedFrame);
-  expect(screen.getByText("They leave the event now. Only an organizer can let them back in.")).toBeOnTheScreen();
+  expect(screen.getByText("They leave the event now. Organizers can let them back in from People.")).toBeOnTheScreen();
 });
 
 test("a report on their only photo says it all in one line", async () => {
   await open(1, true);
   expect(
     screen.getByText(
-      "They leave the event now, and the reported photo is removed. Only an organizer can let them back in.",
+      "They leave the event now, and the reported photo is removed. Organizers can let them back in from People.",
     ),
   ).toBeOnTheScreen();
-  expect(screen.queryByText("They leave the event now. Only an organizer can let them back in.")).toBeNull();
+  expect(screen.queryByText("They leave the event now. Organizers can let them back in from People.")).toBeNull();
+});
+
+test.each([
+  ["a person", 0, false, "They leave the event now. It has closed, so they can’t join again."],
+  [
+    "a report on their only photo",
+    1,
+    true,
+    "They leave the event now, and the reported photo is removed. The event has closed, so they can’t join again.",
+  ],
+])("in a closed event it doesn't promise a way back: %s", async (_, frameCount, reportedFrame, body) => {
+  await open(frameCount, reportedFrame, true);
+  expect(screen.getByText(body)).toBeOnTheScreen();
+  expect(screen.queryByText(/let them back in/)).toBeNull();
 });
 
 test("in a sheet, Remove and Cancel stay in view while the choices scroll", async () => {

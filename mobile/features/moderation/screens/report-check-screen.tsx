@@ -232,6 +232,7 @@ const ReportCheckScreen = () => {
             name={screen.subject.name || t("check.left")}
             frameCount={screen.subject.photoCount}
             reportedFrame={screen.kind === "frame"}
+            eventClosed={screen.eventClosed}
             onConfirm={screen.onConfirmRemovePerson}
             onCancel={screen.onCancelConfirm}
           />
