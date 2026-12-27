@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react-native";
 import { Alert, type AlertButton } from "react-native";
-import { createApiError } from "@/lib/api/errors";
+import { createApiError, createConnectionError } from "@/lib/api/errors";
 import { I18nProvider } from "@/providers/i18n-provider";
 import { useChangeAvatar } from "./use-change-avatar";
 
@@ -217,4 +217,24 @@ test("after the page was left, one message says an upload or a removal failed", 
   await removal.unmount();
   await act(async () => fail(down));
   expect(alert.mock.calls).toEqual([["Couldn’t remove your photo", "Something went wrong. Try again."]]);
+});
+
+test("without an answer it says the change isn't confirmed, here and after leaving", async () => {
+  const expected = [
+    ["We couldn’t confirm your photo was changed", "Check your connection, then look at your photo again."],
+  ];
+  const noAnswer = createConnectionError(new Error("timeout"));
+  mockSetAvatar.mockRejectedValueOnce(noAnswer);
+  const here = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
+  await choose(here.result, "Choose from Photos");
+  await use(here.result);
+  expect(alert.mock.calls).toEqual(expected);
+
+  let fail!: (reason: Error) => void;
+  mockSetAvatar.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
+  await choose(here.result, "Choose from Photos");
+  await use(here.result);
+  await here.unmount();
+  await act(async () => fail(noAnswer));
+  expect(alert.mock.calls).toEqual(expected);
 });

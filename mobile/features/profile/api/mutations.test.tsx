@@ -1,15 +1,17 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react-native";
 import type { PropsWithChildren } from "react";
-import { createApiError } from "@/lib/api/errors";
+import { createApiError, createConnectionError } from "@/lib/api/errors";
 import { profileKeys } from "./keys";
-import { useRemoveAvatarMutation, useSetAvatarMutation } from "./mutations";
+import { useRemoveAvatarMutation, useSetAvatarMutation, useUpdateProfileMutation } from "./mutations";
 
 const mockCreateUploadUrl = jest.fn();
 const mockConfirm = jest.fn();
 const mockRemove = jest.fn();
 const mockFindMe = jest.fn();
 const mockUpdateUser = jest.fn();
+const mockRefreshProfile = jest.fn();
+const mockUpdateMe = jest.fn();
 let mockFileSize = 2048;
 
 const user = {
@@ -19,12 +21,13 @@ const user = {
 };
 
 jest.mock("@/context/auth-context", () => ({
-  useAuth: () => ({ user, updateUser: mockUpdateUser }),
+  useAuth: () => ({ user, updateUser: mockUpdateUser, refreshProfile: mockRefreshProfile }),
 }));
 jest.mock("@/lib/api/generated", () => ({
   usersControllerCreateAvatarUploadUrl: (...args: unknown[]) => mockCreateUploadUrl(...args),
   usersControllerConfirmAvatarUpload: (...args: unknown[]) => mockConfirm(...args),
   usersControllerRemoveAvatar: (...args: unknown[]) => mockRemove(...args),
+  usersControllerUpdateMe: (...args: unknown[]) => mockUpdateMe(...args),
   usersControllerFindMe: (...args: unknown[]) => mockFindMe(...args),
 }));
 jest.mock("@/lib/api/generated/@tanstack/react-query.gen", () => ({
@@ -138,6 +141,28 @@ test("refetches the user when the conflict survives the retry", async () => {
   });
   expect(mockFindMe).toHaveBeenCalledWith({ throwOnError: true });
   expect(mockUpdateUser).toHaveBeenCalledWith(updatedUser);
+});
+
+test("without an answer the profile is loaded again: the change may have been made", async () => {
+  const noAnswer = createConnectionError(new Error("timeout"));
+  mockConfirm.mockRejectedValue(noAnswer);
+  mockRemove.mockRejectedValue(noAnswer);
+  mockUpdateMe.mockRejectedValue(noAnswer);
+  mockRefreshProfile.mockResolvedValue(null);
+  const { wrapper } = setup();
+  const { result } = await renderHook(
+    () => ({ set: useSetAvatarMutation(), remove: useRemoveAvatarMutation(), update: useUpdateProfileMutation() }),
+    { wrapper },
+  );
+
+  await act(async () => void (await expect(result.current.set.mutateAsync(image)).rejects.toBe(noAnswer)));
+  expect(mockRefreshProfile).toHaveBeenCalledTimes(1);
+  await act(async () => void (await expect(result.current.remove.mutateAsync()).rejects.toBe(noAnswer)));
+  expect(mockRefreshProfile).toHaveBeenCalledTimes(2);
+  await act(
+    async () => void (await expect(result.current.update.mutateAsync({ username: "a.d" })).rejects.toBe(noAnswer)),
+  );
+  expect(mockRefreshProfile).toHaveBeenCalledTimes(3);
 });
 
 test("removing the avatar clears it on the stored user", async () => {

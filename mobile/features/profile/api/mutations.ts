@@ -11,7 +11,7 @@ import {
   usersControllerUpdateMe,
 } from "@/lib/api/generated";
 import { unwrapEnvelope } from "@/lib/api/envelope";
-import { getErrorCode } from "@/lib/api/errors";
+import { getErrorCode, isConnectionError } from "@/lib/api/errors";
 import { retryOnceOnConflict, uploadImage } from "@/lib/api/upload-image";
 import type { AvatarImage } from "../lib/avatar-image";
 import { profileKeys } from "./keys";
@@ -23,9 +23,22 @@ import type {
   UserResponseDto,
 } from "../types";
 
+/** A change without an answer may have been made: loads the profile again, without holding up the message. */
+const useReloadProfileIfUnanswered = () => {
+  const { refreshProfile } = useAuth();
+  const queryClient = useQueryClient();
+
+  return (error: unknown) => {
+    if (!isConnectionError(error)) return;
+    void queryClient.invalidateQueries({ queryKey: profileKeys.me() });
+    refreshProfile().catch(() => undefined);
+  };
+};
+
 export const useUpdateProfileMutation = () => {
   const { updateUser } = useAuth();
   const queryClient = useQueryClient();
+  const reloadIfUnanswered = useReloadProfileIfUnanswered();
 
   return useMutation<UserResponseDto, Error, UpdateUserDto>({
     mutationFn: async (body) => {
@@ -36,6 +49,7 @@ export const useUpdateProfileMutation = () => {
       updateUser(user);
       queryClient.setQueryData(profileKeys.me(), user);
     },
+    onError: reloadIfUnanswered,
   });
 };
 
@@ -75,12 +89,14 @@ const uploadAvatar = (image: AvatarImage): Promise<UserResponseDto> =>
     },
   });
 
-/** After an avatar race that survived the retry, show whatever the other device set. */
-const useRefetchUserAfterAvatarConflict = () => {
+/** After an avatar race that survived the retry, or no answer, show whatever is there now. */
+const useRefetchUserAfterAvatarError = () => {
   const { updateUser } = useAuth();
   const queryClient = useQueryClient();
+  const reloadIfUnanswered = useReloadProfileIfUnanswered();
 
   return async (error: unknown) => {
+    reloadIfUnanswered(error);
     if (getErrorCode(error) !== "AVATAR_CHANGED_CONCURRENTLY") return;
     try {
       const { data } = await usersControllerFindMe({ throwOnError: true });
@@ -96,7 +112,7 @@ const useRefetchUserAfterAvatarConflict = () => {
 export const useSetAvatarMutation = () => {
   const { updateUser } = useAuth();
   const queryClient = useQueryClient();
-  const refetchUserAfterAvatarConflict = useRefetchUserAfterAvatarConflict();
+  const refetchUserAfterAvatarError = useRefetchUserAfterAvatarError();
 
   return useMutation<UserResponseDto, Error, AvatarImage>({
     mutationFn: uploadAvatar,
@@ -104,14 +120,14 @@ export const useSetAvatarMutation = () => {
       updateUser(user);
       queryClient.setQueryData(profileKeys.me(), user);
     },
-    onError: refetchUserAfterAvatarConflict,
+    onError: refetchUserAfterAvatarError,
   });
 };
 
 export const useRemoveAvatarMutation = () => {
   const { user, updateUser } = useAuth();
   const queryClient = useQueryClient();
-  const refetchUserAfterAvatarConflict = useRefetchUserAfterAvatarConflict();
+  const refetchUserAfterAvatarError = useRefetchUserAfterAvatarError();
 
   return useMutation<void, Error, void>({
     mutationFn: async () => {
@@ -123,7 +139,7 @@ export const useRemoveAvatarMutation = () => {
       updateUser(updated);
       queryClient.setQueryData(profileKeys.me(), updated);
     },
-    onError: refetchUserAfterAvatarConflict,
+    onError: refetchUserAfterAvatarError,
   });
 };
 

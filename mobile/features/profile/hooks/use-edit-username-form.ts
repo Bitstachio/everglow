@@ -1,6 +1,6 @@
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useTellIfLeft } from "@/hooks/use-tell-if-left";
-import { getErrorCode, getErrorMessage } from "@/lib/api/errors";
+import { getErrorCode, getErrorMessage, isConnectionError } from "@/lib/api/errors";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect } from "react";
 import { useForm, useWatch } from "react-hook-form";
@@ -50,10 +50,11 @@ export const useEditUsernameForm = ({ initialUsername, onSuccess, onLimited }: U
     form.clearErrors("root");
     try {
       // iOS's swipe back can still leave the page while this saves.
-      const saved = await tellIfLeft(mutation.mutateAsync({ username }), (error) => ({
-        title: t("username.failedAway"),
-        body: getErrorMessage(error, t("common:actions.tryAgain")),
-      }));
+      const saved = await tellIfLeft(mutation.mutateAsync({ username }), (error) =>
+        isConnectionError(error)
+          ? { title: t("username.unconfirmed"), body: t("username.unconfirmedBody") }
+          : { title: t("username.failedAway"), body: getErrorMessage(error, t("common:actions.tryAgain")) },
+      );
       if (!saved) return;
       reset({ username });
       onSuccess();
@@ -68,7 +69,9 @@ export const useEditUsernameForm = ({ initialUsername, onSuccess, onLimited }: U
         return;
       }
       form.setError("root.server", {
-        message: getErrorMessage(error, t("username.failed")),
+        message: isConnectionError(error)
+          ? `${t("username.unconfirmed")}. ${t("username.unconfirmedBody")}`
+          : getErrorMessage(error, t("username.failed")),
       });
     }
   });

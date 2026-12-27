@@ -1,7 +1,7 @@
 import { useAuth } from "@/context/auth-context";
 import { usePickPhoto, type PhotoSource } from "@/hooks/use-pick-photo";
 import { useTellIfLeft } from "@/hooks/use-tell-if-left";
-import { getErrorCode, getErrorMessage, isApiError } from "@/lib/api/errors";
+import { getErrorCode, getErrorMessage, isApiError, isConnectionError } from "@/lib/api/errors";
 import type { CropRect, PickedImage } from "@/lib/prepare-image";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -41,7 +41,13 @@ export const useChangeAvatar = () => {
     );
   };
 
-  const run = async (title: string, action: () => Promise<void>) => {
+  /** Without an answer the change may have been made, so it isn't said to have failed. */
+  const failureMessage = (kind: "update" | "remove", error: unknown) =>
+    isConnectionError(error)
+      ? { title: t(`photo.${kind}Unconfirmed`), body: t("photo.unconfirmedBody") }
+      : { title: t(`photo.${kind}Failed`), body: getErrorMessage(error, t("common:actions.tryAgain")) };
+
+  const run = async (kind: "update" | "remove", action: () => Promise<void>) => {
     if (inFlight.current) return;
     if (Date.now() < rateLimitedUntil.current) {
       showRateLimited();
@@ -50,10 +56,7 @@ export const useChangeAvatar = () => {
     inFlight.current = true;
 
     try {
-      await tellIfLeft(action(), (error) => ({
-        title,
-        body: getErrorMessage(error, t("common:actions.tryAgain")),
-      }));
+      await tellIfLeft(action(), (error) => failureMessage(kind, error));
     } catch (error) {
       if (getErrorCode(error) === "RATE_LIMIT_EXCEEDED") {
         const seconds = (isApiError(error) && error.retryAfterSeconds) || 60;
@@ -61,7 +64,8 @@ export const useChangeAvatar = () => {
         showRateLimited();
         return;
       }
-      Alert.alert(title, getErrorMessage(error, t("common:actions.tryAgain")));
+      const message = failureMessage(kind, error);
+      Alert.alert(message.title, message.body);
     } finally {
       setIsPreparing(false);
       inFlight.current = false;
@@ -83,14 +87,14 @@ export const useChangeAvatar = () => {
   };
 
   const upload = (photo: PickedImage, crop: CropRect) =>
-    run(t("photo.updateFailed"), async () => {
+    run("update", async () => {
       setIsPreparing(true);
       const image = await prepareAvatarImage(photo, crop);
       await setAvatarMutation.mutateAsync(image);
     });
 
   const removeAvatar = () =>
-    run(t("photo.removeFailed"), async () => {
+    run("remove", async () => {
       await removeAvatarMutation.mutateAsync();
     });
 

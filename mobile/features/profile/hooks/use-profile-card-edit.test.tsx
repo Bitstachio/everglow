@@ -1,4 +1,4 @@
-import { createApiError } from "@/lib/api/errors";
+import { createApiError, createConnectionError } from "@/lib/api/errors";
 import { I18nProvider } from "@/providers/i18n-provider";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import { Alert } from "react-native";
@@ -132,19 +132,47 @@ test("cancel does not close or reset the username editor while a save is in flig
   expect(result.current.usernameForm.getValues("username")).toBe("ada.lovelace");
 });
 
-test("a username that couldn't be saved after the page was swiped away is said once", async () => {
-  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+describe("a username save that fails after the page was swiped away is said once", () => {
+  test.each([
+    [
+      "refused",
+      createApiError("taken", { status: 409, code: "USERNAME_TAKEN" }),
+      "Couldn’t change your username",
+      expect.stringMatching(/taken/i),
+    ],
+    [
+      "no answer",
+      createConnectionError(new Error("timeout")),
+      "We couldn’t confirm your username was changed",
+      "Check your connection, then look at your username again.",
+    ],
+  ])("%s", async (_case, error, title, body) => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    mockCanSubmit = true;
+    let failSave: (error: unknown) => void = () => undefined;
+    mockMutateAsync.mockReturnValue(new Promise<void>((_resolve, reject) => (failSave = reject)));
+    const { result, unmount } = await render();
+    await act(() => result.current.startUsername());
+    await act(() => result.current.usernameForm.setValue("username", "ada.l", { shouldDirty: true }));
+    await act(async () => void result.current.onSaveUsername());
+    await waitFor(() => expect(mockMutateAsync).toHaveBeenCalledTimes(1));
+
+    await unmount();
+    await act(async () => failSave(error));
+
+    expect(alert.mock.calls).toEqual([[title, body]]);
+    alert.mockRestore();
+  });
+});
+
+test("a username without an answer isn't said to have failed", async () => {
   mockCanSubmit = true;
-  let failSave: (error: unknown) => void = () => undefined;
-  mockMutateAsync.mockReturnValue(new Promise<void>((_resolve, reject) => (failSave = reject)));
-  const { result, unmount } = await render();
+  mockMutateAsync.mockRejectedValue(createConnectionError(new Error("timeout")));
+  const { result } = await render();
   await act(() => result.current.startUsername());
   await act(() => result.current.usernameForm.setValue("username", "ada.l", { shouldDirty: true }));
-  await act(async () => void result.current.onSaveUsername());
-  await waitFor(() => expect(mockMutateAsync).toHaveBeenCalledTimes(1));
-
-  await unmount();
-  await act(async () => failSave(createApiError("taken", { status: 409, code: "USERNAME_TAKEN" })));
-
-  expect(alert.mock.calls).toEqual([["Couldn’t change your username", expect.stringMatching(/taken/i)]]);
+  await act(async () => void (await result.current.onSaveUsername()));
+  expect(result.current.usernameSaveError).toBe(
+    "We couldn’t confirm your username was changed. Check your connection, then look at your username again.",
+  );
 });
