@@ -210,12 +210,13 @@ export const useInvitePreviewQuery = (token: string | undefined) =>
 /**
  * What an invite says to someone who isn't signed in: the event's name, day and
  * host, and whether it has closed. It doesn't say whether the invite lets them
- * add photos. Asked for like the preview: each opening asks again.
+ * add photos. Asked for like the preview: each opening asks again. Pass `asks`
+ * false once they have signed in: it asks nothing, but still has what it said.
  */
-export const usePublicInviteQuery = (token: string | undefined) =>
+export const usePublicInviteQuery = (token: string | undefined, asks: boolean) =>
   useQuery({
     queryKey: eventsKeys.publicInvite(token ?? ""),
-    enabled: Boolean(token),
+    enabled: asks && Boolean(token),
     gcTime: 0,
     refetchOnWindowFocus: false,
     retry: retryInvite,

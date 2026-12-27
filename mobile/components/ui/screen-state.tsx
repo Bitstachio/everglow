@@ -5,13 +5,17 @@ import { FilmGrain } from "@/components/ui/film-grain";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { Spinner } from "@/components/ui/spinner";
 import { BackButton, CloseButton, TopBar } from "@/components/ui/top-bar";
+import { useAfter } from "@/hooks/use-after";
 import i18n from "@/i18n/instance";
+import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 
 type Loading = {
   state: "loading";
   /** Spoken name, and the edge print under the spinner. Defaults to `common:actions.loading`. */
   label?: string;
+  /** Full-screen only: how long the page stays plain before the spinner, for a load that is usually quick. */
+  spinnerAfterMs?: number;
 };
 
 type LoadError = {
@@ -56,6 +60,9 @@ const LeaveButton = ({
   );
 };
 
+/** Its children, once `ms` have passed. */
+const After = ({ ms, children }: { ms: number; children: ReactNode }) => (useAfter(ms) ? children : null);
+
 /**
  * Loading and a failed load, the same on every screen that loads data: a
  * labelled spinner, or what went wrong with Try again. Never a native alert
@@ -85,7 +92,7 @@ export const ScreenState = (props: ScreenStateProps) => {
         {props.onBack ? <TopBar left={<LeaveButton {...props} />} /> : null}
         {/* Over the whole page, so the spinner is in its middle with or without the bar. */}
         <View pointerEvents="none" className="absolute inset-0 items-center justify-center gap-4">
-          {spinner}
+          {props.spinnerAfterMs ? <After ms={props.spinnerAfterMs}>{spinner}</After> : spinner}
         </View>
         <FilmGrain />
       </SafeAreaView>

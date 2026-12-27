@@ -43,6 +43,9 @@ const RootLayout = () => (
 
 export default RootLayout;
 
+/** An invite, and an event they were already in, come up softly. How long is up to Android itself. */
+const SOFT = { animation: "fade", animationDuration: 250 } as const;
+
 const RootNavigator = () => {
   const { isAuthenticated, isOnboarded, isSuspended } = useAuth();
 
@@ -56,7 +59,7 @@ const RootNavigator = () => {
       {/* Shown once the account is gone and its session cleared. */}
       <Stack.Screen name="account-deleted" options={{ animation: "fade", gestureEnabled: false }} />
       {/* An invite opens here signed out too, with the two ways in. */}
-      <Stack.Screen name="join/[token]" />
+      <Stack.Screen name="join/[token]" options={SOFT} />
       <Stack.Protected guard={__DEV__}>
         <Stack.Screen name="design-kit" />
       </Stack.Protected>
@@ -75,7 +78,13 @@ const RootNavigator = () => {
         <Stack.Screen name="events/create" />
         {/* The scanner. The invite is above, open to everyone. */}
         <Stack.Screen name="join/index" />
-        <Stack.Screen name="events/[id]/index" />
+        <Stack.Screen
+          name="events/[id]/index"
+          // From an invite to an event they are already in: there was no page to slide over.
+          options={({ route }) =>
+            (route.params as { arrival?: string } | undefined)?.arrival === "already" ? SOFT : {}
+          }
+        />
         <Stack.Screen name="events/[id]/invite" />
         <Stack.Screen name="events/[id]/uploads" />
         {/* These two rise over the event and close with their X. */}
