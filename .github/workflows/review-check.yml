@@ -1,4 +1,4 @@
-name: Review check
+name: "PR: review"
 
 # Sets the "Review" status on a pull request: passed once its current version was
 # reviewed. .github/scripts/review-check.mjs has the rules. It blocks a merge only

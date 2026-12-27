@@ -3,18 +3,17 @@ import { type INestApplication, ShutdownSignal } from "@nestjs/common";
 import { PinoLogger } from "nestjs-pino";
 
 /**
- * How long an idle connection stays open. Longer than whatever is in front
- * keeps it (60 s on an AWS load balancer, up to 75 s on Render), so that is
- * always the side that closes: when the API closes first, a request can arrive
+ * How long an idle connection stays open. Longer than Render's proxy in front
+ * keeps it (up to 75 s), so that is always the side that closes: when the API closes first, a request can arrive
  * on a connection that is just closing, and the caller gets a 502.
  */
 export const KEEP_ALIVE_TIMEOUT_MS = 120_000;
 
-/** How long a stopping API may take. ECS kills a container 30 s after asking it to stop. */
+/** How long a stopping API may take. Render kills it 30 s after asking it to stop (maxShutdownDelaySeconds in render/). */
 export const STOP_DEADLINE_MS = 25_000;
 
 /**
- * How the API behaves behind the load balancer. Asked to stop (SIGTERM on
+ * How the API behaves behind Render's proxy. Asked to stop (SIGTERM on
  * every deploy), it starts no new scheduled job and takes no new connection,
  * answers the requests it has, lets background work end, closes the database
  * and exits. See docs/deployment.md.

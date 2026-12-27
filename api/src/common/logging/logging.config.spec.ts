@@ -159,7 +159,7 @@ describe("buildLoggerConfig", () => {
     });
 
     it.each([
-      ["load balancer's health check", "/api/v2"],
+      ["Render health check", "/api/v2"],
       ["uptime check", "/api/v2/health/database"],
     ])("writes no completion line for the %s at GET %s", async (_caller, path) => {
       const lines = await logLinesFor(ok, { path });

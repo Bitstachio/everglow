@@ -42,7 +42,7 @@ const UNTESTED_LINES = 20;
 const DATABASE = /^(api|admin)\/prisma\/(migrations\/.+\.sql|schema\.prisma)$/;
 const ACCESS =
   /^api\/src\/(auth|casl|sdk\/auth0)\/|^api\/src\/config\/auth0|(?<!rate-limit)\.(guard|strategy)\.ts$|^mobile\/(context\/auth-|lib\/auth)|^admin\/(lib\/auth\/|proxy\.ts$|app\/mcp\/route\.ts$|features\/work\/(access|work-access|agent-key|agent-connections)\.ts$)/;
-const INFRASTRUCTURE = /^(infra|\.github|api\/copilot)\/|(^|\/)(Dockerfile|docker-compose\.yml|wrangler\.\w+)$/;
+const INFRASTRUCTURE = /^(infra|\.github|api\/render)\/|(^|\/)(Dockerfile|docker-compose\.yml|wrangler\.\w+)$/;
 
 export const kindOf = (path) => KINDS.find((kind) => kind.match.test(path)).name;
 

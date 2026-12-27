@@ -118,7 +118,7 @@ test("warns about sign-in and permissions, not about their tests or the rate lim
 });
 
 test("warns about infrastructure and workflows", () => {
-  for (const path of ["infra/main.tf", ".github/workflows/ci.yml", "api/Dockerfile"]) {
+  for (const path of ["infra/main.tf", ".github/workflows/ci.yml", "api/Dockerfile", "api/render/staging.yaml"]) {
     assert.deepEqual(warnings(file(path, 3)), ["Changes infrastructure or GitHub workflows"], path);
   }
 });

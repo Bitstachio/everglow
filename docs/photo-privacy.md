@@ -36,12 +36,12 @@ Logs and alerts name people by opaque ids, object keys (which contain the upload
 
 | Record | Where | Holds | Kept | Set in |
 | --- | --- | --- | --- | --- |
-| API logs | CloudWatch Logs, `/copilot/everglow-<env>-api` | User, event, report and photo ids, request method and path, error details. No headers, bodies, emails or tokens ([logging conventions](../api/docs/logging-conventions.md)). | 30 days | `logging.retention` in `api/copilot/api/manifest.yml` |
+| API logs | New Relic | User, event, report and photo ids, request method and path, error details. No headers, bodies, emails or tokens ([logging conventions](../api/docs/logging-conventions.md)). | 30 days | New Relic's data retention, not in this repository |
 | Image processor logs | CloudWatch Logs, `/aws/lambda/everglow-image-processor-dev` | Bucket and object keys of the photos it processed, and its errors | 14 days | `aws_cloudwatch_log_group.image_processor` |
 | Failed photo notifications | SQS, `everglow-photo-uploads-dlq-dev` | The S3 notification: bucket, object key, and the uploader's IP address as S3 recorded it | 14 days | `aws_sqs_queue.photo_uploads_dlq` |
 | CloudTrail | S3, `everglow-audit-logs-dev` | Every read and write of a photo object (key, caller, IP address, time) and every configuration write in the account | 365 days, then expired | `aws_s3_bucket_lifecycle_configuration.audit_logs` |
-| Alert email | The mailboxes in `alert_emails` | Photo read alerts: the object key, the caller and their IP address. Control change alerts: the caller and their IP address. API log alarms: the alarm name, its meaning and a console link, no ids. | Not enforced: as long as the mailbox keeps it. SNS keeps nothing once delivered. Delete an alert once what it raised is closed. | `aws_sns_topic.security_alerts` |
-| Alarm metrics and history | CloudWatch | Counts and alarm state changes, no ids | 15 months (metrics), 30 days (history), both fixed by AWS | `infra/moderation-alerts.tf` |
+| Alert email | The mailboxes in `alert_emails` | Photo read alerts: the object key, the caller and their IP address. Control change alerts: the caller and their IP address. Image processor alarms: the alarm and the queue, no ids. | Not enforced: as long as the mailbox keeps it. SNS keeps nothing once delivered. Delete an alert once what it raised is closed. | `aws_sns_topic.security_alerts` |
+| Alarm metrics and history | CloudWatch | Counts and alarm state changes, no ids | 15 months (metrics), 30 days (history), both fixed by AWS | `aws_cloudwatch_metric_alarm.photo_uploads_dlq` |
 
 **The audit bucket's protections.** Public access is blocked, non-TLS requests are refused, only CloudTrail may write to it and only for this trail, and log file validation writes signed digests, so a changed or deleted log file can be detected (`aws cloudtrail validate-logs`). Turning the trail off or changing it is alerted. It is encrypted with S3-managed keys, not KMS, and has no versioning or Object Lock: someone with S3 rights in the account can delete the logs, and that is not alerted. The production plan below moves them to a separate account with Object Lock.
 
@@ -60,8 +60,7 @@ In dev:
 
 In staging (`everglow-photos-staging`, the same module and controls as dev):
 
-- **Two identities are trusted while the API moves to Render.** On Render it signs in as the IAM user `everglow-api-staging`, with an access key. On Copilot it runs as the service's ECS task role, with no key, and the bucket policy and key trust that role under any session name (ECS names each session after its task). The role's S3 rights come from the addon in `api/copilot/api/addons/`. The read alert matches callers by the role that issued their session, so a person assuming any other role, or the processor's role outside Lambda, still alerts.
-- **Changes to the task role alert** like changes to the processor's role, since it is on the allowlist. A Copilot deploy that changes its policies sends one.
+- **The API signs in with an access key,** as the IAM user `everglow-api-staging`, which opens only this bucket.
 - **Every object expires after 30 days.** Staging holds test data; its database keeps the rows, so an older photo shows as missing.
 
 In production (`everglow-photos-production`, the same module and controls as staging):

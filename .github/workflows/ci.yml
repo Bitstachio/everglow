@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   changes:
-    name: Detect changes
+    name: Find what changed
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -62,7 +62,7 @@ jobs:
         run: node --test .github/scripts/*.test.mjs
 
   api:
-    name: API
+    name: "API: code and tests"
     needs: changes
     if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
@@ -124,7 +124,7 @@ jobs:
 
   # Its own job: the image installs and builds by itself, so it needn't wait for the tests.
   api-image:
-    name: API Docker image
+    name: "API: Docker image"
     needs: changes
     if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
@@ -154,7 +154,7 @@ jobs:
   # The files share one database, so they run one after another. The two slowest
   # take as long as all the others together, so each half has its own machine.
   api-database:
-    name: API database tests (${{ matrix.half }})
+    name: "API: database tests (${{ matrix.half }})"
     needs: changes
     if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
@@ -201,7 +201,7 @@ jobs:
       - run: pnpm run test:db ${{ matrix.files }}
 
   mobile:
-    name: Mobile
+    name: "Mobile: code and tests"
     needs: changes
     if: needs.changes.outputs.mobile == 'true'
     runs-on: ubuntu-latest
@@ -245,7 +245,7 @@ jobs:
 
   # Its own job: this suite takes as long as the checks and unit tests together.
   mobile-integration:
-    name: Mobile integration tests
+    name: "Mobile: integration tests"
     needs: changes
     if: needs.changes.outputs.mobile == 'true'
     runs-on: ubuntu-latest
@@ -275,7 +275,7 @@ jobs:
 
   # One comment with both suites. CI doesn't wait for it, as it checks nothing.
   mobile-coverage:
-    name: Mobile coverage comment
+    name: "Mobile: coverage comment"
     needs: [mobile, mobile-integration]
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -303,7 +303,7 @@ jobs:
             "Integration tests=integration.json"
 
   functions:
-    name: Functions
+    name: "Photo processing and infra: code and tests"
     needs: changes
     if: needs.changes.outputs.functions == 'true'
     runs-on: ubuntu-latest
@@ -328,7 +328,7 @@ jobs:
         working-directory: infra/auth0
 
   landing:
-    name: Landing
+    name: "Website: code and tests"
     needs: changes
     if: needs.changes.outputs.landing == 'true'
     runs-on: ubuntu-latest
@@ -352,7 +352,7 @@ jobs:
         working-directory: landing/workers/waitlist
 
   admin:
-    name: Admin
+    name: "Dashboard: code and tests"
     needs: changes
     if: needs.changes.outputs.admin == 'true'
     runs-on: ubuntu-latest
@@ -380,7 +380,7 @@ jobs:
       - run: pnpm build
 
   admin-database:
-    name: Admin database tests
+    name: "Dashboard: database tests"
     needs: changes
     if: needs.changes.outputs.admin == 'true'
     runs-on: ubuntu-latest
@@ -412,7 +412,7 @@ jobs:
       - run: pnpm test:db
 
   admin-secrets:
-    name: Admin secret scan
+    name: "Dashboard: secret scan"
     needs: changes
     if: needs.changes.outputs.admin == 'true'
     runs-on: ubuntu-latest
@@ -452,17 +452,17 @@ jobs:
           }
           # If change detection fails, API and Mobile are skipped; that must
           # not read as a pass, or a PR can merge with nothing tested.
-          check_job "Detect changes" "${{ needs.changes.result }}"
-          check_job "API" "${{ needs.api.result }}"
-          check_job "API Docker image" "${{ needs.api-image.result }}"
-          check_job "API database tests" "${{ needs.api-database.result }}"
-          check_job "Mobile" "${{ needs.mobile.result }}"
-          check_job "Mobile integration tests" "${{ needs.mobile-integration.result }}"
-          check_job "Functions" "${{ needs.functions.result }}"
-          check_job "Landing" "${{ needs.landing.result }}"
-          check_job "Admin" "${{ needs.admin.result }}"
-          check_job "Admin database tests" "${{ needs.admin-database.result }}"
-          check_job "Admin secret scan" "${{ needs.admin-secrets.result }}"
+          check_job "Find what changed" "${{ needs.changes.result }}"
+          check_job "API: code and tests" "${{ needs.api.result }}"
+          check_job "API: Docker image" "${{ needs.api-image.result }}"
+          check_job "API: database tests" "${{ needs.api-database.result }}"
+          check_job "Mobile: code and tests" "${{ needs.mobile.result }}"
+          check_job "Mobile: integration tests" "${{ needs.mobile-integration.result }}"
+          check_job "Photo processing and infra: code and tests" "${{ needs.functions.result }}"
+          check_job "Website: code and tests" "${{ needs.landing.result }}"
+          check_job "Dashboard: code and tests" "${{ needs.admin.result }}"
+          check_job "Dashboard: database tests" "${{ needs.admin-database.result }}"
+          check_job "Dashboard: secret scan" "${{ needs.admin-secrets.result }}"
           if [ "$FAILED" = "1" ]; then
             exit 1
           fi

@@ -1,4 +1,4 @@
-name: PR makeup
+name: "PR: summary"
 
 # Comments on a pull request with a pie of what its changed lines are. It only
 # informs: nothing waits for it, and a failure here never blocks a merge.
@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   comment:
-    name: PR makeup
+    name: Post the comment
     # A pull request from a fork gets a token that can't comment.
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&

@@ -72,7 +72,7 @@ describe("configureServer", () => {
     exit.mockRestore();
   });
 
-  it("keeps idle connections longer than an AWS load balancer (60 s) or Render (75 s) does", () => {
+  it("keeps idle connections longer than Render (75 s) does", () => {
     expect(server.keepAliveTimeout).toBe(KEEP_ALIVE_TIMEOUT_MS);
     expect(KEEP_ALIVE_TIMEOUT_MS).toBeGreaterThan(75_000);
   });
@@ -99,7 +99,7 @@ describe("configureServer", () => {
     expect(events).toEqual(["request answered", "job ended", "database closed"]);
   });
 
-  it("gives up before ECS kills it, and says that work was cut", async () => {
+  it("gives up before Render kills it, and says that work was cut", async () => {
     expect(STOP_DEADLINE_MS).toBeLessThan(30_000);
     const timeout = jest.spyOn(global, "setTimeout");
     const answer = get("/slow");
