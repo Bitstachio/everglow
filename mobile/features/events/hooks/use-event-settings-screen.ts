@@ -45,7 +45,7 @@ export const useEventSettingsScreen = () => {
   const [deleteVisible, setDeleteVisible] = useState(false);
   const deleteEvent = useDeleteEvent(event, { onDeleted: () => setDeleteVisible(false) });
   const isEventDeleted = deleteEvent.isDeleted;
-  const cover = useChangeEventCover(eventId ?? "", Boolean(event?.coverUrl));
+  const cover = useChangeEventCover(eventId ?? "", event?.title ?? "", Boolean(event?.coverUrl));
   const role = event ? memberRole(event) : "viewer";
   const isOrganizer = role === "organizer";
   const isLoading = eventQuery.isLoading;

@@ -113,6 +113,8 @@
       "remove": "Remove the cover",
       "updateFailed": "Couldn’t change the cover",
       "removeFailed": "Couldn’t remove the cover",
+      "updateFailedAway": "Couldn’t change the cover of {{title}}",
+      "removeFailedAway": "Couldn’t remove the cover of {{title}}",
       "rateLimitedTitle": "Too many cover changes"
     },
     "note": "Description",

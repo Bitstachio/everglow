@@ -140,8 +140,9 @@ A request can finish after the person has left the screen. Code after
 `await mutateAsync()` still runs then, so ask `useIsMounted()`
 (`hooks/use-is-mounted.ts`) before an alert or anything that opens, or
 `navigation.isFocused()` before navigating. Callbacks given to `mutate()`
-already stay quiet once the screen is gone. The one alert that does follow the
-person is a failed account deletion: without it they would think it went through.
+already stay quiet once the screen is gone. Two alerts do follow the person,
+because without them they would think it went through: a failed account deletion,
+and a failed change of an event's cover, which names the event.
 
 Form submit feedback lives in form hooks; see [Forms](./forms.md). Screens
 must not call `Alert` directly where ESLint bans it under `features/**/screens/**`.
