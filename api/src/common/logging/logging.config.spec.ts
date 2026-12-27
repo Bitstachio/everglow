@@ -340,6 +340,14 @@ describe("buildLoggerConfig", () => {
     expect(lines[0].err).toMatchObject({ type: "TypeError", message: "one\n\ntwo\n\nthree" });
   });
 
+  it("names the deployment by APP_ENV: staging runs with NODE_ENV=production too", () => {
+    const envOf = (values: Record<string, string>) => buildLoggerConfig(configWith(values)).pinoHttp;
+
+    expect(envOf({ NODE_ENV: "production", APP_ENV: "staging" })).toMatchObject({ base: { env: "staging" } });
+    expect(envOf({ NODE_ENV: "production", APP_ENV: "production" })).toMatchObject({ base: { env: "production" } });
+    expect(envOf({})).toMatchObject({ base: { env: "development" } });
+  });
+
   describe("the request id", () => {
     const upstreamId = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
 
