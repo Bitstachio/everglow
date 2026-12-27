@@ -24,9 +24,9 @@ services:
         value: staging
       - key: PORT
         value: "3000"
-      # Not checked on Render yet. A wrong number breaks the limits per IP address (docs/rate-limiting.md).
+      # Render's own number, not AWS's. A wrong one breaks the limits per IP address (docs/rate-limiting.md).
       - key: TRUST_PROXY
-        value: "1"
+        value: "3"
       - key: AWS_REGION
         value: us-east-1
       - key: AWS_S3_BUCKET
