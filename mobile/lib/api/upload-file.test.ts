@@ -1,5 +1,5 @@
 import { isApiError } from "./errors";
-import { uploadFile } from "./upload-file";
+import { PUT_TIMEOUT_MS, uploadFile } from "./upload-file";
 
 const originalFetch = globalThis.fetch;
 const fetchMock = jest.fn();
@@ -69,4 +69,31 @@ test("reports the storage status when the PUT is refused", async () => {
   expect(isApiError(error)).toBe(true);
   expect(error.message).toBe("Upload to storage failed (403)");
   expect(error.status).toBe(403);
+});
+
+test("gives up on a PUT that never answers, and leaves no timer behind one that does", async () => {
+  jest.useFakeTimers();
+  try {
+    const mint = jest.fn(async () => ({ uploadUrl: "https://upload.example.com/avatar", expiresAt: future() }));
+    const send = () => uploadFile({ uri: "file://avatar.jpg", contentType: "image/jpeg", mint });
+    const file = { blob: async () => new Blob(["x"]) };
+    fetchMock.mockResolvedValueOnce(file).mockResolvedValueOnce({ ok: true });
+    await send();
+    expect(jest.getTimerCount()).toBe(0);
+
+    fetchMock
+      .mockResolvedValueOnce(file)
+      .mockImplementationOnce(
+        (_url, { signal }: { signal: AbortSignal }) =>
+          new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(new Error("aborted")))),
+      );
+    const failed = jest.fn();
+    void send().catch(failed);
+    await jest.advanceTimersByTimeAsync(PUT_TIMEOUT_MS - 1);
+    expect(failed).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1);
+    expect(failed).toHaveBeenCalledTimes(1);
+  } finally {
+    jest.useRealTimers();
+  }
 });

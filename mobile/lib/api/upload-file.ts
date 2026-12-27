@@ -16,6 +16,13 @@ export type UploadFileDeclaration<TContentType extends string = string> = {
   sizeBytes: number;
 };
 
+/**
+ * How long one PUT may take. `fetch` has no limit of its own on either platform,
+ * so a connection that goes quiet would never fail. The largest file, 5 MB, gets
+ * through in time at 350 kbit/s; a cover or avatar is usually far smaller.
+ */
+export const PUT_TIMEOUT_MS = 2 * 60_000;
+
 /** The part of every mint response the upload needs (`api/docs/uploads.md`). */
 export type UploadSlot = {
   uploadUrl: string;
@@ -57,11 +64,14 @@ const putFile = async (blob: Blob, contentType: string, slot: UploadSlot): Promi
   // slice() gives a typed view of the same bytes without copying them.
   const typedBlob = blob.slice(0, blob.size, contentType);
 
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PUT_TIMEOUT_MS);
   const uploadResponse = await fetch(slot.uploadUrl, {
     body: typedBlob,
     headers: { "Content-Type": contentType, ...WRITE_ONCE_HEADERS },
     method: "PUT",
-  });
+    signal: controller.signal,
+  }).finally(() => clearTimeout(timer));
 
   // A retried PUT whose first attempt landed: confirm checks what is stored.
   if (uploadResponse.status === PUT_ALREADY_LANDED_STATUS) return;
