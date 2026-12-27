@@ -21,22 +21,13 @@ export type EventTextSheetProps = {
   control: Control<EditEventTextValues>;
   isDirty: boolean;
   isSubmitting: boolean;
-  /** Server error from the last save. */
-  error?: string;
+  /** Why the last save failed. */
+  saveError?: string;
   onSave: () => void;
 };
 
 /** The event's name or its description, edited in a sheet over settings. */
-export const EventTextSheet = ({
-  testID,
-  visible,
-  onClose,
-  title,
-  control,
-  error,
-  onSave,
-  ...edit
-}: EventTextSheetProps) => (
+export const EventTextSheet = ({ testID, visible, onClose, title, control, onSave, ...edit }: EventTextSheetProps) => (
   <BottomSheet testID={testID} visible={visible} onClose={onClose} kind="task" title={title}>
     <Controller
       control={control}
@@ -48,7 +39,7 @@ export const EventTextSheet = ({
           onChangeText={field.onChange}
           onBlur={field.onBlur}
           onSubmitEditing={onSave}
-          error={fieldState.error?.message ?? error}
+          error={fieldState.error?.message}
           onSave={onSave}
         />
       )}

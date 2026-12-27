@@ -1,6 +1,7 @@
 import { renderWithI18n } from "@/testing/render";
 import { renderInSheet } from "@/testing/render-in-sheet";
-import { screen, userEvent } from "@testing-library/react-native";
+import { act, fireEvent, screen, userEvent } from "@testing-library/react-native";
+import { AccessibilityInfo, Keyboard } from "react-native";
 import { SettingsTextEdit } from "./settings-text-edit";
 
 const onSave = jest.fn();
@@ -126,4 +127,47 @@ test("in a sheet, Save is in the footer, so a long text or the keyboard never hi
 
   await userEvent.setup().press(footer.getByRole("button", { name: "Save" }));
   expect(onSave).toHaveBeenCalledTimes(1);
+});
+
+const failedSheet = () =>
+  renderInSheet(
+    <SettingsTextEdit
+      value="Bring a jacket"
+      onChangeText={onChangeText}
+      accessibilityLabel="Description"
+      saveError="Couldn’t update the description. Try again."
+      saveLabel="Save"
+      onSave={onSave}
+      isDirty
+      isSubmitting={false}
+    />,
+  );
+
+test("why a save failed is above Save in the footer, and is read out", async () => {
+  const say = jest.spyOn(AccessibilityInfo, "announceForAccessibilityWithOptions").mockImplementation(() => {});
+  const { body, footer } = await failedSheet();
+  expect(footer.getByRole("alert")).toHaveTextContent("Couldn’t update the description. Try again.");
+  expect(body.queryByRole("alert")).toBeNull();
+  expect(say).toHaveBeenCalledTimes(1);
+  expect(say).toHaveBeenCalledWith("Couldn’t update the description. Try again.", { queue: true });
+  say.mockRestore();
+});
+
+test("the keyboard closes once after a failed save, only when the text doesn't fit above the message", async () => {
+  const close = jest.spyOn(Keyboard, "dismiss").mockImplementation(() => {});
+  const { body } = await failedSheet();
+  const layout = (height: number) => ({ nativeEvent: { layout: { x: 0, y: 0, width: 332, height } } });
+  const bodyIs = (height: number) =>
+    act(async () => void fireEvent(screen.getByTestId("sheet-body"), "layout", layout(height)));
+  await bodyIs(150);
+  await fireEvent(body.getByLabelText("Description"), "layout", layout(110));
+  expect(close).not.toHaveBeenCalled();
+
+  await bodyIs(22);
+  expect(close).toHaveBeenCalledTimes(1);
+  // The person taps the text while the message is still there: the keyboard stays.
+  await bodyIs(200);
+  await bodyIs(22);
+  expect(close).toHaveBeenCalledTimes(1);
+  close.mockRestore();
 });

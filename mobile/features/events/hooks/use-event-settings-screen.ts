@@ -242,7 +242,7 @@ export const useEventSettingsScreen = () => {
       control: form.control,
       isDirty,
       isSubmitting,
-      error: errors.root?.server?.message,
+      saveError: errors.root?.server?.message,
       onSave: onSubmit,
     };
   };
@@ -315,7 +315,7 @@ export const useEventSettingsScreen = () => {
       ...textSheetProps("description", noteForm),
       testID: "edit-note-sheet",
       title: t("event:settings.editNote.title"),
-      // On a short phone a fifth line would push the count and the error under the footer.
+      // On a short phone a fifth line would push the count under the footer.
       maxLines: windowHeight < 700 ? 4 : 5,
       lineBreaks: true,
       hint: t("event:settings.editNote.hint"),
