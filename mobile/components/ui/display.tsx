@@ -27,6 +27,14 @@ const VARIANT_CLASSES: Record<DisplayVariant, string> = {
   roll: "text-title-roll",
 };
 
+/** How far each title follows the phone's text size: past it, a word such as "account?" breaks in two on a small phone. */
+const VARIANT_LIMITS: Record<DisplayVariant, number> = {
+  event: MaxTextScale.bigName,
+  screen: MaxTextScale.title,
+  slip: MaxTextScale.title,
+  roll: MaxTextScale.title,
+};
+
 /** Names and titles in Funnel Display. Screen titles are headers for assistive tech. */
 export const Display = ({
   children,
@@ -38,6 +46,7 @@ export const Display = ({
 }: DisplayProps) => (
   <Text
     accessibilityRole={variant === "roll" ? undefined : "header"}
+    maxFontSizeMultiplier={VARIANT_LIMITS[variant]}
     className={`font-display ${TONE_CLASSES[tone].title} ${VARIANT_CLASSES[variant]} ${className}`.trim()}
     {...props}
   >
