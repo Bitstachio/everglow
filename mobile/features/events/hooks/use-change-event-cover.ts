@@ -5,8 +5,7 @@ import type { CropRect, PickedImage } from "@/lib/prepare-image";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
-import { useRemoveEventCoverMutation, useSetEventCoverMutation } from "../api/mutations";
-import { prepareCoverImage } from "../lib/cover-image";
+import { useEventCoverChange, useRemoveEventCoverMutation, useSetEventCoverMutation } from "../api/mutations";
 
 /**
  * Set, change or remove an event's cover from event settings. The person
@@ -17,8 +16,7 @@ export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
   const { t } = useTranslation(["event", "common"]);
   const setCoverMutation = useSetEventCoverMutation(eventId);
   const removeCoverMutation = useRemoveEventCoverMutation(eventId);
-  // An upload includes preparing the photo, which takes a moment for a large one.
-  const [busy, setBusy] = useState<"uploading" | "removing" | null>(null);
+  const busy = useEventCoverChange(eventId);
   // The photo being framed in the cover crop.
   const [picked, setPicked] = useState<PickedImage | null>(null);
   const picker = usePickPhoto();
@@ -37,14 +35,13 @@ export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
     );
   };
 
-  const run = async (what: "uploading" | "removing", title: string, action: () => Promise<void>) => {
+  const run = async (title: string, action: () => Promise<void>) => {
     if (inFlight.current) return;
     if (Date.now() < rateLimitedUntil.current) {
       showRateLimited();
       return;
     }
     inFlight.current = true;
-    setBusy(what);
 
     try {
       await action();
@@ -62,7 +59,6 @@ export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
         Alert.alert(title, getErrorMessage(error, t("common:actions.tryAgain")));
       }
     }
-    setBusy(null);
     inFlight.current = false;
   };
 
@@ -81,13 +77,12 @@ export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
   };
 
   const upload = (photo: PickedImage, crop: CropRect) =>
-    run("uploading", t("settings.editCover.updateFailed"), async () => {
-      const image = await prepareCoverImage(photo, crop);
-      await setCoverMutation.mutateAsync(image);
+    run(t("settings.editCover.updateFailed"), async () => {
+      await setCoverMutation.mutateAsync({ photo, crop });
     });
 
   const removeCover = () =>
-    run("removing", t("settings.editCover.removeFailed"), async () => {
+    run(t("settings.editCover.removeFailed"), async () => {
       await removeCoverMutation.mutateAsync();
     });
 

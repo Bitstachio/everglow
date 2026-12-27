@@ -83,6 +83,12 @@ const memberReport = (id: string, reportedUserId: string) => ({
   updatedAt: "2026-11-01T12:00:00.000Z",
 });
 
+const settings = (client: QueryClient) => (
+  <QueryClientProvider client={client}>
+    <EventSettingsScreen />
+  </QueryClientProvider>
+);
+
 const renderScreen = async (
   event = buildEvent(),
   participants = [buildParticipant()],
@@ -97,11 +103,7 @@ const renderScreen = async (
   mockLimits.mockResolvedValue(limits());
   mockListReports.mockResolvedValue({ data: { data: { items: reports, nextCursor: null } } });
   mockUpdate.mockResolvedValue({ data: { data: event } });
-  await render(
-    <QueryClientProvider client={client}>
-      <EventSettingsScreen />
-    </QueryClientProvider>,
-  );
+  await render(settings(client));
   return client;
 };
 
@@ -418,9 +420,29 @@ test("the cover's row says it is being removed, and doesn't look switched off", 
   const buttons = alert.mock.calls[0][2] as { text?: string; onPress?: () => void }[];
   await act(async () => void buttons.find(({ text }) => text === "Remove the cover")?.onPress?.());
 
-  const row = screen.getByLabelText("Cover, Removing");
+  const row = await screen.findByLabelText("Cover, Removing");
   expect(row).toBeEnabled();
   expect(row).toHaveProp("className", expect.not.stringContaining("opacity"));
+  expect(screen.queryByRole("button", { name: /^Cover/ })).not.toBeOnTheScreen();
+
+  await act(async () => finish());
+  expect(await screen.findByRole("button", { name: /^Cover/ })).toBeOnTheScreen();
+});
+
+test("the cover's row still says it is being removed after leaving settings and coming back", async () => {
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  let finish!: () => void;
+  mockRemoveCover.mockReturnValue(new Promise<object>((resolve) => (finish = () => resolve({}))));
+  const client = await renderScreen(
+    buildEvent({ galleryState: "OPEN", coverUrl: "https://cdn.example.com/cover.jpg" }),
+  );
+  await userEvent.setup().press(await screen.findByRole("button", { name: "Cover, Change" }));
+  const buttons = alert.mock.calls[0][2] as { text?: string; onPress?: () => void }[];
+  await act(async () => void buttons.find(({ text }) => text === "Remove the cover")?.onPress?.());
+
+  await screen.unmount();
+  await render(settings(client));
+  expect(await screen.findByLabelText("Cover, Removing")).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: /^Cover/ })).not.toBeOnTheScreen();
 
   await act(async () => finish());
