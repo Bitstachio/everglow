@@ -70,6 +70,8 @@ export const useEventGallery = ({
   const [marked, setMarked] = useState<PhotoResponseDto[] | null>(null);
   const [deleted, setDeleted] = useState<Set<string>>(new Set());
   const [deleteTargets, setDeleteTargets] = useState<PhotoResponseDto[] | null>(null);
+  // The question last answered with Delete: a second quick tap on it does nothing.
+  const confirmedTargets = useRef<PhotoResponseDto[] | null>(null);
   // Selected as well, but someone else's: only a deletion from the selection leaves any behind.
   const [othersStay, setOthersStay] = useState(0);
   const [saveAllPhotos, setSaveAllPhotos] = useState<PhotoResponseDto[] | null>(null);
@@ -358,7 +360,9 @@ export const useEventGallery = ({
    * page closed, the event page says so the next time it shows.
    */
   const confirmDelete = async () => {
-    const targets = deleteTargets?.filter(deletable) ?? [];
+    if (!deleteTargets || confirmedTargets.current === deleteTargets) return;
+    confirmedTargets.current = deleteTargets;
+    const targets = deleteTargets.filter(deletable);
     setDeleteTargets(null);
     if (!targets.length) return;
     const scopeAbort = scopeRef.current;
