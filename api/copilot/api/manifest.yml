@@ -30,10 +30,11 @@ variables:
   # AWS_S3_BUCKET and the Auth0 tenant are set per environment below.
   # Local development stays on api/.env.
 
-# Default Copilot retention is 30; keep longer for moderation/deletion questions.
+# 30 is also Copilot's default. Set here because docs/photo-privacy.md,
+# docs/moderation.md §8 and api/docs/moderation-runbook.md state it: change them together.
 # Alerts: infra/moderation-alerts.tf
 logging:
-  retention: 90
+  retention: 30
 
 # Every name here must exist in an environment before a deploy to it, or the new
 # copy can't start. How to create them: docs/deployment.md, "Secrets".
