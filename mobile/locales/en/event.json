@@ -114,6 +114,13 @@
       "remove": "Remove the cover",
       "updateFailed": "Couldn’t change the cover",
       "removeFailed": "Couldn’t remove the cover",
+      "updateFailedAway": "Couldn’t change the cover of {{title}}",
+      "removeFailedAway": "Couldn’t remove the cover of {{title}}",
+      "updateUnconfirmed": "We couldn’t confirm the cover was changed",
+      "removeUnconfirmed": "We couldn’t confirm the cover was removed",
+      "updateUnconfirmedAway": "We couldn’t confirm the cover of {{title}} was changed",
+      "removeUnconfirmedAway": "We couldn’t confirm the cover of {{title}} was removed",
+      "unconfirmedBody": "Check your connection, then look at the cover again.",
       "rateLimitedTitle": "Too many cover changes"
     },
     "note": "Description",
