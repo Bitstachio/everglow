@@ -4,7 +4,7 @@ import { getErrorMessage, isApiError } from "@/lib/api/errors";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useBlockMutation } from "@/features/moderation/api/mutations";
-import { useUnblockMutation } from "@/features/profile/api/mutations";
+import { useUnblock } from "@/features/profile/hooks/use-unblock";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -37,10 +37,9 @@ export const useEventPeopleScreen = () => {
   const removeParticipantMutation = useRemoveEventParticipantMutation(eventId ?? "");
   const updateAccessMutation = useUpdateParticipantAccessMutation(eventId ?? "");
   const blockMutation = useBlockMutation();
-  const unblockMutation = useUnblockMutation();
+  const unblock = useUnblock();
   const roleSave = useOneAtATime();
   const blocking = useOneAtATime();
-  const unblocking = useOneAtATime();
   const removing = useOneAtATime();
 
   const event = eventQuery.data ?? null;
@@ -169,15 +168,12 @@ export const useEventPeopleScreen = () => {
       setBlockError(null);
       setSheet("block");
     },
-    onUnblockPerson: () => {
-      if (!person || !unblocking.start()) return;
+    onUnblockPerson: async () => {
+      if (!person) return;
       const name = person.name || t("event:people.unknown");
+      // The menu closes first, so someone else can be unblocked before the answer.
       closeSheet();
-      unblockMutation.mutate(person.userId, {
-        onSuccess: () => showNotice(t("report:menu.unblocked", { name })),
-        onError: (error) => Alert.alert(getErrorMessage(error)),
-        onSettled: unblocking.finish,
-      });
+      if (await unblock(person.userId)) showNotice(t("report:menu.unblocked", { name }));
     },
     onRemovePerson: () => {
       if (!person) return;
