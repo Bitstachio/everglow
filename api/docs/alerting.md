@@ -49,7 +49,7 @@ neither line, so a heartbeat rule belongs only in an environment where the job i
 | Orphaned S3 object reconcile | `storage.orphan_reconcile.run_completed`        | daily, 03:00 | `PHOTO_ORPHAN_RECONCILER_ENABLED=true`          |
 | Stale report check           | `report.stale_check.run_completed`              | hourly       | always on                                       |
 | Gallery close                | `event.gallery_close.run_completed`             | hourly       | `GALLERY_CLOSE_ENABLED=true`                    |
-| Gallery open notice          | `event.gallery_open_notify.run_completed`       | every 5 min  | always on (alarm after 30 min)                  |
+| Gallery open notice          | `event.gallery_open_notify.run_completed`       | every 15 min | always on                                       |
 | Gallery closing reminder     | `event.gallery_closing_reminder.run_completed`  | every 15 min | always on                                       |
 | Evidence job                 | `report.evidence_job.run_completed`             | daily, 04:00 | `MODERATION_EVIDENCE_JOB_ENABLED=true`          |
 | Photo hash backfill          | `photo.hash_backfill.run_completed`             | hourly       | `PHOTO_HASH_BACKFILL_ENABLED=true`              |
