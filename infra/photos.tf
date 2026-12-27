@@ -67,6 +67,12 @@ resource "aws_iam_user_policy" "api_s3" {
 resource "aws_iam_user" "hosted_api" {
   for_each = toset(["staging", "production"])
   name     = "everglow-api-${each.key}"
+
+  # IAM keeps an access key's description as a tag on the user. The keys are
+  # made by hand, so what is written there stays.
+  lifecycle {
+    ignore_changes = [tags, tags_all]
+  }
 }
 
 # The same rights as the dev user above, on the environment's own bucket.
