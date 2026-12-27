@@ -5,7 +5,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { NavigationBar } from "expo-navigation-bar";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSafeAreaFrame, useSafeAreaInsets } from "react-native-safe-area-context";
 import { SheetFooterContext } from "./sheet-footer";
 import { useBottomSheetMotion } from "./use-bottom-sheet";
 import { SheetRoomContext } from "./use-sheet-room";
@@ -56,6 +56,7 @@ export const BottomSheetShell = ({
   waitsToSettle = false,
 }: BottomSheetShellProps) => {
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useSafeAreaFrame();
   const reduceMotion = useReduceMotion();
   // Android: fire after the exit animation. iOS: fire from Modal onDismiss once
   // the native modal is gone (opening a picker or another screen too early drops).
@@ -156,6 +157,9 @@ export const BottomSheetShell = ({
         // The sheet already ends with the bottom inset, which the keyboard covers.
         keyboardVerticalOffset={-insets.bottom}
         className="flex-1 justify-end"
+        // Android first lays a modal out without the system bars, and a moment later as tall as the window. The sheet
+        // may only be measured against the second, or it makes room, and keeps a height, that it doesn't need.
+        style={{ minHeight: windowHeight }}
         pointerEvents={visible ? "auto" : "none"}
         accessibilityElementsHidden={!visible}
         importantForAccessibility={visible ? "auto" : "no-hide-descendants"}

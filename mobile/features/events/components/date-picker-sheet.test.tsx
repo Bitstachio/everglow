@@ -24,11 +24,12 @@ const renderSheet = async ({
   setsOnTap = false,
   error,
   noteFor,
-}: { setsOnTap?: boolean; error?: string; noteFor?: (day: Date) => ReactNode } = {}) => {
+  windowHeight = 640,
+}: { setsOnTap?: boolean; error?: string; noteFor?: (day: Date) => ReactNode; windowHeight?: number } = {}) => {
   const onSet = jest.fn();
   const onClose = jest.fn();
   const sheet = (visible: boolean, isSetting = false) => (
-    <SafeAreaProvider initialMetrics={initialMetrics}>
+    <SafeAreaProvider initialMetrics={{ ...initialMetrics, frame: { ...initialMetrics.frame, height: windowHeight } }}>
       <DatePickerSheet
         visible={visible}
         onClose={onClose}
@@ -204,11 +205,9 @@ describe("the sheet opens at the same height, whatever is measured first", () =>
   const AROUND = 160;
   const WHOLE = 554;
 
-  const styleOf = (id: string) =>
-    Object.assign({}, ...[screen.getByTestId(id).props.style].flat(Infinity)) as {
-      height?: number;
-      marginTop?: number;
-    };
+  type Style = { height?: number; minHeight?: number; marginTop?: number };
+  const styleOf = ({ props }: { props: { style?: unknown } }) =>
+    Object.assign({}, ...[props.style].flat(Infinity)) as Style;
   const measure = {
     // Called directly: fireEvent skips a view that takes drags.
     surface: (height: number) =>
@@ -218,13 +217,18 @@ describe("the sheet opens at the same height, whatever is measured first", () =>
     content: (height: number) => fireEvent(screen.getByTestId("sheet-body"), "contentSizeChange", 328, height),
   };
 
-  /** Lays the sheet out as a phone does, at most `max` tall, until nothing changes. Every height it had. */
-  const settle = async (max: number, order: Part[]) => {
+  /** What the sheet may take 90% of: the modal, or the least the sheet asks for when the modal is lower. */
+  const roomIn = (modal: number) =>
+    Math.max(modal, styleOf(screen.getByTestId("sheet-surface").parent!.parent!).minHeight ?? 0);
+
+  /** Lays the sheet out as a phone does until nothing changes, in a modal of these heights in turn. Every height it had. */
+  const settle = async (modals: number[], order: Part[]) => {
     const heights: number[] = [];
     let last: Partial<Record<Part, number>> = {};
     for (let pass = 0; pass < 8; pass++) {
-      const content = WHOLE - AROUND + (styleOf("date-picker-note").marginTop ?? 0);
-      const surface = styleOf("sheet-surface").height ?? Math.min(max, content + AROUND);
+      const max = Math.round(roomIn(modals[Math.min(pass, modals.length - 1)]!) * 0.9);
+      const content = WHOLE - AROUND + (styleOf(screen.getByTestId("date-picker-note")).marginTop ?? 0);
+      const surface = styleOf(screen.getByTestId("sheet-surface")).height ?? Math.min(max, content + AROUND);
       const now = { surface, body: surface - AROUND, content };
       const changed = order.filter((part) => now[part] !== last[part]);
       if (changed.length === 0) return heights;
@@ -234,23 +238,32 @@ describe("the sheet opens at the same height, whatever is measured first", () =>
     }
     throw new Error(`The sheet never comes to rest: ${heights.join(", ")}`);
   };
-  const open = () => renderSheet({ noteFor: () => <Text>Photos kept</Text> });
+  const LOW = 592;
+  const HIGHER = 640;
+  const open = (windowHeight: number) => renderSheet({ noteFor: () => <Text>Photos kept</Text>, windowHeight });
 
   test.each(ORDERS)("on a small screen it stays as tall as it may be: %s, %s, %s", async (...order) => {
-    await open();
-    expect(new Set(await settle(533, order))).toEqual(new Set([533]));
-    expect(styleOf("date-picker-note").marginTop).toBe(-50);
+    await open(LOW);
+    expect(new Set(await settle([LOW], order))).toEqual(new Set([533]));
+    expect(styleOf(screen.getByTestId("date-picker-note")).marginTop).toBe(-50);
   });
 
   test.each(ORDERS)("with room for everything, the note stays in its place: %s, %s, %s", async (...order) => {
-    await open();
-    expect(await settle(700, order)).toEqual([WHOLE]);
-    expect(styleOf("date-picker-note").marginTop).toBe(0);
+    await open(HIGHER);
+    expect(await settle([HIGHER], order)).toEqual([WHOLE]);
+    expect(styleOf(screen.getByTestId("date-picker-note")).marginTop).toBe(0);
+  });
+
+  // Android: the first layout of a modal leaves out the system bars, 48 points here.
+  test.each(ORDERS)("in a modal that is first lower than the window: %s, %s, %s", async (...order) => {
+    await open(HIGHER);
+    expect(await settle([LOW, HIGHER], order)).toEqual([WHOLE]);
+    expect(styleOf(screen.getByTestId("date-picker-note")).marginTop).toBe(0);
   });
 
   test.each(ORDERS)("the same when it is opened again: %s, %s, %s", async (...order) => {
-    const { show } = await open();
-    await settle(533, order);
+    const { show } = await open(LOW);
+    await settle([LOW], order);
     const { onLayout } = screen.getByTestId("sheet-surface").props;
 
     await show(false);
@@ -259,8 +272,8 @@ describe("the sheet opens at the same height, whatever is measured first", () =>
     await act(async () => onLayout({ nativeEvent: { layout: { height: AROUND } } }));
     await show(true);
 
-    expect(new Set(await settle(533, order))).toEqual(new Set([533]));
-    expect(styleOf("date-picker-note").marginTop).toBe(-50);
+    expect(new Set(await settle([LOW], order))).toEqual(new Set([533]));
+    expect(styleOf(screen.getByTestId("date-picker-note")).marginTop).toBe(-50);
   });
 });
 
