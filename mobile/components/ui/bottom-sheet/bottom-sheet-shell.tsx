@@ -2,6 +2,7 @@ import { useReduceMotion } from "@/hooks/use-reduce-motion";
 import i18n from "@/i18n/instance";
 import { colorTokens } from "@/theme/tokens";
 import { LinearGradient } from "expo-linear-gradient";
+import { NavigationBar } from "expo-navigation-bar";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -135,6 +136,7 @@ export const BottomSheetShell = ({
           : undefined
       }
     >
+      {visible ? <NavigationBar style="light" /> : null}
       <KeyboardAvoidingView
         behavior="padding"
         // The sheet already ends with the bottom inset, which the keyboard covers.

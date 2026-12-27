@@ -3,7 +3,7 @@ import { ProfileCard, type ProfileCardField } from "@/components/ui/profile-card
 import { colorTokens } from "@/theme/tokens";
 import { Controller, type UseFormReturn } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import { Text, TextInput, View } from "react-native";
+import { Text, TextInput, useWindowDimensions, View } from "react-native";
 import type { EditUsernameValues, UsernameView } from "../lib/username";
 import { EditUsernameForm } from "./edit-username-form";
 
@@ -90,15 +90,22 @@ export const ProfileCardPanel = ({
 
 type UsernameEditorProps = { form: UseFormReturn<EditUsernameValues>; onLeave: () => void; onSave: () => void };
 
+// Matches the card's h-7 height (24.5pt on a phone, where 1rem = 14) at 1x and grows with system text size.
+const USERNAME_INPUT_HEIGHT = 24.5;
+
 const UsernameEditor = ({ form, onLeave, onSave }: UsernameEditorProps) => {
   const { t } = useTranslation("you");
+  const { fontScale } = useWindowDimensions();
+  const inputHeight = USERNAME_INPUT_HEIGHT * Math.max(1, fontScale);
   return (
     <Controller
       control={form.control}
       name="username"
       render={({ field }) => (
-        <View className="h-7 flex-1 flex-row items-center">
-          <Text className="font-hand text-input-card text-ink-blue">@</Text>
+        <View className="flex-1 flex-row items-center" style={{ height: inputHeight }}>
+          <Text className="font-hand text-input-card text-ink-blue" style={{ includeFontPadding: false }}>
+            @
+          </Text>
           <TextInput
             value={field.value}
             // Ignored while it saves. Turning the field off instead would close the keyboard.
@@ -121,7 +128,8 @@ const UsernameEditor = ({ form, onLeave, onSave }: UsernameEditorProps) => {
             keyboardAppearance="dark"
             selectionColor={colorTokens.pencil}
             cursorColor={colorTokens.pencil}
-            className="h-7 flex-1 p-0 font-hand text-input-card text-ink-blue"
+            className="flex-1 p-0 font-hand text-input-card text-ink-blue"
+            style={{ height: inputHeight, includeFontPadding: false, textAlignVertical: "center" }}
           />
         </View>
       )}

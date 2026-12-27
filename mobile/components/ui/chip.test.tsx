@@ -26,3 +26,11 @@ test("dims while a finger is on it", async () => {
   await render(<Chip label="Filters" onPress={jest.fn()} />);
   expect(screen.getByRole("button", { name: "Filters" })).toHaveProp("className", expect.stringContaining("active:"));
 });
+
+test("uses a minimum height with vertical padding so large system text does not clip", async () => {
+  await render(<Chip label="Filters" onPress={jest.fn()} />);
+  const classes = String(screen.getByRole("button", { name: "Filters" }).props.className ?? "").split(/\s+/);
+  expect(classes).toContain("min-h-11");
+  expect(classes).toContain("py-2");
+  expect(classes).not.toContain("h-11");
+});
