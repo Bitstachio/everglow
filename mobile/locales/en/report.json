@@ -1,19 +1,16 @@
 {
   "top": {
-    "photo": "Report photo {{number}}",
-    "photoNoNumber": "Report this photo",
+    "photo": "Report this photo",
     "person": "Report {{name}}",
     "event": "Report {{title}}"
   },
   "subject": {
-    "photo": "{{number}} · {{name}}",
-    "photoNoName": "Photo {{number}}",
-    "person": "{{name}} · @{{username}}",
+    "person": "@{{username}}",
     "event": "The whole event"
   },
   "ticket": {
     "photo": "What’s wrong with it",
-    "person": "What’s wrong with {{name}}",
+    "person": "What did {{name}} do",
     "event": "What’s wrong with it",
     "anonymous": "Anonymous",
     "everglow": "Goes straight to Everglow",

@@ -64,12 +64,7 @@ const EventSettingsScreen = () => {
             preserveCase
             onPress={screen.onOpenName}
           />
-          <IndexRow
-            label={t("event:settings.cover")}
-            value={screen.coverValue}
-            disabled={screen.isUpdatingCover}
-            onPress={screen.onOpenCover}
-          />
+          <IndexRow label={t("event:settings.cover")} value={screen.coverValue} onPress={screen.onOpenCover} />
           <IndexRow
             label={t("event:settings.note")}
             value={screen.noteValue}
@@ -152,6 +147,7 @@ const EventSettingsScreen = () => {
             options={film.options}
             selected={film.selected}
             onSelect={film.onSelect}
+            disabled={film.isSaving}
             closesAfter={film.closesAfter}
           />
           {film.error ? (

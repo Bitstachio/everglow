@@ -1,7 +1,7 @@
 import { useAuth } from "@/context/auth-context";
 import { useUnsentPhotoCount } from "@/features/events/lib/upload-queue";
 import { useLoadFailure } from "@/hooks/use-load-failure";
-import { getErrorCode, isApiError } from "@/lib/api/errors";
+import { getErrorCode, isApiError, isConnectionError } from "@/lib/api/errors";
 import { messageForApiErrorCode } from "@/lib/api/error-messages";
 import { router } from "expo-router";
 import { useRef, useState } from "react";
@@ -115,15 +115,23 @@ export const useDeleteAccountScreen = () => {
       if (refused) attempt.choice = earlier;
       setStarted(attempt.choice !== null);
       if (code === "ACCOUNT_DELETION_UNAVAILABLE") {
-        Alert.alert(t("delete.unavailableTitle"), messageForApiErrorCode(code));
+        // Its own message says nothing was deleted, which is only sure for a first try.
+        Alert.alert(
+          t("delete.unavailableTitle"),
+          earlier ? t("delete.unavailableAgainBody") : messageForApiErrorCode(code),
+        );
         return;
       }
       if (refused) {
         Alert.alert(t("delete.failedTitle"), messageForApiErrorCode(code));
         return;
       }
-      // A request that never reached the API changed nothing; anything else
-      // may have started the deletion, which Delete my account resumes.
+      // No answer, such as after a timeout: the deletion may be running, or done.
+      if (isConnectionError(error)) {
+        Alert.alert(t("delete.unconfirmedTitle"), t("delete.noAnswerBody"));
+        return;
+      }
+      // The server failed, before it started or part way. Delete my account resumes it.
       Alert.alert(t("delete.failedTitle"), status !== undefined ? t("delete.failedBody") : undefined);
       return;
     }

@@ -190,7 +190,11 @@ test.each([
 test("Password waits while Auth0's page opens", async () => {
   mockScreen.isChangingPassword = true;
   await renderScreen();
-  expect(screen.getByRole("button", { name: "Password, Opening…" })).toBeDisabled();
+  // Nothing to press meanwhile, but it doesn't look switched off.
+  const row = screen.getByLabelText("Password, Opening…");
+  expect(row).toBeEnabled();
+  expect(row).toHaveProp("className", expect.not.stringContaining("opacity"));
+  expect(screen.queryByRole("button", { name: /^Password/ })).not.toBeOnTheScreen();
 });
 
 test("the sign-out slip names the account and says nothing is lost", async () => {

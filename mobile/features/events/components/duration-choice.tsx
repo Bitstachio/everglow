@@ -11,12 +11,20 @@ type DurationChoiceProps = {
   options: number[];
   selected: number | null;
   onSelect: (days: number) => void;
+  disabled?: boolean;
   /** The last day of an event this many days long. */
   closesAfter: (days: number) => Date | null;
 };
 
 /** How long people can add photos, and when the photos go. */
-export const DurationChoice = ({ heading, options, selected, onSelect, closesAfter }: DurationChoiceProps) => {
+export const DurationChoice = ({
+  heading,
+  options,
+  selected,
+  onSelect,
+  disabled = false,
+  closesAfter,
+}: DurationChoiceProps) => {
   const { t } = useTranslation("create");
   return (
     <View>
@@ -30,6 +38,7 @@ export const DurationChoice = ({ heading, options, selected, onSelect, closesAft
               days={days}
               label={t("duration.unit")}
               selected={days === selected}
+              disabled={disabled}
               accessibilityLabel={t("duration.a11y", { count: days, closes: closesAt ? formatDate(closesAt) : "" })}
               onPress={() => onSelect(days)}
             />

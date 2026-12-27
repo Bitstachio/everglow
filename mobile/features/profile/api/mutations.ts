@@ -156,12 +156,17 @@ export const useUnblockMutation = () => {
       return { previous };
     },
     onError: (_error, userId, context) => {
-      // Put back only this person, in their place: another unblock may have gone through since.
-      queryClient.setQueryData<BlockedUserResponseDto[]>(profileKeys.blocks(), (items) =>
-        context?.previous?.filter(
-          (item) => item.userId === userId || items?.some((left) => left.userId === item.userId),
-        ),
-      );
+      // Put back only this person, before whoever came after them: the list may have changed since.
+      const previous = context?.previous ?? [];
+      const place = previous.findIndex((item) => item.userId === userId);
+      if (place < 0) return;
+      const after = new Set(previous.slice(place + 1).map((item) => item.userId));
+      queryClient.setQueryData<BlockedUserResponseDto[]>(profileKeys.blocks(), (items) => {
+        if (!items || items.some((item) => item.userId === userId)) return items;
+        const next = items.findIndex((item) => after.has(item.userId));
+        const at = next < 0 ? items.length : next;
+        return [...items.slice(0, at), previous[place], ...items.slice(at)];
+      });
     },
     onSettled: async () => {
       // Refetch once the last of several quick unblocks settles, so an earlier refetch can't bring a row back.
