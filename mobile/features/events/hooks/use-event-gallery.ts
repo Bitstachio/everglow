@@ -1,10 +1,14 @@
+import { useFocusEffect } from "expo-router";
+import { useReduceMotion } from "@/hooks/use-reduce-motion";
 import { useAccessAlert } from "@/hooks/use-access-alert";
+import { NOTICE_MS } from "@/hooks/use-notice";
 import { onAccountCleared } from "@/lib/account-cleared";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Share from "react-native-share";
+import { messageForApiErrorCode } from "@/lib/api/error-messages";
 import { getErrorMessage } from "@/lib/api/errors";
-import { tick } from "@/lib/haptics";
+import { lift, tick } from "@/lib/haptics";
 import { keepScreenOn } from "@/lib/keep-screen-on";
 import { readAllGalleryPhotos, type SignedPhoto } from "../api/gallery";
 import { useRefreshEventAfterUpload } from "../api/mutations";
@@ -18,7 +22,9 @@ import {
 } from "../api/save-event-photos";
 import { galleryFilterKey, type GalleryFilters } from "../lib/gallery-filters";
 import type { GalleryPhoto } from "../lib/event-page";
+import type { HeldTile } from "../lib/hold-preview";
 import { without } from "../lib/photo-deletes";
+import { canDeletePhoto, type PhotoRights } from "../lib/photo-options";
 import type { PhotoResponseDto } from "../types";
 
 type Props = {
@@ -65,10 +71,17 @@ export const useEventGallery = ({
   const refusedWhileAway = useRefusedWhileAway(eventId);
   const refreshEvent = useRefreshEventAfterUpload();
   const [openId, setOpenId] = useState<string | null>(null);
+  // The photo held in the grid, and the tile it was lifted from.
+  const [held, setHeld] = useState<{ id: string; tile: HeldTile } | null>(null);
   // The photos marked, or null while none are being marked.
   const [marked, setMarked] = useState<PhotoResponseDto[] | null>(null);
   const [deleted, setDeleted] = useState<Set<string>>(new Set());
   const [deleteTargets, setDeleteTargets] = useState<PhotoResponseDto[] | null>(null);
+  // The question last answered with Delete: a second quick tap on it does nothing.
+  const confirmedTargets = useRef<PhotoResponseDto[] | null>(null);
+  const refusedAt = useRef(0);
+  // Selected as well, but someone else's: only a deletion from the selection leaves any behind.
+  const [othersStay, setOthersStay] = useState(0);
   const [saveAllPhotos, setSaveAllPhotos] = useState<PhotoResponseDto[] | null>(null);
   const [includeMine, setIncludeMine] = useState(false);
   // What the last save of several frames didn't save, for "Retry N unsaved".
@@ -88,6 +101,7 @@ export const useEventGallery = ({
   if (stateScope !== scope) {
     setStateScope(scope);
     setOpenId(null);
+    setHeld(null);
     setMarked(null);
     setDeleted(new Set());
     setDeleteTargets(null);
@@ -122,10 +136,25 @@ export const useEventGallery = ({
   // The grid's tiles render again only when what they're given changes.
   const visibleFrames = useMemo(() => frames.filter((frame) => !deleted.has(frame.photo.id)), [frames, deleted]);
   const openFrame = (enabled && visibleFrames.find((frame) => frame.photo.id === openId)) || null;
+  const visibleId = openFrame?.photo.id ?? null;
+  const [previousVisibleId, setPreviousVisibleId] = useState(visibleId);
+  if (previousVisibleId !== visibleId) {
+    setPreviousVisibleId(visibleId);
+    if (previousVisibleId === openId && !openFrame) setOpenId(null);
+  }
+  const heldFrame = (enabled && visibleFrames.find((frame) => frame.photo.id === held?.id)) || null;
+  // Its photo left the page: the preview doesn't come back with it.
+  if (held && !heldFrame) setHeld(null);
+  // Another screen in front, as from a notification, ends the preview and what was chosen in it.
+  useFocusEffect(useCallback(() => () => setHeld(null), []));
   const selectedPhotos = enabled && marked ? marked.filter((photo) => !deleted.has(photo.id)) : [];
   const selectedIds = new Set(selectedPhotos.map((photo) => photo.id));
-  const deletable = (photo: PhotoResponseDto) =>
-    canDelete && (canDeleteOthers || (!!userId && photo.addedById === userId));
+  // The same object until one of them changes: every tile is given it.
+  const rights = useMemo<PhotoRights>(
+    () => ({ userId, canDelete, canDeleteOthers }),
+    [userId, canDelete, canDeleteOthers],
+  );
+  const deletable = (photo: PhotoResponseDto) => canDeletePhoto(photo, rights);
   const selectedDeletable = selectedPhotos.filter(deletable);
   // One that is still marked can be saved again from there.
   const shownUnsaved = enabled ? unsaved.filter((id) => !deleted.has(id) && !selectedIds.has(id)) : [];
@@ -189,6 +218,15 @@ export const useEventGallery = ({
       },
     };
   };
+
+  /**
+   * Shows a photo in the viewer. A question about deleting another one ends
+   * with it: the photo behind that question is always the one it deletes.
+   */
+  const showPhoto = useCallback((id: string) => {
+    setOpenId(id);
+    setDeleteTargets((asked) => (asked?.every((photo) => photo.id === id) ? asked : null));
+  }, []);
 
   /** Starts a job unless another is under way, and ends it however it goes. */
   const run = (kind: Busy, work: (task: Task) => Promise<void>, onFailure: (error: unknown, task: Task) => void) => {
@@ -345,9 +383,16 @@ export const useEventGallery = ({
    * page closed, the event page says so the next time it shows.
    */
   const confirmDelete = async () => {
-    const targets = deleteTargets?.filter(deletable) ?? [];
+    if (!deleteTargets || confirmedTargets.current === deleteTargets) return;
+    confirmedTargets.current = deleteTargets;
+    const targets = deleteTargets.filter(deletable);
     setDeleteTargets(null);
-    if (!targets.length) return;
+    if (!targets.length) {
+      // Allowed when it was asked, and not any more: someone changed their role, or the event went on hold.
+      const why = messageForApiErrorCode(canDelete ? "ORGANIZER_ONLY" : "EVENT_UNDER_REVIEW");
+      if (deleteTargets?.length && why) showNotice(why);
+      return;
+    }
     const scopeAbort = scopeRef.current;
     const wereMarked = marked !== null;
     unmark(targets.map((photo) => photo.id));
@@ -367,11 +412,13 @@ export const useEventGallery = ({
     // Not under another filter: the photos may not be on the page there.
     if (refused.length && wereMarked && scopeRef.current === scopeAbort)
       setMarked((previous) => [...without(previous ?? [], refused), ...refused]);
-    showNotice(
-      refused.length
-        ? t("gallery.deleteFailed", { count: refused.length })
-        : t("gallery.deleted", { count: targets.length }),
-    );
+    // The message about a photo that couldn't go isn't replaced by one about a photo that did.
+    if (refused.length) {
+      refusedAt.current = Date.now();
+      showNotice(t("gallery.deleteFailed", { count: refused.length }));
+    } else if (Date.now() - refusedAt.current >= NOTICE_MS) {
+      showNotice(t("gallery.deleted", { count: targets.length }));
+    }
   };
 
   const onRetryFrame = async () => {
@@ -384,10 +431,11 @@ export const useEventGallery = ({
 
   // Read when a tile is tapped, so a change of state never hands every tile a new handler.
   const selecting = marked !== null;
-  const live = useRef({ selecting, locked: true });
+  const reduceMotion = useReduceMotion();
+  const live = useRef({ selecting, locked: true, reduceMotion });
   useLayoutEffect(() => {
-    live.current = { selecting, locked: !enabled || busy !== null };
-  }, [selecting, enabled, busy]);
+    live.current = { selecting, locked: !enabled || busy !== null, reduceMotion };
+  }, [selecting, enabled, busy, reduceMotion]);
   const toggle = useCallback((frame: GalleryPhoto) => {
     if (live.current.locked) return;
     tick();
@@ -400,7 +448,21 @@ export const useEventGallery = ({
   const onOpenFrame = useCallback(
     (frame: GalleryPhoto) => {
       if (live.current.selecting) toggle(frame);
-      else setOpenId(frame.photo.id);
+      else showPhoto(frame.photo.id);
+    },
+    [toggle, showPhoto],
+  );
+  const givesWay = useCallback(() => {
+    const { selecting, locked, reduceMotion } = live.current;
+    return !selecting && !locked && !reduceMotion;
+  }, []);
+  const onHoldFrame = useCallback(
+    (frame: GalleryPhoto, tile: HeldTile) => {
+      if (live.current.selecting) toggle(frame);
+      else if (!live.current.locked) {
+        lift();
+        setHeld({ id: frame.photo.id, tile });
+      }
     },
     [toggle],
   );
@@ -422,15 +484,21 @@ export const useEventGallery = ({
     saveCount: saveCandidates.length,
     ownPhotoCount: saveAllPhotos?.filter((photo) => photo.addedById === userId).length ?? 0,
     deleteTargets: enabled ? deleteTargets : null,
-    openFrameIsDeletable: !!openFrame && deletable(openFrame.photo),
+    othersStay,
     onOpenFrame,
     onCloseFrame: () => {
       setOpenId(null);
       setDeleteTargets(null);
     },
-    onMoveFrame: setOpenId as (id: string) => void,
+    onMoveFrame: showPhoto,
     onRetryFrame,
     onSelectFrame: toggle,
+    rights,
+    /** The photo previewed over the grid, until it is closed or gone. */
+    held: held && heldFrame ? { frame: heldFrame, tile: held.tile } : null,
+    givesWay,
+    onHoldFrame,
+    onCloseHeld: () => setHeld(null),
     /** Selection with nothing selected yet: from Select, or to free up space. */
     onStartSelection: () => {
       if (enabled && !busy) setMarked((previous) => previous ?? []);
@@ -451,9 +519,7 @@ export const useEventGallery = ({
       pendingSave.current = null;
       if (ids) save(ids, "batch");
     },
-    onSaveFrame: () => {
-      if (openFrame) save([openFrame.photo.id], "frame");
-    },
+    onSaveFrame: (frame: GalleryPhoto) => save([frame.photo.id], "frame"),
     onSaveSelection: () =>
       save(
         selectedPhotos.map((photo) => photo.id),
@@ -469,14 +535,18 @@ export const useEventGallery = ({
     onStopExport: () => {
       if (busy === "save" || busy === "share") job.current?.abort();
     },
-    onShareFrame: () => {
-      if (openFrame) share([openFrame.photo.id]);
-    },
+    onShareFrame: (frame: GalleryPhoto) => share([frame.photo.id]),
     onShareSelection: () => share(selectedPhotos.map((photo) => photo.id)),
-    onDeleteFrame: () => {
-      if (openFrame && deletable(openFrame.photo)) setDeleteTargets([openFrame.photo]);
+    onDeleteFrame: (frame: GalleryPhoto) => {
+      if (!deletable(frame.photo)) return;
+      setOpenId((open) => (open === frame.photo.id ? open : null));
+      setDeleteTargets([frame.photo]);
+      setOthersStay(0);
     },
-    onDeleteSelection: () => setDeleteTargets(selectedDeletable),
+    onDeleteSelection: () => {
+      setOthersStay(selectedPhotos.length - selectedDeletable.length);
+      setDeleteTargets(selectedDeletable);
+    },
     onCancelDelete: () => setDeleteTargets(null),
     onConfirmDelete: () => void confirmDelete(),
   };

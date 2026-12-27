@@ -17,6 +17,7 @@ import { InviteCard } from "@/components/ui/invite-card";
 import { ChecklistCard } from "@/components/ui/checklist-card";
 import { OptionRow } from "@/components/ui/option-row";
 import { PencilNote } from "@/components/ui/pencil-note";
+import { PersonActionRow } from "@/components/ui/person-action-row";
 import { PersonRow } from "@/components/ui/person-row";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
@@ -150,8 +151,8 @@ const DesignKitScreen = () => {
             <IconButton shape="box" accessibilityLabel="Select">
               <AppIcon icon={CheckCircle} size="xs" color={text} />
             </IconButton>
-            <FilterButton iconOnly label="On" accessibilityLabel="Filter" onPress={() => {}} />
-            <FilterButton iconOnly active label="On" accessibilityLabel="Filter" onPress={() => {}} />
+            <FilterButton label="On" accessibilityLabel="Filter" onPress={() => {}} />
+            <FilterButton active label="On" accessibilityLabel="Filter" onPress={() => {}} />
           </View>
         </Section>
 
@@ -183,18 +184,10 @@ const DesignKitScreen = () => {
             ))}
           </View>
           <View className="flex-row gap-2">
-            {(
-              [
-                [3, "Weekend"],
-                [7, "A week"],
-                [14, "Two weeks"],
-                [30, "A month"],
-              ] as const
-            ).map(([days, name]) => (
+            {[3, 7, 14, 30].map((days) => (
               <DurationOption
                 key={days}
                 days={days}
-                name={name}
                 label="days"
                 selected={days === 7}
                 accessibilityLabel={`${days} days`}
@@ -274,6 +267,15 @@ const DesignKitScreen = () => {
               gone
               avatar={<Avatar userId="dan" name="Dan Ruiz" uri={null} />}
             />
+            <PersonActionRow
+              avatar={<Avatar userId="dan" name="Dan Ruiz" uri={null} />}
+              name="Dan Ruiz"
+              detail={<EdgePrint uppercase={false}>@dan.ruiz</EdgePrint>}
+              actionLabel="Let back in"
+              actionA11y="Let Dan Ruiz back in"
+              onAction={() => undefined}
+              wraps
+            />
           </View>
           <View accessibilityRole="radiogroup">
             <OptionRow title="Keep her photos" description="Everyone keeps them until the event closes." selected />
@@ -287,10 +289,13 @@ const DesignKitScreen = () => {
               edge="Photo 144 · by Leila"
               title="Delete it for everyone?"
               body="Leila and everyone in the event stop seeing it. This can’t be undone."
-            >
-              <Button title="Delete photo 144" variant="danger" />
-              <Button title="Keep it" variant="secondary" />
-            </DialogCard>
+              actions={
+                <>
+                  <Button title="Delete photo 144" variant="danger" />
+                  <Button title="Keep it" variant="secondary" />
+                </>
+              }
+            />
           </View>
         </Section>
 

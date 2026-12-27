@@ -1,5 +1,7 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import { renderWithI18n } from "@/testing/render";
 import { act, fireEvent, screen } from "@testing-library/react-native";
+import { Dimensions } from "react-native";
 import { buildEvent } from "../testing/fixtures";
 import { addToQueue, clearUploadQueues, removeFromQueue, retryQueue, type UploadItem } from "../lib/upload-queue";
 import { EventCard } from "./event-card";
@@ -162,6 +164,29 @@ test("says when the list was loaded in place of the timing, offline", async () =
   expect(screen.queryByText("5h 42m left")).not.toBeOnTheScreen();
 });
 
+test("gives a long name a second line", async () => {
+  await renderWithI18n(<EventCard event={buildEvent({ title: "Sofia & Jonas’ wedding weekend" })} now={NOW} />);
+  expect(screen.getByText("Sofia & Jonas’ wedding weekend")).toHaveProp("numberOfLines", 2);
+});
+
+describe("a long word beside the badge", () => {
+  const usual = Dimensions.get("window");
+  afterEach(() => act(async () => Dimensions.set({ window: usual })));
+
+  test.each([
+    { width: 360, fontScale: 1, above: false },
+    { width: 390, fontScale: 1, above: false },
+    { width: 360, fontScale: 1.12, above: true },
+    { width: 390, fontScale: 1.35, above: true },
+    { width: 360, fontScale: 2, above: true },
+  ])("at $width and text $fontScale the badge is above the name: $above", async ({ width, fontScale, above }) => {
+    await act(async () => Dimensions.set({ window: { ...usual, width, fontScale } }));
+    await renderWithI18n(<EventCard event={buildEvent({ title: "Neighbourhood barbecue" })} now={NOW} />);
+    const row = screen.getByText("Neighbourhood barbecue").parent;
+    expect(row).toHaveProp("className", expect.stringContaining(above ? "flex-col-reverse" : "flex-row"));
+  });
+});
+
 test("leaves the description to the event's page", async () => {
   const event = buildEvent({ description: "An afternoon with friends" });
 
@@ -255,4 +280,11 @@ describe("photos picked for the event that aren't in it", () => {
     await renderWithI18n(<EventCard event={{ ...event, galleryState: "CLOSED" }} now={NOW} />);
     expect(screen.queryByText(/not uploaded/)).not.toBeOnTheScreen();
   });
+});
+
+test("the name and the status share a line, so both stop growing with the phone's text size", async () => {
+  await renderWithI18n(<EventCard event={buildEvent({ title: "Weekend" })} now={NOW} />);
+
+  expect(screen.getByText("Weekend")).toHaveProp("maxFontSizeMultiplier", MaxTextScale.bar);
+  expect(screen.getByText("Open")).toHaveProp("maxFontSizeMultiplier", MaxTextScale.bar);
 });

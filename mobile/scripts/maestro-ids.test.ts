@@ -1,0 +1,19 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+
+const MOBILE = path.resolve(__dirname, "..");
+const filesIn = (folder: string, keep: RegExp) =>
+  readdirSync(path.join(MOBILE, folder), { recursive: true, encoding: "utf8" })
+    .filter((file) => keep.test(file) && !file.includes(".test."))
+    .map((file) => readFileSync(path.join(MOBILE, folder, file), "utf8"));
+
+// The flows only run at night, on a Mac. A `testID` renamed or removed in the app fails here first.
+test("every id the Maestro flows use is a testID in the app", () => {
+  const flows = ["flows", "helpers"].flatMap((folder) => filesIn(`.maestro/${folder}`, /\.yaml$/)).join("\n");
+  const app = ["app", "components", "features"].flatMap((folder) => filesIn(folder, /\.tsx?$/)).join("\n");
+  const ids = [...flows.matchAll(/^\s*id: "([^"]+)"/gm)].flatMap(([, id]) => id.split("|"));
+  const testIds = new Set([...app.matchAll(/\btestID(?:=|: )"([^"]+)"/g)].map(([, id]) => id));
+
+  expect(ids.length).toBeGreaterThan(0);
+  expect([...new Set(ids)].filter((id) => !testIds.has(id))).toEqual([]);
+});

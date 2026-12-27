@@ -1,3 +1,4 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import { savePendingInvite } from "@/lib/pending-invite";
 import "@/testing/photo-cropper-mock";
 import { renderWithI18n } from "@/testing/render";
@@ -123,6 +124,13 @@ test("says how to allow the camera when it was refused", async () => {
       expect.any(Array),
     ),
   );
+});
+
+test("large text stops growing before Skip covers the step", async () => {
+  await renderStep();
+  for (const words of ["Step 2 of 2", "Skip"]) {
+    expect(screen.getByText(words)).toHaveProp("maxFontSizeMultiplier", MaxTextScale.bar);
+  }
 });
 
 test("Skip goes straight to Home", async () => {

@@ -78,7 +78,8 @@
     "edge": "{{range}}",
     "edgeCut": "{{range}} · ended early",
     "edgeNeverOpened": "Set for {{date}} · never opened",
-    "whoWasThere": "Who was there"
+    "whoWasThere": "Who was there",
+    "photosRemoved": "Photos are removed when an event closes."
   },
   "notice": {
     "reviewEdge": "Under review",
@@ -106,11 +107,20 @@
     "cover": "Cover",
     "coverChange": "Change",
     "coverAdd": "Add",
+    "coverUploading": "Uploading",
+    "coverRemoving": "Removing",
     "editCover": {
       "menuTitle": "Cover",
       "remove": "Remove the cover",
       "updateFailed": "Couldn’t change the cover",
       "removeFailed": "Couldn’t remove the cover",
+      "updateFailedAway": "Couldn’t change the cover of {{title}}",
+      "removeFailedAway": "Couldn’t remove the cover of {{title}}",
+      "updateUnconfirmed": "We couldn’t confirm the cover was changed",
+      "removeUnconfirmed": "We couldn’t confirm the cover was removed",
+      "updateUnconfirmedAway": "We couldn’t confirm the cover of {{title}} was changed",
+      "removeUnconfirmedAway": "We couldn’t confirm the cover of {{title}} was removed",
+      "unconfirmedBody": "Check your connection, then look at the cover again.",
       "rateLimitedTitle": "Too many cover changes"
     },
     "note": "Description",
@@ -142,11 +152,13 @@
       "edge_one": "Closed {{date}} · {{count}} person",
       "edge_other": "Closed {{date}} · {{count}} people",
       "title": "Delete the event?",
-      "body_one": "The name, dates and people go too. The photos were already removed when it closed.",
-      "body_other": "The name, dates and people go too, for all {{count}} people. The photos were already removed when it closed.",
-      "bodyNeverOpened_one": "The name, dates and people go too.",
-      "bodyNeverOpened_other": "The name, dates and people go too, for all {{count}} people.",
-      "confirm": "Delete {{title}}",
+      "body_one": "The event disappears. Its photos were already removed when it closed.",
+      "body_other": "The event disappears for all {{count}} people. Its photos were already removed when it closed.",
+      "bodyPhotosLeft_one": "The event disappears, and its photos are removed.",
+      "bodyPhotosLeft_other": "The event disappears for all {{count}} people, and its photos are removed.",
+      "bodyNeverOpened_one": "The event disappears.",
+      "bodyNeverOpened_other": "The event disappears for all {{count}} people.",
+      "confirm": "Delete the event",
       "cancel": "Keep it",
       "failed": "Couldn’t delete the event. Try again."
     },
@@ -161,7 +173,6 @@
     },
     "editNote": {
       "title": "Description",
-      "label": "A line for guests · optional",
       "placeholder": "Bring a jacket, we’re on the roof",
       "a11y": "Description, optional",
       "hint": "Leave it blank to remove it.",
@@ -169,7 +180,6 @@
       "failed": "Couldn’t update the description. Try again."
     },
     "editWhen": {
-      "edge": "When it happens",
       "move": "Move to {{day}}",
       "opensNow": "It opens right away. The date and duration can’t change after that.",
       "people_one": "{{count}} person will see the new date.",
@@ -178,9 +188,7 @@
     },
     "editDuration": {
       "heading": "Duration",
-      "unit": "days",
-      "failed": "Couldn’t change the duration. Try again.",
-      "removed": "Photos kept until <value>{{closes}}</value>"
+      "failed": "Couldn’t change the duration. Try again."
     }
   },
   "leave": {
@@ -227,7 +235,11 @@
     "confirm_other": "End and remove {{count}} photos",
     "confirmNone": "End now",
     "cancel": "Keep open",
-    "failed": "Couldn’t end event. Try again."
+    "failed": "Couldn’t end event. Try again.",
+    "failedAway": "Couldn’t end {{title}}",
+    "unconfirmed": "We couldn’t confirm the event ended. Check your connection.",
+    "unconfirmedAway": "We couldn’t confirm {{title}} ended",
+    "unconfirmedBody": "Check your connection, then open the event."
   },
   "people": {
     "title": "People",
@@ -238,7 +250,19 @@
     "loadFailed": "Couldn’t open People",
     "you": "{{name}} (you)",
     "youMark": "you",
-    "unknown": "Someone"
+    "unknown": "Someone",
+    "removed": {
+      "title": "Removed",
+      "body": "Let someone back in, then send them an invite.",
+      "letBackIn": "Let back in",
+      "letBackInA11y": "Let {{name}} back in",
+      "done": "{{name}} can join again. Send them an invite.",
+      "doneFull": "{{name}} can join again once there’s room.",
+      "doneBlocked": "{{name}} can join again once you unblock them.",
+      "failedTitle": "Couldn’t let {{name}} back in",
+      "failed": "Couldn’t let {{name}} back in. Try again.",
+      "tooMany": "Too many at once. {{tryAgainIn}}"
+    }
   },
   "role": {
     "edge": "{{name}} · @{{username}}",
@@ -251,8 +275,12 @@
   "remove": {
     "edge": "Remove {{name}}",
     "title": "Remove {{name}}?",
-    "body": "They leave the event now. Only an organizer can let them back in.",
-    "bodyReported": "They leave the event now, and the reported photo is removed. Only an organizer can let them back in.",
+    "body": "They leave the event now. Organizers can let them back in from People.",
+    "bodyClosed": "They leave the event now. It has closed, so they can’t join again.",
+    "bodyOnHold": "They leave the event now.",
+    "bodyReported": "They leave the event now, and the reported photo is removed. Organizers can let them back in from People.",
+    "bodyReportedClosed": "They leave the event now, and the reported photo is removed. The event has closed, so they can’t join again.",
+    "bodyReportedOnHold": "They leave the event now, and the reported photo is removed.",
     "photos_one": "What about their photo?",
     "photos_other": "What about their {{count}} photos?",
     "otherPhotos_one": "What about their other photo?",
@@ -316,7 +344,7 @@
       "offline": "{{count}} didn’t take · offline",
       "waitingOffline": "{{count}} waiting · offline",
       "didntTake": "{{count}} didn’t take",
-      "noRoom": "{{count}} didn’t fit · the event is full",
+      "noRoom": "{{count}} didn’t fit · event full",
       "closed": "{{count}} didn’t make it · event closed",
       "cantAdd": "{{count}} can’t be added"
     },
@@ -380,8 +408,8 @@
     "edge": "Closed {{when}}",
     "title_one": "{{count}} photo didn’t make it.",
     "title_other": "{{count}} photos didn’t make it.",
-    "body_one": "The event closed while they were sending. The other one got in before it did.",
-    "body_other": "The event closed while they were sending. The other {{count}} got in before it did.",
+    "body_one": "The event closed while it was sending.",
+    "body_other": "The event closed while they were sending.",
     "bodyNone_one": "The event closed before it was sent.",
     "bodyNone_other": "The event closed before they were sent.",
     "ok": "Ok"
@@ -442,6 +470,8 @@
     "deleteTitle_other": "Delete {{count}} photos for everyone?",
     "deleteBody_one": "Only this photo is removed. Everyone in the event stops seeing it. This can’t be undone.",
     "deleteBody_other": "Only these photos are removed. Everyone in the event stops seeing them. This can’t be undone.",
+    "deleteOthersStay_one": "You can only delete your own. The other one stays.",
+    "deleteOthersStay_other": "You can only delete your own. The other {{count}} stay.",
     "deleted_one": "Photo deleted.",
     "deleted_other": "{{count}} photos deleted.",
     "deleteFailed_one": "One photo couldn’t be deleted. Try again.",
@@ -459,7 +489,7 @@
     "select": "Select",
     "selectPhotos": "Select photos",
     "deselect": "Deselect",
-    "selectHint": "Use actions to select it.",
+    "optionsHint": "Use actions to save, share or select it.",
     "saveTitle_one": "Save this photo?",
     "saveTitle_other": "Save {{count}} photos?"
   }

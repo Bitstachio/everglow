@@ -1,13 +1,19 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import "../testing/native-mocks";
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, userEvent, waitFor, within } from "@testing-library/react-native";
+import { act, render, renderHook, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 // eslint-disable-next-line no-restricted-imports
-import { Alert } from "react-native";
+import { Alert, Dimensions } from "react-native";
+import type { PropsWithChildren } from "react";
+// The upload New event starts, still running once settings are open.
+// eslint-disable-next-line no-restricted-imports
+import { useSetNewEventCoverMutation } from "../api/mutations";
 import EventSettingsScreen from "./event-settings-screen";
 import { calendarDateString } from "../lib/new-event";
 import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
 import { pressTwice } from "@/testing/press-twice";
+import { settleSheet } from "@/testing/settle-sheet";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
 import { formatDate } from "@/lib/format-date";
 
@@ -15,6 +21,8 @@ const mockFindOne = jest.fn();
 const mockGetParticipants = jest.fn();
 const mockUpdate = jest.fn();
 const mockRemove = jest.fn();
+const mockRemoveCover = jest.fn();
+const mockCreateCoverUploadUrl = jest.fn();
 const mockDismissAll = jest.fn();
 const mockReplace = jest.fn();
 const mockLimits = jest.fn();
@@ -32,6 +40,8 @@ jest.mock("@/lib/api/generated", () => ({
   eventsControllerFindOne: (...args: unknown[]) => mockFindOne(...args),
   eventsControllerGetParticipants: (...args: unknown[]) => mockGetParticipants(...args),
   eventsControllerUpdate: (...args: unknown[]) => mockUpdate(...args),
+  eventsControllerRemoveCover: (...args: unknown[]) => mockRemoveCover(...args),
+  eventsControllerCreateCoverUploadUrl: (...args: unknown[]) => mockCreateCoverUploadUrl(...args),
   eventsControllerRemove: (...args: unknown[]) => mockRemove(...args),
   usersControllerGetMyLimits: (...args: unknown[]) => mockLimits(...args),
   reportsControllerListReports: (...args: unknown[]) => mockListReports(...args),
@@ -43,6 +53,9 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: () => ({ id: mockEventId }),
   useNavigation: () => ({ isFocused: () => mockInFront }),
   useFocusEffect: jest.fn(),
+}));
+jest.mock("@/lib/api/upload-file", () => ({
+  uploadFile: ({ mint }: { mint: (file: unknown) => Promise<unknown> }) => mint({}),
 }));
 jest.mock("@/hooks/use-reduce-motion", () => ({ useReduceMotion: () => true }));
 
@@ -79,6 +92,12 @@ const memberReport = (id: string, reportedUserId: string) => ({
   updatedAt: "2026-11-01T12:00:00.000Z",
 });
 
+const settings = (client: QueryClient) => (
+  <QueryClientProvider client={client}>
+    <EventSettingsScreen />
+  </QueryClientProvider>
+);
+
 const renderScreen = async (
   event = buildEvent(),
   participants = [buildParticipant()],
@@ -93,11 +112,7 @@ const renderScreen = async (
   mockLimits.mockResolvedValue(limits());
   mockListReports.mockResolvedValue({ data: { data: { items: reports, nextCursor: null } } });
   mockUpdate.mockResolvedValue({ data: { data: event } });
-  await render(
-    <QueryClientProvider client={client}>
-      <EventSettingsScreen />
-    </QueryClientProvider>,
-  );
+  await render(settings(client));
   return client;
 };
 
@@ -181,8 +196,10 @@ test("settings that can't reach Everglow say you're offline, and Back leaves", a
 });
 
 test("settings open on the event alone, without loading its people", async () => {
-  await renderScreen(buildEvent({ galleryState: "UPCOMING", date: "2026-11-07" }));
+  const event = buildEvent({ galleryState: "UPCOMING", date: "2026-11-07" });
+  await renderScreen(event);
   expect(await screen.findByRole("button", { name: `When, ${formatDate("2026-11-07")}` })).toBeOnTheScreen();
+  expect(screen.getByRole("header", { name: event.title })).toHaveProp("maxFontSizeMultiplier", MaxTextScale.bigName);
   expect(mockGetParticipants).not.toHaveBeenCalled();
 });
 
@@ -235,6 +252,12 @@ test("open: date and film are locked and explain why", async () => {
   expect(screen.getByLabelText(`When, ${formatDate(event.date)} · locked`)).toBeOnTheScreen();
   expect(screen.getByLabelText("Duration, 30 days · locked")).toBeOnTheScreen();
   expect(screen.getByText(/locked once the event opens/)).toBeOnTheScreen();
+  // Right under the rows it explains, before the ways to end or delete the event.
+  const page = JSON.stringify(screen.toJSON());
+  expect(page.indexOf("locked once the event opens")).toBeGreaterThan(page.indexOf('"Invites'));
+  expect(page.indexOf("locked once the event opens")).toBeLessThan(page.indexOf('"End event now'));
+  // Delete has to wait until it closes.
+  expect(screen.getByText("Delete the event")).toHaveProp("className", expect.stringContaining("text-edge"));
 });
 
 test("name opens in a sheet over settings and saves there", async () => {
@@ -246,6 +269,9 @@ test("name opens in a sheet over settings and saves there", async () => {
   await user.press(await screen.findByRole("button", { name: "Name, Weekend meetup" }));
   const field = await screen.findByLabelText("Event name");
   expect(field).toHaveDisplayValue("Weekend meetup");
+  // A long name wraps, but stays one line of text: Return saves it.
+  expect(field).toHaveProp("multiline", true);
+  expect(field).toHaveProp("submitBehavior", "submit");
   expect(screen.getByText("Event settings", { includeHiddenElements: true })).toBeOnTheScreen();
   expect(mockNavigate).not.toHaveBeenCalled();
 
@@ -271,6 +297,68 @@ test("a blank name stays in the sheet and says why", async () => {
 
   expect(await screen.findByText("Give the event a name")).toBeOnTheScreen();
   expect(mockUpdate).not.toHaveBeenCalled();
+
+  await user.paste(screen.getByLabelText("Event name"), "Weekend picnic");
+  await user.press(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
+});
+
+test("a second Return while the name is being saved doesn't open the field again", async () => {
+  await renderScreen(buildEvent({ galleryState: "UPCOMING" }));
+  const saving = deferred<unknown>();
+  mockUpdate.mockReturnValue(saving.promise);
+  const user = userEvent.setup();
+
+  await user.press(await screen.findByRole("button", { name: "Name, Weekend meetup" }));
+  const field = await screen.findByLabelText("Event name");
+  await user.paste(field, "Weekend picnic");
+  // Not `fireEvent`: it would wait for the save to end.
+  const pressReturn = () => act(async () => void field.props.onSubmitEditing());
+  await pressReturn();
+  await pressReturn();
+
+  // What is typed now would be gone when the sheet closes, so the field doesn't take it.
+  await user.paste(field, "Typed too late");
+  expect(field).toHaveDisplayValue("Weekend picnic");
+  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+
+  await act(async () => saving.resolve({ data: { data: buildEvent({ title: "Weekend picnic" }) } }));
+  await waitFor(() => expect(screen.queryByLabelText("Event name")).toBeNull());
+  expect(mockUpdate).toHaveBeenCalledTimes(1);
+});
+
+test("on a short phone the description grows less, so its count and error stay in view above the keyboard", async () => {
+  const usual = Dimensions.get("window");
+  await renderScreen(buildEvent({ galleryState: "UPCOMING" }));
+  await userEvent.setup().press(await screen.findByRole("button", { name: "Description, An afternoon with friends" }));
+  const tallest = async (height: number) => {
+    await act(async () => Dimensions.set({ window: { ...usual, fontScale: 1, height } }));
+    return screen.getByLabelText("Description, optional").props.style.maxHeight;
+  };
+  try {
+    expect(await tallest(640)).toBeLessThan(await tallest(844));
+  } finally {
+    await act(async () => Dimensions.set({ window: usual }));
+  }
+});
+
+test("a description that couldn't be saved keeps its line breaks, and they are saved the next time", async () => {
+  await renderScreen(buildEvent({ galleryState: "UPCOMING" }));
+  mockUpdate.mockRejectedValueOnce(new Error("offline"));
+  const user = userEvent.setup();
+
+  await user.press(await screen.findByRole("button", { name: "Description, An afternoon with friends" }));
+  await user.paste(await screen.findByLabelText("Description, optional"), "Upstairs\nBring a jacket\n");
+  await user.press(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText("Couldn’t update the description. Try again.")).toBeOnTheScreen();
+  expect(screen.getByLabelText("Description, optional")).toHaveDisplayValue("Upstairs\nBring a jacket\n");
+
+  await user.press(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(mockUpdate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ body: { description: "Upstairs\nBring a jacket" } }),
+    ),
+  );
 });
 
 test("closing the sheet drops the draft", async () => {
@@ -295,6 +383,9 @@ test("a note saved blank is removed", async () => {
 
   await user.press(await screen.findByRole("button", { name: "Description, An afternoon with friends" }));
   expect(await screen.findByText("Leave it blank to remove it.")).toBeOnTheScreen();
+  // It can hold several sentences, so the field grows with them and takes line breaks.
+  expect(screen.getByLabelText("Description, optional")).toHaveProp("multiline", true);
+  expect(screen.getByLabelText("Description, optional")).toHaveProp("submitBehavior", "newline");
   await user.clear(screen.getByLabelText("Description, optional"));
   await user.press(screen.getByRole("button", { name: "Save" }));
 
@@ -329,6 +420,63 @@ test("offers remove when the roll already has a cover", async () => {
   expect(buttons.map((button) => button.text)).toContain("Remove the cover");
 });
 
+test("the cover's row says it is being removed, and doesn't look switched off", async () => {
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  let finish!: () => void;
+  mockRemoveCover.mockReturnValue(new Promise<object>((resolve) => (finish = () => resolve({}))));
+  await renderScreen(buildEvent({ galleryState: "OPEN", coverUrl: "https://cdn.example.com/cover.jpg" }));
+  await userEvent.setup().press(await screen.findByRole("button", { name: "Cover, Change" }));
+  const buttons = alert.mock.calls[0][2] as { text?: string; onPress?: () => void }[];
+  await act(async () => void buttons.find(({ text }) => text === "Remove the cover")?.onPress?.());
+
+  const row = await screen.findByLabelText("Cover, Removing");
+  expect(row).toBeEnabled();
+  expect(row).toHaveProp("className", expect.not.stringContaining("opacity"));
+  expect(screen.queryByRole("button", { name: /^Cover/ })).not.toBeOnTheScreen();
+
+  await act(async () => finish());
+  expect(await screen.findByRole("button", { name: /^Cover/ })).toBeOnTheScreen();
+});
+
+test("the cover's row still says it is being removed after leaving settings and coming back", async () => {
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  let finish!: () => void;
+  mockRemoveCover.mockReturnValue(new Promise<object>((resolve) => (finish = () => resolve({}))));
+  const client = await renderScreen(
+    buildEvent({ galleryState: "OPEN", coverUrl: "https://cdn.example.com/cover.jpg" }),
+  );
+  await userEvent.setup().press(await screen.findByRole("button", { name: "Cover, Change" }));
+  const buttons = alert.mock.calls[0][2] as { text?: string; onPress?: () => void }[];
+  await act(async () => void buttons.find(({ text }) => text === "Remove the cover")?.onPress?.());
+
+  await screen.unmount();
+  await render(settings(client));
+  expect(await screen.findByLabelText("Cover, Removing")).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: /^Cover/ })).not.toBeOnTheScreen();
+
+  await act(async () => finish());
+  expect(await screen.findByRole("button", { name: /^Cover/ })).toBeOnTheScreen();
+});
+
+test("the cover's row says New event's cover is still uploading", async () => {
+  const upload = deferred<never>();
+  mockCreateCoverUploadUrl.mockReturnValue(upload.promise);
+  const client = await renderScreen(buildEvent({ galleryState: "OPEN" }));
+  const form = await renderHook(() => useSetNewEventCoverMutation(), {
+    wrapper: ({ children }: PropsWithChildren) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  });
+  const image = { uri: "file://cover.jpg", contentType: "image/jpeg" as const };
+  await act(async () => void form.result.current.mutateAsync({ eventId: "event-1", image }).catch(() => undefined));
+  await form.unmount();
+  await render(settings(client));
+
+  expect(await screen.findByLabelText("Cover, Uploading")).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: /^Cover/ })).not.toBeOnTheScreen();
+
+  await act(async () => upload.reject(new Error("Offline")));
+  expect(await screen.findByRole("button", { name: /^Cover/ })).toBeOnTheScreen();
+});
+
 test("opens when and film slips while upcoming", async () => {
   await renderScreen(
     buildEvent({
@@ -340,14 +488,14 @@ test("opens when and film slips while upcoming", async () => {
   const user = userEvent.setup();
 
   await user.press(await screen.findByRole("button", { name: `When, ${formatDate("2026-11-07")}` }));
-  expect(await screen.findByText("When it happens")).toBeOnTheScreen();
+  expect(await screen.findByText("When it starts")).toBeOnTheScreen();
   // Only the organizer is on the roll, so nobody else will see the move.
   expect(screen.queryByText(/will see the new date/)).toBeNull();
 
   await user.press(screen.getAllByLabelText("Dismiss")[0]);
-  await waitFor(() => expect(screen.queryByText("When it happens")).toBeNull());
+  await waitFor(() => expect(screen.queryByText("When it starts")).toBeNull());
   await user.press(screen.getByRole("button", { name: "Duration, 7 days" }));
-  expect(await screen.findByLabelText("A week, 7 days")).toBeOnTheScreen();
+  expect(await screen.findByLabelText(/^7 days, until/)).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Save" })).toBeOnTheScreen();
 });
 
@@ -402,6 +550,8 @@ describe.each([
     expect(screen.queryByText(warning)).toBeNull();
     await user.press(screen.getByLabelText(day(open[0])));
     expect(screen.getByText(warning)).toBeOnTheScreen();
+    // First under the calendar, so a small screen shows it without scrolling.
+    expect(screen.getByTestId("date-picker-note")).toHaveTextContent(/^It opens right away.*Photos kept until/);
   });
 });
 
@@ -409,13 +559,23 @@ test("moves the event to another day and keeps it in its own time zone", async (
   const today = new Date();
   const nextMonth = (day: number) => calendarDateString(new Date(today.getFullYear(), today.getMonth() + 1, day));
   // The phone (native-mocks.tsx) is in Toronto, the event in Vancouver.
-  const event = buildEvent({ galleryState: "UPCOMING", date: nextMonth(10), timezone: "America/Vancouver" });
+  const event = buildEvent({
+    galleryState: "UPCOMING",
+    date: nextMonth(10),
+    timezone: "America/Vancouver",
+    galleryWindowDays: 7,
+  });
+  const keptFrom = (day: number) => `Photos kept until ${formatDate(nextMonth(day + 6))}, then deleted for everyone`;
   mockUpdate.mockResolvedValue({ data: { data: { ...event, date: nextMonth(12) } } });
   await renderScreen(event);
   const user = userEvent.setup();
 
   await user.press(await screen.findByRole("button", { name: `When, ${formatDate(nextMonth(10))}` }));
+  // It says the last day too, and both follow the tap; nothing is saved yet.
+  expect(await screen.findByText(keptFrom(10))).toBeOnTheScreen();
   await user.press(await screen.findByLabelText(formatDate(nextMonth(12))));
+  expect(screen.getByText(keptFrom(12))).toBeOnTheScreen();
+  expect(mockUpdate).not.toHaveBeenCalled();
   await user.press(screen.getByRole("button", { name: `Move to ${formatDate(nextMonth(12))}` }));
 
   await waitFor(() =>
@@ -470,7 +630,7 @@ test("saves a new film from the slip", async () => {
   const user = userEvent.setup();
 
   await user.press(await screen.findByRole("button", { name: "Duration, 7 days" }));
-  await user.press(await screen.findByLabelText("Two weeks, 14 days"));
+  await user.press(await screen.findByLabelText(/^14 days, until/));
   await user.press(screen.getByRole("button", { name: "Save" }));
 
   await waitFor(() =>
@@ -596,6 +756,11 @@ describe("a closed roll", () => {
     expect(screen.queryByRole("button", { name: "End event now" })).toBeNull();
   });
 
+  test("Delete is red now that it can be used", async () => {
+    await renderScreen(closed());
+    expect(await screen.findByText("Delete the event")).toHaveProp("className", expect.stringContaining("text-pencil"));
+  });
+
   test("with open reports, Delete says so and opens them", async () => {
     await renderScreen(closed(), [buildParticipant()], [memberReport("r-1", "user-2"), memberReport("r-2", "user-3")]);
     const user = userEvent.setup();
@@ -629,6 +794,7 @@ describe("a closed roll", () => {
     await renderScreen({ ...closed(), status: "UNDER_REVIEW" });
     const row = await screen.findByLabelText("Delete the event, Under review");
     expect(row).toBeDisabled();
+    expect(screen.getByText("Delete the event")).toHaveProp("className", expect.stringContaining("text-edge"));
     expect(screen.queryByRole("button", { name: /^Delete the event/ })).toBeNull();
   });
 
@@ -644,7 +810,11 @@ describe("a closed roll", () => {
     // the sheet leaves the tree when its close animation ends, so take the
     // callback while the slip is open rather than racing that animation.
     const { onDismiss } = screen.getByTestId("delete-event-dialog").props as { onDismiss: () => void };
-    await user.press(screen.getByRole("button", { name: "Delete Lake weekend" }));
+    // The second tap of a double tap, while the sheet slides up under the finger.
+    await user.press(screen.getByTestId("delete-event-confirm"));
+    expect(mockRemove).not.toHaveBeenCalled();
+    await settleSheet("delete-event-dialog");
+    await user.press(screen.getByTestId("delete-event-confirm"));
 
     await waitFor(() => expect(mockRemove).toHaveBeenCalled());
     // Home only once the slip has gone: a dismissal while it is still open does nothing.
@@ -664,7 +834,8 @@ describe("a closed roll", () => {
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Delete the event" }));
     const { onDismiss } = (await screen.findByTestId("delete-event-dialog")).props as { onDismiss: () => void };
-    await user.press(screen.getByRole("button", { name: "Delete Lake weekend" }));
+    await settleSheet("delete-event-dialog");
+    await user.press(screen.getByTestId("delete-event-confirm"));
     await waitFor(() => expect(mockRemove).toHaveBeenCalledTimes(1));
 
     mockInFront = false;
@@ -681,7 +852,8 @@ describe("a closed roll", () => {
     await renderScreen(closed());
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Delete the event" }));
-    await user.press(await screen.findByRole("button", { name: "Delete Lake weekend" }));
+    await settleSheet("delete-event-dialog");
+    await user.press(screen.getByTestId("delete-event-confirm"));
 
     expect(await screen.findByText(/reports waiting for a decision/)).toBeOnTheScreen();
     expect(mockReplace).not.toHaveBeenCalled();
@@ -711,7 +883,7 @@ test("a film change refused because the roll opened says so and reloads the roll
   const user = userEvent.setup();
 
   await user.press(await screen.findByRole("button", { name: "Duration, 7 days" }));
-  await user.press(await screen.findByLabelText("Two weeks, 14 days"));
+  await user.press(await screen.findByLabelText(/^14 days, until/));
   await user.press(screen.getByRole("button", { name: "Save" }));
 
   expect(await screen.findByText("The date and duration can only change before the event opens.")).toBeOnTheScreen();
@@ -727,6 +899,9 @@ test("two quick taps save the duration once", async () => {
   await pressTwice(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
   expect(mockUpdate).toHaveBeenCalledTimes(1);
+  for (const option of screen.getAllByRole("radio")) {
+    expect(option).toBeDisabled();
+  }
 });
 
 test("two quick taps delete the event once", async () => {

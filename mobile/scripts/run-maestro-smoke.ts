@@ -27,6 +27,7 @@ import {
   shouldRetryMaestroFailure,
   type MaestroFailureClass,
 } from "./maestro-failure-class";
+import { secretParts } from "./scrub-maestro-results";
 
 export type MaestroSmokeOptions = {
   npmScript: string;
@@ -99,22 +100,24 @@ const debugCommandFiles = (dir: string, sinceMs: number, depth = 3): string[] =>
 
 /**
  * Text on screen when this attempt's failing command ran, from the screen
- * hierarchy Maestro saved for it. Secret values (the E2E email typed into the
- * Auth0 form) are left out so they never reach the log.
+ * hierarchy Maestro saved for it. Lines with a secret value (the E2E email typed
+ * into the Auth0 form), whole or typed in parts, are left out so they never
+ * reach the log.
  */
-const screenTextAtFailure = (sinceMs: number): string[] => {
-  const secrets = [process.env.E2E_EMAIL, process.env.E2E_PASSWORD].filter((value): value is string => Boolean(value));
+export const screenTextAtFailure = (dir: string, sinceMs: number, secrets: string[]): string[] => {
   const text = new Set<string>();
-  for (const file of debugCommandFiles(resultsDir, sinceMs)) {
+  for (const file of debugCommandFiles(dir, sinceMs)) {
     try {
+      const hidden = secrets.filter(Boolean).flatMap(secretParts);
       for (const relative of failedHierarchyPaths(JSON.parse(fs.readFileSync(file, "utf8")))) {
         const root = JSON.parse(fs.readFileSync(path.join(path.dirname(file), relative), "utf8")) as unknown;
         for (const line of hierarchyText(root)) {
-          if (!secrets.some((secret) => line.includes(secret))) text.add(line);
+          if (!hidden.some((part) => line.includes(part))) text.add(line);
         }
       }
     } catch {
-      // A missing or truncated debug file only costs the screen text, not the classification.
+      // A missing or truncated debug file, or a secret too short to look for, only
+      // costs the screen text, not the classification.
     }
   }
   return [...text];
@@ -202,7 +205,8 @@ export const runMaestroSmoke = async (options: MaestroSmokeOptions): Promise<voi
         }
         return;
       }
-      const screenText = screenTextAtFailure(startedMs);
+      const secrets = [process.env.E2E_EMAIL ?? "", process.env.E2E_PASSWORD ?? ""];
+      const screenText = screenTextAtFailure(resultsDir, startedMs, secrets);
       if (screenText.length > 0) {
         console.error(`Screen at failure (attempt ${attempt}): ${screenText.join(" | ").slice(0, 600)}`);
       }

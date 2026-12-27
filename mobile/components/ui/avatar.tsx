@@ -1,6 +1,7 @@
 import { AppIcon } from "@/components/ui/app-icon";
 import { useHeldLink } from "@/hooks/use-held-link";
 import { colorTokens } from "@/theme/tokens";
+import { titleRoom } from "@/lib/title-room";
 import { Image } from "expo-image";
 import { Ghost } from "phosphor-react-native";
 import { Text, View } from "react-native";
@@ -66,7 +67,10 @@ export const Avatar = ({ userId, name, uri, size = "md" }: AvatarProps) => {
           onError={onError}
         />
       ) : (
-        <Text className={`${classes.text} font-display text-text`}>{getInitial(name)}</Text>
+        // Part of the picture, which doesn't grow with the phone's text size.
+        <Text allowFontScaling={false} className={`${classes.text} font-display text-text`} style={titleRoom()}>
+          {getInitial(name)}
+        </Text>
       )}
     </View>
   );

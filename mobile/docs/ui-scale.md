@@ -26,7 +26,7 @@ Slick, dense, content-first. Think Instagram and WhatsApp, not a marketing landi
 4. Spell class names in full. Do not interpolate (`text-${size}` will not generate a utility).
 5. Put a repeating control in `@/components/ui` (`Button`, `FilterButton`, `RuledInput`, `BottomSheet`) and use it. Feature JSX chooses gutter, section gap, and composition. Do not restyle the same action per screen. See [Shared UI](./code-conventions.md#components-shared-ui).
 6. Respect safe areas with `SafeAreaView` or `useSafeAreaInsets`. Do not fake a status bar or home indicator with guessed `pt-*` / `pb-*`.
-7. Leave `allowFontScaling` on (React Native default). Layouts must wrap, not clip, when the user enlarges text. The exceptions are in `constants/text-scale.ts`, for text beside controls it can't push away: 1.4x in a bar (the app's name, the actions beside the round button), 2x for a section's title with buttons beside it.
+7. Leave `allowFontScaling` on (React Native default). Layouts must wrap, not clip, when the user enlarges text. The exceptions are in `constants/text-scale.ts`, for text beside controls it can't push away: 1.4x on one line with a fixed place for each thing (a top bar, the actions beside the round button or while selecting, a row of the invite, the number in a duration box), 2x for a section's title with buttons beside it, 2x for a button's label (`Button` does it; its lines are never limited, so a long label wraps), 1.35x for an event's name where it is the biggest text of the screen, so that a usual word does not break in the middle, 1.35x for the small line at the top of a dialog, so that a long name leaves room for the question and the choices, and 1.3x for the word in the round button that adds photos, so that it stays inside the circle. On an event's card, large text moves the badge above the name instead, so that a usual word still fits. In the people list it moves the role under the name. Only the letters in place of a face (`Avatar`, the "+9" beside the faces, blocked people) use `allowFontScaling={false}`: they belong to a picture of a fixed size.
 8. Minimum tap target is 44pt. Primary controls are 48pt tall (`h-12`).
 9. On full screens, put the primary action in a pinned bottom footer. Do not leave Save/Create/Done sitting mid-canvas under the last field.
 
@@ -262,9 +262,9 @@ Registered in `app/global.css` as `--text-*`, with line height and letter spacin
 | `text-input-name`     | 40   | none | -1.4     | display       | The name field in onboarding                    |
 | `text-input-handle`   | 28   | none | -0.8     | display       | The username field in onboarding                |
 | `text-input-roll`     | 30   | none | -0.9     | display       | A new roll's name, on its label                 |
-| `text-input-line`     | 18   | none | -0.5     | display       | The optional line for guests on a new roll      |
+| `text-input-line`     | 18   | none | -0.5     | display       | The description of an event, a name in a sheet  |
 
-Text inputs use the `text-input-*` sizes, which set no line height: on iOS a line height on a `TextInput` makes the first typed letter jump. Give the input a fixed height instead.
+Text inputs use the `text-input-*` sizes, which set no line height: on iOS a line height on a `TextInput` makes the first typed letter jump. Give the input a fixed height instead, or a smallest and a largest one when it has several lines (`maxLines` in `RuledInput`).
 
 A size name must never repeat a colour name: `text-edge` would mean both the 12pt size and the `edge` colour, and the colour wins. Hence `text-edge-print` and `text-leader-label`.
 
@@ -285,7 +285,7 @@ The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet;
 | Any action                  | `Button` (the leader)                                                      |
 | A title or action on paper  | `Display`, `Wordmark` or `Button` with `tone="paper"`, printed in ink      |
 | A top-bar icon              | `IconButton` around an `AppIcon`                                           |
-| An icon beside a title      | `IconButton shape="box"`; for a filter, `FilterButton iconOnly`            |
+| An icon beside a title      | `IconButton shape="box"`; for a filter, `FilterButton`                     |
 | The ground's grain          | `FilmGrain`, last child of a full-screen container (before event cards)    |
 | A photo in the gallery      | `PhotoTile`, three to a row; `selected` circles it, `isNew` ticks it       |
 | Adding photos               | `AddPhotosButton`                                                          |
@@ -300,11 +300,16 @@ The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet;
 | A mark beside a first line  | `FirstLineMark` around the circle or box, never a top margin               |
 | "▸" or "›" beside a label   | `ArrowMark`, drawn; `IndexRow` types its own "›"                           |
 | A person on the roll call   | `PersonRow`                                                                |
+| A person and one action     | `PersonActionRow` (Unblock, Let back in)                                   |
 | Any photo                   | `Photo` (expo-image with `className` support)                              |
 | A photo in black and white  | `Photo` inside `Monochrome` (`filter: grayscale` is Android only)          |
 | Native stack header title   | Leave to Expo Router; the navigation theme sets Funnel Sans                |
 
 `H1`, `H2` and `H3` remain for screens not rebuilt yet; they now set Funnel Display (H1, H2) and Funnel Sans SemiBold (H3). Every component can be seen on a device at `everglowmobile://design-kit` in development builds (`?only=<section>` shows one section). Paper components take every string from the caller, so screens pass translated copy.
+
+Funnel Display's lines are lower than its letters, and Android cuts what is outside a text's box. `Display`, `Wordmark` and `DialogCard` add room for tails and accents there, with `titleRoom` (`lib/title-room.ts`), and take it back with their margins. So put a margin on a `View` around a `Display`, and give any other `font-display` text with a line height under 1.2 the same style.
+
+With large text, `Display` stops at 1.9x, so that no word breaks in two on a 360 wide phone. An `IndexRow` never cuts its label: its edge print stops at 2x and someone's own words at 1.9x, and a value that doesn't fit beside the label goes under it.
 
 ### Weight rules
 
@@ -325,17 +330,18 @@ Nothing else is rounded: no pills, no rounded cards. The older `rounded-xl` … 
 
 Apple asks for 44pt minimum. Material asks for 48dp.
 
-| Control           | Size | Class         | Notes                                                          |
-| ----------------- | ---- | ------------- | -------------------------------------------------------------- |
-| Leader (`Button`) | 58   | `min-h-14.5`  | Full width; `px-5`; centered label, optional ▸ with the group  |
-| Text button       | 44   | `min-h-11`    | `Button variant="ghost"`; `hitSlop` makes up what EV-165 takes |
-| Icon button       | 40   | `size-10`     | Round outline; `hitSlop={8}` makes the hit box 56              |
-| Icon in a row     | 44   | `size-[44px]` | No outline, no `hitSlop`: two sit side by side, `gap-2` apart  |
-| Boxed icon        | 44   | `shape="box"` | Beside a title; `hitSlop` only up and down, `gap-2` apart      |
-| The shutter       | 78   | `size-19.5`   | The only other round control                                   |
-| List row          | 48+  | `min-h-12`    | Tappable row, not only the trailing icon                       |
+| Control           | Size | Class          | Notes                                                          |
+| ----------------- | ---- | -------------- | -------------------------------------------------------------- |
+| Leader (`Button`) | 58   | `min-h-14.5`   | Full width; `px-5`; centered label, optional ▸ with the group  |
+| Text button       | 44   | `min-h-11`     | `Button variant="ghost"`; `hitSlop` makes up what EV-165 takes |
+| Icon button       | 40   | `size-10`      | Round outline; `hitSlop={8}` makes the hit box 56              |
+| Icon in a row     | 44   | `size-[44px]`  | No outline, no `hitSlop`: two sit side by side, `gap-2` apart  |
+| Boxed icon        | 44   | `shape="box"`  | Beside a title; `hitSlop` only up and down, `gap-2` apart      |
+| Day in a calendar | 44   | `min-h-[44px]` | A seventh of the width; the lit box in it is `min-h-11`        |
+| The shutter       | 78   | `size-19.5`    | The only other round control                                   |
+| List row          | 48+  | `min-h-12`     | Tappable row, not only the trailing icon                       |
 
-Disabled controls keep layout size and use `opacity-50`. A loading `Button` keeps its size too: the spinner replaces the label, and the button holds the size it had while idle. Every control changes while a finger is on it (an `active:` class). Inline `Pressable` text still needs a 44pt hit box: wrap to `min-h-11` or set `hitSlop`.
+Disabled controls keep layout size and use `opacity-50`. A loading `Button` keeps its size too: the spinner replaces the label, and the button holds the size it had while idle. Every control changes at once while a finger is on it (an `active:` class): an outlined button fills with `pressed` (`paper-pressed` on paper), and a row, a field or a picture dims. Inline `Pressable` text still needs a 44pt hit box: wrap to `min-h-11` or set `hitSlop`.
 
 ## Icons
 

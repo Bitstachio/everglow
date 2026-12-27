@@ -43,9 +43,9 @@ const UploadsScreen = () => {
         className="flex-1"
         contentContainerClassName="px-5 pb-8 pt-4"
         ListHeaderComponent={
-          <Display className="mb-6" dim={dim}>
-            {title}
-          </Display>
+          <View className="mb-6">
+            <Display dim={dim}>{title}</Display>
+          </View>
         }
         renderItem={({ item }) => (
           <UploadQueueRow

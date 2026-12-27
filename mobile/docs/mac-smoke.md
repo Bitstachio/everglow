@@ -36,19 +36,19 @@ Because runs never overlap, two CI runs never delete each other's `Smoke-…` ev
 
 A nightly run belongs to no pull request, so the `report` job opens a GitHub issue with the `mac-smoke` label. While one is open, later failures add nothing. The first nightly that passes closes it. This alert is the one use of GitHub Issues here: work is tracked in Linear.
 
-If the app stops at "Your name" and "Username", the test account has no profile in staging's database. Run `pnpm run seed:staging-e2e` from `api/`, with staging's `DATABASE_URL` and the `E2E_PROVIDER_SUB_…` values set. Those are the accounts' ids in the Auth0 tenant that staging uses.
+If Auth0 says "Callback URL mismatch", the tenant doesn't accept the app's address yet. [`infra/auth0`](../../infra/auth0) has the addresses it needs.
 
 ## Required secrets
 
 | Secret                        | Purpose                                                                            |
 | ----------------------------- | ---------------------------------------------------------------------------------- |
-| `E2E_EMAIL` / `E2E_PASSWORD`  | Seeded Auth0 user for Universal Login                                              |
+| `E2E_EMAIL` / `E2E_PASSWORD`  | Auth0 test user for Universal Login                                                |
 | `EXPO_PUBLIC_API_URL`         | Public HTTPS API (not `localhost`); Auth0 on that API must match the mobile tenant |
 | `EXPO_PUBLIC_AUTH0_DOMAIN`    | Native app Auth0 domain                                                            |
 | `EXPO_PUBLIC_AUTH0_CLIENT_ID` | Native app client id                                                               |
 | `EXPO_PUBLIC_AUTH0_AUDIENCE`  | API audience (same as API `AUTH0_AUDIENCE`)                                        |
 
-Seeded users come from `api` `pnpm run seed:staging-e2e` and skip onboarding.
+The account needs no profile. When it has none, the login flow fills in sign-up once (`helpers/sign-up.yaml`), so a new database or Auth0 tenant needs no seed for it.
 
 Only the steps that use the test account get it: the secrets check, the smoke and the scrub. The others run without it.
 
@@ -56,7 +56,14 @@ To change the Maestro version, set `MAESTRO_VERSION` and `MAESTRO_SHA256` togeth
 
 ## Artifacts and secrets
 
-Artifacts upload `.maestro/results/` (including failures) and are kept for 7 days. The repository is public, so its workflow artifacts are too. Maestro writes every `-e` value into `commands.json`, including `E2E_PASSWORD`, so the workflow runs `pnpm exec tsx scripts/scrub-maestro-results.ts` first. It replaces the password with `***` in text files, deletes any binary file that holds it, and fails the step if the password is still present. The upload is skipped when the scrub step fails. Pass any new secret you add as a Maestro `-e` value to that step too.
+Each run, failed or not, uploads these files from `.maestro/results/` and keeps them for 7 days:
+
+- `report.xml`, `attempts.json` and the `attempt-N.log` files
+- each flow's `commands.json`, `maestro.log` and `screenshots/`
+
+The list is `UPLOADED` in `scripts/scrub-maestro-results.ts`, which deletes everything else first. To upload another file, add it there. For device logs or screen hierarchies, run the flow on your own simulator.
+
+The repository is public, so its workflow artifacts are too. Maestro writes every `-e` value into `commands.json`, including `E2E_EMAIL` and `E2E_PASSWORD`, so the same script then replaces both values with `***` in text files, deletes any binary file that holds either value, and fails the step if either value is still present. It looks for each value whole and typed in parts, and refuses a value shorter than 8 characters. The upload is skipped when the scrub step fails. Pass any new secret you add as a Maestro `-e` value to that step too.
 
 ## Fail fast
 
@@ -108,12 +115,13 @@ gh run list --workflow macos-smoke.yml --limit 50 --json databaseId -q '.[].data
 
 The hosted runner is ephemeral. Cross-run speedups come from Actions caches. Bump `CACHE_EPOCH` in the workflow to invalidate every layer at once.
 
-| Layer               | Path                         | Key inputs                     | Notes                                                                                                                                                                                                                                                                                                                            |
-| ------------------- | ---------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| pnpm store          | via `actions/setup-node`     | `mobile/pnpm-lock.yaml`        | Already present before EV-210                                                                                                                                                                                                                                                                                                    |
-| CocoaPods downloads | `~/Library/Caches/CocoaPods` | epoch + lockfile + Expo config | Speeds `pod install` fetches during prebuild; does not cache `ios/Pods`                                                                                                                                                                                                                                                          |
-| Maestro CLI         | `~/.maestro`                 | version + checksum             | Skips the download on a hit                                                                                                                                                                                                                                                                                                      |
-| Xcode DerivedData   | not cached                   |                                | Measured and dropped: prebuild regenerates `ios/` and `pnpm install` writes `node_modules` fresh each run, so Xcode recompiled a restored tree anyway (warm run `42901234610`). Reusing the built `.app` is [EV-230](https://linear.app/mehrshadfb/issue/EV-230/reuse-the-built-mac-smoke-app-when-its-native-and-js-inputs-are) |
+| Layer               | Path                         | Key inputs                                                                 | Notes                                                                                                                                                                                                           |
+| ------------------- | ---------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| pnpm store          | via `actions/setup-node`     | `mobile/pnpm-lock.yaml`                                                    | Already present before EV-210                                                                                                                                                                                   |
+| Built app           | `~/everglow-app`             | epoch + Xcode + everything in `mobile/` but flows, docs, scripts and tests | On a hit the prebuild and the build are skipped, so a run that only changes the flows is about 10 minutes shorter                                                                                               |
+| CocoaPods downloads | `~/Library/Caches/CocoaPods` | epoch + lockfile + Expo config                                             | Speeds `pod install` fetches during prebuild; does not cache `ios/Pods`                                                                                                                                         |
+| Maestro CLI         | `~/.maestro`                 | version + checksum                                                         | Skips the download on a hit                                                                                                                                                                                     |
+| Xcode DerivedData   | not cached                   |                                                                            | Measured and dropped: prebuild regenerates `ios/` and `pnpm install` writes `node_modules` fresh each run, so Xcode recompiled a restored tree anyway (warm run `42901234610`). The built app is reused instead |
 
 A run restores caches saved on its own branch or on `main` (and, for a pull request, on its base branch), never from a sibling branch ([GitHub docs](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)). Caches saved on a feature branch only speed up later runs of that branch; caches saved by a run on `main` speed up every branch.
 
@@ -123,7 +131,7 @@ The workflow restores each cache with `actions/cache/restore` and saves it with 
 
 The simulator build keeps Xcode's ad hoc signing. Do not pass `CODE_SIGNING_ALLOWED=NO`: an unsigned app has no Keychain entitlement, and Auth0 sign-in then fails in the app with `OSStatus -34018`. The build step fails if the `.app` is not signed.
 
-The build uses `xcodebuild` with a fixed `-derivedDataPath` instead of `expo run:ios`, and builds only the runner's architecture (`ARCHS=$(uname -m)`, `ONLY_ACTIVE_ARCH=YES`). That cut the build step below the baseline, but runner speed decides most of the build time (see the table). Not in this workflow: reusing a built `.app` when native and JS inputs are unchanged ([EV-230](https://linear.app/mehrshadfb/issue/EV-230/reuse-the-built-mac-smoke-app-when-its-native-and-js-inputs-are)).
+The build uses `xcodebuild` with a fixed `-derivedDataPath` instead of `expo run:ios`, and builds only the runner's architecture (`ARCHS=$(uname -m)`, `ONLY_ACTIVE_ARCH=YES`). That cut the build step below the baseline, but runner speed decides most of the build time (see the table).
 
 ### Measured run times
 

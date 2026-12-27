@@ -10,6 +10,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { Text, TextInput, View } from "react-native";
 import { OnboardingStepBar } from "../components/onboarding-step-bar";
 import { TermsCheck } from "../components/terms-check";
+import { UsernameCheckFailed } from "../components/username-check-failed";
 import { UsernameSuggestions } from "../components/username-suggestions";
 import { useOnboardingDetailsScreen } from "../hooks/use-onboarding-details-screen";
 
@@ -68,11 +69,13 @@ const OnboardingDetailsScreen = () => {
         <View className="mb-8 gap-2.5">
           <EdgePrint>{t("name.label")}</EdgePrint>
           <RuledInput
+            testID="onboarding-name"
             size="name"
             placeholder={t("name.placeholder")}
             accessibilityLabel={t("name.placeholder")}
             value={name}
             onChangeText={setName}
+            saving={isLoading}
             autoFocus={asksForName}
             autoCapitalize="words"
             // No iOS AutoFill: the name comes from the sign-in, and AutoFill's
@@ -89,18 +92,21 @@ const OnboardingDetailsScreen = () => {
           <EdgePrint>{t("username.label")}</EdgePrint>
           <RuledInput
             ref={usernameField}
+            testID="onboarding-username"
             size="handle"
             prefix="@"
             accessibilityLabel={t("username.fieldA11y")}
             value={username}
             onChangeText={setUsername}
             onBlur={onLeaveUsername}
+            saving={isLoading}
             autoCapitalize="none"
             autoCorrect={false}
             // A new handle: no password-manager bar over the keyboard.
             autoComplete="off"
             textContentType="none"
-            returnKeyType="next"
+            returnKeyType="done"
+            onSubmitEditing={canContinue ? () => void onContinue() : undefined}
             maxLength={60}
             status={
               status ? (
@@ -146,11 +152,17 @@ const OnboardingDetailsScreen = () => {
               <EdgePrint>{t("username.ruleSentence")}</EdgePrint>
             </>
           ) : null}
+          {view.kind === "checkFailed" ? <UsernameCheckFailed onRetry={view.onRetry} /> : null}
           {view.kind === "notice" ? <EdgePrint tone="pencil">{view.message}</EdgePrint> : null}
         </View>
 
         <View className="mt-8.5">
-          <TermsCheck checked={acceptedTerms} onToggle={toggleTerms} accessibilityLabel={t("username.termsA11y")}>
+          <TermsCheck
+            checked={acceptedTerms}
+            onToggle={toggleTerms}
+            accessibilityLabel={t("username.termsA11y")}
+            disabled={isLoading}
+          >
             <Trans
               t={t}
               i18nKey="username.terms"

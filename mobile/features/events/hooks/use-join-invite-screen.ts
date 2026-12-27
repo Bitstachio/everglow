@@ -39,7 +39,7 @@ const backToEvents = () => router.dismissTo("/events");
 /**
  * 06.4–06.13 The invite someone opens. It shows what the invite leads to
  * and joins it; someone already on the roll goes straight in (06.7), and a
- * join lands on the roll with a note saying which member they are (06.6).
+ * join lands on the roll with a note saying they are in (06.6).
  * When the invite doesn't admit them, it says why (06.8–06.13).
  *
  * Signed out, it shows what the invite says to anyone: the event's name, host
@@ -110,7 +110,7 @@ export const useJoinInviteScreen = () => {
           whenInFront(() =>
             router.replace({
               pathname: "/events/[id]",
-              params: { id: event.id, arrival: "joined", place: String(event.usage.members) },
+              params: { id: event.id, arrival: "joined" },
             }),
           ),
         // Joined: the event opens in this screen's place, so nothing here may join again.

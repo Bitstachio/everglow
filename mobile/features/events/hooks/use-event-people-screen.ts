@@ -4,15 +4,16 @@ import { getErrorMessage, isApiError } from "@/lib/api/errors";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useBlockMutation } from "@/features/moderation/api/mutations";
-import { useUnblockMutation } from "@/features/profile/api/mutations";
+import { useUnblock } from "@/features/profile/hooks/use-unblock";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
 import { useRemoveEventParticipantMutation, useUpdateParticipantAccessMutation } from "../api/mutations";
 import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
-import { memberRole } from "../lib/event-page";
+import { memberRole, photosGone } from "../lib/event-page";
 import { inviteState, isFullOfPeople } from "../lib/invite-status";
+import { useRemovedPeople } from "./use-removed-people";
 import type { AccessLevel, EventParticipantResponseDto, MemberPhotos } from "../types";
 
 /** Organizers first, then everyone else in list order. */
@@ -37,10 +38,9 @@ export const useEventPeopleScreen = () => {
   const removeParticipantMutation = useRemoveEventParticipantMutation(eventId ?? "");
   const updateAccessMutation = useUpdateParticipantAccessMutation(eventId ?? "");
   const blockMutation = useBlockMutation();
-  const unblockMutation = useUnblockMutation();
+  const unblock = useUnblock();
   const roleSave = useOneAtATime();
   const blocking = useOneAtATime();
-  const unblocking = useOneAtATime();
   const removing = useOneAtATime();
 
   const event = eventQuery.data ?? null;
@@ -49,6 +49,7 @@ export const useEventPeopleScreen = () => {
   // The event answers 403 or 404 once they're off it. The last copy stays on screen, without its organizer's actions.
   const revoked = isApiError(eventQuery.error) && [403, 404].includes(eventQuery.error.status ?? 0);
   const isOrganizer = role === "organizer" && !revoked;
+  const { removedPeople, onLetBackIn } = useRemovedPeople({ event, isOrganizer, showNotice });
   const isLoading = eventQuery.isLoading || participantsQuery.isLoading;
 
   const [sheet, setSheet] = useState<PeopleSheet | null>(null);
@@ -99,6 +100,9 @@ export const useEventPeopleScreen = () => {
     onRetryLoad: () => void Promise.all([eventQuery.refetch(), participantsQuery.refetch()]),
     participants: orderParticipants(participants),
     currentUserId: user?.id,
+    removedPeople,
+    onLetBackIn,
+    joining: event ? inviteState(event) : undefined,
     memberCount,
     memberLimit,
     showInvite: isOrganizer && event?.galleryState !== "CLOSED",
@@ -107,10 +111,7 @@ export const useEventPeopleScreen = () => {
     sheet: openSheet,
     person,
     // An organizer still sees the photos of someone they blocked.
-    showsPhotoCount:
-      event?.galleryState !== "CLOSED" &&
-      event?.status !== "SUSPENDED" &&
-      (role === "organizer" || !person?.isBlockedByCaller),
+    showsPhotoCount: !(event && photosGone(event)) && (role === "organizer" || !person?.isBlockedByCaller),
     draftAccess: draftAccess ?? person?.accessLevel ?? "PARTICIPANT",
     canChangeRole: canManagePerson,
     canRemovePerson: canManagePerson && person?.accessLevel !== "ORGANIZER",
@@ -118,7 +119,14 @@ export const useEventPeopleScreen = () => {
     isChangingRole: updateAccessMutation.isPending,
     blocking:
       openSheet === "block" && person
-        ? { name: person.name || t("event:people.unknown"), busy: blockMutation.isPending, error: blockError }
+        ? {
+            name: person.name || t("event:people.unknown"),
+            youOrganize: isOrganizer,
+            theyOrganize: person.accessLevel === "ORGANIZER",
+            photosGone: event !== null && photosGone(event),
+            busy: blockMutation.isPending,
+            error: blockError,
+          }
         : null,
     notice,
     onBack: () => router.back(),
@@ -165,20 +173,12 @@ export const useEventPeopleScreen = () => {
       setBlockError(null);
       setSheet("block");
     },
-    onUnblockPerson: () => {
-      if (!person || !unblocking.start()) return;
+    onUnblockPerson: async () => {
+      if (!person) return;
       const name = person.name || t("event:people.unknown");
-      unblockMutation.mutate(person.userId, {
-        onSuccess: () => {
-          closeSheet();
-          showNotice(t("report:menu.unblocked", { name }));
-        },
-        onError: (error) => {
-          closeSheet();
-          Alert.alert(getErrorMessage(error));
-        },
-        onSettled: unblocking.finish,
-      });
+      // The menu closes first, so someone else can be unblocked before the answer.
+      closeSheet();
+      if (await unblock(person.userId)) showNotice(t("report:menu.unblocked", { name }));
     },
     onRemovePerson: () => {
       if (!person) return;

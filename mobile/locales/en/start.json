@@ -5,20 +5,23 @@
   "welcome": {
     "signIn": "Sign in",
     "title": "Everyone’s photos.",
-    "titleDim": "One event for the night.",
+    "titleDim": "All in one place.",
     "createAccount": "Create an account",
     "failedTitle": "Couldn’t sign in"
   },
   "connection": {
     "edge": "No connection",
-    "title": "The lab is out",
-    "titleDim": "of reach.",
-    "body": "Check your Wi-Fi or mobile data. If you’re connected, Everglow may be down for a moment."
+    "title": "Can’t reach",
+    "titleDim": "Everglow.",
+    "body": "Check your Wi-Fi or mobile data. If you’re connected, Everglow may be down for a moment.",
+    "signInEdge": "Sign-in",
+    "signIn": "Sign in again"
   },
   "signedOut": {
     "edge": "Signed out",
     "title": "Sign in again\nto see your events.",
-    "body": "For your safety, Everglow signs you out after a while. Your events and photos are where you left them.",
+    "body": "For your safety, Everglow can sign you out after a while or after a password change. Your events and photos are where you left them.",
+    "passwordBody": "Changing your password signs you out. Use the new one to sign in. Your events and photos are where you left them.",
     "signIn": "Sign in"
   },
   "deleting": {

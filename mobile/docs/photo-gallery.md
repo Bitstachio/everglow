@@ -122,7 +122,10 @@ is for zooming, saving and sharing:
 
 Pinch and double tap zoom the current frame; paging is off until it is back
 at 1×. Dragging the photo down shrinks it and fades the chrome, then closes
-the viewer through the normal close path; a short drag springs back. Reduce
+the viewer through the normal close path; a short drag springs back. A zoomed
+photo stops at its own edges, not the screen's, and stays centred in a
+direction where it is smaller than the screen. Its shape comes from the image
+once it has loaded (`onPhotoAspect`); until then the screen's edges count. Reduce
 Motion uses a stiff spring with no overshoot and shorter fades. Save progress,
 results and "Retry N unsaved" sit over the bottom of the photo rather than
 resizing it.
@@ -133,7 +136,44 @@ original that fails or stalls exposes Retry, which renews its URL through the
 single photo endpoint and writes it into the contact sheet's cache before
 reloading it.
 
-Select beside Filter, a long press, or a photo's Select accessibility action starts selection in place: the cover, event details and contact
+### Holding a photo
+
+Holding a photo for 0.4 seconds lifts it out of the grid, whole, over the
+blurred page, with its options right under it (`components/hold-preview/`). It
+stays when the finger lets go. A tap on the photo opens it in the viewer; a tap
+beside it, a pull down or Android's Back puts it back. While photos are being
+selected, a hold selects, as a tap does.
+
+- **The hold is the tile's own long press**, so scrolling, swiping back and a
+  tap always win. That finger still belongs to the tile when it lets go, so it
+  can't press an option; the page can't scroll under it either.
+- **Options come from one list** (`lib/photo-options.ts`), the one behind More on
+  the open photo and the tile's screen reader actions, so nobody needs the hold.
+  A cancelled report goes back to the grid, where it was chosen.
+- **One thing is chosen, once.** An option runs when the photo is back in its
+  place, since a sheet or screen may open. Until then the preview catches every
+  touch, so a second tap can't open the photo behind it.
+- **Nothing in the grid renders.** The tile gives way, and empties its place,
+  through animated values. The lift moves transforms only, so no picture is
+  laid out or decoded again. The grid's picture shows at once, in the shape
+  remembered from when it loaded, and the screen-sized copy fades in over it.
+  The original isn't loaded for this.
+- **What is behind it.** On an iPhone the page is blurred, and the tint of the
+  blur also dims it, to 45%. On Android, and with an iPhone's Reduce
+  Transparency, it is dimmed by 70% instead: `expo-blur` can only blur Android's
+  page inside a view of its own, which crashes when its blur is set up with 0,
+  and nobody has tried that on a phone. With Reduce Motion the photo fades in at
+  its place.
+- **Where it goes** is worked out in `lib/hold-preview.ts`: at most half the
+  screen high, near its place in the grid, and moved only as far as its options
+  need. Large text takes room from the photo; options that still don't fit
+  scroll, and fade at the bottom while there are more.
+
+`expo-blur` is a native module, so it needs a new build of the app.
+
+### Selecting
+
+Select beside Filter, Select on a held photo, or a photo's Select accessibility action starts selection in place: the cover, event details and contact
 sheet keep their layout and scroll position while the top and bottom controls
 switch to selection actions. The people link is inactive during selection.
 Select shows for everyone who sees photos, since each of them can be saved and
@@ -146,13 +186,18 @@ Saving, sharing and deleting end it the same way (`unmark()` in
 it, and selection ends with the last one. What didn't save, what the server
 wouldn't delete, and everything when the share sheet is closed without picking
 an app stays selected, to try again. Cancel always ends it.
+Every photo in the grid offers a screen reader what the open photo does: Save,
+Share, Select, Report, Block and Delete, as far as they are allowed. The rules
+and the words are the same list as More on the open photo (`lib/photo-options.ts`).
 Each photo gets its own handwritten pencil ring, seeded from its id: the seed
 varies the starting point, direction, lean, contour and overlap, and the same
 photo draws the same ring each time it's selected or scrolled back into view.
 The shared ring generator fits the entire stroke inside its bounds, including
 wide text rings. Geometry tests exercise 10,000 variants across eight sizes.
 Guests can delete only their own selected photos; hosts can delete any.
-Under-review rolls cannot delete. Confirmation
+Under-review rolls cannot delete. The photo behind a delete question is always the
+one it deletes: opening another photo ends the question. If deleting isn't allowed any
+more when it is answered, nothing is deleted and a notice says why. Confirmation
 names the number that will actually be removed for everyone. The photos leave
 the page, its counts and the selection at the tap. The server is then asked
 for each of them through the existing endpoint, four at a time, and the event

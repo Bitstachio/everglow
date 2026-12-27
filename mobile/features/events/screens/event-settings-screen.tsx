@@ -2,17 +2,19 @@ import { PhotoCropModal } from "@/components/photo-crop-modal";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { Display } from "@/components/ui/display";
-import { EdgePrint, EdgeValue } from "@/components/ui/edge-print";
+import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { IndexRow } from "@/components/ui/index-row";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
-import { Trans, useTranslation } from "react-i18next";
+import { MaxTextScale } from "@/constants/text-scale";
+import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { COVER_ASPECT } from "../lib/cover-image";
 import { DeleteEventDialog } from "../components/delete-event-dialog";
 import { DurationChoice } from "../components/duration-choice";
+import { PhotosKeptUntil } from "../components/photos-kept-until";
 import { DatePickerSheet } from "../components/date-picker-sheet";
 import { EventTextSheet } from "../components/event-text-sheet";
 import { eventLoadFailed } from "../lib/event-load-failed";
@@ -51,7 +53,7 @@ const EventSettingsScreen = () => {
       />
 
       <ScrollView className="flex-1" contentContainerClassName="px-5 pb-8 pt-4">
-        <Display>{screen.title}</Display>
+        <Display maxFontSizeMultiplier={MaxTextScale.bigName}>{screen.title}</Display>
         <EdgePrint className="mt-2">{screen.subtitle}</EdgePrint>
 
         <View className="mt-10">
@@ -62,12 +64,7 @@ const EventSettingsScreen = () => {
             preserveCase
             onPress={screen.onOpenName}
           />
-          <IndexRow
-            label={t("event:settings.cover")}
-            value={screen.coverValue}
-            disabled={screen.isUpdatingCover}
-            onPress={screen.onOpenCover}
-          />
+          <IndexRow label={t("event:settings.cover")} value={screen.coverValue} onPress={screen.onOpenCover} />
           <IndexRow
             label={t("event:settings.note")}
             value={screen.noteValue}
@@ -80,11 +77,16 @@ const EventSettingsScreen = () => {
           <IndexRow label={t("event:settings.invites")} value={screen.invitesValue} />
         </View>
 
+        {screen.scheduleLocked && screen.event.galleryState === "OPEN" ? (
+          <Text className="mt-3.5 font-sans text-body text-text-2">{t("event:settings.scheduleLockedNote")}</Text>
+        ) : null}
+
         <View className="mt-10">
           {screen.onEnd ? <IndexRow first label={t("event:settings.end")} onPress={screen.onEnd} /> : null}
           <IndexRow
             first={!screen.onEnd}
-            muted
+            danger={screen.deleteRow.ready}
+            muted={!screen.deleteRow.ready}
             label={t("event:settings.delete")}
             value={screen.deleteRow.value}
             valueNeedsYou={screen.deleteRow.needsYou}
@@ -92,10 +94,6 @@ const EventSettingsScreen = () => {
             onPress={screen.deleteRow.onPress}
           />
         </View>
-
-        {screen.scheduleLocked && screen.event.galleryState === "OPEN" ? (
-          <Text className="mt-16 font-sans text-body text-text-2">{t("event:settings.scheduleLockedNote")}</Text>
-        ) : null}
       </ScrollView>
 
       <FilmGrain />
@@ -112,23 +110,20 @@ const EventSettingsScreen = () => {
         day={when.day}
         earliest={when.earliest}
         latest={when.latest}
-        windowFor={when.windowFor}
         noteFor={(day) => (
-          <View>
+          <View className="gap-1.5">
+            {/* First: it is what must be read before the button, on the smallest screen too. */}
             {when.opensNow(day) ? (
-              <Text className="mb-1.5 font-sans text-body text-text">{t("event:settings.editWhen.opensNow")}</Text>
+              <Text className="font-sans text-body text-text">{t("event:settings.editWhen.opensNow")}</Text>
             ) : null}
+            <PhotosKeptUntil closesAt={when.closesAt(day)} />
             {when.people ? <Text className="font-sans text-body text-text-2">{when.people}</Text> : null}
-            {when.error ? (
-              <Text accessibilityRole="alert" className="mt-1.5 font-sans text-body text-pencil">
-                {when.error}
-              </Text>
-            ) : null}
           </View>
         )}
         setLabel={when.setLabel}
         onSet={when.onSet}
         isSetting={when.isSetting}
+        error={when.error}
       />
 
       <BottomSheet
@@ -137,36 +132,29 @@ const EventSettingsScreen = () => {
         kind="confirm"
         accessibilityLabel={film.heading}
         dismissible={!film.isSaving}
-      >
-        <DurationChoice
-          heading={film.heading}
-          unit={film.unit}
-          options={film.options}
-          selected={film.selected}
-          onSelect={film.onSelect}
-          removed={
-            film.closes ? (
-              <Trans
-                t={t}
-                i18nKey="event:settings.editDuration.removed"
-                values={{ closes: film.closes }}
-                components={{ value: <EdgeValue>{null}</EdgeValue> }}
-              />
-            ) : undefined
-          }
-        />
-        {film.error ? (
-          <Text accessibilityRole="alert" className="mt-3 font-sans text-body text-pencil">
-            {film.error}
-          </Text>
-        ) : null}
-        <View className="mt-4">
+        footer={
           <Button
             title={film.saveLabel}
             onPress={film.onSave}
             isLoading={film.isSaving}
             disabled={film.isSaving || !film.canSave}
           />
+        }
+      >
+        <View className="gap-6 pb-6">
+          <DurationChoice
+            heading={film.heading}
+            options={film.options}
+            selected={film.selected}
+            onSelect={film.onSelect}
+            disabled={film.isSaving}
+            closesAfter={film.closesAfter}
+          />
+          {film.error ? (
+            <Text accessibilityRole="alert" className="mt-3 font-sans text-body text-pencil">
+              {film.error}
+            </Text>
+          ) : null}
         </View>
       </BottomSheet>
 
@@ -178,11 +166,11 @@ const EventSettingsScreen = () => {
         kind="confirm"
         accessibilityLabel={t("settings.deleteEvent.title")}
         dismissible={!deleteEvent.isDeleting}
+        waitsToSettle
       >
         <DeleteEventDialog
           edge={deleteEvent.edge}
           body={deleteEvent.body}
-          confirmLabel={deleteEvent.confirmLabel}
           error={deleteEvent.error}
           isDeleting={deleteEvent.isDeleting}
           onConfirm={deleteEvent.onConfirm}
