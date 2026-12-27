@@ -15,7 +15,7 @@ import {
   eventsControllerUpdateParticipantAccess,
 } from "@/lib/api/generated";
 import { unwrapEnvelope } from "@/lib/api/envelope";
-import { isApiError } from "@/lib/api/errors";
+import { isApiError, isConnectionError } from "@/lib/api/errors";
 import { isConflict, retryOnceOnConflict, uploadImage } from "@/lib/api/upload-image";
 import type { CropRect, PickedImage } from "@/lib/prepare-image";
 import { prepareCoverImage, type CoverImage } from "../lib/cover-image";
@@ -273,25 +273,34 @@ const uploadEventCover = (eventId: string, image: CoverImage): Promise<EventResp
  * A 409 that survived the retry means another organizer keeps changing the
  * cover, and a 403 means the caller is no longer an organizer. Either way the
  * event on screen is stale: refetch it, and the members so the settings screen
- * notices a lost role.
+ * notices a lost role. Without an answer the change may have been made: it is
+ * loaded again behind the message, which doesn't wait for a slow connection.
  */
 const useRefreshEventAfterCoverError = (eventId: string) => {
   const queryClient = useQueryClient();
 
   return async (error: unknown) => {
+    if (isConnectionError(error)) void invalidateEventCaches(queryClient, eventId);
     if (!isConflict(error) && !(isApiError(error) && error.status === 403)) return;
     await invalidateEventCaches(queryClient, eventId);
   };
 };
 
 const setCoverKey = (eventId: string) => ["events", eventId, "setCover"];
+/** New event's cover is one hook for any event, so its event is in the variables. */
+const setNewCoverKey = ["events", "setNewCover"];
+type NewEventCover = { eventId: string; image: CoverImage };
 const removeCoverKey = (eventId: string) => ["events", eventId, "removeCover"];
 
 /** What is happening to an event's cover, also when it was started before the screen was left and opened again. */
 export const useEventCoverChange = (eventId: string): "uploading" | "removing" | null => {
   const uploading = useIsMutating({ mutationKey: setCoverKey(eventId) });
+  const uploadingNew = useIsMutating({
+    mutationKey: setNewCoverKey,
+    predicate: ({ state }) => (state.variables as NewEventCover | undefined)?.eventId === eventId,
+  });
   const removing = useIsMutating({ mutationKey: removeCoverKey(eventId) });
-  return uploading ? "uploading" : removing ? "removing" : null;
+  return uploading || uploadingNew ? "uploading" : removing ? "removing" : null;
 };
 
 /** Preparing the photo takes a moment for a large one, so it is part of the upload. */
@@ -352,7 +361,8 @@ export const useRegenerateInviteMutation = (eventId: string) => {
 export const useSetNewEventCoverMutation = () => {
   const queryClient = useQueryClient();
 
-  return useMutation<EventResponseDto, Error, { eventId: string; image: CoverImage }>({
+  return useMutation<EventResponseDto, Error, NewEventCover>({
+    mutationKey: setNewCoverKey,
     mutationFn: ({ eventId, image }) => uploadEventCover(eventId, image),
     onSuccess: async (event) => {
       queryClient.setQueryData(eventsKeys.detail(event.id), event);
