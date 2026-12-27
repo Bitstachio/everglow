@@ -6,6 +6,7 @@ const config = require("../../metro.config.js");
 const STAND_INS = {
   "@/lib/auth0": "auth0.js",
   "@/lib/env": "env.js",
+  "expo-blur": "blur.js",
   "expo-file-system": "file-system.js",
   "expo-secure-store": "secure-store.js",
   "expo-notifications": "notifications.js",
