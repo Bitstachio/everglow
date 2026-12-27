@@ -131,7 +131,7 @@ export const useDeleteAccountScreen = () => {
         Alert.alert(t("delete.unconfirmedTitle"), t("delete.noAnswerBody"));
         return;
       }
-      // An answer means it may have started, which Delete my account resumes.
+      // The server failed, before it started or part way. Delete my account resumes it.
       Alert.alert(t("delete.failedTitle"), status !== undefined ? t("delete.failedBody") : undefined);
       return;
     }

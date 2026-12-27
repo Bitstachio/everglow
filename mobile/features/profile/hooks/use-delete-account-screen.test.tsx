@@ -146,17 +146,14 @@ test("deletion being unavailable says nothing was deleted, and the button works 
   expect(mockLogout).not.toHaveBeenCalled();
 });
 
-test("a deletion that started and failed says Try again finishes it", async () => {
+test("a server error says deleting may have started, since it can come before or after that", async () => {
   mockDelete.mockRejectedValueOnce(toApiError({ response: { status: 500, data: { code: "INTERNAL_ERROR" } } }));
   const { result } = await render();
   await act(() => result.current.onChoosePhotos("DELETE"));
   await act(async () => {
     result.current.ask.onConfirm();
   });
-  expect(alert).toHaveBeenCalledWith(
-    "Couldn’t delete your account",
-    "The deletion started but didn’t finish. Try again to finish it.",
-  );
+  expect(alert).toHaveBeenCalledWith("Couldn’t delete your account", "Deleting may already have started. Try again.");
 });
 
 test("a deletion the background job is finishing leaves the sign-out to the auth context", async () => {
