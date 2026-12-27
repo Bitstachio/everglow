@@ -1,7 +1,7 @@
 import { renderWithI18n } from "@/testing/render";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import * as SplashScreen from "expo-splash-screen";
-import { LaunchCurtain, LaunchScreen } from "./launch-screen";
+import { isLaunchScreenUp, LaunchCurtain, LaunchScreen, useHoldLaunch } from "./launch-screen";
 
 let mockPathname = "/";
 jest.mock("expo-router", () => ({ usePathname: () => mockPathname }));
@@ -70,6 +70,44 @@ test("the curtain lifts anyway if the start route never redirects", async () => 
   await renderWithI18n(<LaunchCurtain ready />);
   await act(async () => jest.advanceTimersByTime(1600));
   expect(screen.getByRole("progressbar")).toBeOnTheScreen();
+  await act(async () => jest.advanceTimersByTime(400));
+  expect(screen.queryByRole("progressbar")).not.toBeOnTheScreen();
+});
+
+const FirstScreen = ({ waiting }: { waiting: boolean }) => {
+  useHoldLaunch(waiting);
+  return null;
+};
+const opened = (waiting: boolean | null) => (
+  <>
+    {waiting === null ? null : <FirstScreen waiting={waiting} />}
+    <LaunchCurtain ready />
+  </>
+);
+
+test.each([
+  { how: "knows what to show", then: false },
+  { how: "has made way for another", then: null },
+])("the curtain waits for a first screen that isn't sure yet, until it $how", async ({ then }) => {
+  mockPathname = "/join/k8Qm2";
+  const { rerender } = await renderWithI18n(opened(true));
+  await drawWordmark();
+  await act(async () => jest.advanceTimersByTime(1000));
+  expect(screen.getByRole("progressbar")).toBeOnTheScreen();
+
+  await rerender(opened(then));
+  // Still up as it starts to fade.
+  expect(isLaunchScreenUp()).toBe(true);
+  await act(async () => jest.advanceTimersByTime(400));
+  expect(isLaunchScreenUp()).toBe(false);
+  expect(screen.queryByRole("progressbar")).not.toBeOnTheScreen();
+});
+
+test("a first screen that never gets an answer is uncovered all the same", async () => {
+  mockPathname = "/join/k8Qm2";
+  await renderWithI18n(opened(true));
+  await drawWordmark();
+  await act(async () => jest.advanceTimersByTime(1600));
   await act(async () => jest.advanceTimersByTime(400));
   expect(screen.queryByRole("progressbar")).not.toBeOnTheScreen();
 });
