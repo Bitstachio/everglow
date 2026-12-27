@@ -1,4 +1,4 @@
-import { getAccessToken, isTokenRenewalOffline, logoutFromAuth0 } from "./auth0";
+import { getAccessToken, isTokenRenewalOffline, logoutFromAuth0, sessionStillValid } from "./auth0";
 
 const mockSteps: string[] = [];
 const mockGetCredentials = jest.fn();
@@ -14,7 +14,7 @@ jest.mock("react-native-auth0", () => ({
     auth: { revoke: (...args: unknown[]) => mockRevoke(...args) },
     webAuth: { clearSession: (...args: unknown[]) => mockClearSession(...args) },
     credentialsManager: {
-      getCredentials: () => mockGetCredentials(),
+      getCredentials: (...args: unknown[]) => mockGetCredentials(...args),
       hasValidCredentials: () => mockHasValidCredentials(),
       clearCredentials: () => mockClearCredentials(),
     },
@@ -104,4 +104,34 @@ test("a session without a refresh token has nothing to revoke", async () => {
   expect(mockRevoke).not.toHaveBeenCalled();
   expect(mockSteps).toEqual(["clearSession", "clearCredentials"]);
   expect(warn).not.toHaveBeenCalled();
+});
+
+describe("sessionStillValid", () => {
+  /** As the library does: the stored token comes back untouched unless a renewal is forced. */
+  const renewalAnswers = (error: Error | null) =>
+    mockGetCredentials.mockImplementation(async (_scope, _minTtl, _parameters, forceRefresh) => {
+      if (forceRefresh && error) throw error;
+      return { accessToken: "access" };
+    });
+
+  test("a refresh token Auth0 refuses ends the session while the access token still works", async () => {
+    renewalAnswers(Object.assign(new Error("Unknown or invalid refresh token."), { type: "RENEW_FAILED" }));
+    await expect(getAccessToken()).resolves.toBe("access");
+    await expect(sessionStillValid()).resolves.toBe(false);
+  });
+
+  test("a renewal that goes through keeps the session", async () => {
+    renewalAnswers(null);
+    await expect(sessionStillValid()).resolves.toBe(true);
+  });
+
+  test.each(["NO_NETWORK", "API_ERROR", "UNKNOWN_ERROR"])("%s says nothing, so the session stays", async (type) => {
+    renewalAnswers(Object.assign(new Error("No answer"), { type }));
+    await expect(sessionStillValid()).resolves.toBe(true);
+  });
+
+  test("no stored credentials is no session", async () => {
+    mockHasValidCredentials.mockResolvedValue(false);
+    await expect(sessionStillValid()).resolves.toBe(false);
+  });
 });

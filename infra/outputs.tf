@@ -14,18 +14,18 @@ output "staging_photos_bucket_name" {
 }
 
 output "staging_photos_bucket_arn" {
-  description = "ARN of the staging photos bucket. The Copilot addon in api/copilot/api/addons/ grants the staging task role access to it."
+  description = "ARN of the staging photos bucket. The staging API's IAM user has access to it, and so does the Copilot task role until staging leaves Copilot."
   value       = module.photos_staging.bucket_arn
 }
 
 output "production_photos_bucket_name" {
-  description = "The production photos bucket, once production_photos_enabled is on (AWS_S3_BUCKET for production in api/copilot/api/manifest.yml)."
-  value       = try(module.photos_production[0].bucket_name, null)
+  description = "The production photos bucket (AWS_S3_BUCKET for the production API)."
+  value       = module.photos_production.bucket_name
 }
 
 output "production_photos_bucket_arn" {
-  description = "ARN of the production photos bucket, once it exists. The Copilot addon grants the production task role access to it."
-  value       = try(module.photos_production[0].bucket_arn, null)
+  description = "ARN of the production photos bucket. Only the production API's IAM user has access to it."
+  value       = module.photos_production.bucket_arn
 }
 
 output "github_actions_api_staging_role_arn" {
