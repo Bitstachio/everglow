@@ -230,8 +230,15 @@ export const DatePickerCard = ({
       </ScrollView>
 
       {note ? (
-        <View testID="date-picker-note" className="bg-sheet pt-3.5" style={{ marginTop: closes ? -EMPTY_WEEK : 0 }}>
-          {note}
+        // Over an empty week, the gap reaches the week above it: clear, and open to taps, so a chosen day there keeps
+        // its lower corners. The notes hide the sixth week of a month that is swiped in.
+        <View
+          testID="date-picker-note"
+          pointerEvents="box-none"
+          className="pt-1.5"
+          style={{ marginTop: closes ? -EMPTY_WEEK : 0 }}
+        >
+          <View className="bg-sheet pt-2">{note}</View>
         </View>
       ) : null}
     </View>
