@@ -1,5 +1,5 @@
 # How this job runs (triggers, secrets, retries, caches): mobile/docs/android-smoke.md
-name: Android smoke
+name: "Phone test: Android"
 
 on:
   workflow_dispatch:
@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   login-android:
-    name: Maestro login (Android)
+    name: Run the tests
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'schedule' && github.repository == 'Bitstachio/everglow') ||
