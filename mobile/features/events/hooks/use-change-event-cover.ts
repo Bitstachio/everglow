@@ -1,23 +1,12 @@
-import { useIsMounted } from "@/hooks/use-is-mounted";
-import { onAccountCleared } from "@/lib/account-cleared";
 import { usePickPhoto, type PhotoSource } from "@/hooks/use-pick-photo";
+import { useTellIfLeft } from "@/hooks/use-tell-if-left";
 import { getErrorCode, getErrorMessage, isApiError, isConnectionError } from "@/lib/api/errors";
 import type { CropRect, PickedImage } from "@/lib/prepare-image";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
 import { useEventCoverChange, useRemoveEventCoverMutation, useSetEventCoverMutation } from "../api/mutations";
-import { useLeftHomesList } from "../api/queries";
-
-/** The API's refusals of someone who can't open the event any more, or whose session is over. */
-const NO_ACCESS_CODES = new Set([
-  "FORBIDDEN",
-  "NOT_FOUND",
-  "UNAUTHORIZED",
-  "ACCOUNT_SUSPENDED",
-  "ACCOUNT_DELETION_IN_PROGRESS",
-  "ACCOUNT_DELETED",
-]);
+import { useCantOpenEvent } from "../api/queries";
 
 /**
  * Set, change or remove an event's cover from event settings. The person
@@ -29,12 +18,12 @@ export const useChangeEventCover = (eventId: string, title: string, hasCover: bo
   const setCoverMutation = useSetEventCoverMutation(eventId);
   const removeCoverMutation = useRemoveEventCoverMutation(eventId);
   const busy = useEventCoverChange(eventId);
-  const leftHomesList = useLeftHomesList(eventId);
+  const cantOpenEvent = useCantOpenEvent();
   // The photo being framed in the cover crop.
   const [picked, setPicked] = useState<PickedImage | null>(null);
   const picker = usePickPhoto();
   const inFlight = useRef(false);
-  const isMounted = useIsMounted();
+  const tellIfLeft = useTellIfLeft();
   // A 429 says how long to wait; asking again before then only extends the wait.
   const rateLimitedUntil = useRef(0);
 
@@ -49,19 +38,16 @@ export const useChangeEventCover = (eventId: string, title: string, hasCover: bo
   };
 
   /** Without an answer the change may have been made, so it isn't said to have failed. */
-  const showFailure = (kind: "update" | "remove", error: unknown, away: "" | "Away") => {
-    if (isConnectionError(error)) {
-      Alert.alert(
-        t(`settings.editCover.${kind}Unconfirmed${away}`, { title }),
-        t("settings.editCover.unconfirmedBody"),
-      );
-      return;
-    }
-    Alert.alert(
-      t(`settings.editCover.${kind}Failed${away}`, { title }),
-      getErrorMessage(error, t("common:actions.tryAgain")),
-    );
-  };
+  const failureMessage = (kind: "update" | "remove", error: unknown, away: "" | "Away") =>
+    isConnectionError(error)
+      ? {
+          title: t(`settings.editCover.${kind}Unconfirmed${away}`, { title }),
+          body: t("settings.editCover.unconfirmedBody"),
+        }
+      : {
+          title: t(`settings.editCover.${kind}Failed${away}`, { title }),
+          body: getErrorMessage(error, t("common:actions.tryAgain")),
+        };
 
   const run = async (kind: "update" | "remove", action: () => Promise<void>) => {
     if (inFlight.current) return;
@@ -70,30 +56,19 @@ export const useChangeEventCover = (eventId: string, title: string, hasCover: bo
       return;
     }
     inFlight.current = true;
-    let signedOut = false;
-    const stopListening = onAccountCleared(() => {
-      signedOut = true;
-    });
 
     try {
-      await action();
-      stopListening();
+      await tellIfLeft(action(), (error) =>
+        cantOpenEvent(eventId, error) ? null : failureMessage(kind, error, "Away"),
+      );
     } catch (error) {
-      stopListening();
-      if (signedOut) return;
-      if (!isMounted()) {
-        // It follows them out of settings, with the event's name: nothing else would
-        // tell them that the cover they left it with isn't there.
-        if (NO_ACCESS_CODES.has(getErrorCode(error) ?? "") || leftHomesList()) return;
-        showFailure(kind, error, "Away");
-        return;
-      }
       if (getErrorCode(error) === "RATE_LIMIT_EXCEEDED") {
         const seconds = (isApiError(error) && error.retryAfterSeconds) || 60;
         rateLimitedUntil.current = Date.now() + seconds * 1000;
         showRateLimited();
       } else {
-        showFailure(kind, error, "");
+        const message = failureMessage(kind, error, "");
+        Alert.alert(message.title, message.body);
       }
     }
     inFlight.current = false;
