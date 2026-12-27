@@ -162,4 +162,41 @@ describeDb("users against Postgres", () => {
       await Promise.all(clients.map((client) => client.$disconnect()));
     }
   });
+
+  it("does not overwrite a concurrent username change when saving a stale unchanged username", async () => {
+    const id = randomUUID();
+    const original = `u${id.slice(0, 8)}`;
+    const renamed = `${original}.new`;
+    await a.user.create({
+      data: { id, providerSub: `${SUB_PREFIX}${id}`, details: { create: { username: original, name: "Before" } } },
+    });
+    const b = newClient();
+    // Intercept after `getOnboardedById` reads `original` so `b` commits the rename before `a` writes.
+    let intercepted = false;
+    const delayed = a.$extends({
+      query: {
+        user: {
+          async findUnique({ args, query }) {
+            const result = await query(args);
+            if (!intercepted) {
+              intercepted = true;
+              await serviceOn(b).update(id, { username: renamed });
+            }
+            return result;
+          },
+        },
+      },
+    }) as unknown as PrismaClient;
+
+    try {
+      await serviceOn(delayed).update(id, { username: original, name: "After" });
+
+      const details = await a.userDetails.findUniqueOrThrow({ where: { userId: id } });
+      expect(details.name).toBe("After");
+      expect(details.username).toBe(renamed);
+      expect(await a.usernameChange.count({ where: { userId: id } })).toBe(1);
+    } finally {
+      await b.$disconnect();
+    }
+  });
 });

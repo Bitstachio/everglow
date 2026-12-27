@@ -53,9 +53,20 @@ export const RemovePersonDialog = ({
             ? t("remove.reported")
             : undefined
       }
+      actions={
+        <>
+          <Button
+            title={t("remove.confirm", { name: firstName })}
+            variant="danger"
+            isLoading={busy}
+            onPress={() => onConfirm(photos)}
+          />
+          <Button title={t("common:actions.cancel")} variant="secondary" disabled={busy} onPress={onCancel} />
+        </>
+      }
     >
       {others > 0 ? (
-        <View className="mb-2.5">
+        <View className="mb-0.5">
           <View accessibilityRole="radiogroup">
             <OptionRow
               title={t("remove.keep", { count: others })}
@@ -75,13 +86,6 @@ export const RemovePersonDialog = ({
           <Text className="mt-3 font-sans text-body text-text-2">{t("remove.body")}</Text>
         </View>
       ) : null}
-      <Button
-        title={t("remove.confirm", { name: firstName })}
-        variant="danger"
-        isLoading={busy}
-        onPress={() => onConfirm(photos)}
-      />
-      <Button title={t("common:actions.cancel")} variant="secondary" disabled={busy} onPress={onCancel} />
     </DialogCard>
   );
 };

@@ -94,7 +94,7 @@ export const buildLoggerConfig = (config: ConfigService): Params => {
         req: (req: { id: string; method: string; url: string }) => ({
           id: req.id,
           method: req.method,
-          url: redactUrl(pathOf(req.url)),
+          url: redactUrl(req.url),
         }),
         res: (res: { statusCode: number }) => ({ statusCode: res.statusCode }),
         // Every `err` field, from any layer, goes through here.

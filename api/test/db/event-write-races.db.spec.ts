@@ -10,9 +10,10 @@
  * It creates its own users and events and deletes them afterwards.
  */
 import { NotFoundException } from "@nestjs/common";
-import { AccessLevel, PrismaClient } from "generated/prisma/client";
+import { AccessLevel, Prisma, PrismaClient } from "generated/prisma/client";
 import { AbilityFactory } from "src/casl/ability.factory";
 import { ApiException } from "src/common/errors/api.exception";
+import { removeMemberInTransaction } from "src/events/event-membership";
 import { EventsService } from "src/events/events.service";
 import { EventPlanService } from "src/plans/event-plan.service";
 import { galleryStateOf } from "src/plans/plans.constants";
@@ -35,7 +36,7 @@ const HOUR_MS = 60 * 60 * 1000;
 /** The client with `change` run once, after the first findUnique on `model` has returned. */
 const changedAfterRead = (
   client: PrismaClient,
-  readModel: "Event" | "EventAccess" | "EventInvite",
+  readModel: "Event" | "EventAccess" | "EventBan" | "EventInvite",
   change: () => Promise<unknown>,
 ): unknown => {
   let changed = false;
@@ -189,6 +190,7 @@ describeDbSuite("event write races")("event write races against Postgres", () =>
   it.each([
     ["suspended", { suspendedAt: new Date() }, "EVENT_SUSPENDED"],
     ["put under review", { underReviewAt: new Date() }, "EVENT_UNDER_REVIEW"],
+    ["closed", { galleryClosesAt: new Date(Date.now() - 1000) }, "EVENT_GALLERY_CLOSED"],
   ])("lets nobody into an event that was %s first", async (_, data, code) => {
     const [hostId, joinerId] = [await newUser(), await newUser()];
     const eventId = await newEvent([hostId]);
@@ -200,6 +202,98 @@ describeDbSuite("event write races")("event write races against Postgres", () =>
     expect(await failureOf(late.joinByInvitationUrl(joinerId, `dbtest-${eventId}`))).toBe(code);
     expect(await a.eventAccess.count({ where: { eventId, userId: joinerId } })).toBe(0);
   });
+
+  it("lets nobody into an event they were banned from while their join was in flight", async () => {
+    const [hostId, joinerId] = [await newUser(), await newUser()];
+    const eventId = await newEvent([hostId]);
+    const late = serviceOn(
+      a,
+      changedAfterRead(a, "EventBan", () => b.eventBan.create({ data: { eventId, userId: joinerId } })),
+    );
+
+    expect(await failureOf(late.joinByInvitationUrl(joinerId, `dbtest-${eventId}`))).toBe("REMOVED_FROM_EVENT");
+    expect(await a.eventAccess.count({ where: { eventId, userId: joinerId } })).toBe(0);
+  });
+
+  describe("a join and a removal of the same person at once", () => {
+    // They left before, so the removal finds no membership to wait for.
+    const remove = (tx: Prisma.TransactionClient, eventId: string, userId: string, removedById: string) =>
+      removeMemberInTransaction(tx, { eventId, userId, removedById, removedByRole: "ORGANIZER", photos: "KEEP" });
+    const membershipAndBan = async (eventId: string, userId: string) => ({
+      member: (await a.eventAccess.count({ where: { eventId, userId } })) > 0,
+      banned: (await a.eventBan.count({ where: { eventId, userId } })) > 0,
+    });
+
+    it("makes the join wait for a ban that isn't saved yet, and refuses it", async () => {
+      const [hostId, joinerId] = [await newUser(), await newUser()];
+      const eventId = await newEvent([hostId]);
+      let joined: Promise<unknown> = Promise.resolve();
+      await b.$transaction(async (tx) => {
+        await remove(tx, eventId, joinerId, hostId);
+        joined = failureOf(serviceOn(a).joinByInvitationUrl(joinerId, `dbtest-${eventId}`));
+        await Promise.race([joined, untilOneWaits(a)]);
+      });
+
+      expect(await joined).toBe("REMOVED_FROM_EVENT");
+      expect(await membershipAndBan(eventId, joinerId)).toEqual({ member: false, banned: true });
+    });
+
+    it("makes the removal wait for a join that isn't saved yet, and removes them", async () => {
+      const [hostId, joinerId] = [await newUser(), await newUser()];
+      const eventId = await newEvent([hostId]);
+      let removed: Promise<unknown> = Promise.resolve();
+      const joining = changedAfter(a, "EventAccess", "create", async () => {
+        removed = b.$transaction((tx) => remove(tx, eventId, joinerId, hostId));
+        await Promise.race([removed, untilOneWaits(b)]);
+      });
+
+      expect(await failureOf(serviceOn(a, joining).joinByInvitationUrl(joinerId, `dbtest-${eventId}`))).toBe(
+        "succeeded",
+      );
+      await removed;
+      expect(await membershipAndBan(eventId, joinerId)).toEqual({ member: false, banned: true });
+    });
+
+    it("lets someone else join without waiting for the removal", async () => {
+      const [hostId, removedId, joinerId] = [await newUser(), await newUser(), await newUser()];
+      const eventId = await newEvent([hostId]);
+      await b.$transaction(async (tx) => {
+        await remove(tx, eventId, removedId, hostId);
+        const joined = failureOf(serviceOn(a).joinByInvitationUrl(joinerId, `dbtest-${eventId}`));
+        expect(await Promise.race([joined, untilOneWaits(a)])).toBe("succeeded");
+      });
+    });
+  });
+
+  it.each(["demote", "remove"] as const)(
+    "refuses to %s a member who became the last organizer while the request was in flight",
+    async (action) => {
+      const [hostId, targetId] = [await newUser(), await newUser()];
+      const eventId = await newEvent([hostId]);
+      await addMember(a, eventId, targetId, AccessLevel.PARTICIPANT);
+      const late = serviceOn(
+        a,
+        changedAfterRead(a, "EventAccess", async () => {
+          await b.eventAccess.update({
+            where: { userId_eventId: { userId: targetId, eventId } },
+            data: { accessLevel: AccessLevel.ORGANIZER },
+          });
+          await b.eventAccess.delete({ where: { userId_eventId: { userId: hostId, eventId } } });
+        }),
+      );
+
+      const attempt =
+        action === "demote"
+          ? late.updateUserAccessLevel(eventId, hostId, targetId, AccessLevel.VIEWER)
+          : late.removeUserFromEvent(eventId, hostId, targetId);
+
+      expect(await failureOf(attempt)).toBe("LAST_ORGANIZER");
+      const current = await a.eventAccess.findUniqueOrThrow({
+        where: { userId_eventId: { userId: targetId, eventId } },
+      });
+      expect(current.accessLevel).toBe(AccessLevel.ORGANIZER);
+    },
+  );
 
   it.each([AccessLevel.PARTICIPANT, AccessLevel.ORGANIZER])(
     "answers 404 to removing a %s from an event that was deleted first",

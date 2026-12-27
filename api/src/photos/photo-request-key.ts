@@ -57,18 +57,40 @@ export const reservedEarlier = async (
   const userId = rows[0].addedById;
   const keys = await earlierRequestKeys(tx, userId, SCOPE, [...asked.keys()]);
   const photoIds = [...keys.values()].flatMap(({ resourceId }) => (resourceId ? [resourceId] : []));
-  const now = new Date();
-  const photos = await currentPhotos(tx, rows[0], photoIds, now);
+  const initialPhotos =
+    photoIds.length > 0
+      ? new Map((await tx.photo.findMany({ where: { id: { in: photoIds } } })).map((p) => [p.id, p]))
+      : new Map<string, Photo>();
 
+  // Validate detailsHash before acquiring any Photo FOR UPDATE locks or renewing
+  // expired URLs: a replayed key from another event must fail immediately rather
+  // than locking a Photo row outside this event's lock order.
   const gone: string[] = [];
-  const reserved = new Map<string, UploadReservation>();
+  const matchedIds: string[] = [];
   for (const [key, { detailsHash, resourceId }] of keys) {
-    const photo = resourceId ? photos.get(resourceId) : undefined;
+    const photo = resourceId ? initialPhotos.get(resourceId) : undefined;
     if (!photo) {
       gone.push(key);
       continue;
     }
     if (detailsHash !== hashFile(asked.get(key)!) || photo.status !== PhotoStatus.PENDING) {
+      throw new ApiException("UPLOAD_REQUEST_KEY_USED");
+    }
+    matchedIds.push(photo.id);
+  }
+
+  const now = new Date();
+  const photos = await currentPhotos(tx, rows[0], matchedIds, now);
+
+  const reserved = new Map<string, UploadReservation>();
+  for (const [key, { resourceId }] of keys) {
+    if (!resourceId || !matchedIds.includes(resourceId)) continue;
+    const photo = photos.get(resourceId);
+    if (!photo) {
+      gone.push(key);
+      continue;
+    }
+    if (photo.status !== PhotoStatus.PENDING) {
       throw new ApiException("UPLOAD_REQUEST_KEY_USED");
     }
 

@@ -877,6 +877,7 @@ test("the uploader's portrait sits in the header next to their name", async () =
       name: "Grace Lee",
       avatarUrl: "https://img/grace",
       username: "grace",
+      accessLevel: "PARTICIPANT",
       isBlockedByCaller: false,
     },
   };
