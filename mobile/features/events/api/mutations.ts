@@ -15,7 +15,7 @@ import {
   eventsControllerUpdateParticipantAccess,
 } from "@/lib/api/generated";
 import { unwrapEnvelope } from "@/lib/api/envelope";
-import { isApiError } from "@/lib/api/errors";
+import { isApiError, isConnectionError } from "@/lib/api/errors";
 import { isConflict, retryOnceOnConflict, uploadImage } from "@/lib/api/upload-image";
 import type { CropRect, PickedImage } from "@/lib/prepare-image";
 import { prepareCoverImage, type CoverImage } from "../lib/cover-image";
@@ -273,12 +273,14 @@ const uploadEventCover = (eventId: string, image: CoverImage): Promise<EventResp
  * A 409 that survived the retry means another organizer keeps changing the
  * cover, and a 403 means the caller is no longer an organizer. Either way the
  * event on screen is stale: refetch it, and the members so the settings screen
- * notices a lost role.
+ * notices a lost role. Without an answer the change may have been made: it is
+ * loaded again behind the message, which doesn't wait for a slow connection.
  */
 const useRefreshEventAfterCoverError = (eventId: string) => {
   const queryClient = useQueryClient();
 
   return async (error: unknown) => {
+    if (isConnectionError(error)) void invalidateEventCaches(queryClient, eventId);
     if (!isConflict(error) && !(isApiError(error) && error.status === 403)) return;
     await invalidateEventCaches(queryClient, eventId);
   };

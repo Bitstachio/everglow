@@ -1,7 +1,7 @@
 import { useIsMounted } from "@/hooks/use-is-mounted";
 import { onAccountCleared } from "@/lib/account-cleared";
 import { usePickPhoto, type PhotoSource } from "@/hooks/use-pick-photo";
-import { getErrorCode, getErrorMessage, isApiError } from "@/lib/api/errors";
+import { getErrorCode, getErrorMessage, isApiError, isConnectionError } from "@/lib/api/errors";
 import type { CropRect, PickedImage } from "@/lib/prepare-image";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,7 +10,14 @@ import { useEventCoverChange, useRemoveEventCoverMutation, useSetEventCoverMutat
 import { useLeftHomesList } from "../api/queries";
 
 /** The API's refusals of someone who can't open the event any more, or whose session is over. */
-const NO_ACCESS_CODES = new Set(["FORBIDDEN", "NOT_FOUND", "ACCOUNT_SUSPENDED", "UNAUTHORIZED"]);
+const NO_ACCESS_CODES = new Set([
+  "FORBIDDEN",
+  "NOT_FOUND",
+  "UNAUTHORIZED",
+  "ACCOUNT_SUSPENDED",
+  "ACCOUNT_DELETION_IN_PROGRESS",
+  "ACCOUNT_DELETED",
+]);
 
 /**
  * Set, change or remove an event's cover from event settings. The person
@@ -41,7 +48,22 @@ export const useChangeEventCover = (eventId: string, title: string, hasCover: bo
     );
   };
 
-  const run = async (failed: "updateFailed" | "removeFailed", action: () => Promise<void>) => {
+  /** Without an answer the change may have been made, so it isn't said to have failed. */
+  const showFailure = (kind: "update" | "remove", error: unknown, away: "" | "Away") => {
+    if (isConnectionError(error)) {
+      Alert.alert(
+        t(`settings.editCover.${kind}Unconfirmed${away}`, { title }),
+        t("settings.editCover.unconfirmedBody"),
+      );
+      return;
+    }
+    Alert.alert(
+      t(`settings.editCover.${kind}Failed${away}`, { title }),
+      getErrorMessage(error, t("common:actions.tryAgain")),
+    );
+  };
+
+  const run = async (kind: "update" | "remove", action: () => Promise<void>) => {
     if (inFlight.current) return;
     if (Date.now() < rateLimitedUntil.current) {
       showRateLimited();
@@ -63,10 +85,7 @@ export const useChangeEventCover = (eventId: string, title: string, hasCover: bo
         // It follows them out of settings, with the event's name: nothing else would
         // tell them that the cover they left it with isn't there.
         if (NO_ACCESS_CODES.has(getErrorCode(error) ?? "") || leftHomesList()) return;
-        Alert.alert(
-          t(`settings.editCover.${failed}Away`, { title }),
-          getErrorMessage(error, t("common:actions.tryAgain")),
-        );
+        showFailure(kind, error, "Away");
         return;
       }
       if (getErrorCode(error) === "RATE_LIMIT_EXCEEDED") {
@@ -74,7 +93,7 @@ export const useChangeEventCover = (eventId: string, title: string, hasCover: bo
         rateLimitedUntil.current = Date.now() + seconds * 1000;
         showRateLimited();
       } else {
-        Alert.alert(t(`settings.editCover.${failed}`), getErrorMessage(error, t("common:actions.tryAgain")));
+        showFailure(kind, error, "");
       }
     }
     inFlight.current = false;
@@ -95,12 +114,12 @@ export const useChangeEventCover = (eventId: string, title: string, hasCover: bo
   };
 
   const upload = (photo: PickedImage, crop: CropRect) =>
-    run("updateFailed", async () => {
+    run("update", async () => {
       await setCoverMutation.mutateAsync({ photo, crop });
     });
 
   const removeCover = () =>
-    run("removeFailed", async () => {
+    run("remove", async () => {
       await removeCoverMutation.mutateAsync();
     });
 

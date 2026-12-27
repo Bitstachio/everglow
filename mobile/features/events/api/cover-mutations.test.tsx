@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react-native";
 import type { PropsWithChildren } from "react";
-import { createApiError } from "@/lib/api/errors";
+import { createApiError, createConnectionError, isConnectionError } from "@/lib/api/errors";
 import { buildEvent } from "../testing/fixtures";
 import { eventsKeys } from "./keys";
 import { useLeftHomesList } from "./queries";
@@ -125,6 +125,39 @@ test.each([
   await settle(() => expect(result.current.mutateAsync(framed)).rejects.toThrow("no"));
 
   expect(client.getQueryState(eventsKeys.detail("event-1"))?.isInvalidated).toBe(true);
+});
+
+describe("without an answer", () => {
+  const noAnswer = createConnectionError(new Error("timeout"));
+  const isOld = (client: QueryClient) =>
+    [eventsKeys.detail("event-1"), eventsKeys.list("user-1")].map((key) => client.getQueryState(key)?.isInvalidated);
+
+  test("a confirm or a removal may have worked: the event and Home's list are loaded again", async () => {
+    mockConfirm.mockRejectedValue(noAnswer);
+    mockRemove.mockRejectedValue(noAnswer);
+    const set = setup();
+    const upload = await renderHook(() => useSetEventCoverMutation("event-1"), { wrapper: set.wrapper });
+    await settle(() => expect(upload.result.current.mutateAsync(framed)).rejects.toBe(noAnswer));
+    expect(isOld(set.client)).toEqual([true, true]);
+
+    const removed = setup();
+    const removal = await renderHook(() => useRemoveEventCoverMutation("event-1"), { wrapper: removed.wrapper });
+    await settle(() => expect(removal.result.current.mutateAsync()).rejects.toBe(noAnswer));
+    expect(isOld(removed.client)).toEqual([true, true]);
+  });
+
+  test("asking for the upload link changed nothing, so that failure is certain", async () => {
+    mockCreateUploadUrl.mockReset().mockRejectedValue(noAnswer);
+    const { client, wrapper } = setup();
+    const { result } = await renderHook(() => useSetEventCoverMutation("event-1"), { wrapper });
+    let caught: unknown;
+    await settle(async () => {
+      caught = await result.current.mutateAsync(framed).catch((error: unknown) => error);
+    });
+    expect(isConnectionError(caught)).toBe(false);
+    expect((caught as Error).message).toBe("Network error. Please check your connection.");
+    expect(isOld(client)).toEqual([false, false]);
+  });
 });
 
 test("rejects a file over 5 MB without asking for an upload URL", async () => {

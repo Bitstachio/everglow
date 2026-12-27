@@ -144,6 +144,11 @@ already stay quiet once the screen is gone. Two alerts do follow the person,
 because without them they would think it went through: a failed account deletion,
 and a failed change of an event's cover, which names the event.
 
+When a change got no answer (`isConnectionError`), it may have been made. Say that
+it isn't known, not that it failed, and load what it changed again. A step before
+the change itself, such as sending the file, can only have failed: `uploadImage`
+turns those into an ordinary error.
+
 Form submit feedback lives in form hooks; see [Forms](./forms.md). Screens
 must not call `Alert` directly where ESLint bans it under `features/**/screens/**`.
 

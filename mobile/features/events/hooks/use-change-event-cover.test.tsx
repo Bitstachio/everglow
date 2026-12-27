@@ -1,4 +1,4 @@
-import { createApiError, toApiError } from "@/lib/api/errors";
+import { createApiError, createConnectionError, toApiError } from "@/lib/api/errors";
 import { runAccountCleared } from "@/lib/account-cleared";
 import { I18nProvider } from "@/providers/i18n-provider";
 import { act, renderHook } from "@testing-library/react-native";
@@ -143,6 +143,35 @@ test("backs off for Retry-After after a 429", async () => {
   expect(alert).toHaveBeenCalledWith("Too many cover changes", expect.stringMatching(/^Try again in \d+ seconds\.$/));
 });
 
+describe("no answer: the change may have been made", () => {
+  const body = "Check your connection, then look at the cover again.";
+
+  test.each([
+    ["no answer", createConnectionError(new Error("timeout"))],
+    ["a gateway timeout", createApiError("gateway", { status: 504 })],
+  ])("%s says so in settings, for a change and a removal", async (_case, error) => {
+    mockSetCover.mockRejectedValue(error);
+    mockRemoveCover.mockRejectedValue(error);
+    const { result } = await renderCover("event-1", true);
+    await choose(result, "Choose from Photos");
+    await useFrame(result);
+    expect(alert.mock.calls).toEqual([["We couldn’t confirm the cover was changed", body]]);
+    await choose(result, "Remove the cover");
+    expect(alert.mock.calls).toEqual([["We couldn’t confirm the cover was removed", body]]);
+  });
+
+  test("after settings were left it names the event", async () => {
+    let fail!: (reason: Error) => void;
+    mockSetCover.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
+    const { result, unmount } = await renderCover("event-1", false);
+    await choose(result, "Choose from Photos");
+    await useFrame(result);
+    await unmount();
+    await act(async () => fail(createConnectionError(new Error("timeout"))));
+    expect(alert.mock.calls).toEqual([["We couldn’t confirm the cover of Lake weekend was changed", body]]);
+  });
+});
+
 describe("after settings were left", () => {
   /** Starts an upload, leaves settings, and hands back how it fails. */
   const leaveWhileUploading = async () => {
@@ -162,7 +191,11 @@ describe("after settings were left", () => {
       createApiError("slow down", { status: 429, code: "RATE_LIMIT_EXCEEDED" }),
       "Too many requests. Try again later.",
     ],
-    ["photo storage refuses it", createApiError("Storage refused", { status: 403 }), "Storage refused"],
+    [
+      "photo storage refuses it",
+      createApiError("Something went wrong. Try again.", { status: 403 }),
+      "Something went wrong. Try again.",
+    ],
     [
       "they are no longer an organizer, which closes settings by itself",
       createApiError("no longer an organizer", { status: 403, code: "ORGANIZER_ONLY" }),
@@ -203,6 +236,8 @@ describe("after settings were left", () => {
   test.each([
     [403, "FORBIDDEN"],
     [403, "ACCOUNT_SUSPENDED"],
+    [401, "ACCOUNT_DELETION_IN_PROGRESS"],
+    [401, "ACCOUNT_DELETED"],
     [404, "NOT_FOUND"],
     [401, "UNAUTHORIZED"],
   ])("nothing for an event they can't open any more (%s %s)", async (status, code) => {
