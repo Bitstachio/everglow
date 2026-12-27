@@ -306,6 +306,8 @@ The older `text-xs` … `text-3xl` steps still work for screens not rebuilt yet;
 
 `H1`, `H2` and `H3` remain for screens not rebuilt yet; they now set Funnel Display (H1, H2) and Funnel Sans SemiBold (H3). Every component can be seen on a device at `everglowmobile://design-kit` in development builds (`?only=<section>` shows one section). Paper components take every string from the caller, so screens pass translated copy.
 
+With large text, `Display` stops at 1.9x, so that no word breaks in two on a 360 wide phone. An `IndexRow` never cuts its label: its edge print stops at 2x and someone's own words at 1.9x, and a value that doesn't fit beside the label goes under it.
+
 ### Weight rules
 
 The weight is in the family (see [Typeface](#typeface)). Use `font-sans-medium` for a name, `font-sans-semibold` for emphasis in running text, and `font-mono-semibold` for an edge-print value. Do not add `font-bold` or `font-semibold` to these families.
