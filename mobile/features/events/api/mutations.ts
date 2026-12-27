@@ -7,6 +7,7 @@ import {
   eventsControllerDeactivate,
   eventsControllerJoin,
   eventsControllerLeave,
+  eventsControllerLiftBan,
   eventsControllerRegenerateInvite,
   eventsControllerRemove,
   eventsControllerRemoveCover,
@@ -24,9 +25,11 @@ import { profileKeys } from "@/features/profile/api/keys";
 import { extractInvitationToken } from "../lib/invite";
 import { forgetQueue } from "../lib/upload-queue";
 import { eventsKeys } from "./keys";
+import { fetchRemovedPeople } from "./queries";
 import type { AccessLevel, InviteAccessLevel, MemberPhotos } from "@/lib/api/generated";
 import type {
   CreateEventDto,
+  EventBanResponseDto,
   EventParticipantResponseDto,
   EventResponseDto,
   JoinEventDto,
@@ -39,6 +42,7 @@ const invalidateEventCaches = (queryClient: QueryClient, eventId: string) =>
     queryClient.invalidateQueries({ queryKey: eventsKeys.detail(eventId) }),
     queryClient.invalidateQueries({ queryKey: eventsKeys.photos(eventId) }),
     queryClient.invalidateQueries({ queryKey: eventsKeys.participants(eventId) }),
+    queryClient.invalidateQueries({ queryKey: eventsKeys.removed(eventId) }),
     // Ending the event or removing someone settles reports too, or hands them to Everglow.
     queryClient.invalidateQueries({ queryKey: moderationKeys.reports(eventId) }),
   ]);
@@ -197,6 +201,34 @@ export const useRemoveEventParticipantMutation = (eventId: string) => {
         people?.filter((person) => person.userId !== targetUserId),
       );
       void invalidateEventCaches(queryClient, eventId);
+    },
+    onError: (error) => reloadIfRefused(queryClient, eventId, error),
+  });
+};
+
+/**
+ * Lets someone who was removed join again with an invite. It doesn't put them
+ * back in the event, and nobody is told. Without an answer it may have worked
+ * all the same, so the list decides: if they aren't on it any more, it did.
+ */
+export const useLetBackInMutation = (eventId: string) => {
+  const queryClient = useQueryClient();
+
+  return useMutation<void, Error, string>({
+    mutationFn: async (userId) => {
+      try {
+        await eventsControllerLiftBan({ path: { eventId, userId }, throwOnError: true });
+      } catch (error) {
+        if (!isConnectionError(error)) throw error;
+        const removed = await fetchRemovedPeople(eventId).catch(() => null);
+        if (!removed || removed.some((person) => person.userId === userId)) throw error;
+      }
+    },
+    onSuccess: async (_data, userId) => {
+      await showSaved<EventBanResponseDto[]>(queryClient, eventsKeys.removed(eventId), (people) =>
+        people?.filter((person) => person.userId !== userId),
+      );
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.removed(eventId) });
     },
     onError: (error) => reloadIfRefused(queryClient, eventId, error),
   });

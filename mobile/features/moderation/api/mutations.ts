@@ -116,6 +116,7 @@ export const useResolveReportMutation = () => {
         eventsKeys.detail(eventId),
         eventsKeys.photos(eventId),
         eventsKeys.participants(eventId),
+        eventsKeys.removed(eventId),
       ]) {
         void queryClient.invalidateQueries({ queryKey });
       }
