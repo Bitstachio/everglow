@@ -9,4 +9,6 @@ export const MaxTextScale = {
   titleRow: 2,
   /** An event's name where it's the biggest text of the screen: "Engagement" still fits a line of a 360 wide phone. */
   bigName: 1.35,
+  /** The small line at the top of a dialog: often a long name, and the question and the choices need the room. */
+  dialogEdge: 1.35,
 } as const;

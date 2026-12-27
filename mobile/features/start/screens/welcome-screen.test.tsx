@@ -45,7 +45,7 @@ test("the header is the shared bar", async () => {
 
 test("pitches the app and creates an account through sign-up", async () => {
   await renderWelcome();
-  expect(screen.getByRole("header", { name: "Everyone’s photos.\nOne event for the night." })).toBeOnTheScreen();
+  expect(screen.getByRole("header", { name: "Everyone’s photos.\nAll in one place." })).toBeOnTheScreen();
   fireEvent.press(screen.getByRole("button", { name: "Create an account" }));
   await waitFor(() => expect(mockSignup).toHaveBeenCalledTimes(1));
   expect(mockLogin).not.toHaveBeenCalled();
