@@ -3873,12 +3873,31 @@ describe("chapter 09 gallery", () => {
   });
 
   describe("deleting photos one after the other", () => {
+    const FAILED = "One photo couldn’t be deleted. Try again.";
     const photos = ["third", "second", "first"].map((id) => buildPhoto({ id, addedById: "user-1" }));
     const deletePhoto = async (user: ReturnType<typeof userEvent.setup>, label: string) => {
       await user.press(await screen.findByLabelText(label));
       await user.press(screen.getByRole("button", { name: "Delete for everyone" }));
       await user.press(await screen.findByRole("button", { name: "Delete it" }));
     };
+
+    test("a photo that couldn't be deleted is still told when the next one goes through", async () => {
+      await renderScreen({ photos, participants: [organizer] });
+      const answers = [deferred<object>(), deferred<object>()];
+      for (const { promise } of answers) mockRemovePhoto.mockReturnValueOnce(promise);
+      const user = userEvent.setup();
+      await deletePhoto(user, "Photo 3, by You");
+      await deletePhoto(user, "Photo 2, by You");
+      await waitFor(() => expect(mockRemovePhoto).toHaveBeenCalledTimes(2));
+
+      await act(async () => answers[0]!.reject(createApiError("Down", { status: 500 })));
+      expect(await screen.findByText(FAILED)).toBeOnTheScreen();
+      await act(async () => answers[1]!.resolve({}));
+      await waitFor(() =>
+        expect(clients.at(-1)!.getQueryData(eventsKeys.deletingPhotos("event-1"))).toEqual({ photos: [], counted: [] }),
+      );
+      expect(screen.getByText(FAILED)).toBeOnTheScreen();
+    });
 
     test("a double tap on Delete asks once, and the next photo can go right after", async () => {
       mockRemovePhoto.mockReturnValue(new Promise(() => {}));
