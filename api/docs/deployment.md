@@ -43,6 +43,19 @@ No Apple key yet? Enter `not-set` for the four Apple values. The API starts, and
 
 To check an environment, delete a test account that signed up with an email and one that signed in with Apple. If a deletion is refused, the `user.account.deletion_unavailable` log line names what is missing.
 
+## Render
+
+The API is moving from AWS to Render. It still runs on AWS, and everything else on this page describes that. `render/staging.yaml` and `render/production.yaml` each describe one Render service, and each is a [Blueprint](https://render.com/docs/infrastructure-as-code) of its own, so production can be created later than staging.
+
+To create a service:
+
+1. **Migrate its database first.** Render deploys as soon as the service exists, and it runs no migrations.
+2. **Create the Blueprint** in Render's dashboard from this repository, with `api/render/staging.yaml` or `api/render/production.yaml` as the Blueprint Path.
+3. **Enter the values it asks for.** They are the secrets in the table above, the access key of the IAM user `everglow-api-<env>` ([infra/README.md](../../infra/README.md)), and the client ids. Enter `not-set` for an Apple value there is no key for yet. For `AUTH0_ADMIN_CLIENT_ID`, `not-set` keeps everyone out of `/admin`.
+4. **Set Auto Sync to No** in the Blueprint's settings. Otherwise a merge that changes the file can redeploy the service before its migrations have run.
+
+To change a setting later, merge the change and then use Manual Sync. A sync puts back anything the file sets that was changed in the dashboard. It never asks for a new `sync: false` value: set that one in the dashboard.
+
 ## What happens when you merge
 
 1. A pull request lands on `main` (with API changes, or a manual workflow run).
