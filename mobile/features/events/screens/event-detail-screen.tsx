@@ -436,7 +436,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
           {screen.deleteTargets?.length ? (
             <GalleryDeleteDialog
               count={screen.deleteTargets.length}
-              othersStay={screen.selectedCount - screen.deleteTargets.length}
+              othersStay={screen.othersStay}
               onCancel={screen.onCancelDelete}
               onConfirm={screen.onConfirmDelete}
             />

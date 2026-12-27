@@ -3716,6 +3716,19 @@ describe("chapter 09 gallery", () => {
     expect(await screen.findByText("1 selected")).toBeOnTheScreen();
   });
 
+  test("deleting one more photo during a selection says nothing about the selected ones", async () => {
+    await renderScreen({ photos: threeWithUrls, participants: [organizer, participant] });
+    const user = userEvent.setup();
+    await user.longPress(await screen.findByLabelText(/^Photo 3/));
+    await user.press(screen.getByLabelText(/^Photo 2/));
+    expect(screen.getByText("2 selected")).toBeOnTheScreen();
+    await fireEvent(screen.getByLabelText(/^Photo 1/), "accessibilityAction", {
+      nativeEvent: { actionName: "delete" },
+    });
+    expect(await screen.findByText("Delete this photo for everyone?")).toBeOnTheScreen();
+    expect(screen.queryByText(/You can only delete your own/)).toBeNull();
+  });
+
   test("photos go at the tap, and only a refused one comes back, selected", async () => {
     const photos = ["c", "b", "a"].map((id) => buildPhoto({ id, addedById: "user-1" }));
     await renderScreen({ event: openEvent({ photoCount: 3 }), photos, participants: [organizer] });
