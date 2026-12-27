@@ -695,13 +695,13 @@ describe("EventsController (integration)", () => {
 
     it("returns the unknown-link 404 when an organizer blocked the caller", async () => {
       prisma.user.findUnique.mockResolvedValue(buildOtherUserWithDetails());
-      setupJoinableInvite(buildEvent(), "invite-token");
+      setupJoinableInvite(buildEvent());
       prisma.userBlock.findMany.mockResolvedValue([{ blockerId: TEST_USER_ID, blocked: { details: null } }] as never);
 
       const response = await request(httpServer)
         .post(path)
         .set(authHeader(TEST_OTHER_ACCESS_TOKEN))
-        .send({ invitationUrl: "invite-token" })
+        .send({ invitationUrl: TEST_INVITE_TOKEN })
         .expect(404);
 
       const body = response.body as ErrorResponse;
@@ -711,7 +711,7 @@ describe("EventsController (integration)", () => {
 
     it("returns 403 with ORGANIZER_BLOCKED_BY_CALLER when the caller blocked an organizer", async () => {
       prisma.user.findUnique.mockResolvedValue(buildOtherUserWithDetails());
-      setupJoinableInvite(buildEvent(), "invite-token");
+      setupJoinableInvite(buildEvent());
       prisma.userBlock.findMany.mockResolvedValue([
         { blockerId: TEST_OTHER_USER_ID, blocked: { details: { name: "Jane Doe" } } },
       ] as never);
@@ -719,7 +719,7 @@ describe("EventsController (integration)", () => {
       const response = await request(httpServer)
         .post(path)
         .set(authHeader(TEST_OTHER_ACCESS_TOKEN))
-        .send({ invitationUrl: "invite-token" })
+        .send({ invitationUrl: TEST_INVITE_TOKEN })
         .expect(403);
 
       expect(response.body).toMatchObject({
@@ -731,7 +731,7 @@ describe("EventsController (integration)", () => {
 
     it("returns 403 with REMOVED_FROM_EVENT when an organizer removed the caller", async () => {
       prisma.user.findUnique.mockResolvedValue(buildOtherUserWithDetails());
-      setupJoinableInvite(buildEvent(), "invite-token");
+      setupJoinableInvite(buildEvent());
       prisma.eventBan.findUnique.mockResolvedValue({
         id: "99999999-9999-4999-8999-999999999999",
         eventId: TEST_EVENT_ID,
@@ -743,7 +743,7 @@ describe("EventsController (integration)", () => {
       const response = await request(httpServer)
         .post(path)
         .set(authHeader(TEST_OTHER_ACCESS_TOKEN))
-        .send({ invitationUrl: "invite-token" })
+        .send({ invitationUrl: TEST_INVITE_TOKEN })
         .expect(403);
 
       expectApiError(response.body, "REMOVED_FROM_EVENT");
@@ -752,12 +752,12 @@ describe("EventsController (integration)", () => {
 
     it("returns 403 EVENT_GALLERY_CLOSED for an event whose gallery has closed", async () => {
       prisma.user.findUnique.mockResolvedValue(buildOtherUserWithDetails());
-      setupJoinableInvite(buildEvent({ galleryClosesAt: new Date(Date.now() - 60_000) }), "invite-token");
+      setupJoinableInvite(buildEvent({ galleryClosesAt: new Date(Date.now() - 60_000) }));
 
       const response = await request(httpServer)
         .post(path)
         .set(authHeader(TEST_OTHER_ACCESS_TOKEN))
-        .send({ invitationUrl: "invite-token" })
+        .send({ invitationUrl: TEST_INVITE_TOKEN })
         .expect(403);
 
       expect(response.body).toMatchObject({ code: "EVENT_GALLERY_CLOSED" });
@@ -766,7 +766,7 @@ describe("EventsController (integration)", () => {
 
     it("returns 403 EVENT_MEMBER_LIMIT_REACHED when the event already has 30 members", async () => {
       prisma.user.findUnique.mockResolvedValue(buildOtherUserWithDetails());
-      setupJoinableInvite(buildEvent(), "invite-token");
+      setupJoinableInvite(buildEvent());
       prisma.eventBan.findUnique.mockResolvedValue(null);
       prisma.userBlock.findMany.mockResolvedValue([]);
       prisma.eventAccess.count.mockResolvedValue(30);
@@ -774,7 +774,7 @@ describe("EventsController (integration)", () => {
       const response = await request(httpServer)
         .post(path)
         .set(authHeader(TEST_OTHER_ACCESS_TOKEN))
-        .send({ invitationUrl: "invite-token" })
+        .send({ invitationUrl: TEST_INVITE_TOKEN })
         .expect(403);
 
       expectOnlyApiError(response.body, "EVENT_MEMBER_LIMIT_REACHED", { limit: 30 });
@@ -784,13 +784,13 @@ describe("EventsController (integration)", () => {
 
     it("returns 403 with EVENT_UNDER_REVIEW while the platform reviews the event", async () => {
       prisma.user.findUnique.mockResolvedValue(buildOtherUserWithDetails());
-      setupJoinableInvite(buildEvent({ underReviewAt: new Date("2026-09-20T12:00:00.000Z") }), "invite-token");
+      setupJoinableInvite(buildEvent({ underReviewAt: new Date("2026-09-20T12:00:00.000Z") }));
       prisma.eventBan.findUnique.mockResolvedValue(null);
 
       const response = await request(httpServer)
         .post(path)
         .set(authHeader(TEST_OTHER_ACCESS_TOKEN))
-        .send({ invitationUrl: "invite-token" })
+        .send({ invitationUrl: TEST_INVITE_TOKEN })
         .expect(403);
 
       expectApiError(response.body, "EVENT_UNDER_REVIEW");
@@ -799,13 +799,13 @@ describe("EventsController (integration)", () => {
 
     it("returns 403 EVENT_SUSPENDED while the platform has the event suspended", async () => {
       prisma.user.findUnique.mockResolvedValue(buildOtherUserWithDetails());
-      setupJoinableInvite(buildEvent({ suspendedAt: new Date("2026-09-20T12:00:00.000Z") }), "invite-token");
+      setupJoinableInvite(buildEvent({ suspendedAt: new Date("2026-09-20T12:00:00.000Z") }));
       prisma.eventBan.findUnique.mockResolvedValue(null);
 
       const response = await request(httpServer)
         .post(path)
         .set(authHeader(TEST_OTHER_ACCESS_TOKEN))
-        .send({ invitationUrl: "invite-token" })
+        .send({ invitationUrl: TEST_INVITE_TOKEN })
         .expect(403);
 
       expectApiError(response.body, "EVENT_SUSPENDED");
@@ -841,12 +841,12 @@ describe("EventsController (integration)", () => {
 
     it("refuses a join from an account with no termsAcceptedAt", async () => {
       prisma.user.findUnique.mockResolvedValue(buildOtherUserWithDetails({ termsAcceptedAt: null }));
-      setupJoinableInvite(buildEvent(), "invite-token");
+      setupJoinableInvite(buildEvent());
 
       await request(httpServer)
         .post(path)
         .set(authHeader(TEST_OTHER_ACCESS_TOKEN))
-        .send({ invitationUrl: "invite-token" })
+        .send({ invitationUrl: TEST_INVITE_TOKEN })
         .expect(403);
 
       expect(prisma.eventAccess.create).not.toHaveBeenCalled();

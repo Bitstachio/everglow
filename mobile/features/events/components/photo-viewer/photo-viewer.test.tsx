@@ -9,9 +9,15 @@ import { buildPhoto } from "../../testing/fixtures";
 import { giveUpOnImage } from "@/components/ui/retrying-photo";
 import { PhotoViewer } from "./photo-viewer";
 import { PAGE_GAP, zoomedSize } from "./paging";
+import { STAY_MS } from "./use-zoomed-original";
 
 // iOS keeps the closing modal's contents mounted until its native fade ends.
 // The default Jest mock removes them as soon as visible becomes false.
+const mockNetwork = jest.fn();
+jest.mock("@react-native-community/netinfo", () => ({ fetch: () => mockNetwork() }));
+const WIFI = { type: "wifi", details: { isConnectionExpensive: false } };
+beforeEach(() => mockNetwork.mockResolvedValue(WIFI));
+
 jest.mock("react-native/Libraries/Modal/Modal", () => {
   const { View } = jest.requireActual<typeof import("react-native")>("react-native");
   return {
@@ -633,6 +639,50 @@ test("a zoomed original is drawn larger than the screen, in exactly the copy's p
   });
 });
 
+/** Opens a photo that has a copy, on this network, and stays on it for `ms`. */
+const stayOn = async (id: string, network: object, ms: number) => {
+  mockNetwork.mockResolvedValue(network);
+  const input = props();
+  input.frames = rollWithCopies(id, 2);
+  input.frame = input.frames[0];
+  const view = await renderPager(input);
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "display");
+  await act(async () => jest.advanceTimersByTime(ms));
+  return { input, view };
+};
+const ahead = () => screen.queryByTestId("photo-viewer-ahead", { includeHiddenElements: true });
+
+test("on Wi-Fi, the original of a photo someone stays on is fetched before they zoom", async () => {
+  const { input, view } = await stayOn("stayed", WIFI, STAY_MS);
+  expect(ahead()?.props.source[0]).toEqual(originalOf("stayed-1"));
+  // Nothing to see yet, and the zoom then asks for the same file.
+  expect(screen.queryByTestId("photo-viewer-zoomed")).not.toBeOnTheScreen();
+  await pinchTo(2);
+  expect(screen.getByTestId("photo-viewer-zoomed").props.source[0]).toEqual(originalOf("stayed-1"));
+
+  await view.rerender(<PhotoViewer {...input} frame={input.frames[1]} />);
+  expect(ahead()).not.toBeOnTheScreen();
+});
+
+test.each([
+  ["swiping past", WIFI, STAY_MS - 100],
+  ["mobile data", { type: "cellular", details: { isConnectionExpensive: true } }, STAY_MS],
+  ["a phone's hotspot", { type: "wifi", details: { isConnectionExpensive: true } }, STAY_MS],
+])("no original is fetched before a zoom: %s", async (_, network, ms) => {
+  await stayOn("waits", network, ms);
+  expect(ahead()).not.toBeOnTheScreen();
+  await pinchTo(2);
+  expect(screen.getByTestId("photo-viewer-zoomed").props.source[0]).toEqual(originalOf("waits-1"));
+});
+
+test("a copy keeps all its pixels for the zoom, and an original is sized to the screen", async () => {
+  await stayOn("pixels", WIFI, 0);
+  expect(screen.getByTestId("photo-viewer-photo").props.allowDownscaling).toBe(false);
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "error", imageError());
+  expect(shownSource()).toEqual(originalOf("pixels-1"));
+  expect(screen.getByTestId("photo-viewer-photo").props.allowDownscaling).toBe(true);
+});
+
 test("a twitch of two fingers loads no original", async () => {
   const input = props();
   input.frames = rollWithCopies("twitch", 1);
@@ -772,12 +822,16 @@ test("Android close does not wait for the iOS-only dismissal event", async () =>
 
 test("changing photos clears a closing menu's deferred action", async () => {
   const input = props();
+  input.isOwn = false;
+  input.frame = { ...input.frame!, by: "Grace" };
+  input.frames = [input.frame];
   input.canDelete = true;
+  input.onReport = jest.fn();
   const view = await render(<PhotoViewer {...input} />);
   const user = userEvent.setup();
   await user.press(screen.getByRole("button", { name: "More" }));
   await user.press(
-    within(screen.getByTestId("photo-menu-dialog")).getByRole("button", { name: "Delete for everyone" }),
+    within(screen.getByTestId("photo-menu-dialog")).getByRole("button", { name: "Delete Grace’s photo" }),
   );
   const second = { ...input.frame!, photo: buildPhoto({ id: "photo-2" }), by: "Leila" };
   await view.rerender(
@@ -800,6 +854,7 @@ test("a frame kept by a deleted account is signed as one, not as an unknown phot
   const input = props();
   input.isOwn = false;
   input.canDelete = true;
+  input.onReport = jest.fn();
   input.frame = { ...input.frame!, photo: buildPhoto({ addedById: null }), by: null, deleted: true };
   input.frames = [input.frame];
   await render(<PhotoViewer {...input} />);
@@ -817,7 +872,14 @@ test("the uploader's portrait sits in the header next to their name", async () =
   input.frame = {
     ...input.frame!,
     by: "Grace",
-    uploader: { userId: "user-2", name: "Grace Lee", avatarUrl: "https://img/grace", username: "grace" },
+    uploader: {
+      userId: "user-2",
+      name: "Grace Lee",
+      avatarUrl: "https://img/grace",
+      username: "grace",
+      accessLevel: "PARTICIPANT",
+      isBlockedByCaller: false,
+    },
   };
   input.frames = [input.frame];
   input.isOwn = false;
@@ -839,6 +901,17 @@ test("hides More when the sheet would have no actions", async () => {
   expect(screen.getByRole("button", { name: "Save to Photos" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Share" })).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "More" })).not.toBeOnTheScreen();
+});
+
+test("on your own photo Delete takes More's place, since the menu would hold nothing else", async () => {
+  const input = props();
+  input.canDelete = true;
+  await render(<PhotoViewer {...input} />);
+  expect(screen.queryByRole("button", { name: "More" })).not.toBeOnTheScreen();
+  const remove = screen.getByRole("button", { name: "Delete for everyone" });
+  expect(remove).toHaveTextContent("Delete");
+  await userEvent.setup().press(remove);
+  expect(input.onDelete).toHaveBeenCalledTimes(1);
 });
 
 test("tells when a photo was added on the event's clock, without naming the place", async () => {

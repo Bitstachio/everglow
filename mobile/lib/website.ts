@@ -6,6 +6,14 @@ import * as WebBrowser from "expo-web-browser";
  */
 export const WEBSITE_URL = "https://everglow.social/en";
 
+/** Addresses the website gives too (`landing/src/lib/contacts.ts`); keep them the same. */
+export const CONTACT_EMAILS = {
+  /** General questions. */
+  hello: "hello@everglow.social",
+  /** Where the terms send someone who thinks a suspension is wrong. */
+  safety: "safety@everglow.social",
+} as const;
+
 /** Legal pages on the website. The app links to these instead of keeping its own copy. */
 const LEGAL_PATHS = {
   terms: "/terms",

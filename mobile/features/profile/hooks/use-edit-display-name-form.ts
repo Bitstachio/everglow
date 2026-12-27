@@ -35,27 +35,26 @@ export const useEditDisplayNameForm = ({ initialName, onSuccess }: UseEditDispla
     reset({ name: initialName }, { keepDirtyValues: true });
   }, [initialName, reset]);
 
-  const onSubmit = () =>
-    form.handleSubmit(async ({ name }) => {
-      if (name === initialName) {
-        reset({ name });
-        onSuccess();
-        return;
-      }
-      if (!start()) return;
-      form.clearErrors("root");
-      try {
-        await mutation.mutateAsync({ name });
-        reset({ name });
-        onSuccess();
-      } catch (error) {
-        form.setError("root.server", {
-          message: getErrorMessage(error, t("editCard.failed")),
-        });
-      } finally {
-        finish();
-      }
-    })();
+  const save = form.handleSubmit(async ({ name }) => {
+    if (name === initialName) {
+      reset({ name });
+      onSuccess();
+      return;
+    }
+    form.clearErrors("root");
+    try {
+      await mutation.mutateAsync({ name });
+      reset({ name });
+      onSuccess();
+    } catch (error) {
+      form.setError("root.server", {
+        message: getErrorMessage(error, t("editCard.failed")),
+      });
+    }
+  });
+  const onSubmit = async () => {
+    if (start()) await save().finally(finish);
+  };
 
   return { form, onSubmit };
 };

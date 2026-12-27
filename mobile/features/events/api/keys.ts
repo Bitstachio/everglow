@@ -4,6 +4,7 @@ import {
   eventsControllerGetParticipantsQueryKey,
   eventsControllerPreviewInviteQueryKey,
   photosControllerListPhotosQueryKey,
+  publicInvitesControllerFindOneQueryKey,
 } from "@/lib/api/generated/@tanstack/react-query.gen";
 
 export const eventsKeys = {
@@ -39,4 +40,6 @@ export const eventsKeys = {
   refusedWhileAway: (eventId: string) => ["refusedWhileAway", eventId] as const,
   /** The invite behind an invite token (06.4–06.13). */
   invitePreview: (token: string) => eventsControllerPreviewInviteQueryKey({ path: { token } }),
+  /** What an invite says to someone signed out. */
+  publicInvite: (token: string) => publicInvitesControllerFindOneQueryKey({ path: { token } }),
 };
