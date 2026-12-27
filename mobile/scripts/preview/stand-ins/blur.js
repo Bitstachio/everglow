@@ -15,4 +15,3 @@ export const BlurView = forwardRef(function BlurView({ intensity = 50, style, te
   }));
   return <View ref={box} testID={testID} pointerEvents={pointerEvents} style={[style, look(intensity)]} />;
 });
-export const BlurTargetView = View;

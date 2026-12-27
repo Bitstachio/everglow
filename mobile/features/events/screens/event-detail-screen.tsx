@@ -11,7 +11,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { MaxTextScale } from "@/constants/text-scale";
 import { useScreenReader } from "@/hooks/use-screen-reader";
-import { useDeferredValue, useRef, type ReactNode } from "react";
+import { useDeferredValue, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -20,7 +20,6 @@ import { BlockOwnerSheet } from "../components/photo-viewer/block-owner-sheet";
 import { PhotoViewer } from "../components/photo-viewer/photo-viewer";
 import { GallerySectionHeader } from "../components/gallery-section-header";
 import { GalleryGrid, type GridItem } from "../components/gallery-grid";
-import { BlurredPage } from "../components/hold-preview/page-blur";
 import { HoldPreview } from "../components/hold-preview/hold-preview";
 import { GalleryWaiting } from "../components/gallery-waiting";
 import { ClosedEvent } from "../components/closed-event";
@@ -51,7 +50,6 @@ const EventDetailScreen = () => {
   const { t } = useTranslation(["event", "common"]);
   const insets = useSafeAreaInsets();
   const screen = useEventDetailScreen();
-  const page = useRef<View>(null);
   const { event, frames, role, stage } = screen;
   // Every tile drops its spoken "how to select" hint while selecting, which only a
   // screen reader says. It can follow a moment later: the bars answer first.
@@ -137,7 +135,11 @@ const EventDetailScreen = () => {
 
   return (
     <View className="flex-1 bg-ground">
-      <BlurredPage ref={page} hidden={!!screen.held}>
+      <View
+        className="flex-1"
+        // Out of reach of a screen reader while a photo is held above it.
+        importantForAccessibility={screen.held ? "no-hide-descendants" : "auto"}
+      >
         <GalleryGrid
           eventId={event.id}
           items={sheetItems}
@@ -335,14 +337,13 @@ const EventDetailScreen = () => {
         ) : null}
 
         <FilmGrain />
-      </BlurredPage>
+      </View>
       {screen.held ? (
         <HoldPreview
           key={screen.held.frame.photo.id}
           {...screen.held}
           placeholderUri={screen.localFileFor(screen.held.frame.photo.id)}
           rights={screen.rights}
-          page={page}
           onOpen={screen.onOpenFrame}
           onOption={screen.onPhotoOption}
           onClosed={screen.onCloseHeld}

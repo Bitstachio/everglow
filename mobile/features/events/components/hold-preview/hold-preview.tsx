@@ -1,4 +1,4 @@
-import { useState, type RefObject } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, View } from "react-native";
 import { GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
@@ -22,8 +22,6 @@ type Props = {
   /** The local file of a photo just added from this phone. */
   placeholderUri?: string;
   rights: PhotoRights;
-  /** What is behind it, to blur. */
-  page: RefObject<View | null>;
   /** Tapped: opens the photo itself. */
   onOpen: (frame: GalleryPhoto) => void;
   /** Runs once the preview has gone. */
@@ -42,7 +40,7 @@ const copyOf = ({ id, displayUrl }: PhotoResponseDto) =>
  * with it right under it. It stays when the finger lets go. The finger that
  * held it still belongs to its tile, so it can't press an option on its way up.
  */
-export const HoldPreview = ({ frame, tile, placeholderUri, rights, page, onOpen, onOption, onClosed }: Props) => {
+export const HoldPreview = ({ frame, tile, placeholderUri, rights, onOpen, onOption, onClosed }: Props) => {
   const { t } = useTranslation(["event", "report", "common"]);
   const { photo } = frame;
   const {
@@ -77,7 +75,7 @@ export const HoldPreview = ({ frame, tile, placeholderUri, rights, page, onOpen,
         accessibilityViewIsModal={!closing}
         onAccessibilityEscape={() => close()}
       >
-        <PageBlur page={page} amount={amount} />
+        <PageBlur amount={amount} />
         <GestureDetector gesture={pull()}>
           <View className="absolute inset-0">
             <Pressable

@@ -155,16 +155,16 @@ selected, a hold selects, as a tap does.
   laid out or decoded again. The grid's picture shows at once, in the shape
   remembered from when it loaded, and the screen-sized copy fades in over it.
   The original isn't loaded for this.
-- **It isn't a modal.** Android can only blur a view made for it, in the same
-  window (`BlurredPage`). The tint of the blur also dims, to 45%. On Android
-  before 12, where a blur is slow, and with an iPhone's Reduce Transparency, the
-  page is dimmed by 70% instead. With Reduce Motion the photo fades in at its place.
+- **What is behind it.** On an iPhone the page is blurred, and the tint of the
+  blur also dims it, to 45%. On Android, and with an iPhone's Reduce
+  Transparency, it is dimmed by 70% instead: `expo-blur` can only blur Android's
+  page inside a view of its own, which crashes when its blur is set up with 0,
+  and nobody has tried that on a phone. With Reduce Motion the photo fades in at
+  its place.
 - **Where it goes** is worked out in `lib/hold-preview.ts`: at most half the
   screen high, near its place in the grid, and moved only as far as its options
   need. Large text takes room from the photo; options that still don't fit
   scroll, and fade at the bottom while there are more.
-- **The blur is never set to 0**, only to 1 out of 100: `expo-blur` 57 passes a 0
-  on to Android 12 and later when it sets the view up, which crashes there.
 
 `expo-blur` is a native module, so it needs a new build of the app.
 
