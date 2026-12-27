@@ -14,7 +14,7 @@ type UploadStatusLineProps = {
 };
 
 /**
- * One line of edge print over the shutter while photos are in the queue
+ * A strip of edge print over the shutter while photos are in the queue
  * (08.2, 08.4): how they're doing, and the one thing to do about it.
  */
 export const UploadStatusLine = ({ text, action, needsAttention = false }: UploadStatusLineProps) => (
@@ -27,7 +27,8 @@ export const UploadStatusLine = ({ text, action, needsAttention = false }: Uploa
     hitSlop={8}
     className="mx-5 min-h-11 flex-row items-center justify-between rounded-frame border border-outline-soft bg-sheet px-3.5 active:opacity-60"
   >
-    <EdgePrint tone="text" numberOfLines={1} className="flex-1">
+    {/* On a small phone "2 didn’t fit · event full" needs a second line, and the strip has the height for it. */}
+    <EdgePrint tone="text" numberOfLines={2} className="flex-1">
       {text}
     </EdgePrint>
     <View pointerEvents="none" className="min-h-11 flex-row items-center justify-center gap-1.5 pl-3.5">

@@ -2,9 +2,13 @@ import { MaxTextScale } from "@/constants/text-scale";
 import "../testing/native-mocks";
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, userEvent, waitFor, within } from "@testing-library/react-native";
+import { act, render, renderHook, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 // eslint-disable-next-line no-restricted-imports
 import { Alert, Dimensions } from "react-native";
+import type { PropsWithChildren } from "react";
+// The upload New event starts, still running once settings are open.
+// eslint-disable-next-line no-restricted-imports
+import { useSetNewEventCoverMutation } from "../api/mutations";
 import EventSettingsScreen from "./event-settings-screen";
 import { calendarDateString } from "../lib/new-event";
 import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
@@ -17,6 +21,8 @@ const mockFindOne = jest.fn();
 const mockGetParticipants = jest.fn();
 const mockUpdate = jest.fn();
 const mockRemove = jest.fn();
+const mockRemoveCover = jest.fn();
+const mockCreateCoverUploadUrl = jest.fn();
 const mockDismissAll = jest.fn();
 const mockReplace = jest.fn();
 const mockLimits = jest.fn();
@@ -34,6 +40,8 @@ jest.mock("@/lib/api/generated", () => ({
   eventsControllerFindOne: (...args: unknown[]) => mockFindOne(...args),
   eventsControllerGetParticipants: (...args: unknown[]) => mockGetParticipants(...args),
   eventsControllerUpdate: (...args: unknown[]) => mockUpdate(...args),
+  eventsControllerRemoveCover: (...args: unknown[]) => mockRemoveCover(...args),
+  eventsControllerCreateCoverUploadUrl: (...args: unknown[]) => mockCreateCoverUploadUrl(...args),
   eventsControllerRemove: (...args: unknown[]) => mockRemove(...args),
   usersControllerGetMyLimits: (...args: unknown[]) => mockLimits(...args),
   reportsControllerListReports: (...args: unknown[]) => mockListReports(...args),
@@ -45,6 +53,9 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: () => ({ id: mockEventId }),
   useNavigation: () => ({ isFocused: () => mockInFront }),
   useFocusEffect: jest.fn(),
+}));
+jest.mock("@/lib/api/upload-file", () => ({
+  uploadFile: ({ mint }: { mint: (file: unknown) => Promise<unknown> }) => mint({}),
 }));
 jest.mock("@/hooks/use-reduce-motion", () => ({ useReduceMotion: () => true }));
 
@@ -81,6 +92,12 @@ const memberReport = (id: string, reportedUserId: string) => ({
   updatedAt: "2026-11-01T12:00:00.000Z",
 });
 
+const settings = (client: QueryClient) => (
+  <QueryClientProvider client={client}>
+    <EventSettingsScreen />
+  </QueryClientProvider>
+);
+
 const renderScreen = async (
   event = buildEvent(),
   participants = [buildParticipant()],
@@ -95,11 +112,7 @@ const renderScreen = async (
   mockLimits.mockResolvedValue(limits());
   mockListReports.mockResolvedValue({ data: { data: { items: reports, nextCursor: null } } });
   mockUpdate.mockResolvedValue({ data: { data: event } });
-  await render(
-    <QueryClientProvider client={client}>
-      <EventSettingsScreen />
-    </QueryClientProvider>,
-  );
+  await render(settings(client));
   return client;
 };
 
@@ -405,6 +418,63 @@ test("offers remove when the roll already has a cover", async () => {
   await userEvent.setup().press(await screen.findByRole("button", { name: "Cover, Change" }));
   const buttons = alert.mock.calls[0][2] as { text?: string }[];
   expect(buttons.map((button) => button.text)).toContain("Remove the cover");
+});
+
+test("the cover's row says it is being removed, and doesn't look switched off", async () => {
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  let finish!: () => void;
+  mockRemoveCover.mockReturnValue(new Promise<object>((resolve) => (finish = () => resolve({}))));
+  await renderScreen(buildEvent({ galleryState: "OPEN", coverUrl: "https://cdn.example.com/cover.jpg" }));
+  await userEvent.setup().press(await screen.findByRole("button", { name: "Cover, Change" }));
+  const buttons = alert.mock.calls[0][2] as { text?: string; onPress?: () => void }[];
+  await act(async () => void buttons.find(({ text }) => text === "Remove the cover")?.onPress?.());
+
+  const row = await screen.findByLabelText("Cover, Removing");
+  expect(row).toBeEnabled();
+  expect(row).toHaveProp("className", expect.not.stringContaining("opacity"));
+  expect(screen.queryByRole("button", { name: /^Cover/ })).not.toBeOnTheScreen();
+
+  await act(async () => finish());
+  expect(await screen.findByRole("button", { name: /^Cover/ })).toBeOnTheScreen();
+});
+
+test("the cover's row still says it is being removed after leaving settings and coming back", async () => {
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  let finish!: () => void;
+  mockRemoveCover.mockReturnValue(new Promise<object>((resolve) => (finish = () => resolve({}))));
+  const client = await renderScreen(
+    buildEvent({ galleryState: "OPEN", coverUrl: "https://cdn.example.com/cover.jpg" }),
+  );
+  await userEvent.setup().press(await screen.findByRole("button", { name: "Cover, Change" }));
+  const buttons = alert.mock.calls[0][2] as { text?: string; onPress?: () => void }[];
+  await act(async () => void buttons.find(({ text }) => text === "Remove the cover")?.onPress?.());
+
+  await screen.unmount();
+  await render(settings(client));
+  expect(await screen.findByLabelText("Cover, Removing")).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: /^Cover/ })).not.toBeOnTheScreen();
+
+  await act(async () => finish());
+  expect(await screen.findByRole("button", { name: /^Cover/ })).toBeOnTheScreen();
+});
+
+test("the cover's row says New event's cover is still uploading", async () => {
+  const upload = deferred<never>();
+  mockCreateCoverUploadUrl.mockReturnValue(upload.promise);
+  const client = await renderScreen(buildEvent({ galleryState: "OPEN" }));
+  const form = await renderHook(() => useSetNewEventCoverMutation(), {
+    wrapper: ({ children }: PropsWithChildren) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  });
+  const image = { uri: "file://cover.jpg", contentType: "image/jpeg" as const };
+  await act(async () => void form.result.current.mutateAsync({ eventId: "event-1", image }).catch(() => undefined));
+  await form.unmount();
+  await render(settings(client));
+
+  expect(await screen.findByLabelText("Cover, Uploading")).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: /^Cover/ })).not.toBeOnTheScreen();
+
+  await act(async () => upload.reject(new Error("Offline")));
+  expect(await screen.findByRole("button", { name: /^Cover/ })).toBeOnTheScreen();
 });
 
 test("opens when and film slips while upcoming", async () => {
@@ -829,6 +899,9 @@ test("two quick taps save the duration once", async () => {
   await pressTwice(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
   expect(mockUpdate).toHaveBeenCalledTimes(1);
+  for (const option of screen.getAllByRole("radio")) {
+    expect(option).toBeDisabled();
+  }
 });
 
 test("two quick taps delete the event once", async () => {
