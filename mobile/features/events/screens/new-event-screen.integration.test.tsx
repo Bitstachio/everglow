@@ -54,6 +54,8 @@ const mockListPhotos = jest.fn();
 let mockPrevent: { prevent: boolean; callback: (event: { data: { action: unknown } }) => void };
 /** Comes back to New event from a screen opened over it. */
 let mockReturnToScreen: () => void = () => undefined;
+/** False once the form was left. */
+let mockInFront = true;
 jest.mock("expo-router", () => ({
   useFocusEffect: (callback: () => void) => {
     const { useEffect } = jest.requireActual<typeof import("react")>("react");
@@ -63,7 +65,7 @@ jest.mock("expo-router", () => ({
     }, [callback]);
   },
   useRouter: () => ({ replace: mockReplace, navigate: mockNavigate, back: mockBack }),
-  useNavigation: () => ({ dispatch: mockDispatch, isFocused: () => true }),
+  useNavigation: () => ({ dispatch: mockDispatch, isFocused: () => mockInFront }),
 }));
 // React Navigation asks this before the screen goes, by Close, a swipe or the system back.
 jest.mock("expo-router/react-navigation", () => ({
@@ -109,6 +111,7 @@ const renderScreen = async () => {
 };
 
 beforeEach(() => {
+  mockInFront = true;
   // Only the clock is fake; React Query and userEvent keep real timers.
   jest.useFakeTimers({
     now: NOW,
@@ -329,6 +332,32 @@ test("loads the roll even when its first frame didn't take", async () => {
     "The event is ready. Add the cover from its settings.",
   );
   expect(screen.queryByText("The event didn’t open. Try again.")).not.toBeOnTheScreen();
+});
+
+test("a cover that fails after the form was left is said by name, and nothing opens", async () => {
+  const confirm = deferred<never>();
+  const created = buildEvent({ id: "roll-1", title: "Nadia turns 30" });
+  mockCreate.mockResolvedValue({ data: { data: created } });
+  mockFindAll.mockResolvedValue({ data: { data: [created] } });
+  mockConfirmCover.mockReturnValue(confirm.promise);
+  await renderScreen();
+  await chooseCover();
+  await screen.findByRole("button", { name: "Change the cover" });
+  const user = userEvent.setup();
+  await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
+  await user.press(screen.getByRole("button", { name: "Create the event" }));
+  await waitFor(() => expect(mockConfirmCover).toHaveBeenCalled());
+  jest.mocked(Alert.alert).mockClear();
+
+  mockInFront = false;
+  await screen.unmount();
+  await act(async () => confirm.reject(new Error("Network unavailable")));
+
+  await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+  expect(jest.mocked(Alert.alert).mock.calls).toEqual([
+    ["Couldn’t add a cover to Nadia turns 30", "The event is ready. Add the cover from its settings."],
+  ]);
+  expect(mockReplace).not.toHaveBeenCalled();
 });
 
 test("tries again after a lost answer with the same key, and adds the cover once", async () => {

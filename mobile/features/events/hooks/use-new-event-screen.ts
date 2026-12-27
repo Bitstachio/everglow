@@ -4,9 +4,11 @@ import { useCallback, useRef, useState } from "react";
 import { useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { useLoadFailure } from "@/hooks/use-load-failure";
+import { useTellIfLeft } from "@/hooks/use-tell-if-left";
 import i18n from "@/i18n/instance";
 import { Alert, Keyboard, type TextInput } from "react-native";
 import { useSetNewEventCoverMutation } from "../api/mutations";
+import { useCantOpenEvent } from "../api/queries";
 import { calendarDateString, galleryWindow, isSameDay, parseEventDate } from "../lib/new-event";
 import { useLeaveUnsaved } from "./use-leave-unsaved";
 import { useNewEventCover } from "./use-new-event-cover";
@@ -29,6 +31,8 @@ export const useNewEventScreen = () => {
   const newEvent = limitsQuery.data?.newEvent;
   const { cover, isPreparing: isPreparingCover, onPickCover, crop: coverCrop } = useNewEventCover();
   const setCoverMutation = useSetNewEventCoverMutation();
+  const cantOpenEvent = useCantOpenEvent();
+  const tellIfLeft = useTellIfLeft(navigation.isFocused);
   const [hitLimit, setHitLimit] = useState(false);
   const {
     form,
@@ -39,14 +43,18 @@ export const useNewEventScreen = () => {
     newEvent,
     // The roll is loaded either way; a cover that didn't take can be added from its settings.
     // The answer can come after the form was left, or with another screen opened over it: the
-    // event is then on Home, and nothing opens or is said over what they are doing.
+    // event is then on Home, and nothing opens over what they are doing. Only a failed cover is said.
     onCreated: async (event) => {
       leave.allowLeave();
       if (cover) {
         try {
-          await setCoverMutation.mutateAsync({ eventId: event.id, image: cover });
+          await tellIfLeft(setCoverMutation.mutateAsync({ eventId: event.id, image: cover }), (error) =>
+            cantOpenEvent(event.id, error)
+              ? null
+              : { title: t("cover.didntTakeAway", { title: event.title }), body: t("cover.didntTake") },
+          );
         } catch {
-          if (navigation.isFocused()) Alert.alert(t("cover.didntTakeTitle"), t("cover.didntTake"));
+          Alert.alert(t("cover.didntTakeTitle"), t("cover.didntTake"));
         }
       }
       if (navigation.isFocused()) router.replace(`/events/${event.id}/invite?ready=1`);
