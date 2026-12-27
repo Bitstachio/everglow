@@ -10,7 +10,7 @@ import { readPushPermission } from "../lib/push";
 type NotesAskProps = {
   /** The person just joined this roll from an invite. */
   justJoined: boolean;
-  /** The arrival note ("You're on the roll · 25th"), printed on the slip's edge. */
+  /** The arrival note ("You’re in the event"), printed on the slip's edge. */
   edge?: string | null;
   /** The slip opened or closed, so the roll can hide its own arrival note meanwhile. */
   onVisibleChange?: (visible: boolean) => void;

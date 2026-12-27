@@ -2178,8 +2178,9 @@ describe("UsersController (integration)", () => {
     it("still resolves an active user after an unrelated providerSub was tombstoned", async () => {
       const active = buildUserWithDetails();
       prisma.user.findUnique.mockResolvedValue(active);
+      const issuedAfterCreate = Math.ceil(active.createdAt.getTime() / 1000) + 1;
 
-      const result = await usersService.resolveByProviderSub(TEST_PROVIDER_SUB);
+      const result = await usersService.resolveByProviderSub(TEST_PROVIDER_SUB, issuedAfterCreate);
 
       expect(result).toEqual(active);
       expect(prisma.deletedProviderSub.findUnique).not.toHaveBeenCalled();
