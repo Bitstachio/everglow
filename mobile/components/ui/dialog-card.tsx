@@ -1,5 +1,7 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import { type ReactNode } from "react";
 import { Text, View } from "react-native";
+import { SheetFooter } from "./bottom-sheet/sheet-footer";
 import { EdgePrint } from "./edge-print";
 
 type DialogCardProps = {
@@ -10,17 +12,19 @@ type DialogCardProps = {
   titleMaxScale?: number;
   /** What happens, in plain words. */
   body?: string;
-  /** Leaders, primary first. */
+  /** Choices or a field, between the words and the buttons. */
   children?: ReactNode;
+  /** The buttons, primary first, with why the last try failed above them. In a sheet they stay in view while the rest scrolls. */
+  actions: ReactNode;
 };
 
 /**
  * The content of a confirmation slip: edge print, a title, what will happen,
  * then the actions. Put it in a `BottomSheet` with `kind="confirm"`.
  */
-export const DialogCard = ({ edge, title, titleMaxScale, body, children }: DialogCardProps) => (
-  <View className="gap-2">
-    {edge ? <EdgePrint>{edge}</EdgePrint> : null}
+export const DialogCard = ({ edge, title, titleMaxScale, body, children, actions }: DialogCardProps) => (
+  <View className={`gap-2 ${actions ? "pb-0.5" : ""}`}>
+    {edge ? <EdgePrint maxFontSizeMultiplier={MaxTextScale.dialogEdge}>{edge}</EdgePrint> : null}
     <Text
       accessibilityRole="header"
       maxFontSizeMultiplier={titleMaxScale}
@@ -30,5 +34,10 @@ export const DialogCard = ({ edge, title, titleMaxScale, body, children }: Dialo
     </Text>
     {body ? <Text className="font-sans text-body text-text-2">{body}</Text> : null}
     {children ? <View className="gap-2.5 pt-2.5">{children}</View> : null}
+    {actions ? (
+      <SheetFooter>
+        <View className="gap-2.5">{actions}</View>
+      </SheetFooter>
+    ) : null}
   </View>
 );

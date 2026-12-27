@@ -1,9 +1,10 @@
 import { useTranslation } from "react-i18next";
-import { RefreshControl, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { Button } from "@/components/ui/button";
 import { Display } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { IndexRow } from "@/components/ui/index-row";
+import { RefreshControl } from "@/components/ui/refresh-control";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { MaxTextScale } from "@/constants/text-scale";
 import { formatEventDay, formatEventRange } from "../lib/event-clock";

@@ -70,6 +70,8 @@ export const useEventGallery = ({
   const [marked, setMarked] = useState<PhotoResponseDto[] | null>(null);
   const [deleted, setDeleted] = useState<Set<string>>(new Set());
   const [deleteTargets, setDeleteTargets] = useState<PhotoResponseDto[] | null>(null);
+  // Selected as well, but someone else's: only a deletion from the selection leaves any behind.
+  const [othersStay, setOthersStay] = useState(0);
   const [saveAllPhotos, setSaveAllPhotos] = useState<PhotoResponseDto[] | null>(null);
   const [includeMine, setIncludeMine] = useState(false);
   // What the last save of several frames didn't save, for "Retry N unsaved".
@@ -433,6 +435,7 @@ export const useEventGallery = ({
     saveCount: saveCandidates.length,
     ownPhotoCount: saveAllPhotos?.filter((photo) => photo.addedById === userId).length ?? 0,
     deleteTargets: enabled ? deleteTargets : null,
+    othersStay,
     onOpenFrame,
     onCloseFrame: () => {
       setOpenId(null);
@@ -481,9 +484,14 @@ export const useEventGallery = ({
     onShareFrame: (frame: GalleryPhoto) => share([frame.photo.id]),
     onShareSelection: () => share(selectedPhotos.map((photo) => photo.id)),
     onDeleteFrame: (frame: GalleryPhoto) => {
-      if (deletable(frame.photo)) setDeleteTargets([frame.photo]);
+      if (!deletable(frame.photo)) return;
+      setOthersStay(0);
+      setDeleteTargets([frame.photo]);
     },
-    onDeleteSelection: () => setDeleteTargets(selectedDeletable),
+    onDeleteSelection: () => {
+      setOthersStay(selectedPhotos.length - selectedDeletable.length);
+      setDeleteTargets(selectedDeletable);
+    },
     onCancelDelete: () => setDeleteTargets(null),
     onConfirmDelete: () => void confirmDelete(),
   };
