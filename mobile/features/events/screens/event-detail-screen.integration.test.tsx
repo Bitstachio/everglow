@@ -84,6 +84,12 @@ jest.mock("@/lib/api/generated", () => ({
 }));
 jest.mock("@/hooks/use-reduce-motion", () => ({ useReduceMotion: () => true }));
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: mockUser }) }));
+const mockNavigation = {
+  isFocused: () => mockInFront,
+  setParams: (params: Partial<typeof mockParams>) => {
+    mockParams = { ...mockParams, ...params };
+  },
+};
 jest.mock("expo-router", () => ({
   router: { setParams: jest.fn(), dismissTo: (...args: unknown[]) => mockDismissTo(...args) },
   useRouter: () => ({
@@ -97,7 +103,7 @@ jest.mock("expo-router", () => ({
     },
   }),
   useLocalSearchParams: () => mockParams,
-  useNavigation: () => ({ isFocused: () => mockInFront }),
+  useNavigation: () => mockNavigation,
   useFocusEffect: (callback: () => void | (() => void)) => {
     const { useEffect } = jest.requireActual<typeof import("react")>("react");
     const focused = mockUploadsFocused;
