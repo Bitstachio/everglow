@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { Modal, Text, View, FlatList, useWindowDimensions } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -55,7 +56,7 @@ type Props = {
   /** Ask to block the frame's owner (10.11). */
   onBlock?: () => void;
   /** Whose block is being confirmed over the viewer, if anyone's. */
-  blocking: { name: string; busy: boolean; error: string | null } | null;
+  blocking: ComponentProps<typeof BlockOwnerSheet>["blocking"];
   onCancelBlock: () => void;
   onConfirmBlock: () => void;
 };

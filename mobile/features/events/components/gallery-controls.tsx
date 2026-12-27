@@ -124,6 +124,12 @@ export const SaveEventDialog = ({
       edge={t("gallery.saveEvent")}
       title={t("gallery.saveTitle", { count })}
       body={t("gallery.saveBody", { count })}
+      actions={
+        <>
+          <Button title={t("gallery.saveCount", { count })} disabled={!count} onPress={onSave} />
+          <Button title={t("common:actions.cancel")} variant="secondary" onPress={onCancel} />
+        </>
+      }
     >
       {ownCount > 0 ? (
         <Pressable
@@ -139,8 +145,6 @@ export const SaveEventDialog = ({
           <EdgePrint tone="text">{t("gallery.includeMine", { count: ownCount })}</EdgePrint>
         </Pressable>
       ) : null}
-      <Button title={t("gallery.saveCount", { count })} disabled={!count} onPress={onSave} />
-      <Button title={t("common:actions.cancel")} variant="secondary" onPress={onCancel} />
     </DialogCard>
   );
 };

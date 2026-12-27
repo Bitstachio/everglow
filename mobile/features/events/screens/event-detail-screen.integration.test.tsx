@@ -1154,7 +1154,7 @@ describe("closed (07.9)", () => {
     const user = userEvent.setup();
     await user.press(screen.getByRole("button", { name: "Event menu" }));
     await user.press(screen.getByRole("button", { name: "Delete the event" }));
-    expect(await screen.findByText("The name, dates and people go too, for all 24 people.")).toBeOnTheScreen();
+    expect(await screen.findByText("The event disappears for all 24 people.")).toBeOnTheScreen();
   });
 
   test("a closed event still shows its description", async () => {
@@ -1268,7 +1268,7 @@ describe("closed (07.9)", () => {
     expect(await screen.findByText("Closed Mon, 21 Sep · 11 people")).toBeOnTheScreen();
     expect(screen.getByText(/for all 11 people/)).toBeOnTheScreen();
     const nativeDismiss = screen.getByTestId("event-dialog", { includeHiddenElements: true }).props.onDismiss;
-    await user.press(screen.getByRole("button", { name: "Delete Lake weekend" }));
+    await user.press(screen.getByTestId("delete-event-confirm"));
 
     await waitFor(() =>
       expect(mockRemoveEvent).toHaveBeenCalledWith(expect.objectContaining({ path: { eventId: "event-1" } })),
@@ -1283,6 +1283,32 @@ describe("closed (07.9)", () => {
     expect(mockFindOne).toHaveBeenCalledTimes(fetches);
   });
 
+  test.each([
+    {
+      when: "its photos are gone",
+      usage: { members: 3, storageBytes: "0" },
+      says: "The event disappears for all 3 people. Its photos were already removed when it closed.",
+    },
+    {
+      when: "it closed so recently that its photos are still there",
+      usage: { members: 3, storageBytes: "1024" },
+      says: "The event disappears for all 3 people, and its photos are removed.",
+    },
+    {
+      when: "only you are in it",
+      usage: { members: 1, storageBytes: "0" },
+      says: "The event disappears. Its photos were already removed when it closed.",
+    },
+  ])("the delete slip says what goes when $when", async ({ usage, says }) => {
+    await renderScreen({ event: { ...closedEvent(), usage }, participants: [organizer] });
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Event menu" }));
+    await user.press(screen.getByRole("button", { name: "Delete the event" }));
+
+    expect(await screen.findByText(says)).toBeOnTheScreen();
+    expect(within(screen.getByTestId("delete-event-confirm")).getByText("Delete the event")).toBeOnTheScreen();
+  });
+
   test("coming back to the app while the event is being deleted still ends on Home", async () => {
     const deleted = deferred<unknown>();
     mockRemoveEvent.mockReturnValue(deleted.promise);
@@ -1294,7 +1320,7 @@ describe("closed (07.9)", () => {
     await user.press(await screen.findByRole("button", { name: "Event menu" }));
     await user.press(screen.getByRole("button", { name: "Delete the event" }));
     const nativeDismiss = screen.getByTestId("event-dialog", { includeHiddenElements: true }).props.onDismiss;
-    await user.press(await screen.findByRole("button", { name: "Delete Lake weekend" }));
+    await user.press(await screen.findByTestId("delete-event-confirm"));
 
     // The event is asked for again on the way back, and is already gone.
     mockFindOne.mockRejectedValue(createApiError("Event not found", { status: 404 }));
@@ -1313,10 +1339,10 @@ describe("closed (07.9)", () => {
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Event menu" }));
     await user.press(screen.getByRole("button", { name: "Delete the event" }));
-    await user.press(await screen.findByRole("button", { name: "Delete Lake weekend" }));
+    await user.press(await screen.findByTestId("delete-event-confirm"));
 
     expect(await screen.findByText(/reports waiting for a decision/)).toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "Delete Lake weekend" })).toBeOnTheScreen();
+    expect(screen.getByTestId("delete-event-confirm")).toBeEnabled();
     expect(mockReplace).not.toHaveBeenCalled();
     expect(mockDismissAll).not.toHaveBeenCalled();
   });
@@ -2522,6 +2548,32 @@ describe("saving and deleting photos", () => {
       ),
     );
     expect(await screen.findByText("Photo deleted.")).toBeOnTheScreen();
+  });
+
+  test.each([
+    { who: "an organizer", me: "user-1", by: "user-2", accessLevel: "ORGANIZER", title: "They won’t see your photos." },
+    {
+      who: "a participant",
+      me: "user-2",
+      by: "user-1",
+      accessLevel: "PARTICIPANT",
+      title: "You won’t see their photos.",
+    },
+  ] as const)("blocking from a photo tells $who what they will see here", async ({ me, by, accessLevel, title }) => {
+    mockUser = { id: me };
+    await renderScreen({
+      event: openEvent({ accessLevel }),
+      participants: [organizer, participant],
+      photos: [buildPhoto({ addedById: by })],
+    });
+    const user = userEvent.setup();
+    await user.press(await screen.findByLabelText(/^Photo 1/));
+    await user.press(within(screen.getByTestId("photo-viewer-dialog")).getByRole("button", { name: "More" }));
+    const menu = screen.getByTestId("photo-menu-dialog", { includeHiddenElements: true });
+    await user.press(within(menu).getByRole("button", { name: /^Block/ }));
+    await act(async () => menu.props.onDismiss?.());
+
+    expect(await screen.findByRole("header", { name: title })).toBeOnTheScreen();
   });
 
   test.each([

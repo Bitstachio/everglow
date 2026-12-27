@@ -38,6 +38,8 @@ type ConfirmSheetProps = SharedSheetProps & {
   kind: "confirm";
   /** Accessible name. The question itself is content, not sheet chrome. */
   accessibilityLabel: string;
+  /** For an action that can't be undone: taps in the sheet count only once it stands still. */
+  waitsToSettle?: boolean;
 };
 
 type ActionSheetProps = SharedSheetProps & {
@@ -97,6 +99,7 @@ export const BottomSheet = (props: BottomSheetProps) => {
       dismissAccessibilityLabel={dismissAccessibilityLabel}
       accessibilityLabel={accessibilityLabel}
       dismissible={dismissible}
+      waitsToSettle={kind === "confirm" && props.waitsToSettle}
       header={header}
       footer={footer}
     >

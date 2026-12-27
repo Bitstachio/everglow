@@ -1,13 +1,13 @@
 import { colorTokens } from "@/theme/tokens";
-import { useState, type ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { GreasePencil } from "./grease-pencil";
 import { PaperBox, PaperField } from "./lab-paper";
 import { PencilNote } from "./pencil-note";
 
-/** With `lead`, the value is written large under its label. */
-type InviteField = { label: string; value?: ReactNode; lead?: boolean };
+type InviteField = ComponentProps<typeof PaperField>;
+
 /** A printed box. With `onPress` it's a radio button: tapping it ticks that box. */
 type InviteOption = { label: string; checked: boolean; onPress?: () => void };
 
@@ -73,7 +73,7 @@ export const InviteCard = ({
         {/* One summary for what's written in; the boxes stay separate so they can be tapped. */}
         <View accessible accessibilityLabel={accessibilityLabel} className="pt-1">
           {fields.map((field) => (
-            <PaperField key={field.label} label={field.label} value={field.value} lead={field.lead} />
+            <PaperField key={field.label} {...field} />
           ))}
         </View>
         {options?.length ? (

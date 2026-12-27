@@ -170,11 +170,11 @@ const EventSettingsScreen = () => {
         kind="confirm"
         accessibilityLabel={t("settings.deleteEvent.title")}
         dismissible={!deleteEvent.isDeleting}
+        waitsToSettle
       >
         <DeleteEventDialog
           edge={deleteEvent.edge}
           body={deleteEvent.body}
-          confirmLabel={deleteEvent.confirmLabel}
           error={deleteEvent.error}
           isDeleting={deleteEvent.isDeleting}
           onConfirm={deleteEvent.onConfirm}
