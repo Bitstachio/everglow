@@ -4,7 +4,15 @@ import { DialogCard } from "@/components/ui/dialog-card";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import type { InviteState } from "../lib/invite-status";
 import type { MemberPhotos } from "../types";
+
+/** What happens to them, and the way back in if there is one now. */
+const bodyKeys = (joining: InviteState) => {
+  if (joining === "open") return { leaves: "remove.body", reported: "remove.bodyReported" } as const;
+  if (joining === "closed") return { leaves: "remove.bodyClosed", reported: "remove.bodyReportedClosed" } as const;
+  return { leaves: "remove.bodyOnHold", reported: "remove.bodyReportedOnHold" } as const;
+};
 
 type RemovePersonDialogProps = {
   name: string;
@@ -12,8 +20,8 @@ type RemovePersonDialogProps = {
   frameCount: number;
   /** Removing them settles a report on one of their frames, which goes either way (10.9). */
   reportedFrame?: boolean;
-  /** Nobody can join a closed event, so there is no way back in. */
-  eventClosed?: boolean;
+  /** Whether people can join the event: People lists who to let back in only while they can. */
+  joining?: InviteState;
   busy?: boolean;
   onConfirm: (photos: MemberPhotos) => void;
   onCancel: () => void;
@@ -27,7 +35,7 @@ export const RemovePersonDialog = ({
   name,
   frameCount,
   reportedFrame = false,
-  eventClosed = false,
+  joining = "open",
   busy = false,
   onConfirm,
   onCancel,
@@ -35,7 +43,7 @@ export const RemovePersonDialog = ({
   const { t } = useTranslation(["event", "common"]);
   const [photos, setPhotos] = useState<MemberPhotos>("KEEP");
   const firstName = name.split(" ")[0];
-  const leaves = t(eventClosed ? "remove.bodyClosed" : "remove.body");
+  const body = bodyKeys(joining);
   const others = Math.max(frameCount - (reportedFrame ? 1 : 0), 0);
 
   return (
@@ -51,8 +59,8 @@ export const RemovePersonDialog = ({
       body={
         others === 0
           ? reportedFrame
-            ? t(eventClosed ? "remove.bodyReportedClosed" : "remove.bodyReported")
-            : leaves
+            ? t(body.reported)
+            : t(body.leaves)
           : reportedFrame
             ? t("remove.reported")
             : undefined
@@ -87,7 +95,7 @@ export const RemovePersonDialog = ({
               disabled={busy}
             />
           </View>
-          <Text className="mt-3 font-sans text-body text-text-2">{leaves}</Text>
+          <Text className="mt-3 font-sans text-body text-text-2">{t(body.leaves)}</Text>
         </View>
       ) : null}
     </DialogCard>

@@ -1,15 +1,16 @@
 import { renderWithI18n } from "@/testing/render";
 import { renderInSheet } from "@/testing/render-in-sheet";
 import { screen } from "@testing-library/react-native";
+import type { InviteState } from "../lib/invite-status";
 import { RemovePersonDialog } from "./remove-person-dialog";
 
-const open = (frameCount: number, reportedFrame = false, eventClosed = false) =>
+const open = (frameCount: number, reportedFrame = false, joining?: InviteState) =>
   renderWithI18n(
     <RemovePersonDialog
       name="Grace Hopper"
       frameCount={frameCount}
       reportedFrame={reportedFrame}
-      eventClosed={eventClosed}
+      joining={joining}
       onConfirm={jest.fn()}
       onCancel={jest.fn()}
     />,
@@ -64,7 +65,17 @@ test.each([
     "They leave the event now, and the reported photo is removed. The event has closed, so they can’t join again.",
   ],
 ])("in a closed event it doesn't promise a way back: %s", async (_, frameCount, reportedFrame, body) => {
-  await open(frameCount, reportedFrame, true);
+  await open(frameCount, reportedFrame, "closed");
+  expect(screen.getByText(body)).toBeOnTheScreen();
+  expect(screen.queryByText(/let them back in/)).toBeNull();
+});
+
+test.each([
+  ["no photos", 0, false, "They leave the event now."],
+  ["photos", 12, false, "They leave the event now."],
+  ["a report on their only photo", 1, true, "They leave the event now, and the reported photo is removed."],
+])("while the event is on hold it doesn't send anyone to People: %s", async (_, frameCount, reportedFrame, body) => {
+  await open(frameCount, reportedFrame, "onHold");
   expect(screen.getByText(body)).toBeOnTheScreen();
   expect(screen.queryByText(/let them back in/)).toBeNull();
 });

@@ -102,7 +102,7 @@ export const useEventPeopleScreen = () => {
     currentUserId: user?.id,
     removedPeople,
     onLetBackIn,
-    eventClosed: event?.galleryState === "CLOSED",
+    joining: event ? inviteState(event) : undefined,
     memberCount,
     memberLimit,
     showInvite: isOrganizer && event?.galleryState !== "CLOSED",
