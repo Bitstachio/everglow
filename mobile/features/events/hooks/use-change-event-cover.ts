@@ -1,24 +1,35 @@
 import { useIsMounted } from "@/hooks/use-is-mounted";
+import { onAccountCleared } from "@/lib/account-cleared";
 import { usePickPhoto, type PhotoSource } from "@/hooks/use-pick-photo";
-import { getErrorCode, getErrorMessage, isApiError } from "@/lib/api/errors";
+import { getErrorCode, getErrorMessage, isApiError, isConnectionError } from "@/lib/api/errors";
 import type { CropRect, PickedImage } from "@/lib/prepare-image";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
-import { useRemoveEventCoverMutation, useSetEventCoverMutation } from "../api/mutations";
-import { prepareCoverImage } from "../lib/cover-image";
+import { useEventCoverChange, useRemoveEventCoverMutation, useSetEventCoverMutation } from "../api/mutations";
+import { useLeftHomesList } from "../api/queries";
+
+/** The API's refusals of someone who can't open the event any more, or whose session is over. */
+const NO_ACCESS_CODES = new Set([
+  "FORBIDDEN",
+  "NOT_FOUND",
+  "UNAUTHORIZED",
+  "ACCOUNT_SUSPENDED",
+  "ACCOUNT_DELETION_IN_PROGRESS",
+  "ACCOUNT_DELETED",
+]);
 
 /**
  * Set, change or remove an event's cover from event settings. The person
  * frames the photo at 16:9 in the cover crop; it is cropped and re-encoded as
  * JPEG on device before upload, which also converts HEIC from the camera roll.
  */
-export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
+export const useChangeEventCover = (eventId: string, title: string, hasCover: boolean) => {
   const { t } = useTranslation(["event", "common"]);
   const setCoverMutation = useSetEventCoverMutation(eventId);
   const removeCoverMutation = useRemoveEventCoverMutation(eventId);
-  // An upload includes preparing the photo, which takes a moment for a large one.
-  const [busy, setBusy] = useState<"uploading" | "removing" | null>(null);
+  const busy = useEventCoverChange(eventId);
+  const leftHomesList = useLeftHomesList(eventId);
   // The photo being framed in the cover crop.
   const [picked, setPicked] = useState<PickedImage | null>(null);
   const picker = usePickPhoto();
@@ -37,32 +48,54 @@ export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
     );
   };
 
-  const run = async (what: "uploading" | "removing", title: string, action: () => Promise<void>) => {
+  /** Without an answer the change may have been made, so it isn't said to have failed. */
+  const showFailure = (kind: "update" | "remove", error: unknown, away: "" | "Away") => {
+    if (isConnectionError(error)) {
+      Alert.alert(
+        t(`settings.editCover.${kind}Unconfirmed${away}`, { title }),
+        t("settings.editCover.unconfirmedBody"),
+      );
+      return;
+    }
+    Alert.alert(
+      t(`settings.editCover.${kind}Failed${away}`, { title }),
+      getErrorMessage(error, t("common:actions.tryAgain")),
+    );
+  };
+
+  const run = async (kind: "update" | "remove", action: () => Promise<void>) => {
     if (inFlight.current) return;
     if (Date.now() < rateLimitedUntil.current) {
       showRateLimited();
       return;
     }
     inFlight.current = true;
-    setBusy(what);
+    let signedOut = false;
+    const stopListening = onAccountCleared(() => {
+      signedOut = true;
+    });
 
     try {
       await action();
+      stopListening();
     } catch (error) {
-      // The API's 403 also closes settings by itself, once the event says they
-      // are no longer an organizer. This alert is then all that explains it. A
-      // refusal from photo storage carries no code, and stays quiet.
-      const lostAccess = isApiError(error) && error.status === 403 && getErrorCode(error) !== undefined;
-      if (!isMounted() && !lostAccess) return;
+      stopListening();
+      if (signedOut) return;
+      if (!isMounted()) {
+        // It follows them out of settings, with the event's name: nothing else would
+        // tell them that the cover they left it with isn't there.
+        if (NO_ACCESS_CODES.has(getErrorCode(error) ?? "") || leftHomesList()) return;
+        showFailure(kind, error, "Away");
+        return;
+      }
       if (getErrorCode(error) === "RATE_LIMIT_EXCEEDED") {
         const seconds = (isApiError(error) && error.retryAfterSeconds) || 60;
         rateLimitedUntil.current = Date.now() + seconds * 1000;
         showRateLimited();
       } else {
-        Alert.alert(title, getErrorMessage(error, t("common:actions.tryAgain")));
+        showFailure(kind, error, "");
       }
     }
-    setBusy(null);
     inFlight.current = false;
   };
 
@@ -81,13 +114,12 @@ export const useChangeEventCover = (eventId: string, hasCover: boolean) => {
   };
 
   const upload = (photo: PickedImage, crop: CropRect) =>
-    run("uploading", t("settings.editCover.updateFailed"), async () => {
-      const image = await prepareCoverImage(photo, crop);
-      await setCoverMutation.mutateAsync(image);
+    run("update", async () => {
+      await setCoverMutation.mutateAsync({ photo, crop });
     });
 
   const removeCover = () =>
-    run("removing", t("settings.editCover.removeFailed"), async () => {
+    run("remove", async () => {
       await removeCoverMutation.mutateAsync();
     });
 

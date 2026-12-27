@@ -136,8 +136,7 @@ const AccountSettingsScreen = () => {
               <IndexRow
                 label={t("index.password")}
                 value={isChangingPassword ? t("index.passwordOpening") : passwordProvider}
-                onPress={onOpenPassword}
-                disabled={isChangingPassword}
+                onPress={isChangingPassword ? undefined : onOpenPassword}
               />
               <IndexRow label={usageLabel} value={usageValue} onPress={onOpenUsage} />
             </IndexGroup>

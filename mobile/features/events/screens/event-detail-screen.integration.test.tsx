@@ -1016,38 +1016,35 @@ describe("open (07.4–07.8)", () => {
 });
 
 describe("arriving from an envelope (06.6, 06.7)", () => {
-  test("says which member you are after joining", async () => {
+  test("says you are in after joining", async () => {
     mockUser = { id: "user-2" };
-    mockParams = { id: "event-1", arrival: "joined", place: "2" };
+    mockParams = { id: "event-1", arrival: "joined" };
     await renderScreen({ participants: [organizer, participant], photos: oneFrame });
-    expect(await screen.findByRole("alert")).toHaveTextContent("You’re in the event · 2nd", { exact: false });
+    expect(await screen.findByText("You’re in the event")).toBeOnTheScreen();
   });
 
   test("asks about notes after joining, with the note on the slip's edge instead of under it", async () => {
     mockReadPushPermission.mockResolvedValue("undetermined");
     mockUser = { id: "user-2" };
-    mockParams = { id: "event-1", arrival: "joined", place: "2" };
+    mockParams = { id: "event-1", arrival: "joined" };
     await renderScreen({ participants: [organizer, participant], photos: oneFrame });
 
     expect(await screen.findByText("Want a reminder before photos are removed?")).toBeOnTheScreen();
-    expect(screen.getByText("You’re in the event · 2nd")).toBeOnTheScreen();
-    expect(screen.queryByRole("alert")).not.toBeOnTheScreen();
+    // Once: on the sheet, not under it too.
+    expect(screen.getAllByText("You’re in the event")).toHaveLength(1);
   });
 
   test("says you were already on it", async () => {
     mockParams = { id: "event-1", arrival: "already" };
     await renderScreen({ photos: oneFrame });
-    expect(await screen.findByRole("alert")).toHaveTextContent("You’re already in this event", { exact: false });
+    expect(await screen.findByText(/^You’re already in this event/)).toBeOnTheScreen();
   });
 
   test("a viewer who opens another invite is told who can let them add photos", async () => {
     mockUser = { id: "user-3" };
     mockParams = { id: "event-1", arrival: "already" };
     await renderScreen({ participants: [organizer, viewer], photos: oneFrame });
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "You’re in as a viewer. An organizer can let you add photos.",
-      { exact: false },
-    );
+    expect(await screen.findByText("You’re in as a viewer. An organizer can let you add photos.")).toBeOnTheScreen();
   });
 
   test("a viewer of an event on hold isn't told photos can be added", async () => {
@@ -1058,7 +1055,7 @@ describe("arriving from an envelope (06.6, 06.7)", () => {
       participants: [organizer, viewer],
       photos: oneFrame,
     });
-    expect(await screen.findByRole("alert")).toHaveTextContent("You’re already in this event", { exact: false });
+    expect(await screen.findByText(/^You’re already in this event/)).toBeOnTheScreen();
   });
 });
 
@@ -1148,6 +1145,7 @@ describe("closed (07.9)", () => {
 
     expect(await screen.findByText("Closed Thu, 24 Sep")).toBeOnTheScreen();
     expect(screen.getByText("Set for Sun, 18 Oct · never opened")).toBeOnTheScreen();
+    expect(screen.queryByText("Photos are removed when an event closes.")).toBeNull();
     expect(screen.queryByText(/ended early/)).toBeNull();
     expect(screen.getByRole("button", { name: "People, 24" })).toBeOnTheScreen();
 
@@ -1155,6 +1153,17 @@ describe("closed (07.9)", () => {
     await user.press(screen.getByRole("button", { name: "Event menu" }));
     await user.press(screen.getByRole("button", { name: "Delete the event" }));
     expect(await screen.findByText("The event disappears for all 24 people.")).toBeOnTheScreen();
+  });
+
+  test("a closed event says its photos are gone, but not while Everglow keeps them for a review", async () => {
+    const gone = "Photos are removed when an event closes.";
+    await renderScreen({ event: closedEvent(), participants: [organizer] });
+    expect(await screen.findByText(gone)).toBeOnTheScreen();
+    await screen.unmount();
+
+    await renderScreen({ event: { ...closedEvent(), status: "UNDER_REVIEW" }, participants: [organizer] });
+    expect(await screen.findByText("Closed Mon, 21 Sep")).toBeOnTheScreen();
+    expect(screen.queryByText(gone)).toBeNull();
   });
 
   test("a closed event still shows its description", async () => {
@@ -1376,8 +1385,8 @@ describe("closed (07.9)", () => {
     mockParams = { id: "event-1", arrival: "already" };
     await renderScreen({ event: closedEvent(), participants: [organizer, participant] });
 
-    const arrival = await screen.findByRole("alert");
-    expect(arrival.parent).toHaveStyle({ bottom: 48 + 88 });
+    const arrival = await screen.findByText(/^You’re already in this event/);
+    expect(arrival.parent?.parent).toHaveStyle({ bottom: 48 + 88 });
 
     mockFindOne.mockRejectedValueOnce(createApiError("Server error", { status: 500 }));
     await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
@@ -1972,7 +1981,7 @@ describe("adding photos (08)", () => {
 
     expect(await screen.findByText("5 photos didn’t make it.")).toBeOnTheScreen();
     expect(
-      screen.getByText("The event closed while they were sending. The other 20 got in before it did."),
+      screen.getByText("The event closed while they were sending. Photos are removed when an event closes."),
     ).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Send them again" })).not.toBeOnTheScreen();
 
@@ -2082,7 +2091,7 @@ describe("saving and deleting photos", () => {
     await act(async () => dismissViewer());
     expect(mockPush).toHaveBeenCalledWith({
       pathname: "/events/[id]/report",
-      params: { id: "event-1", photoId: "photo-1", number: "1" },
+      params: { id: "event-1", photoId: "photo-1" },
     });
     expect(screen.queryByTestId("photo-viewer-dialog", { includeHiddenElements: true })).not.toBeOnTheScreen();
 
@@ -3631,7 +3640,7 @@ describe("a photo's actions for a screen reader", () => {
     await choose("report");
     expect(mockPush).toHaveBeenCalledWith({
       pathname: "/events/[id]/report",
-      params: expect.objectContaining({ photoId: "theirs", number: "1" }),
+      params: expect.objectContaining({ photoId: "theirs" }),
     });
   });
 

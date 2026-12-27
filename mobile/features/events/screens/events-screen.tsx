@@ -4,12 +4,13 @@ import { Display, Wordmark } from "@/components/ui/display";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { FilmGrain } from "@/components/ui/film-grain";
 import { FilterButton } from "@/components/ui/filter-button";
+import { RefreshControl } from "@/components/ui/refresh-control";
 import { SafeAreaView } from "@/components/ui/safe-area-view";
 import { ScreenState } from "@/components/ui/screen-state";
 import { TopBar } from "@/components/ui/top-bar";
 import { useTranslation } from "react-i18next";
 import { memo, type ReactNode } from "react";
-import { Pressable, RefreshControl, View } from "react-native";
+import { Pressable, View } from "react-native";
 import Animated, { Easing, FadeOut, LinearTransition } from "react-native-reanimated";
 import { EventCard } from "../components/event-card";
 import { HomeEventsFiltersSheet } from "../components/home-events-filters-sheet";
@@ -217,7 +218,7 @@ const EventsScreen = () => {
         refreshControl={<RefreshControl testID="home-refresh" refreshing={isRefreshing} onRefresh={onRefresh} />}
       />
 
-      <View className="gap-3 px-5 pb-footer">
+      <View className="gap-3 px-5 pb-footer pt-3">
         {showFirstRun ? (
           <>
             <Button testID="home-new-event" title={t("firstRun.startEvent")} onPress={onNewEvent} />
