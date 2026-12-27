@@ -1,6 +1,6 @@
 import { renderWithI18n } from "@/testing/render";
 import { renderInSheet } from "@/testing/render-in-sheet";
-import { act, fireEvent, screen, userEvent } from "@testing-library/react-native";
+import { fireEvent, screen, userEvent } from "@testing-library/react-native";
 import { AccessibilityInfo, Keyboard } from "react-native";
 import { SettingsTextEdit } from "./settings-text-edit";
 
@@ -153,21 +153,34 @@ test("why a save failed is above Save in the footer, and is read out", async () 
   say.mockRestore();
 });
 
-test("the keyboard closes once after a failed save, only when the text doesn't fit above the message", async () => {
-  const close = jest.spyOn(Keyboard, "dismiss").mockImplementation(() => {});
-  const { body } = await failedSheet();
+describe("the keyboard after a failed save", () => {
   const layout = (height: number) => ({ nativeEvent: { layout: { x: 0, y: 0, width: 332, height } } });
-  const bodyIs = (height: number) =>
-    act(async () => void fireEvent(screen.getByTestId("sheet-body"), "layout", layout(height)));
-  await bodyIs(150);
-  await fireEvent(body.getByLabelText("Description"), "layout", layout(110));
-  expect(close).not.toHaveBeenCalled();
+  const bodyIs = (height: number) => fireEvent(screen.getByTestId("sheet-body"), "layout", layout(height));
+  /** Opens the sheet with the message drawn, in a body this tall. */
+  const failIn = async (height: number) => {
+    const { body, footer } = await failedSheet();
+    await fireEvent(body.getByLabelText("Description"), "layout", layout(110));
+    await bodyIs(height);
+    await fireEvent(footer.getByRole("alert"), "layout", layout(33));
+  };
+  let close: jest.SpyInstance;
+  beforeEach(() => {
+    close = jest.spyOn(Keyboard, "dismiss").mockImplementation(() => {});
+  });
+  afterEach(() => close.mockRestore());
 
-  await bodyIs(22);
-  expect(close).toHaveBeenCalledTimes(1);
-  // The person taps the text while the message is still there: the keyboard stays.
-  await bodyIs(200);
-  await bodyIs(22);
-  expect(close).toHaveBeenCalledTimes(1);
-  close.mockRestore();
+  test("closes when the text doesn't fit above the message, and stays at the next tap", async () => {
+    await failIn(22);
+    expect(close).toHaveBeenCalledTimes(1);
+
+    await bodyIs(200);
+    await bodyIs(22);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  test("stays at the next tap when it was down as the save failed", async () => {
+    await failIn(150);
+    await bodyIs(22);
+    expect(close).not.toHaveBeenCalled();
+  });
 });

@@ -3,7 +3,7 @@ import { useSheetRoom } from "@/components/ui/bottom-sheet/use-sheet-room";
 import { Button } from "@/components/ui/button";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { RuledInput } from "@/components/ui/ruled-input";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AccessibilityInfo, Keyboard, Platform, Text, View, type TextInputProps } from "react-native";
 
@@ -59,15 +59,14 @@ export const SettingsTextEdit = ({
 
   const { height: room } = useSheetRoom();
   const [fieldHeight, setFieldHeight] = useState(0);
-  // Once for each failed save: the keyboard may come back while the message is still there.
-  const gaveWay = useRef(false);
+  // Decided once, when the message of a failed save has taken its room: a tap in the text later keeps the keyboard.
+  const [messagesShown, setMessagesShown] = useState(0);
+  const makeRoom = useEffectEvent(() => {
+    if (room < fieldHeight) Keyboard.dismiss();
+  });
   useEffect(() => {
-    if (!saveError) gaveWay.current = false;
-    else if (!gaveWay.current && room < fieldHeight) {
-      gaveWay.current = true;
-      Keyboard.dismiss();
-    }
-  }, [saveError, room, fieldHeight]);
+    if (messagesShown > 0) makeRoom();
+  }, [messagesShown]);
 
   // Android reads the message by itself (its live region); iOS has to be told.
   useEffect(() => {
@@ -116,7 +115,11 @@ export const SettingsTextEdit = ({
       <SheetFooter>
         <View accessibilityLiveRegion="polite">
           {saveError ? (
-            <Text accessibilityRole="alert" className="pb-2.5 font-sans text-body text-pencil">
+            <Text
+              accessibilityRole="alert"
+              onLayout={() => setMessagesShown((count) => count + 1)}
+              className="pb-2.5 font-sans text-body text-pencil"
+            >
               {saveError}
             </Text>
           ) : null}
