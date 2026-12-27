@@ -56,6 +56,27 @@ Nothing is promoted by hand outside that chain. Staging is automatic. Production
 
 A staging deploy from `main` that fails opens a GitHub issue labelled `staging-deploy`, with the run, the commit and the step that failed. A later failure adds a comment only when another step fails than last time, and the next deploy that works closes it. A cancelled run changes nothing.
 
+## No shell in production
+
+`copilot svc exec` opens a shell in a running copy of the API. Staging allows it. Production doesn't (`exec: false` in `copilot/api/manifest.yml`), because nothing we do there needs one:
+
+| To                                                       | Use                                                                                                                                                             |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Apply migrations                                         | The deploy job, which runs them from the repository                                                                                                             |
+| Run SQL from a runbook, or restore data                  | The database provider's console, or a SQL client                                                                                                                |
+| Run something from `scripts/`                            | Your own machine, with that environment's settings. The API's image doesn't contain them                                                                        |
+| Read logs                                                | `copilot svc logs --app everglow --name api --env production`                                                                                                   |
+| Change a setting or a secret                             | The manifest or `copilot secret init`, then a deploy                                                                                                            |
+| Run one command in the API's image, next to the live one | [`copilot task run`](https://aws.github.io/copilot-cli/docs/commands/task-run/). `--generate-cmd everglow/production/api` prints it with the settings filled in |
+
+**In an emergency** that none of these can solve:
+
+1. Set `exec: true` under `production` in the manifest, in a pull request like any other change, and deploy it. Only copies started after that deploy have a shell.
+2. Open it with `copilot svc exec --app everglow --name api --env production`.
+3. Set it back to `false` and deploy again as soon as you are done.
+
+After both deploys, check with `copilot svc status --app everglow --name api --env production` that the running copy is a new one. ECS doesn't replace a copy only because this setting changed. If the old one is still there, run `copilot svc deploy` for production again with `--force`.
+
 ## Behind the load balancer
 
 A deploy starts the new copy of the API next to the old one, moves traffic over once the new one answers `GET /api/v2`, and then asks the old one to stop (SIGTERM). ECS kills a container that is still running 30 seconds later.
