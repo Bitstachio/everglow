@@ -26,9 +26,12 @@ export const GalleryDeleteDialog = ({ count, othersStay = 0, busy, onConfirm, on
           ? `${t("gallery.deleteBody", { count })} ${t("gallery.deleteOthersStay", { count: othersStay })}`
           : t("gallery.deleteBody", { count })
       }
-    >
-      <Button title={t("viewer.deleteConfirm", { count })} variant="danger" isLoading={busy} onPress={onConfirm} />
-      <Button title={t("viewer.deleteCancel", { count })} variant="secondary" disabled={busy} onPress={onCancel} />
-    </DialogCard>
+      actions={
+        <>
+          <Button title={t("viewer.deleteConfirm", { count })} variant="danger" isLoading={busy} onPress={onConfirm} />
+          <Button title={t("viewer.deleteCancel", { count })} variant="secondary" disabled={busy} onPress={onCancel} />
+        </>
+      }
+    />
   );
 };
