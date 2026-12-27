@@ -108,7 +108,7 @@ const privacy: LegalDocument = {
       blocks: [
         {
           kind: "p",
-          text: `We use trusted service providers for cloud hosting and encrypted file storage, database hosting, user authentication (including Apple and Google sign-in), push notification delivery (Apple, Google and Expo), email delivery and website hosting. They may process information only to provide their services to us under contractual privacy and security safeguards. Email ${mailLink("privacy")} if you want a list of our current categories of service providers.`,
+          text: `We use trusted service providers for cloud hosting and encrypted file storage, database hosting, user authentication (including Apple and Google sign-in), push notification delivery (Apple, Google and Expo), email delivery and website hosting. They may process information only to provide their services to us under contractual privacy and security safeguards, and must protect it as well as this policy says we do. Email ${mailLink("privacy")} if you want a list of our current categories of service providers.`,
         },
         {
           kind: "p",
