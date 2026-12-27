@@ -1,14 +1,16 @@
 import { useEventParticipantsQuery, useEventQuery } from "@/features/events/api/queries";
 import { firstName as firstNameOf } from "@/features/events/lib/event-page";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
+import { useTellIfLeft } from "@/hooks/use-tell-if-left";
 import { useWhenInFront } from "@/hooks/use-when-in-front";
-import { getErrorMessage, isApiError } from "@/lib/api/errors";
+import { getErrorMessage, isApiError, isConnectionError } from "@/lib/api/errors";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BackHandler } from "react-native";
 import { useReportMutation } from "../api/mutations";
 import { useReportedPhotoQuery } from "../api/queries";
+import { awayMessage } from "../lib/away-message";
 import {
   goesOnlyToEverglow,
   lastOrganizerReason,
@@ -45,6 +47,7 @@ export const useReportScreen = () => {
   const report = useReportMutation();
   const { start, finish } = useOneAtATime();
   const whenInFront = useWhenInFront();
+  const tellIfLeft = useTellIfLeft();
 
   const eventQuery = useEventQuery(eventId, !report.isSuccess);
   const participantsQuery = useEventParticipantsQuery(eventId, target !== "roll" && !report.isSuccess);
@@ -109,35 +112,31 @@ export const useReportScreen = () => {
     }, [photoId, backToPhoto]),
   );
 
-  const onSend = () => {
+  const onSend = async () => {
     if (!reason || !start()) return;
     setError(null);
-    report.mutate(
-      {
-        eventId,
-        target,
-        photoId,
-        userId,
-        reason,
-        note: reason === "OTHER" ? note.trim().slice(0, REPORT_NOTE_MAX) || undefined : undefined,
-      },
-      {
-        onSuccess: () => {
-          const reported: ReportedParam = target;
-          whenInFront(() => router.dismissTo({ pathname: "/events/[id]", params: { id: eventId, reported } }));
-        },
-        onError: (failure) => {
-          finish();
-          // A frame hidden or removed since the menu opened, or a roll that's gone.
-          // Someone who has left the roll is a 403 with its own message.
-          if (isApiError(failure) && failure.status === 404) {
-            setError(t(target === "frame" ? "gone.photo" : "gone.event"));
-            return;
-          }
-          setError(getErrorMessage(failure, t("failed")));
-        },
-      },
-    );
+    const request = {
+      eventId,
+      target,
+      photoId,
+      userId,
+      reason,
+      note: reason === "OTHER" ? note.trim().slice(0, REPORT_NOTE_MAX) || undefined : undefined,
+    };
+    try {
+      if (!(await tellIfLeft(report.mutateAsync(request), (failure) => awayMessage("report", failure)))) return;
+      const reported: ReportedParam = target;
+      whenInFront(() => router.dismissTo({ pathname: "/events/[id]", params: { id: eventId, reported } }));
+    } catch (failure) {
+      finish();
+      // A frame hidden or removed since the menu opened, or a roll that's gone.
+      // Someone who has left the roll is a 403 with its own message.
+      if (isApiError(failure) && failure.status === 404) {
+        setError(t(target === "frame" ? "gone.photo" : "gone.event"));
+        return;
+      }
+      setError(isConnectionError(failure) ? t("unconfirmed") : getErrorMessage(failure, t("failed")));
+    }
   };
 
   return {

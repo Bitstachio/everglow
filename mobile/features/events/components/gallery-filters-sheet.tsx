@@ -233,7 +233,7 @@ export const GalleryFiltersSheet = ({
               accessibilityRole="button"
               accessibilityLabel={t("gallery.filter.uploadedFromA11y")}
               onPress={() => openDay("uploadedFrom")}
-              className="h-12 flex-row items-center gap-2 rounded-paper border border-line bg-ground px-3.5"
+              className="h-12 flex-row items-center gap-2 rounded-paper border border-line bg-ground px-3.5 active:opacity-60"
             >
               <AppIcon icon={CalendarBlank} size="xs" className="text-text-2" />
               <Text className={`font-sans text-body ${draft.uploadedFrom ? "text-text" : "text-text-2"}`}>
@@ -247,7 +247,7 @@ export const GalleryFiltersSheet = ({
               accessibilityRole="button"
               accessibilityLabel={t("gallery.filter.uploadedToA11y")}
               onPress={() => openDay("uploadedTo")}
-              className="h-12 flex-row items-center gap-2 rounded-paper border border-line bg-ground px-3.5"
+              className="h-12 flex-row items-center gap-2 rounded-paper border border-line bg-ground px-3.5 active:opacity-60"
             >
               <AppIcon icon={CalendarBlank} size="xs" className="text-text-2" />
               <Text className={`font-sans text-body ${draft.uploadedTo ? "text-text" : "text-text-2"}`}>

@@ -61,7 +61,7 @@ export const IndexRow = ({
     wraps ? "gap-2" : "gap-4",
     "flex-row items-center justify-between border-b border-line py-4.25",
     first ? "border-t-2 border-t-text" : "",
-    onPress ? "active:bg-sheet" : "",
+    onPress ? "active:opacity-60" : "",
     disabled ? "opacity-50" : "",
   ]
     .filter(Boolean)

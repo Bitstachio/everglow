@@ -1,7 +1,9 @@
 import "../testing/native-mocks";
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, render, screen, userEvent, waitFor } from "@testing-library/react-native";
+// eslint-disable-next-line no-restricted-imports
+import { Alert } from "react-native";
 import EndEarlyScreen from "./end-early-screen";
 import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
 // Inspect what the cut refreshes at the integration boundary.
@@ -231,4 +233,48 @@ test("an event they're not in any more says so, without a Try again that can't h
   expect(await screen.findByRole("header", { name: "You can’t open this event" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Back to your events" })).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
+});
+
+describe("ending that fails", () => {
+  const confirm = async () => {
+    const answer = deferred<never>();
+    mockDeactivate.mockReturnValue(answer.promise);
+    const client = await renderScreen({ event: openEvent({ title: "Lake weekend" }) });
+    await userEvent.setup().press(await screen.findByRole("button", { name: "End and remove 148 photos" }));
+    await waitFor(() => expect(mockDeactivate).toHaveBeenCalledTimes(1));
+    return { answer, client };
+  };
+  const noAnswer = createConnectionError(new Error("timeout"));
+
+  test.each([
+    [
+      "a server error",
+      createApiError("down", { status: 500 }),
+      [["Couldn’t end Lake weekend", "Something went wrong. Try again."]],
+    ],
+    [
+      "no answer",
+      noAnswer,
+      [["We couldn’t confirm Lake weekend ended", "Check your connection, then open the event."]],
+    ],
+    ["an event they can't open any more", createApiError("no", { status: 404, code: "NOT_FOUND" }), []],
+  ])("after swiping back: %s", async (_case, error, messages) => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    alert.mockClear();
+    const { answer } = await confirm();
+    await screen.unmount();
+    await act(async () => answer.reject(error));
+    expect(alert.mock.calls).toEqual(messages);
+    alert.mockRestore();
+  });
+
+  test("no answer is said on the page, and the event is loaded again", async () => {
+    const { answer } = await confirm();
+    mockFindOne.mockClear();
+    await act(async () => answer.reject(noAnswer));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn’t confirm the event ended. Check your connection.",
+    );
+    expect(mockFindOne).toHaveBeenCalled();
+  });
 });
