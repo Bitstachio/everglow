@@ -18,6 +18,11 @@ output "trusted_role_names" {
   value       = concat([aws_iam_role.image_processor.name], [for role in var.api_roles : role.name])
 }
 
+output "trusted_user_names" {
+  description = "IAM users allowed to read photos: the API's. New access keys and changes to their permissions are alerted (photo-privacy.tf)."
+  value       = [for user in var.api_users : user.name]
+}
+
 output "read_alert_rule_arn" {
   description = "The rule that reports reads by people. The alert topic's policy must allow it."
   value       = aws_cloudwatch_event_rule.photo_read_by_person.arn

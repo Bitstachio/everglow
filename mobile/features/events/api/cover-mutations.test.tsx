@@ -4,7 +4,7 @@ import type { PropsWithChildren } from "react";
 import { createApiError, createConnectionError, isConnectionError } from "@/lib/api/errors";
 import { buildEvent } from "../testing/fixtures";
 import { eventsKeys } from "./keys";
-import { useLeftHomesList } from "./queries";
+import { useCantOpenEvent } from "./queries";
 import {
   useEventCoverChange,
   useRemoveEventCoverMutation,
@@ -251,12 +251,37 @@ describe("what is happening to the cover, for a screen opened again meanwhile", 
   });
 });
 
-test("an event is off Home's list only once a loaded list doesn't have it", async () => {
-  const { client, wrapper } = setup();
-  const { result } = await renderHook(() => useLeftHomesList("event-1"), { wrapper });
-  expect(result.current()).toBe(false);
-  client.setQueryData(eventsKeys.list("user-1"), []);
-  expect(result.current()).toBe(true);
-  client.removeQueries({ queryKey: eventsKeys.list("user-1") });
-  expect(result.current()).toBe(false);
+describe("whether someone can't open an event any more", () => {
+  const down = createApiError("down", { status: 500 });
+
+  test("Home's list without it says so, also while it waits to be loaded again", async () => {
+    const { client, wrapper } = setup();
+    const { result } = await renderHook(() => useCantOpenEvent(), { wrapper });
+    expect(result.current("event-1", down)).toBe(false);
+    // Leaving forgets the event and loads the list without it.
+    client.removeQueries({ queryKey: eventsKeys.detail("event-1") });
+    client.setQueryData(eventsKeys.list("user-1"), []);
+    expect(result.current("event-1", down)).toBe(true);
+    // As right after a cover change that got no answer.
+    await client.invalidateQueries({ queryKey: eventsKeys.all });
+    expect(result.current("event-1", createConnectionError(new Error("timeout")))).toBe(true);
+    client.removeQueries({ queryKey: eventsKeys.list("user-1") });
+    expect(result.current("event-1", down)).toBe(false);
+  });
+
+  test("a list from before the event was created doesn't", async () => {
+    const { client, wrapper } = setup();
+    client.setQueryData(eventsKeys.list("user-1"), [], { updatedAt: Date.now() - 1000 });
+    const { result } = await renderHook(() => useCantOpenEvent(), { wrapper });
+    expect(result.current("event-1", down)).toBe(false);
+  });
+
+  test.each([
+    [403, "FORBIDDEN", true],
+    [404, "NOT_FOUND", true],
+    [403, "ORGANIZER_ONLY", false],
+  ])("the API's %s %s: %s", async (status, code, expected) => {
+    const { result } = await renderHook(() => useCantOpenEvent(), { wrapper: setup().wrapper });
+    expect(result.current("event-1", createApiError("no", { status, code }))).toBe(expected);
+  });
 });

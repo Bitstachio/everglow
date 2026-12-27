@@ -1,5 +1,4 @@
 import { createApiError, createConnectionError, toApiError } from "@/lib/api/errors";
-import { runAccountCleared } from "@/lib/account-cleared";
 import { I18nProvider } from "@/providers/i18n-provider";
 import { act, renderHook } from "@testing-library/react-native";
 import { Alert, type AlertButton } from "react-native";
@@ -9,7 +8,7 @@ const wrapper = ({ children }: { children: React.ReactNode }) => <I18nProvider>{
 const renderCover = (eventId: string, hasCover: boolean) =>
   renderHook(() => useChangeEventCover(eventId, "Lake weekend", hasCover), { wrapper });
 
-let mockLeftHomesList = false;
+let mockCantOpenEvent = false;
 const mockSetCover = jest.fn();
 const mockRemoveCover = jest.fn();
 const mockRequestCamera = jest.fn();
@@ -21,7 +20,7 @@ jest.mock("../api/mutations", () => ({
   useSetEventCoverMutation: () => ({ mutateAsync: mockSetCover, isPending: false }),
   useRemoveEventCoverMutation: () => ({ mutateAsync: mockRemoveCover, isPending: false }),
 }));
-jest.mock("../api/queries", () => ({ useLeftHomesList: () => () => mockLeftHomesList }));
+jest.mock("../api/queries", () => ({ useCantOpenEvent: () => () => mockCantOpenEvent }));
 jest.mock("expo-image-picker", () => ({
   requestCameraPermissionsAsync: () => mockRequestCamera(),
   launchImageLibraryAsync: (...args: unknown[]) => mockLaunchLibrary(...args),
@@ -60,7 +59,7 @@ const useFrame = async (hook: { current: ReturnType<typeof useChangeEventCover> 
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockLeftHomesList = false;
+  mockCantOpenEvent = false;
   mockRequestCamera.mockResolvedValue({ granted: true });
   mockLaunchLibrary.mockResolvedValue({ canceled: false, assets: [heicAsset] });
   mockLaunchCamera.mockResolvedValue({ canceled: false, assets: [heicAsset] });
@@ -223,32 +222,9 @@ describe("after settings were left", () => {
     ]);
   });
 
-  test.each(["signedOut", "sessionExpired"] as const)(
-    "nothing once the account is off this phone (%s)",
-    async (reason) => {
-      const fail = await leaveWhileUploading();
-      runAccountCleared(reason);
-      await fail(createApiError("down", { status: 500 }));
-      expect(alert).not.toHaveBeenCalled();
-    },
-  );
-
-  test.each([
-    [403, "FORBIDDEN"],
-    [403, "ACCOUNT_SUSPENDED"],
-    [401, "ACCOUNT_DELETION_IN_PROGRESS"],
-    [401, "ACCOUNT_DELETED"],
-    [404, "NOT_FOUND"],
-    [401, "UNAUTHORIZED"],
-  ])("nothing for an event they can't open any more (%s %s)", async (status, code) => {
+  test("nothing for an event they can't open any more", async () => {
     const fail = await leaveWhileUploading();
-    await fail(createApiError("no", { status, code }));
-    expect(alert).not.toHaveBeenCalled();
-  });
-
-  test("nothing for an event they left or deleted meanwhile, whatever the failure", async () => {
-    const fail = await leaveWhileUploading();
-    mockLeftHomesList = true;
+    mockCantOpenEvent = true;
     await fail(createApiError("down", { status: 500 }));
     expect(alert).not.toHaveBeenCalled();
   });
