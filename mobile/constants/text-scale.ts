@@ -7,6 +7,8 @@ export const MaxTextScale = {
   bar: 1.4,
   /** A section's title with buttons beside it: twice the size, so that it never breaks inside a word. */
   titleRow: 2,
+  /** A screen's own title, and an address in a settings row: "Everyone’s" and our own address still fit a line of a 360 wide phone. */
+  title: 1.9,
   /** An event's name where it's the biggest text of the screen: "Engagement" still fits a line of a 360 wide phone. */
   bigName: 1.35,
   /** The small line at the top of a dialog: often a long name, and the question and the choices need the room. */
