@@ -49,6 +49,17 @@ export const useEventQuery = (eventId: string | undefined, enabled = true) =>
     },
   });
 
+/** Asked later: whether Home's list is loaded and no longer has the event, as after leaving or deleting it. */
+export const useLeftHomesList = (eventId: string) => {
+  const queryClient = useQueryClient();
+  return () => {
+    const lists = queryClient
+      .getQueriesData<EventResponseDto[]>({ queryKey: eventsKeys.all })
+      .flatMap(([, events]) => (events ? [events] : []));
+    return lists.length > 0 && !lists.some((events) => events.some(({ id }) => id === eventId));
+  };
+};
+
 /**
  * The event as Home last listed it, read once as the page opens. The list
  * answers with the event's own details, so the page draws from it at once
