@@ -25,7 +25,7 @@ Everything here about a moderator holds for an admin too: their own case goes to
 SELECT id, "providerSub" LIKE 'google-oauth2|%' AS signs_in_with_google FROM "User" WHERE id = '<user id>';
 ```
 
-The role is checked on every request (`PlatformModeratorGuard`), so revoking it takes effect at once. Every `/admin` action is logged with the moderator's id. Opening a report, looking at its evidence, every verdict, hold and report to the authorities, and every change to an event or an account are also kept for good in the audit log ([moderation.md §8](../../docs/moderation.md#the-audit-log)). Listing the queue, looking up accounts, events and their members, and reading the audit log are only logged, and log lines are deleted after 90 days.
+The role is checked on every request (`PlatformModeratorGuard`), so revoking it takes effect at once. Every `/admin` action is logged with the moderator's id. Opening a report, looking at its evidence, every verdict, hold and report to the authorities, and every change to an event or an account are also kept for good in the audit log ([moderation.md §8](../../docs/moderation.md#the-audit-log)). Listing the queue, looking up accounts, events and their members, and reading the audit log are only logged, and log lines are deleted after 30 days.
 
 A moderator or admin can't be suspended, by themselves or by anyone else (403 `CANNOT_SUSPEND_MODERATOR`): a suspended account can't reach `/admin`, so a sole moderator would be locked out. To suspend a moderator's account, revoke the role in the database first.
 
@@ -118,7 +118,15 @@ To go back, unset it and deploy.
 
 `POST /admin/users/:userId/unsuspend` with the `suspendedAt` that `GET /admin/users/:userId` shows, then restore the account's events one by one: until then they stay suspended and their photos are kept. 204 means the person isn't suspended any more.
 
-An old report may name an account that has since been deleted. Use that id, with `suspendedAt: null`: the suspension is lifted from what the deletion left behind, or from the account the person signed in to since. 404 means nothing under that id can be lifted: the person's new account was suspended for something else, or the deletion is too long ago to trace. To find the new account, search the logs for `user.account.suspension_carried_over` with the old id as `formerUserId`: `userId` is the new account. Check why that one is suspended before you lift it.
+An old report may name an account that has since been deleted. Use that id, with `suspendedAt: null`: the suspension is lifted from what the deletion left behind, or from the account the person signed in to since. 404 means nothing under that id can be lifted: the person's new account was suspended for something else, or the deletion is too long ago to trace. To find the new account, ask the database:
+
+```sql
+SELECT u.id, u."suspendedAt" < u."createdAt" AS carried_over FROM "User" u
+JOIN "DeletedProviderSub" d ON d."providerSubHash" = encode(sha256(convert_to(u."providerSub", 'UTF8')), 'hex')
+WHERE d."formerUserId" = '<old user id>';
+```
+
+`carried_over` is true when the suspension came from the old account, false when the new one was suspended for something else, and empty when it isn't suspended. No row means the person hasn't signed in again, or the record of the deletion is gone. If the person came back in the last 30 days, the logs still say so: search for `user.account.suspension_carried_over` with the old id as `formerUserId`, and `userId` is the new account. Check why that one is suspended before you lift it.
 
 ## Someone asks by email to delete their account
 
