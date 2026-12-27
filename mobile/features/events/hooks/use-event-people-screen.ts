@@ -4,7 +4,7 @@ import { getErrorMessage, isApiError } from "@/lib/api/errors";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useBlockMutation } from "@/features/moderation/api/mutations";
-import { useUnblockMutation } from "@/features/profile/api/mutations";
+import { useUnblock } from "@/features/profile/hooks/use-unblock";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -37,11 +37,9 @@ export const useEventPeopleScreen = () => {
   const removeParticipantMutation = useRemoveEventParticipantMutation(eventId ?? "");
   const updateAccessMutation = useUpdateParticipantAccessMutation(eventId ?? "");
   const blockMutation = useBlockMutation();
-  const unblockMutation = useUnblockMutation();
+  const unblock = useUnblock();
   const roleSave = useOneAtATime();
   const blocking = useOneAtATime();
-  /** Everyone whose unblock is being sent. The menu is closed by then, so there can be more than one. */
-  const unblocking = useRef(new Set<string>());
   const removing = useOneAtATime();
 
   const event = eventQuery.data ?? null;
@@ -170,21 +168,12 @@ export const useEventPeopleScreen = () => {
       setBlockError(null);
       setSheet("block");
     },
-    onUnblockPerson: () => {
+    onUnblockPerson: async () => {
       if (!person) return;
-      const { userId } = person;
       const name = person.name || t("event:people.unknown");
+      // The menu closes first, so someone else can be unblocked before the answer.
       closeSheet();
-      if (unblocking.current.has(userId)) return;
-      unblocking.current.add(userId);
-      // Not `mutate`: its callbacks don't run once the next person's unblock has started.
-      void unblockMutation
-        .mutateAsync(userId)
-        .then(
-          () => showNotice(t("report:menu.unblocked", { name })),
-          (error: unknown) => Alert.alert(getErrorMessage(error)),
-        )
-        .finally(() => unblocking.current.delete(userId));
+      if (await unblock(person.userId)) showNotice(t("report:menu.unblocked", { name }));
     },
     onRemovePerson: () => {
       if (!person) return;
