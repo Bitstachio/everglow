@@ -60,7 +60,10 @@ const send = async (from: string, href: Href, button: string, request: jest.Mock
   request.mockReturnValueOnce(answer.promise);
   await renderRoutes(routes, from);
   await openOver(href);
-  await userEvent.setup().press(await screen.findByRole("button", { name: button }));
+  await screen.findByRole("button", { name: button });
+  // The invite takes no press before it has faded in.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 250)));
+  await userEvent.setup().press(screen.getByRole("button", { name: button }));
   await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
   return answer;
 };

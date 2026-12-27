@@ -82,7 +82,8 @@ const press = async (name: string | RegExp) => userEvent.setup().press(screen.ge
 beforeEach(() => {
   jest.clearAllMocks();
   clearPendingInvite();
-  mockLaunchUp = false;
+  // Without its fade the paper takes a press at once.
+  mockLaunchUp = true;
   mockAuth = { isAuthenticated: true, isOnboarded: true, isSuspended: false, isLoading: false };
   mockLogin.mockResolvedValue(undefined);
   mockSignup.mockResolvedValue(undefined);
@@ -183,6 +184,19 @@ describe("06.4 The envelope", () => {
     const paper = await screen.findByTestId("invite-paper");
     if (fades) expect(paper).toHaveProp("entering", expect.anything());
     else expect(paper).not.toHaveProp("entering", expect.anything());
+  });
+
+  test("can't be pressed before it has faded in", async () => {
+    mockLaunchUp = false;
+    mockJoin.mockReturnValue(new Promise(() => {}));
+    await renderScreen();
+    const join = await screen.findByRole("button", { name: "Join and add photos" });
+    await userEvent.setup().press(join);
+    expect(mockJoin).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(screen.getByTestId("invite-paper")).toHaveProp("pointerEvents", "auto"));
+    await userEvent.setup().press(join);
+    expect(mockJoin).toHaveBeenCalledTimes(1);
   });
 
   test("reads the token from the route even when it comes as a list", async () => {

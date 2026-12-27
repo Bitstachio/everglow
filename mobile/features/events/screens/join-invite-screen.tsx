@@ -7,6 +7,7 @@ import { ScreenState } from "@/components/ui/screen-state";
 import { Stamp } from "@/components/ui/stamp";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { isLaunchScreenUp } from "@/components/launch-screen";
+import { useAfter } from "@/hooks/use-after";
 import type { TFunction } from "i18next";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -19,18 +20,26 @@ import { SLOW_AFTER_MS, useJoinInviteScreen, type JoinRefusal } from "../hooks/u
 const SEAL_SEED = 3;
 
 /** A fade isn't movement, so it stays with Reduce Motion on. */
-const FADE_IN = FadeIn.duration(200).reduceMotion(ReduceMotion.Never);
+const FADE_MS = 200;
+const FADE_IN = FadeIn.duration(FADE_MS).reduceMotion(ReduceMotion.Never);
 
 /**
  * The invite's paper with everything on it. After the dark page it fades in
  * over the same dark, unless the launch screen is fading out over it. While the
- * paper stays, what is on it changes without a fade.
+ * paper stays, what is on it changes without a fade. It takes no press before
+ * it is fully there.
  */
 const InvitePaper = ({ afterDark, children }: { afterDark: boolean; children: ReactNode }) => {
   const [fades] = useState(() => afterDark && !isLaunchScreenUp());
+  const isThere = useAfter(FADE_MS, fades) || !fades;
   return (
     <View className="flex-1 bg-ground">
-      <Animated.View testID="invite-paper" entering={fades ? FADE_IN : undefined} style={{ flex: 1 }}>
+      <Animated.View
+        testID="invite-paper"
+        entering={fades ? FADE_IN : undefined}
+        pointerEvents={isThere ? "auto" : "none"}
+        style={{ flex: 1 }}
+      >
         <PaperScreen>{children}</PaperScreen>
       </Animated.View>
     </View>
