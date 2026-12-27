@@ -110,7 +110,7 @@ export const useJoinInviteScreen = () => {
           whenInFront(() =>
             router.replace({
               pathname: "/events/[id]",
-              params: { id: event.id, arrival: "joined", place: String(event.usage.members) },
+              params: { id: event.id, arrival: "joined" },
             }),
           ),
         // Joined: the event opens in this screen's place, so nothing here may join again.

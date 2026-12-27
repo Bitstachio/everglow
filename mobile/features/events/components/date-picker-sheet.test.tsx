@@ -26,23 +26,30 @@ const renderSheet = async ({
   noteFor,
 }: { setsOnTap?: boolean; error?: string; noteFor?: (day: Date) => ReactNode } = {}) => {
   const onSet = jest.fn();
-  const sheet = (visible: boolean) => (
+  const onClose = jest.fn();
+  const sheet = (visible: boolean, isSetting = false) => (
     <SafeAreaProvider initialMetrics={initialMetrics}>
       <DatePickerSheet
         visible={visible}
-        onClose={jest.fn()}
+        onClose={onClose}
         edge="When it starts"
         day={new Date(2026, 10, 7)}
         latest={new Date(2027, 0, 31)}
         setLabel={setsOnTap ? undefined : (name) => `Set ${name}`}
         onSet={onSet}
+        isSetting={isSetting}
         error={error}
         noteFor={noteFor}
       />
     </SafeAreaProvider>
   );
   const view = await renderWithI18n(sheet(true));
-  return { onSet, show: (visible: boolean) => view.rerender(sheet(visible)) };
+  return {
+    onSet,
+    onClose,
+    show: (visible: boolean) => view.rerender(sheet(visible)),
+    save: () => view.rerender(sheet(true, true)),
+  };
 };
 
 test("hands over the tapped day only when it is set", async () => {
@@ -54,6 +61,23 @@ test("hands over the tapped day only when it is set", async () => {
 
   await fireEvent.press(screen.getByRole("button", { name: "Set Tue, 10 Nov" }));
   expect(onSet).toHaveBeenCalledWith(new Date(2026, 10, 10));
+});
+
+test("while a move is saving, the day, the month and the sheet stay as they are", async () => {
+  const { onClose, save } = await renderSheet();
+  await fireEvent.press(screen.getByRole("button", { name: "Tue, 10 Nov" }));
+  await save();
+
+  await fireEvent.press(screen.getByRole("button", { name: "Fri, 20 Nov" }));
+  expect(screen.getByRole("button", { name: "Set Tue, 10 Nov" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Tue, 10 Nov" })).toBeSelected();
+
+  await fireEvent.press(screen.getByRole("button", { name: "Next month" }));
+  expect(screen.getByText("November 2026")).toBeOnTheScreen();
+  expect(screen.getByTestId("date-picker-months")).toHaveProp("scrollEnabled", false);
+
+  for (const dismiss of screen.getAllByRole("button", { name: "Dismiss" })) await fireEvent.press(dismiss);
+  expect(onClose).not.toHaveBeenCalled();
 });
 
 test("the button is outside the part that scrolls, so it is always in view", async () => {

@@ -160,7 +160,7 @@ describe("06.6 Joining", () => {
     await waitFor(() =>
       expect(mockRouter.replace).toHaveBeenCalledWith({
         pathname: "/events/[id]",
-        params: { id: "roll-1", arrival: "joined", place: "25" },
+        params: { id: "roll-1", arrival: "joined" },
       }),
     );
     expect(mockJoin).toHaveBeenCalledWith({ body: { invitationUrl: "k8Qm2" }, throwOnError: true });
@@ -305,6 +305,10 @@ describe("Refusals", () => {
     expect(
       await screen.findByText("This invite doesn’t open. Try again later, or ask whoever sent it for a new one."),
     ).toBeOnTheScreen();
+    // The reason scrolls with large text; what to do next stays in view.
+    const scrolls = within(screen.getByTestId("invite-body"));
+    expect(scrolls.getByText(/^This invite doesn’t open\./)).toBeOnTheScreen();
+    expect(scrolls.queryByRole("button")).not.toBeOnTheScreen();
     expect(stampText("Not valid")).toBeOnTheScreen();
     expect(screen.getByRole("header", { name: "Invite" })).toBeOnTheScreen();
     // Nothing is filled in on an invite that doesn't open.
@@ -436,7 +440,7 @@ describe("Refusals", () => {
       await waitFor(() =>
         expect(mockRouter.replace).toHaveBeenCalledWith({
           pathname: "/events/[id]",
-          params: { id: "roll-1", arrival: "joined", place: "25" },
+          params: { id: "roll-1", arrival: "joined" },
         }),
       );
       expect(mockUnblock).toHaveBeenCalledWith({ path: { userId: "user-sam" }, throwOnError: true });
@@ -546,7 +550,11 @@ describe("Not signed in yet", () => {
     expect(await screen.findByText("Sam & Jo’s wedding")).toBeOnTheScreen();
     expect(screen.getByText("Sam Rivera")).toBeOnTheScreen();
     expect(screen.getByText("Sun, 18 Oct")).toBeOnTheScreen();
-    expect(screen.getByText("Create an account or sign in to join.")).toBeOnTheScreen();
+    expect(screen.getByText("Everyone’s photos from the event go in one gallery. Join to see them.")).toBeOnTheScreen();
+    // What it says scrolls with large text; the two ways in stay in view.
+    const scrolls = within(screen.getByTestId("invite-body"));
+    expect(scrolls.getByText("Create an account or sign in to join.")).toBeOnTheScreen();
+    expect(scrolls.queryByRole("button")).not.toBeOnTheScreen();
     // The bar every other page has.
     expect(screen.getByTestId("top-bar-start")).toHaveTextContent("Everglow");
     expect(screen.getByRole("button", { name: "Create an account" })).toBeEnabled();

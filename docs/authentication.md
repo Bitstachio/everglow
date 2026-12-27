@@ -153,6 +153,7 @@ A **tombstone** is a durable record that this `providerSub` belonged to an accou
 
 1. When account deletion removes the `User` row, write a `DeletedProviderSub` tombstone in the same database transaction (tombstone first, then delete). The key is a **SHA-256 of the `providerSub`**, not the subject itself: this table outlives the accounts in it, and a readable list of the identities that asked to be forgotten is exactly what it must not become. It answers "have I seen this subject?" without being able to name one. `formerUserId` stays for audit; it is an internal id, not an external identifier.
 2. In `resolveByProviderSub`, **before** create:
+   - if a live `User` exists and the token's `iat` is before `User.createdAt` (or missing) → check the tombstone and reject with 401 `ACCOUNT_DELETED` if issued before `deletedAt` + 300 seconds, so a pre-deletion token cannot access a re-registered social account
    - if a live `User` exists → return it; when its `deletionStartedAt` is set the guard answers 401 `ACCOUNT_DELETION_IN_PROGRESS` on every route but `DELETE /users/me`
    - if a tombstone exists for `sub` **and the token was issued before `deletedAt` + 300 seconds** → do not create; reject with 401 `ACCOUNT_DELETED`
    - if a tombstone exists and the token was issued **more than 300 seconds after** `deletedAt` → the person signed in again, so JIT create a fresh account (see below)
