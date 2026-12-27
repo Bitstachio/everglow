@@ -17,15 +17,17 @@ const YEAR = 365 * 86_400_000;
 const LOGIN = "login-smoke";
 
 /** A plain login page and photo picker, with the words the flows look for on an iPhone. */
-const pageScript = (signedIn: boolean) => {
+const pageScript = (signedIn: boolean, onePageLogin: boolean) => {
   const page = globalThis as unknown as { __preview: Record<string, unknown> };
-  const show = (html: string, done: string) =>
+  // A form, so that Enter does what its button does.
+  const show = (html: string) =>
     new Promise<void>((resolve) => {
-      const cover = document.body.appendChild(document.createElement("div"));
+      const cover = document.body.appendChild(document.createElement("form"));
       cover.style.cssText =
         "position:fixed;inset:0;z-index:9999;background:#fff;padding:80px 20px;display:grid;gap:20px";
       cover.innerHTML = html;
-      cover.querySelector(done)?.addEventListener("click", () => {
+      cover.addEventListener("submit", (event) => {
+        event.preventDefault();
         cover.remove();
         resolve();
       });
@@ -34,10 +36,10 @@ const pageScript = (signedIn: boolean) => {
   page.__preview = {
     signedIn,
     logIn: async () => {
-      await show(
-        '<input placeholder="Email address"><input placeholder="Password"><button>Continue</button>',
-        "button",
-      );
+      const email = '<input placeholder="Email address">';
+      const password = '<input placeholder="Password">';
+      const next = "<button>Continue</button>";
+      for (const fields of onePageLogin ? [email + password] : [email, password]) await show(fields + next);
       page.__preview.signedIn = true;
       await session(true);
     },
@@ -46,7 +48,7 @@ const pageScript = (signedIn: boolean) => {
       await session(false);
     },
     pickPhoto: async () => {
-      await show("<div>Photo, January 01, 2001, 12:00 PM</div><button>Done</button>", "button");
+      await show("<div>Photo, January 01, 2001, 12:00 PM</div><button>Done</button>");
       const uri = "file:///picked/smoke-photo.jpg";
       sessionStorage.setItem(`file:${uri}`, "a photo");
       const asset = {
@@ -146,7 +148,7 @@ const smokeApi = (signedIn: boolean): ((request: Omit<Parameters<Api>[0], "world
 };
 
 /** The build and its made-up API, at a free port. */
-const serve = async (startsSignedIn: boolean, missing: Set<string>) => {
+const serve = async (startsSignedIn: boolean, onePageLogin: boolean, missing: Set<string>) => {
   const answerTo = smokeApi(startsSignedIn);
   let signedIn = startsSignedIn;
   const server = createServer(async (request, response) => {
@@ -180,7 +182,7 @@ const serve = async (startsSignedIn: boolean, missing: Set<string>) => {
       return send(readFileSync(file), TYPES[path.extname(file)] ?? "application/octet-stream");
     }
     // tsx wraps named functions in __name, which a page doesn't have.
-    const script = `<script>globalThis.__name = (target) => target; (${pageScript.toString()})(${signedIn})</script>`;
+    const script = `<script>globalThis.__name = (target) => target; (${pageScript.toString()})(${signedIn}, ${onePageLogin})</script>`;
     return send(
       readFileSync(path.join(BUILD, "index.html"), "utf8").replace("<head>", `<head>${script}`),
       TYPES[".html"],
@@ -201,9 +203,9 @@ const copyFlows = (to: string, origin: string) => {
 };
 
 /** One flow in its own Chrome. Every flow but the login one starts signed in, as it does on the phone. */
-const runFlow = async (name: string, out: string) => {
+const runFlow = async (name: string, out: string, onePageLogin: boolean) => {
   const missing = new Set<string>();
-  const { origin, stop } = await serve(name !== LOGIN, missing);
+  const { origin, stop } = await serve(name !== LOGIN, onePageLogin, missing);
   copyFlows(path.join(out, ".maestro"), origin);
   const args = ["test", "--headless", "--screen-size", "390x844", "--test-output-dir", out, "--debug-output", out];
   const account = ["-e", "E2E_EMAIL=ada@example.com", "-e", "E2E_PASSWORD=preview"];
@@ -216,23 +218,28 @@ const runFlow = async (name: string, out: string) => {
     maestro.once("close", (code) => resolve(code === 0));
   });
   stop();
-  console.log(`${passed ? "passed" : "FAILED"}  ${name}`);
+  console.log(`${passed ? "passed" : "FAILED"}  ${path.basename(out)}`);
   missing.forEach((line) => console.log(`        ${line}`));
   if (!passed) console.log(printed);
   return passed;
 };
 
-/** All flows at once, or one by its file name. */
+/**
+ * All flows at once, or one by its file name. The login runs twice: with the email and the
+ * password on two pages, as on staging, and with both on one.
+ */
 export const smoke = async (only?: string) => {
   const out = path.join(PREVIEW, "out/smoke");
   rmSync(out, { recursive: true, force: true });
   const all = readdirSync(path.join(MOBILE, ".maestro/flows")).map((file) => path.parse(file).name);
   const flows = all.filter((name) => !only || name === only);
   if (flows.length === 0) throw new Error(`No flow is named ${only}. There are: ${all.join(", ")}`);
+  const runs = flows.map((name) => ({ name, folder: name, onePageLogin: false }));
+  if (flows.includes(LOGIN)) runs.push({ name: LOGIN, folder: `${LOGIN}-one-page`, onePageLogin: true });
   const results = await Promise.all(
-    flows.map((name) => {
-      mkdirSync(path.join(out, name), { recursive: true });
-      return runFlow(name, path.join(out, name));
+    runs.map(({ name, folder, onePageLogin }) => {
+      mkdirSync(path.join(out, folder), { recursive: true });
+      return runFlow(name, path.join(out, folder), onePageLogin);
     }),
   );
   if (results.includes(false)) throw new Error(`Maestro's pictures and logs are in ${out}`);
