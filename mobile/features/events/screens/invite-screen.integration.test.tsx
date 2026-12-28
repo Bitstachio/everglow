@@ -37,6 +37,12 @@ jest.mock("expo-router", () => ({
   useIsFocused: () => true,
 }));
 
+// Asked about notifications only while the system hasn't asked; most tests here are past that.
+const mockReadPushPermission = jest.fn();
+jest.mock("@/features/notifications/lib/push", () => ({
+  readPushPermission: (...args: unknown[]) => mockReadPushPermission(...args),
+}));
+
 const nadia = buildEvent({
   title: "Nadia turns 30",
   date: "2026-11-07",
@@ -64,6 +70,7 @@ const share = jest.spyOn(Share, "share");
 beforeEach(() => {
   jest.clearAllMocks();
   share.mockResolvedValue({ action: Share.sharedAction });
+  mockReadPushPermission.mockResolvedValue("denied");
 });
 
 test("05.1 shows the participant envelope with its code", async () => {
@@ -193,6 +200,31 @@ test("straight after creating an event, closing goes on to the event, with no Re
   } finally {
     mockParams = { id: "event-1" };
   }
+});
+
+test("straight after creating an event, offers to say when it needs its host, and Not now leaves the invite", async () => {
+  mockReadPushPermission.mockResolvedValue("undetermined");
+  mockParams = { id: "event-1", ready: "1" };
+  try {
+    await renderScreen();
+
+    expect(await screen.findByText("Want to know when your event needs you?")).toBeOnTheScreen();
+    await userEvent.setup().press(screen.getByRole("button", { name: "Not now" }));
+
+    await waitFor(() => expect(screen.queryByText("Want to know when your event needs you?")).toBeNull());
+    expect(screen.getByRole("button", { name: "Share link" })).toBeOnTheScreen();
+    expect(mockReplace).not.toHaveBeenCalled();
+  } finally {
+    mockParams = { id: "event-1" };
+  }
+});
+
+test("opened from the event later, the invite asks nothing", async () => {
+  mockReadPushPermission.mockResolvedValue("undetermined");
+  await renderScreen();
+
+  expect(await screen.findByRole("button", { name: "Share link" })).toBeOnTheScreen();
+  expect(mockReadPushPermission).not.toHaveBeenCalled();
 });
 
 test("05.3 shares the link of the envelope on the table", async () => {
