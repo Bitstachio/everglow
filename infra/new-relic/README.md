@@ -5,7 +5,8 @@ Render sends the API's log lines to New Relic; the rules here watch them, and a
 check from outside asks every minute whether the API answers.
 
 - **The rules and their words**: [`states.tf`](modules/environment/states.tf)
-  (something is wrong now, and a second email says when it is over) and
+  (something is wrong now, and a second email, "Fine again", says when it is
+  over) and
   [`events.tf`](modules/environment/events.tf) (something happened).
 - **What each alert means and what to do**:
   [alerting.md](../../api/docs/alerting.md). Every email links to its section.
@@ -45,7 +46,8 @@ terraform plan
 terraform apply
 ```
 
-The first plan only adds. Apply from an up-to-date `main`.
+The first plan only adds. Apply from an up-to-date `main`, and never save the
+plan with `-out`: that file contains the key.
 
 **Then confirm the address.** New Relic sends each new address a verification
 email, and nothing arrives there until it is confirmed. Afterwards open
@@ -63,7 +65,25 @@ An alert nobody has seen arrive doesn't count. On staging, and tell the team fir
 | Everything else | Open each page of the two "lines behind the alerts" dashboards. An error there means the query is wrong; an empty table is fine. To see the email, lower the rule's threshold for a moment in New Relic, then run `terraform apply` to put it back |
 
 Check in the first emails that the lines are apart, the time is right, and both
-links open.
+links open. Also look at what New Relic adds to them by itself, such as the
+account number or other ids, and write that into
+[photo-privacy.md](../../docs/photo-privacy.md).
+
+## Good to know
+
+- **"Fine again" comes later than the repair.** It waits until the counted time
+  has passed once more without a problem: 5 minutes for failed requests, up to
+  about 2 hours for an hourly job. New Relic says it reports the real end time.
+- **Daily jobs have no "Fine again".** The next run is a day away: look at its
+  log line.
+- **One dead database sends about 6 emails**, one per job, and later as many
+  "Fine again". New Relic can put a whole policy into one email, but then stays
+  silent about any other rule that rings before the first is over.
+- **Leave "Correlate and suppress noise" off** for these policies in New Relic.
+  It can join two alerts of the same rule, and two reports must stay two emails.
+- **A dashboard holds [25 pages](https://docs.newrelic.com/docs/apis/nerdgraph/examples/nerdgraph-dashboards/#dashboard-limits)**,
+  one per rule here and one per job. With every optional job on we are close to
+  that, and a test fails before it is passed.
 
 ## What it costs
 
