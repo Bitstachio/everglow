@@ -41,7 +41,7 @@ import {
 } from "../lib/event-page";
 import { photoActions, type PhotoOption } from "../lib/photo-options";
 import { eventWithoutPhotos, participantsWithoutPhotos, without } from "../lib/photo-deletes";
-import { hasClosed, eventPhotoCount, toEventPhotos } from "../lib/events";
+import { eventPhotoCount, toEventPhotos } from "../lib/events";
 import { readLastVisit, writeLastVisit } from "../lib/event-visits";
 import {
   dismissClosed,
@@ -237,10 +237,9 @@ export const useEventDetailScreen = () => {
     return () => clearInterval(timer);
   }, []);
 
-  // A roll that opens or closes while it's on screen is fetched again, so it moves on to its next stage.
-  // Home's copy doesn't count: the event is already being fetched behind it.
-  const fetchedEvent = eventQuery.data;
-  const turned = !!fetchedEvent && (hasOpened(fetchedEvent, now) || hasClosed(fetchedEvent, now));
+  // A roll that opens while it's on screen is fetched again, so it moves on to its next stage. One that closes
+  // is by its own query. Home's copy doesn't count: the event is already being fetched behind it.
+  const turned = !!eventQuery.data && hasOpened(eventQuery.data, now);
   const refetchEvent = eventQuery.refetch;
   useEffect(() => {
     if (turned) void refetchEvent({ cancelRefetch: false });

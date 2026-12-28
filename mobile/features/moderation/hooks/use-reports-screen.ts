@@ -1,4 +1,5 @@
 import { useEventParticipantsQuery, useEventPhotosQuery, useEventQuery } from "@/features/events/api/queries";
+import { useMayShowPhotos } from "@/features/events/api/refusals";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
@@ -25,7 +26,8 @@ export const useReportsScreen = () => {
   const groups = groupOpenReports(reportsQuery.data ?? [], memberCount);
   const toCheck = toCheckCount(groups);
   const numbers = photoNumbers((photosQuery.data ?? []).map((photo) => photo.id));
-  const photos = new Map((photosQuery.data ?? []).map((photo) => [photo.id, photo]));
+  const mayShowPhotos = useMayShowPhotos(eventId, eventQuery.data);
+  const photos = new Map(mayShowPhotos ? (photosQuery.data ?? []).map((photo) => [photo.id, photo]) : []);
   const people = new Map((participantsQuery.data ?? []).map((person) => [person.userId, person]));
 
   const rows = groups.map((group) => {

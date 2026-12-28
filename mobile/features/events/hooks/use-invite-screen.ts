@@ -1,5 +1,4 @@
 import { useAuth } from "@/context/auth-context";
-import { useIsOnline } from "@/hooks/use-is-online";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { getErrorMessage } from "@/lib/api/errors";
@@ -11,7 +10,6 @@ import { useRegenerateInviteMutation } from "../api/mutations";
 import { useEventQuery, useListedEvent } from "../api/queries";
 import { useIsRefused } from "../api/refusals";
 import { formatEventDay } from "../lib/event-clock";
-import { hasClosed } from "../lib/events";
 import {
   isFullOfPeople,
   closedOn,
@@ -53,7 +51,6 @@ export const useInviteScreen = () => {
   const event = refused ? null : (eventQuery.data ?? listedEvent);
   const isLoading = !event;
   const loadFailure = useLoadFailure(eventQuery, !!event);
-  const isOnline = useIsOnline();
 
   // Only organizers hold the invites; the API lists invites for no one else.
   const isOrganizer = event?.accessLevel === "ORGANIZER";
@@ -62,9 +59,7 @@ export const useInviteScreen = () => {
     if (notOrganizer && eventId) router.replace(`/events/${eventId}`);
   }, [notOrganizer, eventId, router]);
 
-  // While the API can't say, the phone's clock tells whether the event has closed and its code lets no one in.
-  const unanswered = !isOnline || eventQuery.isError || !eventQuery.data;
-  const state = !event ? "open" : unanswered && hasClosed(event) ? "closed" : inviteState(event);
+  const state = event ? inviteState(event) : "open";
   const isOpen = state === "open";
   // Shut, the participant invite stays on the table without its code (05.6–05.7).
   const shown: InviteKind = isOpen ? kind : "participant";
