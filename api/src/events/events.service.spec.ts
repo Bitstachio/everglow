@@ -50,7 +50,7 @@ describe("EventsService", () => {
   let photoPurgeService: { purgeObjects: jest.Mock };
   let photoVisibility: { countVisibleByUploader: jest.Mock };
   let imageUploads: { getDownloadUrl: jest.Mock };
-  let galleryOpenNotify: { kick: jest.Mock; leaveOut: jest.Mock };
+  let galleryOpenNotify: { kick: jest.Mock };
   let logger: {
     setContext: jest.Mock;
     info: jest.Mock;
@@ -402,7 +402,7 @@ describe("EventsService", () => {
     // Nobody has added a photo unless a test says otherwise.
     photoVisibility = { countVisibleByUploader: jest.fn().mockResolvedValue(new Map()) };
     // Mirrors the real service: a URL per key, null for a member without an avatar.
-    galleryOpenNotify = { kick: jest.fn(), leaveOut: jest.fn() };
+    galleryOpenNotify = { kick: jest.fn() };
     imageUploads = {
       getDownloadUrl: jest.fn((key: string | null) => Promise.resolve(key ? `https://s3.example/${key}?sig=1` : null)),
     };
@@ -2039,9 +2039,13 @@ describe("EventsService", () => {
         ],
       };
 
+      const leaveOut = jest.fn();
+
       beforeEach(() => {
         asOrganizerOf(upcomingEvent);
         prisma.event.update.mockResolvedValue(upcomingEvent);
+        leaveOut.mockReset();
+        Object.assign(galleryOpenNotify, { leaveOut });
       });
 
       it("moves the date, and the gallery opens on the new one for the same length", async () => {
@@ -2097,11 +2101,11 @@ describe("EventsService", () => {
 
       it("leaves whoever moved the event out of that announcement, and only then", async () => {
         await service.update(eventId, callerId, { date: "2026-11-14" });
-        expect(galleryOpenNotify.leaveOut).not.toHaveBeenCalled();
+        expect(leaveOut).not.toHaveBeenCalled();
 
         prisma.event.update.mockResolvedValue({ ...upcomingEvent, galleryOpensAt: today });
         await service.update(eventId, callerId, { date: "2026-10-01" });
-        expect(galleryOpenNotify.leaveOut).toHaveBeenCalledWith(prisma, eventId, callerId);
+        expect(leaveOut).toHaveBeenCalledWith(prisma, eventId, callerId);
       });
 
       it("accepts a date-only calendar day", async () => {

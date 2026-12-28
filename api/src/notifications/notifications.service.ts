@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { NotificationStatus, NotificationType, Prisma, Report } from "generated/prisma/client";
+import { NotificationType, Prisma, Report } from "generated/prisma/client";
 import { PrismaService } from "src/prisma/prisma.service";
 import { NOTIFICATION_CATALOGUE, NotificationDataByType, NotificationDefinition } from "./notification-catalogue";
 import { NotificationPreferencesService } from "./notification-preferences.service";
@@ -78,7 +78,7 @@ export class NotificationsService {
         type,
         data: data as Prisma.InputJsonValue,
         dedupeKey: definition.dedupeKey(userId, data),
-        status: NotificationStatus.SKIPPED,
+        status: "SKIPPED",
         lastError: "own_change",
       },
       skipDuplicates: true,

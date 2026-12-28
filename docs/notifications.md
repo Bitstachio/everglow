@@ -168,11 +168,11 @@ the clock of the place they went to, and the dedupe key keeps it to one. Clock c
 | 30 days | 1 July, 09:00    | 23 July, 09:00     | 29 July, 09:00    | only to people missed on 29 July   | 30 July              |
 
 - **An event moved to today.** Its gallery opens at once, and the push goes out with it
-  (`GalleryOpenNotifyService.kick`). Whoever moved it is left out: their row is written as `SKIPPED` (`own_change`).
-  For people who are past 21:00 it waits for their next morning.
+  (`GalleryOpenNotifyService.kick`). For people who are past 21:00 it waits for their next morning.
 - **No next morning.** A push that would wait until after the gallery closes goes out in the evening instead, but
   never between midnight and 09:00: at 23:00 on a Vancouver event's last day, a guest in Halifax is left to sleep.
 - **People who join an open event** get no `GALLERY_OPENED`, also when they join before 09:00: they have seen it open.
+  Nor does the organizer who moves an event to today: their row is written as `SKIPPED` (`own_change`).
 - **Late joiners and late photos.** Closing reminders run all day, so someone who joins after 09:00 the day before, or
   a gallery that gets its first photo then, is still reminded that day. After 21:00 that becomes "closes today" the
   next morning. The two share a dedupe key (`gallery_closing:1d:…`), so nobody gets both.
