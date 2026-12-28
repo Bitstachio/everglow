@@ -147,6 +147,8 @@ The flow keeps app data (`clearState: false`): it needs a signed-in, onboarded s
 
 **Cleanup.** Only Ada can delete the event. When a step fails while Ben is signed in, `helpers/return-to-first-account.yaml` signs him out and Ada in before the event is deleted. The flows after this one also expect Ada.
 
+**iOS 27.** Maestro 2.10.0 gets wrong positions in the iPhone's share window there, so its tap misses "Copy". It was seen on a simulator with iOS 27.3.
+
 **Pictures.** The results are public, and a picture can't be redacted. When a step of this flow fails, its picture is kept only if it shows an event, its people, Home, a photo or the report form: other pages can show Ben's email or the invite's link. In every flow, a picture of an invite is deleted (`removePrivatePictures` in `scripts/scrub-maestro-results.ts`).
 
 ## Rules for flows
