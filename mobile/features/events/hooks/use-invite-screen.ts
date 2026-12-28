@@ -1,4 +1,5 @@
 import { useAuth } from "@/context/auth-context";
+import { useIsOnline } from "@/hooks/use-is-online";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { getErrorMessage } from "@/lib/api/errors";
@@ -7,8 +8,10 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Share } from "react-native";
 import { useRegenerateInviteMutation } from "../api/mutations";
-import { useEventQuery } from "../api/queries";
+import { useEventQuery, useListedEvent } from "../api/queries";
+import { useIsRefused } from "../api/refusals";
 import { formatEventDay } from "../lib/event-clock";
+import { hasClosed } from "../lib/events";
 import {
   isFullOfPeople,
   closedOn,
@@ -43,18 +46,25 @@ export const useInviteScreen = () => {
   // Which invite the reset slip will reset: the one on the table unless the organizer picks the other.
   const [resetKind, setResetKind] = useState<InviteKind>("participant");
 
-  const event = eventQuery.data;
-  const isLoading = eventQuery.isLoading;
+  // The event as Home listed it has its invites too, so the code shows at once, and with no network.
+  const listedEvent = useListedEvent(eventId);
+  // Not theirs any more (403) or gone (404): no copy stands in, the one loaded before included.
+  const refused = useIsRefused("event", eventId);
+  const event = refused ? null : (eventQuery.data ?? listedEvent);
+  const isLoading = !event;
   const loadFailure = useLoadFailure(eventQuery, !!event);
+  const isOnline = useIsOnline();
 
   // Only organizers hold the invites; the API lists invites for no one else.
   const isOrganizer = event?.accessLevel === "ORGANIZER";
-  const notOrganizer = event !== undefined && !isOrganizer;
+  const notOrganizer = event !== null && !isOrganizer;
   useEffect(() => {
     if (notOrganizer && eventId) router.replace(`/events/${eventId}`);
   }, [notOrganizer, eventId, router]);
 
-  const state = event ? inviteState(event) : "open";
+  // While the API can't say, the phone's clock tells whether the event has closed and its code lets no one in.
+  const unanswered = !isOnline || eventQuery.isError || !eventQuery.data;
+  const state = !event ? "open" : unanswered && hasClosed(event) ? "closed" : inviteState(event);
   const isOpen = state === "open";
   // Shut, the participant invite stays on the table without its code (05.6–05.7).
   const shown: InviteKind = isOpen ? kind : "participant";

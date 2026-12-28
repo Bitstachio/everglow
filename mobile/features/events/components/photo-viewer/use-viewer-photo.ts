@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { gaveUpOnImage, giveUpOnImage } from "@/components/ui/retrying-photo";
+import { useIsOnline } from "@/hooks/use-is-online";
 import {
   copiesMayBeLate,
   displayCacheKey,
@@ -65,6 +66,9 @@ const sourcesFor = (photoId: string, attempt: number, links: Links): Sources => 
  * the spinner still up, and starts over from the copy. A second error, a
  * failed renewal or a stall offers Try again. A neighbour that fails waits
  * until it is current, then does the same.
+ *
+ * A photo that offers Try again also tries once by itself each time the phone
+ * gets its network back.
  */
 export const useViewerPhoto = ({
   photo,
@@ -101,6 +105,8 @@ export const useViewerPhoto = ({
   // other: renewal always targets the open frame.
   const failedWhileInactive = useRef(false);
   const renewOrFailLatest = useRef<() => void>(() => {});
+  const isOnline = useIsOnline();
+  const wasOffline = useRef(false);
 
   useEffect(() => {
     mounted.current = true;
@@ -177,6 +183,23 @@ export const useViewerPhoto = ({
     renewOrFailLatest.current = renewOrFail;
   });
 
+  // Once per time the network comes back: a photo that fails again waits for the next one.
+  useEffect(() => {
+    if (!isOnline) {
+      wasOffline.current = true;
+      return;
+    }
+    if (!wasOffline.current) return;
+    wasOffline.current = false;
+    if (status !== "failed") return;
+    if (!active) {
+      failedWhileInactive.current = true;
+      return;
+    }
+    renewed.current = false;
+    renewOrFailLatest.current();
+  }, [isOnline, status, active]);
+
   const onError = () => {
     if (pending.current || !mounted.current) return;
     if (sources.copy) {
@@ -193,6 +216,7 @@ export const useViewerPhoto = ({
 
   return {
     status,
+    isOnline,
     attempt,
     refreshing,
     retry,

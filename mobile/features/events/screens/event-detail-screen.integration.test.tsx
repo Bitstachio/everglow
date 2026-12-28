@@ -2354,8 +2354,7 @@ describe("saving and deleting photos", () => {
       await fireEvent(screen.getByTestId("photo-viewer-photo"), "error", { nativeEvent: { error: "network" } });
       await act(async () => onlineManager.setOnline(false));
 
-      expect(await screen.findByText("No connection")).toBeOnTheScreen();
-      expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
+      expect(await screen.findByRole("alert")).toHaveTextContent("No connection");
     } finally {
       await act(async () => onlineManager.setOnline(true));
       warn.mockRestore();

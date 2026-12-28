@@ -293,6 +293,11 @@ neighbour whose photo fails waits, then renews once it is current, since
 renewal always targets the open frame. Each visit to a frame gets its own
 automatic renewal. Cache keys stay stable across renewal.
 
+A failed photo keeps its thumbnail in view, with one line along its top: what
+went wrong, or No connection, and Try again. Each time the phone's network
+comes back it also tries once by itself; if that fails too, it waits for the
+next time or for Try again. A photo that isn't open then waits until it is.
+
 On iOS, ordinary viewer dismissal keeps the selected photo, attribution and
 filmstrip intact until the native fade finishes. Revoked access still clears
 the viewer immediately. Changing photos or closing the viewer clears its menu

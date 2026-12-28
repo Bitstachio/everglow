@@ -1,14 +1,17 @@
 import "../testing/native-mocks";
 // eslint-disable-next-line no-restricted-imports
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
-import { screen, userEvent, waitFor, within } from "@testing-library/react-native";
+import { act, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 // The share sheet, clipboard and alerts are the native boundary.
 // eslint-disable-next-line no-restricted-imports
 import { Alert, Share } from "react-native";
 import InviteScreen from "./invite-screen";
-import { buildEvent, buildParticipant } from "../testing/fixtures";
+// Home's list is seeded under the key it is kept, as an offline launch would.
+// eslint-disable-next-line no-restricted-imports
+import { eventsKeys } from "../api/keys";
+import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
 
 // The pencil note's arrow renders already drawn, so no animation runs outside act().
@@ -181,6 +184,130 @@ test("offline, the invite says you're offline, and Back closes it", async () => 
   expect(await screen.findByRole("header", { name: "You’re offline" })).toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
   expect(mockBack).toHaveBeenCalledTimes(1);
+});
+
+const newClient = () =>
+  new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false, gcTime: 0 } },
+  });
+
+describe("an event Home has listed, opened after a cold start with no network", () => {
+  const LATER = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString();
+  const listed = { ...nadia, galleryClosesAt: LATER };
+
+  const open = (client: QueryClient) =>
+    renderWithI18n(
+      <QueryClientProvider client={client}>
+        <InviteScreen />
+      </QueryClientProvider>,
+    );
+  /** Home's list is on the phone; the event's own request can't get through. */
+  const renderListed = async (event = listed) => {
+    const client = newClient();
+    client.setQueryData(eventsKeys.list("user-1"), [event]);
+    await open(client);
+    return client;
+  };
+  /** The app is closed and opened again with no network: only Home's list is still on the phone. */
+  const reopenOffline = async (client: QueryClient) => {
+    await screen.unmount();
+    await act(async () => onlineManager.setOnline(false));
+    const reopened = newClient();
+    reopened.setQueryData(eventsKeys.list("user-1"), client.getQueryData(eventsKeys.list("user-1")));
+    await open(reopened);
+  };
+
+  beforeEach(() => onlineManager.setOnline(false));
+  afterEach(() => act(async () => onlineManager.setOnline(true)));
+
+  test("shows the code, so people can still scan it", async () => {
+    await renderListed();
+
+    expect(screen.getByLabelText("QR code: https://everglow.social/join/weekend")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Share link" })).toBeEnabled();
+    expect(screen.queryByText("You’re offline")).not.toBeOnTheScreen();
+  });
+
+  test("shows no code once the closing time has passed", async () => {
+    await renderListed({ ...listed, galleryClosesAt: new Date(Date.now() - 60_000).toISOString() });
+
+    expect(screen.getByLabelText("Participant invite for Nadia turns 30")).toBeOnTheScreen();
+    expect(screen.queryByLabelText(/QR code/)).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Share link" })).not.toBeOnTheScreen();
+  });
+
+  test("shows no code while the event is under review", async () => {
+    await renderListed({ ...listed, status: "UNDER_REVIEW" });
+
+    expect(screen.queryByLabelText(/QR code/)).not.toBeOnTheScreen();
+  });
+
+  test("takes the code away when the server says they're not in the event any more", async () => {
+    onlineManager.setOnline(true);
+    mockFindOne.mockRejectedValue(createApiError("Not found", { status: 404, code: "NOT_FOUND" }));
+    await renderListed();
+
+    await waitFor(() => expect(screen.queryByLabelText(/QR code/)).not.toBeOnTheScreen());
+  });
+
+  describe.each([
+    ["only Home has loaded it", false],
+    ["it had loaded before", true],
+  ])("refused, when %s", (_when, loadedBefore) => {
+    test.each([
+      [403, "FORBIDDEN"],
+      [404, "NOT_FOUND"],
+    ])(
+      "after a %i the code stays away: while it asks again, with no answer, and reopened offline",
+      async (status, code) => {
+        onlineManager.setOnline(true);
+        if (loadedBefore) mockFindOne.mockResolvedValueOnce({ data: { data: listed } });
+        mockFindOne.mockRejectedValue(createApiError("Refused", { status, code }));
+        const client = await renderListed();
+        const askAgain = () =>
+          act(async () => {
+            void client.refetchQueries({ queryKey: eventsKeys.detail("event-1") });
+            await new Promise((told) => setTimeout(told, 20));
+          });
+        if (loadedBefore) await askAgain();
+        await waitFor(() => expect(screen.queryByLabelText(/QR code/)).not.toBeOnTheScreen());
+
+        const answer = deferred<unknown>();
+        mockFindOne.mockReturnValue(answer.promise);
+        await askAgain();
+        expect(screen.queryByLabelText(/QR code/)).not.toBeOnTheScreen();
+        await act(async () => answer.reject(createConnectionError(new Error("Network request failed"))));
+        expect(screen.queryByLabelText(/QR code/)).not.toBeOnTheScreen();
+
+        await reopenOffline(client);
+        expect(screen.queryByLabelText(/QR code/)).not.toBeOnTheScreen();
+      },
+    );
+  });
+
+  test("after a reset the new code shows, also reopened offline before Home has loaded again", async () => {
+    onlineManager.setOnline(true);
+    mockFindOne.mockResolvedValue({ data: { data: listed } });
+    mockGetParticipants.mockResolvedValue({ data: { data: [buildParticipant()] } });
+    const invites = listed.invites.map((invite) => ({ ...invite, invitationUrl: `${invite.invitationUrl}-new` }));
+    mockRegenerate.mockResolvedValue({ data: { data: { ...listed, invites } } });
+    const client = await renderListed();
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Reset an invite" }));
+    await userEvent.setup().press(screen.getAllByRole("button", { name: /^Reset/ }).at(-1)!);
+    expect(await screen.findByLabelText("QR code: https://everglow.social/join/weekend-new")).toBeOnTheScreen();
+
+    await reopenOffline(client);
+    expect(screen.getByLabelText("QR code: https://everglow.social/join/weekend-new")).toBeOnTheScreen();
+  });
+
+  test("shows the new code when the invite was reset on another phone", async () => {
+    onlineManager.setOnline(true);
+    const invites = listed.invites.map((invite) => ({ ...invite, invitationUrl: `${invite.invitationUrl}-new` }));
+    mockFindOne.mockResolvedValue({ data: { data: { ...listed, invites } } });
+    await renderListed();
+
+    expect(await screen.findByLabelText("QR code: https://everglow.social/join/weekend-new")).toBeOnTheScreen();
+  });
 });
 
 test("a non-organizer is sent back to the roll", async () => {
@@ -414,8 +541,8 @@ test("two quick taps reset an invite once", async () => {
 });
 
 test("an event they're not in any more says so, without a Try again that can't help", async () => {
-  mockFindOne.mockRejectedValue(createApiError("Forbidden", { status: 403 }));
-  mockGetParticipants.mockRejectedValue(createApiError("Forbidden", { status: 403 }));
+  mockFindOne.mockRejectedValue(createApiError("Forbidden", { status: 403, code: "FORBIDDEN" }));
+  mockGetParticipants.mockRejectedValue(createApiError("Forbidden", { status: 403, code: "FORBIDDEN" }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   await renderWithI18n(
     <QueryClientProvider client={client}>
