@@ -9,14 +9,11 @@
  */
 import { DateTime } from "luxon";
 import { AccessLevel, DevicePlatform, NotificationType } from "generated/prisma/client";
-import { AbilityFactory } from "src/casl/ability.factory";
 import { backgroundWorkDone } from "src/common/shutdown/background-work";
-import { EventsService } from "src/events/events.service";
 import { GalleryOpenNotifyService } from "src/events/gallery-open-notify.service";
 import { NotificationPreferencesService } from "src/notifications/notification-preferences.service";
 import { NotificationsService } from "src/notifications/notifications.service";
 import { GalleryClosingReminderService } from "src/photos/gallery-closing-reminder.service";
-import { EventPlanService } from "src/plans/event-plan.service";
 import { gallerySchedule } from "src/plans/plans.constants";
 import { cleanUp, createEvent, createPhoto, createUser, describeDbSuite, newClient, quietLogger } from "./helpers";
 
@@ -169,18 +166,13 @@ describeDb("gallery notices against Postgres", () => {
       where: { eventId, userId: hostId },
       data: { accessLevel: AccessLevel.ORGANIZER },
     });
-    const events = new EventsService(
-      client as never,
-      new AbilityFactory(client as never),
-      {} as never,
-      {} as never,
-      new EventPlanService(client as never),
-      {} as never,
-      openings,
-      quietLogger() as never,
-    );
 
-    await events.update(eventId, hostId, { date: today.toISODate()! });
+    // As EventsService.update does it.
+    await client.$transaction(async (tx) => {
+      await tx.event.update({ where: { id: eventId }, data: gallerySchedule(today.toISODate()!, timezone, 3) });
+      await openings.leaveOut(tx, eventId, hostId);
+    });
+    openings.kick(eventId);
     await backgroundWorkDone();
     // A later pass doesn't make up for it either.
     await openings.notifyOpenedGalleries();
