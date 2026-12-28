@@ -26,6 +26,7 @@ describe("EvidenceOrphanSource", () => {
 
     expect(registry.getAll()).toEqual([source]);
     expect(source.prefix).toBe("evidence/");
+    expect(source.policy).toBe("never-deletes");
     expect(source.minObjectAgeMs).toBe(24 * 60 * 60 * 1000);
   });
 

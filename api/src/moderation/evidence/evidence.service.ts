@@ -265,13 +265,13 @@ export class EvidenceService {
         await tx.$queryRaw`SELECT 1 FROM "ReportEvidence" WHERE "id" = ${id}::uuid FOR UPDATE`;
         const evidence = await tx.reportEvidence.findUnique({ where: { id }, include: { report: true } });
         if (!evidence || keepsItsCopy(evidence.report, now)) return null;
-        if (evidence.evidenceS3Key) await this.s3Service.deleteObject(evidence.evidenceS3Key);
+        const copyDeleted = await this.deleteCopy(evidence);
         // Without its key the original no longer counts as needed, so a copy that failed is never retried.
         await tx.reportEvidence.update({
           where: { id },
           data: { evidenceS3Key: null, objectS3Key: null, quarantineFailedAt: null },
         });
-        return evidence;
+        return { ...evidence, copyDeleted };
       },
       { timeout: LOCKED_DELETE_TIMEOUT_MS },
     );
@@ -279,9 +279,28 @@ export class EvidenceService {
     // With no copy made, the original may be all there is, kept for this report.
     if (!discarded.evidenceS3Key && discarded.objectS3Key) await this.deleteUnusedOriginal(discarded.objectS3Key);
     this.logger.info(
-      { event: "report.evidence.discarded", reportId, audit: true },
-      "Intimate image's evidence copy deleted; its hash is kept",
+      { event: "report.evidence.discarded", reportId, copyDeleted: discarded.copyDeleted, audit: true },
+      discarded.copyDeleted
+        ? "Intimate image's evidence copy deleted; its hash is kept"
+        : "Evidence cleared, there was no copy to delete; its hash is kept",
     );
+  }
+
+  /**
+   * Deletes the evidence copy of a report and says whether there was one. A row
+   * that names only the original can have one too: the copy was made and the
+   * update of the row failed. Its key follows from the report and the original.
+   */
+  private async deleteCopy({
+    reportId,
+    evidenceS3Key,
+    objectS3Key,
+  }: Pick<ReportEvidence, "reportId" | "evidenceS3Key" | "objectS3Key">): Promise<boolean> {
+    if (!evidenceS3Key && !objectS3Key) return false;
+    const key = evidenceS3Key ?? buildEvidenceS3Key(reportId, objectS3Key!);
+    if (!evidenceS3Key && !(await this.s3Service.headObject(key)).exists) return false;
+    await this.s3Service.deleteObject(key);
+    return true;
   }
 
   private logDiscardFailed(error: unknown, reportId: string): void {

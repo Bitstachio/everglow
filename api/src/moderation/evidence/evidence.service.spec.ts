@@ -229,12 +229,84 @@ describe("EvidenceService", () => {
 
     it("deletes the original of an image whose copy had failed but whose hash is known, so nothing is retried", async () => {
       removedImage({ evidenceS3Key: null });
+      s3Service.headObject.mockResolvedValue({ exists: false });
 
       await service.discardImages([reportId], now);
 
+      expect(s3Service.headObject).toHaveBeenCalledWith(evidenceS3Key);
       expect(s3Service.deleteObject).not.toHaveBeenCalled();
       expect(prisma.reportEvidence.update).toHaveBeenCalledWith(forgotten);
       expect(s3Service.deleteObjects).toHaveBeenCalledWith(expect.arrayContaining([photoKey]));
+      expect(logger.info).toHaveBeenCalledWith(
+        expect.objectContaining({ event: "report.evidence.discarded", copyDeleted: false }),
+        expect.stringContaining("no copy to delete"),
+      );
+    });
+
+    describe("a copy whose row was never updated", () => {
+      /** The files of the bucket, once the copy was made and the update of its row failed. */
+      const copyWithoutItsRow = async () => {
+        const files = new Set([photoKey]);
+        s3Service.copyObject.mockImplementation((_: string, to: string) => {
+          files.add(to);
+          return Promise.resolve({ sha256: null });
+        });
+        s3Service.headObject.mockImplementation((key: string) => Promise.resolve({ exists: files.has(key) }));
+        s3Service.deleteObject.mockImplementation((key: string) => Promise.resolve(void files.delete(key)));
+        prisma.reportEvidence.findMany.mockResolvedValueOnce([
+          { id: "ev-1", reportId, objectS3Key: photoKey },
+        ] as never);
+        prisma.reportEvidence.updateMany.mockRejectedValueOnce(new Error("db down"));
+        await expect(service.preserveBeforeDelete([photoKey])).resolves.toMatchObject({ retained: [photoKey] });
+        expect(files).toContain(evidenceS3Key);
+        prisma.reportEvidence.update.mockClear();
+        return files;
+      };
+
+      it("goes with the rest of the image's evidence", async () => {
+        const files = await copyWithoutItsRow();
+        removedImage({ evidenceS3Key: null });
+
+        await service.discardImages([reportId], now);
+
+        expect(files).not.toContain(evidenceS3Key);
+        expect(prisma.reportEvidence.update.mock.calls).toEqual([[forgotten]]);
+        expect(logger.info).toHaveBeenCalledWith(
+          expect.objectContaining({ event: "report.evidence.discarded", copyDeleted: true }),
+          expect.any(String),
+        );
+      });
+
+      it.each([
+        { kept: "a report under a hold", report: { reason: "HARASSMENT", holdUntil: new Date(now.getTime() + 1) } },
+        { kept: "a report that always keeps its copy", report: { reason: "CHILD_SAFETY", holdUntil: null } },
+      ])("stays for $kept", async ({ report }) => {
+        const files = await copyWithoutItsRow();
+        removedImage({ evidenceS3Key: null }, report);
+
+        await service.discardImages([reportId], now);
+
+        expect(files).toContain(evidenceS3Key);
+        expect(prisma.reportEvidence.update).not.toHaveBeenCalled();
+      });
+
+      it.each(["headObject", "deleteObject"] as const)(
+        "keeps its row for the next run, and says nothing was deleted, when S3 fails at %s",
+        async (step) => {
+          await copyWithoutItsRow();
+          removedImage({ evidenceS3Key: null });
+          s3Service[step].mockRejectedValue(new Error("s3 down"));
+
+          await service.discardImages([reportId], now);
+
+          expect(prisma.reportEvidence.update).not.toHaveBeenCalled();
+          expect(logger.info).not.toHaveBeenCalled();
+          expect(logger.error).toHaveBeenLastCalledWith(
+            expect.objectContaining({ event: "report.evidence.copy_failed", reportId }),
+            expect.any(String),
+          );
+        },
+      );
     });
 
     it("leaves that original alone while something still needs it", async () => {
