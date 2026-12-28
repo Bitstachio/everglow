@@ -48,6 +48,8 @@ const mobileRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".
 const resultsDir = path.join(mobileRoot, ".maestro", "results");
 const stagingDir = path.join(mobileRoot, ".maestro", "attempt-staging");
 const MAX_ATTEMPTS = 2;
+/** Milliseconds Maestro waits for its own driver on the phone. The default is too short for a slow runner. */
+const MAESTRO_DRIVER_STARTUP_TIMEOUT = "300000";
 
 const runLoginSmoke = (npmScript: string, logPath: string): Promise<{ code: number; text: string }> =>
   new Promise((resolve) => {
@@ -62,7 +64,7 @@ const runLoginSmoke = (npmScript: string, logPath: string): Promise<{ code: numb
     };
     const child = spawn("pnpm", ["run", npmScript], {
       cwd: mobileRoot,
-      env: process.env,
+      env: { MAESTRO_DRIVER_STARTUP_TIMEOUT, ...process.env },
       stdio: ["inherit", "pipe", "pipe"],
     });
     const capture = (stream: NodeJS.WriteStream) => (chunk: Buffer) => {
