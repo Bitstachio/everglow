@@ -401,6 +401,36 @@ test("the next page of an older gallery says nothing about a photo first seen in
   close();
 });
 
+test("an answer from before a photo was deleted doesn't bring its pictures back", async () => {
+  let answerLate: (photos: PhotoResponseDto[]) => void = () => {};
+  const late = client.fetchQuery({
+    queryKey: eventsKeys.photos("lake"),
+    queryFn: () => new Promise<PhotoResponseDto[]>((resolve) => (answerLate = resolve)),
+  });
+  await answer(eventsKeys.gallery("lake"), page(photosOf("lake").slice(1)));
+  answerLate(photosOf("lake"));
+  await late;
+  await settle();
+
+  expect(picturesOf("lake")).toHaveLength(6);
+});
+
+test("an event joined while the list was being read isn't missing from it", async () => {
+  let answerLate: (events: EventResponseDto[]) => void = () => {};
+  const late = client.fetchQuery({
+    queryKey: eventsKeys.list("user-1"),
+    queryFn: () => new Promise<EventResponseDto[]>((resolve) => (answerLate = resolve)),
+  });
+  await answer(eventsKeys.detail("joined"), open("joined"));
+  await answer(eventsKeys.photos("joined"), photosOf("joined"));
+  photosOf("joined").forEach((photo) => putPictures(photo.id));
+  answerLate([open("lake"), open("party")]);
+  await late;
+  await settle();
+
+  expect(picturesOf("joined")).toHaveLength(9);
+});
+
 test("a photo that came while a list was being read isn't missing from it", async () => {
   const added = buildPhoto({ id: "lake-new", eventId: "lake", createdAt: "2026-09-30T12:00:00.000Z" });
   let answerLate: (photos: PhotoResponseDto[]) => void = () => {};
