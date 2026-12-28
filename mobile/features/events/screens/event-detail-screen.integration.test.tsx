@@ -3372,6 +3372,75 @@ test("a refresh offline keeps the roll on screen and says you're offline", async
   expect(screen.getByText("Weekend meetup")).toBeOnTheScreen();
 });
 
+describe("a reload behind the photos, with nobody asking for it", () => {
+  const two = [
+    buildPhoto({ id: "photo-2", createdAt: fromNow(-DAY) }),
+    buildPhoto({ id: "photo-1", createdAt: fromNow(-2 * DAY) }),
+  ];
+  const reloadFailing = async (client: QueryClient, error: unknown, what = [mockFindOne, mockListPhotos]) => {
+    what.forEach((mock) => mock.mockRejectedValue(error));
+    await act(async () => {
+      await client.refetchQueries({ queryKey: eventsKeys.detail("event-1") });
+      await client.refetchQueries({ queryKey: eventsKeys.gallery("event-1") });
+      // The page hears of it a moment later.
+      await new Promise((told) => setTimeout(told, 20));
+    });
+  };
+  const failures: [string, unknown][] = [
+    ["gets no answer", createConnectionError(new Error("Network request failed"))],
+    ["fails on the server", createApiError("Server error", { status: 500 })],
+    ["finds the server down", createApiError("Service unavailable", { status: 503 })],
+  ];
+
+  test.each(failures)("leaves the open photo alone when it %s", async (_how, error) => {
+    const client = await renderScreen({ photos: two });
+    const user = userEvent.setup();
+    await user.press(await screen.findByLabelText("Photo 2, by You"));
+
+    await reloadFailing(client, error);
+    expect(client.getQueryState(eventsKeys.detail("event-1"))?.status).toBe("error");
+    expect(screen.getByTestId("photo-viewer-dialog")).toBeOnTheScreen();
+
+    await user.press(screen.getByRole("button", { name: "Close photo" }));
+    await user.press(screen.getByLabelText("Photo 1, by You"));
+    expect(screen.getByTestId("photo-viewer-photo").props.source[0].cacheKey).toBe("photo:photo-1:display");
+  });
+
+  test("keeps a selection, and a save under way goes on to the last photo", async () => {
+    const client = await renderScreen({ photos: two });
+    const user = userEvent.setup();
+    await screen.findByLabelText("Photo 2, by You");
+    await user.press(screen.getByRole("button", { name: "Select" }));
+    await user.press(screen.getByLabelText("Photo 2, by You"));
+    await user.press(screen.getByLabelText("Photo 1, by You"));
+    const first = deferred<unknown>();
+    mockDownloadFile.mockReturnValueOnce(first.promise);
+    await user.press(screen.getByRole("button", { name: "Save 2" }));
+    await waitFor(() => expect(mockDownloadFile).toHaveBeenCalledTimes(1));
+
+    await reloadFailing(client, createConnectionError(new Error("Network request failed")));
+    expect(screen.getByText("2 selected")).toBeOnTheScreen();
+
+    await act(async () => first.resolve({ uri: "file://cache/first.jpg", delete: mockDeleteDownload }));
+    expect(await screen.findByText("2 photos saved to Photos.")).toBeOnTheScreen();
+    expect(mockCreateAsset).toHaveBeenCalledTimes(2);
+  });
+
+  test.each([
+    [403, "the event", [mockFindOne]],
+    [404, "the event", [mockFindOne]],
+    [403, "its photos", [mockListPhotos]],
+    [404, "its photos", [mockListPhotos]],
+  ])("closes the open photo when the server answers %i for %s", async (status, _what, refused) => {
+    const client = await renderScreen({ photos: two });
+    await userEvent.setup().press(await screen.findByLabelText("Photo 2, by You"));
+
+    await reloadFailing(client, createApiError("Refused", { status }), refused);
+    await waitFor(() => expect(screen.queryByTestId("photo-viewer-dialog")).not.toBeOnTheScreen());
+    expect(screen.queryByLabelText("Photo 2, by You")).not.toBeOnTheScreen();
+  });
+});
+
 test("the refresh spinner shows for a pull, not for a reload nobody asked for", async () => {
   const client = await renderScreen({ photos: oneFrame });
   await screen.findByLabelText(/^Photo 1/);

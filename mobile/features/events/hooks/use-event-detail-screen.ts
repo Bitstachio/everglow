@@ -381,9 +381,9 @@ export const useEventDetailScreen = () => {
     eventId: eventId ?? "",
     userId: user?.id,
     // Leaving keeps the frames on screen until Home replaces the roll, but nothing can act on them.
-    // Nor on the last filter's photos while the next one's load.
-    enabled:
-      hasPhotos && !leavingEventPreview && !eventQuery.isError && !photosRevoked && !photosQuery.isPlaceholderData,
+    // Nor on the last filter's photos while the next one's load. A refresh that fails behind them takes
+    // nothing away: only an event or photos the server refuses do.
+    enabled: hasPhotos && !leavingEventPreview && !eventRevoked && !photosRevoked && !photosQuery.isPlaceholderData,
     canDeleteOthers: role === "organizer",
     canDelete: stage !== "underReview",
     frames,
