@@ -12,7 +12,7 @@ import { useTranslation } from "react-i18next";
 import { useWindowDimensions } from "react-native";
 import { useUpdateEventMutation } from "../api/mutations";
 import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
-import { deleteWaitsFor } from "../lib/delete-event";
+import { deleteWaitsFor, isDeletable } from "../lib/delete-event";
 import { calendarDateString, galleryWindow, isSameDay, parseEventDate, startOfDay } from "../lib/new-event";
 import { formatEventDay } from "../lib/event-clock";
 import { closedOn, hasEnded, inviteCount, inviteState } from "../lib/invite-status";
@@ -107,11 +107,13 @@ export const useEventSettingsScreen = () => {
       : t("event:settings.invitesActive", { count });
   })();
 
-  // The API deletes an event only once it has closed (EVENT_STILL_ACTIVE). Delete says
-  // what it still waits for instead of asking the API. One that ended has a date for it:
-  // the day after its photos' last. A suspended one is Everglow's to decide on.
+  // The API deletes an event only once it has closed, or was ended and has no photos left
+  // (EVENT_STILL_ACTIVE). Delete says what it still waits for instead of asking the API.
+  // One that ended with photos has a date for it: the day after its photos' last. A
+  // suspended one is Everglow's to decide on.
+  const canDelete = event !== null && isDeletable(event);
   const deletableFrom =
-    ended && event.galleryClosesAt && status !== "suspended"
+    !canDelete && ended && event.galleryClosesAt && status !== "suspended"
       ? formatEventDay(event, new Date(new Date(event.galleryClosesAt).getTime() + 1))
       : null;
   const deleteWaits = event ? deleteWaitsFor(event, reports.groups) : null;
@@ -127,7 +129,7 @@ export const useEventSettingsScreen = () => {
     disabled?: boolean;
     onPress?: () => void;
   } =
-    !isClosed && !deletableFrom
+    !canDelete && !deletableFrom
       ? { value: t("event:settings.deleteAfter"), disabled: true }
       : deleteWaits
         ? {
