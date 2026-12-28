@@ -44,6 +44,7 @@ const mockReadSnapshot = jest.fn();
 const mockSaveSnapshot = jest.fn();
 const mockRemoveSnapshot = jest.fn();
 const mockClearImages = jest.fn();
+const mockClearShared = jest.fn();
 const mockClearLocalCredentials = jest.fn(async () => undefined);
 jest.mock("@/lib/session-cache", () => ({
   readSessionSnapshot: (options: unknown) => mockReadSnapshot(options),
@@ -51,6 +52,7 @@ jest.mock("@/lib/session-cache", () => ({
   removeSessionSnapshot: () => mockRemoveSnapshot(),
 }));
 jest.mock("@/lib/image-cache", () => ({ clearImageCaches: () => mockClearImages() }));
+jest.mock("@/lib/shared-files", () => ({ clearSharedFiles: () => mockClearShared() }));
 jest.mock("@/lib/auth0", () => ({
   isAuth0Configured: () => true,
   hasValidSession: () => mockHasValidSession(),
@@ -122,6 +124,7 @@ beforeEach(() => {
   mockSaveSnapshot.mockReset();
   mockRemoveSnapshot.mockReset();
   mockClearImages.mockReset();
+  mockClearShared.mockReset();
   mockClearLocalCredentials.mockClear();
   onlineManager.setOnline(true);
 });
@@ -373,6 +376,7 @@ describe("opening the app from the saved session", () => {
       expect(screen.queryByText("Sam & Jo’s wedding")).not.toBeOnTheScreen();
       expect(mockRemoveSnapshot).toHaveBeenCalled();
       expect(mockClearImages).toHaveBeenCalled();
+      expect(mockClearShared).toHaveBeenCalled();
       expect(mockReplace).toHaveBeenCalledWith("/events");
     } finally {
       jest.useRealTimers();
@@ -499,6 +503,7 @@ test("signing out deletes the saved session and every cached image", async () =>
   await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/login"));
   expect(mockRemoveSnapshot).toHaveBeenCalled();
   expect(mockClearImages).toHaveBeenCalled();
+  expect(mockClearShared).toHaveBeenCalled();
 });
 
 test("an expired session deletes the saved session and every cached image too", async () => {
@@ -510,6 +515,7 @@ test("an expired session deletes the saved session and every cached image too", 
 
   await waitFor(() => expect(mockRemoveSnapshot).toHaveBeenCalled());
   expect(mockClearImages).toHaveBeenCalled();
+  expect(mockClearShared).toHaveBeenCalled();
 });
 
 test("opening the app offline with nothing saved keeps the session and offers to try again", async () => {

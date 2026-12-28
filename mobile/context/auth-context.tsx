@@ -14,6 +14,7 @@ import { clearPendingInvite, takeLandingRoute } from "@/lib/pending-invite";
 import { createSessionPersister } from "@/lib/query/session-persister";
 import { resolveWithin } from "@/lib/resolve-within";
 import { readSessionSnapshot, type SessionSnapshot } from "@/lib/session-cache";
+import { clearSharedFiles } from "@/lib/shared-files";
 import { View } from "react-native";
 import {
   clearLocalCredentials,
@@ -168,13 +169,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // Nothing cached for one account may show to the next one signed in on this
   // phone. An expired session keeps the account's unfinished uploads on disk
   // for when the same person signs back in; sign-out and deletion remove them.
-  // The saved session and every cached image go with it, whatever the reason.
+  // The saved session, every cached image and the photos last shared go with
+  // it, whatever the reason.
   const clearAccount = useCallback(
     (reason: AccountClearedReason) => {
       clearedCountRef.current += 1;
       persister.clear();
       queryClient.clear();
       clearImageCaches();
+      clearSharedFiles();
       clearPendingInvite();
       runAccountCleared(reason);
       setProfileFromPhone(false);
