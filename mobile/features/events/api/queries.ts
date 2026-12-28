@@ -205,6 +205,11 @@ export const useRemovedPeopleQuery = (eventId: string | undefined, enabled: bool
 const retryInvite = (failureCount: number, error: unknown) =>
   failureCount < 2 && !(isApiError(error) && (error.status ?? 500) < 500);
 
+export const fetchInvitePreview = async (token: string, signal?: AbortSignal): Promise<InvitePreviewResponseDto> => {
+  const { data } = await eventsControllerPreviewInvite({ path: { token }, signal, throwOnError: true });
+  return unwrapEnvelope(data);
+};
+
 /**
  * The invite behind an invite token. Previews share join's rate limit
  * budget, so a refusal (4xx) is never retried and a return to the app doesn't
@@ -219,10 +224,7 @@ export const useInvitePreviewQuery = (token: string | undefined) =>
     gcTime: 0,
     refetchOnWindowFocus: false,
     retry: retryInvite,
-    queryFn: async ({ signal }): Promise<InvitePreviewResponseDto> => {
-      const { data } = await eventsControllerPreviewInvite({ path: { token: token! }, signal, throwOnError: true });
-      return unwrapEnvelope(data);
-    },
+    queryFn: ({ signal }) => fetchInvitePreview(token!, signal),
   });
 
 /**

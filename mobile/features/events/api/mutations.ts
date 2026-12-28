@@ -25,7 +25,7 @@ import { profileKeys } from "@/features/profile/api/keys";
 import { extractInvitationToken } from "../lib/invite";
 import { forgetQueue } from "../lib/upload-queue";
 import { eventsKeys } from "./keys";
-import { fetchRemovedPeople, setListedEvent } from "./queries";
+import { fetchInvitePreview, fetchRemovedPeople, setListedEvent } from "./queries";
 import { forgetRefusal } from "./refusals";
 import type { AccessLevel, InviteAccessLevel, MemberPhotos } from "@/lib/api/generated";
 import type {
@@ -86,22 +86,30 @@ export const useCreateEventMutation = () => {
   });
 };
 
+const tokenOf = ({ invitationUrl }: JoinEventDto) => extractInvitationToken(invitationUrl) ?? invitationUrl;
+
 export const useJoinEventMutation = () => {
   const queryClient = useQueryClient();
 
-  return useMutation<EventResponseDto, Error, JoinEventDto>({
+  return useMutation<EventResponseDto | Pick<EventResponseDto, "id">, Error, JoinEventDto>({
     mutationFn: async (body) => {
-      const { data } = await eventsControllerJoin({ body, throwOnError: true });
-      return unwrapEnvelope(data);
+      try {
+        const { data } = await eventsControllerJoin({ body, throwOnError: true });
+        return unwrapEnvelope(data);
+      } catch (error) {
+        if (!isConnectionError(error)) throw error;
+        // They may be in without the answer. The invite says, and which event it is.
+        const invite = await fetchInvitePreview(tokenOf(body)).catch(() => null);
+        if (invite?.state !== "ALREADY_A_MEMBER" || !invite.eventId) throw error;
+        return { id: invite.eventId };
+      }
     },
     onSuccess: async (event, body) => {
       // The invite's preview no longer holds: the caller is in the event now.
-      queryClient.removeQueries({
-        queryKey: eventsKeys.invitePreview(extractInvitationToken(body.invitationUrl) ?? body.invitationUrl),
-      });
+      queryClient.removeQueries({ queryKey: eventsKeys.invitePreview(tokenOf(body)) });
       // The event opens from this answer at once and loads again behind it. It also ends the
       // refusal of the event and its photos, if they were removed from it before.
-      await showSaved<EventResponseDto>(queryClient, eventsKeys.detail(event.id), () => event);
+      if ("title" in event) await showSaved<EventResponseDto>(queryClient, eventsKeys.detail(event.id), () => event);
       forgetRefusal(queryClient, "event", event.id);
       forgetRefusal(queryClient, "photos", event.id);
       void queryClient.invalidateQueries({ queryKey: eventsKeys.detail(event.id) });

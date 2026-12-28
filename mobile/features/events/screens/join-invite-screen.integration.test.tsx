@@ -271,6 +271,41 @@ describe("06.6 Joining", () => {
     expect(Alert.alert).not.toHaveBeenCalled();
   });
 
+  test("without an answer it asks the invite, and opens the event when they are in", async () => {
+    await renderScreen();
+    await screen.findByText("Sam & Jo’s wedding");
+    mockJoin.mockRejectedValue(createConnectionError(new Error("timeout")));
+    mockPreview.mockImplementation(() => previewed({ state: "ALREADY_A_MEMBER", eventId: "roll-1" }));
+
+    await press("Join and add photos");
+
+    await waitFor(() =>
+      expect(mockRouter.replace).toHaveBeenNthCalledWith(1, {
+        pathname: "/events/[id]",
+        params: { id: "roll-1", arrival: "joined" },
+      }),
+    );
+    expect(Alert.alert).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["the invite says they aren't in", () => previewed()],
+    ["the invite doesn't answer either", () => Promise.reject(createConnectionError(new Error("timeout")))],
+  ])("without an answer says it couldn't join when %s", async (_when, answer) => {
+    await renderScreen();
+    await screen.findByText("Sam & Jo’s wedding");
+    mockJoin.mockRejectedValue(createConnectionError(new Error("timeout")));
+    mockPreview.mockImplementation(answer);
+
+    await press("Join and add photos");
+
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith("Couldn’t join", expect.any(String)));
+    // Asked once more, not over and over while they wait.
+    expect(mockPreview).toHaveBeenCalledTimes(2);
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Join and add photos" })).toBeEnabled();
+  });
+
   test("says so when joining fails for another reason, and stays on the envelope", async () => {
     mockJoin.mockImplementation(() => refused(429, "RATE_LIMIT_EXCEEDED"));
     await renderScreen();
