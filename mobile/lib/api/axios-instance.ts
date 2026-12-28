@@ -1,5 +1,7 @@
+import { onlineManager } from "@tanstack/react-query";
 import { create, type AxiosInstance } from "axios";
 import { getAccessToken, isTokenRenewalOffline } from "@/lib/auth0";
+import { changeName, runApiChange } from "@/lib/api/changes";
 import { createConnectionError, createSignInCheckError, toApiError } from "@/lib/api/errors";
 import { env } from "@/lib/env";
 
@@ -30,6 +32,13 @@ export const createAxiosInstance = (): AxiosInstance => {
     timeout: 10000,
   });
 
+  /** Changes sent with a network, which may have worked even if no answer comes. */
+  const sent = new WeakSet<object>();
+  const changeOver = (config: object | undefined, answered: boolean) => {
+    const change = config && (answered || sent.has(config)) ? changeName(config) : null;
+    if (change) runApiChange(change);
+  };
+
   instance.interceptors.request.use(
     async (config) => {
       let accessToken: string | null;
@@ -42,14 +51,23 @@ export const createAxiosInstance = (): AxiosInstance => {
       if (accessToken) {
         config.headers.Authorization = `Bearer ${accessToken}`;
       }
+      const change = changeName(config);
+      if (change && onlineManager.isOnline()) {
+        sent.add(config);
+        runApiChange(change);
+      }
       return config;
     },
     (error) => Promise.reject(error),
   );
 
   instance.interceptors.response.use(
-    (response) => response,
+    (response) => {
+      changeOver(response.config, true);
+      return response;
+    },
     async (error) => {
+      changeOver(error.config, Boolean(error.response));
       const apiError = toApiError(error);
       if (error.response?.status === 401) {
         onUnauthorized?.(apiError.code);
