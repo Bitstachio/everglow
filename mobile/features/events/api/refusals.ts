@@ -1,5 +1,7 @@
 import { skipToken, useQuery, type QueryClient } from "@tanstack/react-query";
 import { getErrorCode } from "@/lib/api/errors";
+import { photosGone } from "../lib/event-page";
+import type { EventResponseDto } from "../types";
 import { eventsKeys, type Refusable } from "./keys";
 
 /** The API's refusals of someone who isn't in the event any more, or once it's gone. */
@@ -47,3 +49,10 @@ export const useIsRefused = (what: Refusable, eventId: string | undefined): bool
     // The copies it speaks for may outlive the page.
     gcTime: Infinity,
   }).data === true;
+
+/** Whether this phone may still show the event's photos: not once it closed or was suspended, or the API refused them. */
+export const useMayShowPhotos = (eventId: string | undefined, event: EventResponseDto | null | undefined): boolean => {
+  const eventRefused = useIsRefused("event", eventId);
+  const photosRefused = useIsRefused("photos", eventId);
+  return !eventRefused && !photosRefused && !(event && photosGone(event));
+};

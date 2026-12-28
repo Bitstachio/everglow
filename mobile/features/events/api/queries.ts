@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   eventsControllerFindAll,
   eventsControllerFindOne,
@@ -12,9 +12,11 @@ import {
 } from "@/lib/api/generated";
 import { unwrapEnvelope } from "@/lib/api/envelope";
 import { isApiError, isTimeoutError } from "@/lib/api/errors";
+import { asClosed, clockSays } from "../lib/events";
+import { ASK_AGAIN_MS, useClockSays } from "./clock-says";
 import type { GalleryPage } from "./gallery";
 import { eventsKeys } from "./keys";
-import { isRefusal, readRemembering } from "./refusals";
+import { forgetRefusal, isRefusal, readRemembering } from "./refusals";
 import type {
   EventBanResponseDto,
   EventParticipantResponseDto,
@@ -57,20 +59,35 @@ const readEvent = async (eventId: string, signal: AbortSignal): Promise<EventRes
   return unwrapEnvelope(data);
 };
 
-export const useEventQuery = (eventId: string | undefined, enabled = true) =>
-  useQuery({
-    queryKey: eventsKeys.detail(eventId ?? ""),
-    enabled: Boolean(eventId) && enabled,
-    queryFn: async ({ signal, client }) => {
-      try {
-        return await readRemembering(client, "event", eventId!, signal, readEvent(eventId!, signal));
-      } catch (error) {
-        // Home's copy must not stand in for it, also after a restart.
-        if (isRefusal(error) && !signal.aborted) setListedEvent(client, eventId!, null);
-        throw error;
-      }
-    },
-  });
+/**
+ * The event as this phone may show it: closed once its closing time has passed,
+ * until the API answers (`clockSays`). It asks at once then, and every minute
+ * for as long as the answer isn't that it has closed.
+ */
+export const useEventQuery = (eventId: string | undefined, enabled = true) => {
+  const { data, dataUpdatedAt, error, isError, isLoading, isPending, isSuccess, isFetching, fetchStatus, refetch } =
+    useQuery({
+      queryKey: eventsKeys.detail(eventId ?? ""),
+      enabled: Boolean(eventId) && enabled,
+      queryFn: async ({ signal, client }) => {
+        try {
+          return await readRemembering(client, "event", eventId!, signal, readEvent(eventId!, signal));
+        } catch (error) {
+          // Home's copy must not stand in for it, also after a restart.
+          if (isRefusal(error) && !signal.aborted) setListedEvent(client, eventId!, null);
+          throw error;
+        }
+      },
+      refetchInterval: ({ state }) =>
+        state.data && clockSays(state.data, state.dataUpdatedAt) !== "agrees" ? ASK_AGAIN_MS : false,
+    });
+  const closed = useClockSays(data, dataUpdatedAt) === "closed";
+  useEffect(() => {
+    if (enabled && closed) void refetch({ cancelRefetch: false });
+  }, [enabled, closed, refetch]);
+  const event = useMemo(() => (data && closed ? asClosed(data) : data), [data, closed]);
+  return { data: event, error, isError, isLoading, isPending, isSuccess, isFetching, fetchStatus, refetch };
+};
 
 /**
  * Asked when a request about an event failed after its page was left: whether
@@ -101,11 +118,18 @@ export const useListedEvent = (eventId: string | undefined): EventResponseDto | 
   const queryClient = useQueryClient();
   const [listed] = useState(() =>
     queryClient
-      .getQueriesData<EventResponseDto[]>({ queryKey: eventsKeys.all })
-      .flatMap(([, events]) => events ?? [])
-      .find((event) => event.id === eventId),
+      .getQueryCache()
+      .findAll({ queryKey: eventsKeys.all })
+      .flatMap(({ state }) =>
+        ((state.data as EventResponseDto[] | undefined) ?? []).map((event) => ({
+          event,
+          answeredAt: state.dataUpdatedAt,
+        })),
+      )
+      .find(({ event }) => event.id === eventId),
   );
-  return listed ?? null;
+  const closed = useClockSays(listed?.event, listed?.answeredAt ?? 0) === "closed";
+  return useMemo(() => (listed ? (closed ? asClosed(listed.event) : listed.event) : null), [listed, closed]);
 };
 
 /** The most the API returns in one page. */
@@ -120,7 +144,7 @@ export const useEventPhotosQuery = (eventId: string | undefined, enabled = true)
   useQuery({
     queryKey: eventsKeys.photos(eventId ?? ""),
     enabled: Boolean(eventId) && enabled,
-    queryFn: async ({ signal }): Promise<PhotoResponseDto[]> => {
+    queryFn: async ({ signal, client }): Promise<PhotoResponseDto[]> => {
       const photos: PhotoResponseDto[] = [];
       let cursor: string | undefined;
       do {
@@ -134,6 +158,7 @@ export const useEventPhotosQuery = (eventId: string | undefined, enabled = true)
         photos.push(...page.items);
         cursor = page.nextCursor ?? undefined;
       } while (cursor);
+      if (!signal.aborted) forgetRefusal(client, "photos", eventId!);
       return photos;
     },
   });

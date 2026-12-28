@@ -204,7 +204,7 @@ describe("an event Home has listed, opened after a cold start with no network", 
   /** Home's list is on the phone; the event's own request can't get through. */
   const renderListed = async (event = listed) => {
     const client = newClient();
-    client.setQueryData(eventsKeys.list("user-1"), [event]);
+    client.setQueryData(eventsKeys.list("user-1"), [event], { updatedAt: Date.now() - 24 * 60 * 60 * 1000 });
     await open(client);
     return client;
   };
