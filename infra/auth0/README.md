@@ -34,7 +34,9 @@ finished and the outputs are in the environment.
   `admin_dashboard_url` is set
 - `Everglow API`, with a user grant for the mobile app and the dashboard, and
   no machine grant
-- Username-Password database connection, enabled only for the mobile app
+- Username-Password database connection, enabled only for the mobile app.
+  With `signup_email_code`, sign-up asks for a code from the email. See
+  [Email code at sign-up](#email-code-at-sign-up)
 - Google and Apple connections, when their secrets are in the tfvars.
   Both are on for the mobile app. The dashboard gets Google only.
 - The email service (Resend) and our own email texts, when `resend_api_key`
@@ -226,8 +228,10 @@ old one in Resend.
 
 Terraform deletes an email text by turning that email off in Auth0, so a plan
 without the key stops with "Instance cannot be destroyed". If you didn't mean
-to remove the key, your tfvars file is missing it. If you did, let Terraform
-forget the texts first, which changes nothing in Auth0:
+to remove the key, your tfvars file is missing it. If you did, first
+[turn off the code at sign-up](#turn-it-off) in an apply of its own: in one
+apply, Terraform removes the email service before it turns the code off. Then
+let Terraform forget the texts, which changes nothing in Auth0:
 
 ```sh
 terraform state rm 'module.tenant.auth0_email_template.this'
@@ -235,3 +239,50 @@ terraform state rm 'module.tenant.auth0_email_template.this'
 
 Then take `resend_api_key` out of the tfvars, plan and apply. The plan should
 destroy `auth0_email_provider.resend[0]` and nothing else.
+
+## Email code at sign-up
+
+With `signup_email_code = true` in a tenant's tfvars, someone who signs up
+with a password types their email, gets a code, enters it and then chooses a
+password. Auth0 makes the account
+[only after the right code](https://support.auth0.com/center/s/article/Verify-email-address-before-signup-completes).
+"Forgot password?" sends a code instead of a link, because Auth0 has one
+setting for both. Auth0 describes this for new sign-ups only, so existing
+accounts, and sign-in with Apple and Google, should stay as they are; the
+list below checks that. It is off by default, and staging and production
+refuse it without the [email service](#emails).
+
+This is Auth0's "Flexible Identifiers". Auth0
+[warns](https://auth0.com/docs/authenticate/database-connections/flexible-identifiers-and-attributes)
+that it can break things and should be tested first, so turn it on on dev
+before staging, and on staging before production.
+
+### Turn it on
+
+1. In Auth0, open Authentication → Database → Username-Password-Authentication
+   and note every setting that isn't in `modules/tenant/main.tf`, such as
+   MFA. Auth0 replaces all of a connection's options at once. What isn't in
+   Terraform is lost, and **the plan doesn't show it**.
+2. Set `signup_email_code = true` and plan. The connection must say **will be
+   updated in-place**, with one added `attributes` block. Stop if it says
+   "must be replaced" or "will be destroyed": Auth0 deletes a connection's
+   users with it. Terraform refuses that too (`prevent_destroy`), so never take
+   that line out to make a plan pass.
+3. Apply, then try it:
+   - sign up with the right code, a wrong one, one older than 15 minutes, and
+     "Resend"; close the page halfway and start again
+   - sign up with an email that already has an account
+   - sign in to an account from before, one with a confirmed email and one
+     without, and choose a new password through "Forgot password?"
+   - change the password in the app's settings, and delete an account
+   - sign in with Apple and with Google
+
+### Turn it off
+
+Take `signup_email_code` out of the tfvars, plan and apply. The plan should
+update the connection in place and remove only the `attributes` block. That is
+[Auth0's own way back](https://auth0.com/docs/authenticate/database-connections/activate-and-configure-attributes-for-flexible-identifiers).
+Accounts made with a code stay. The emails have links again.
+
+The tfvars files aren't in git. A plan that removes `attributes` when you
+didn't mean to turn the code off means that your file is an old one.
