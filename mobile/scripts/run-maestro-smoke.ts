@@ -154,6 +154,13 @@ export const neededSecondOpening = (dir: string, sinceMs: number): boolean =>
     }
   });
 
+/** Why a look failed, as a code only. The error itself can hold all that the command printed, also in its message. */
+const failureCode = (error: unknown): string => {
+  const { code, status } = (error ?? {}) as { code?: unknown; status?: unknown };
+  if (typeof code === "string" && /^[A-Z_]+$/.test(code)) return code;
+  return typeof status === "number" ? `exit code ${status}` : "no code";
+};
+
 const failureText = (stdio: string, screenText: string[]): string => {
   const reportPath = path.join(resultsDir, "report.xml");
   const report = fs.existsSync(reportPath) ? fs.readFileSync(reportPath, "utf8") : "";
@@ -240,7 +247,7 @@ export const runMaestroSmoke = async (options: MaestroSmokeOptions): Promise<voi
           console.log(`Everglow crashes in attempt ${attempt}: ${crashes.length}`);
         } catch (error) {
           crashCheckFailed = true;
-          console.error(`Could not look for crashes of Everglow in attempt ${attempt}:`, error);
+          console.error(`Could not look for crashes of Everglow in attempt ${attempt} (${failureCode(error)}).`);
         }
         for (const crash of crashes) console.error(crash.join("\n"));
       }

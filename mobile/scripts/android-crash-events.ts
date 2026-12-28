@@ -26,7 +26,13 @@ export const androidCrashFinder = (appId: string): (() => string[][]) => {
   let seen = 0;
   return () => {
     const filter = ["-s", "am_crash:V", "am_anr:V"];
-    const log = execFileSync("adb", ["logcat", "-b", "events", "-d", "-v", "brief", ...filter], { encoding: "utf8" });
+    const log = execFileSync("adb", ["logcat", "-b", "events", "-d", "-v", "brief", ...filter], {
+      encoding: "utf8",
+      // Without this, what adb writes to stderr goes to the public log.
+      stdio: ["ignore", "pipe", "pipe"],
+      // adb waits forever for an emulator that is gone.
+      timeout: 60_000,
+    });
     const all = crashEvents(log, appId);
     const fresh = all.slice(seen);
     seen = all.length;
