@@ -491,6 +491,8 @@
     "deleted_other": "{{count}} photos deleted.",
     "deleteFailed_one": "One photo couldn’t be deleted. Try again.",
     "deleteFailed_other": "{{count}} photos couldn’t be deleted. Try again.",
+    "deleteUnconfirmed_one": "We couldn’t confirm the photo was deleted. Check your connection.",
+    "deleteUnconfirmed_other": "We couldn’t confirm {{count}} photos were deleted. Check your connection.",
     "saveEvent": "Save the event",
     "saveBody_one": "It goes to Photos. Keep Everglow open until it’s done.",
     "saveBody_other": "They go to Photos. Keep Everglow open until it’s done.",

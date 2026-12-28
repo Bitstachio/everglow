@@ -4527,6 +4527,19 @@ describe("chapter 09 gallery", () => {
     expect(screen.getByText("1 selected")).toBeOnTheScreen();
   });
 
+  test("a photo deleted without an answer comes back, and the message says it may be gone", async () => {
+    await renderScreen({ photos: mixed, participants: [organizer, participant] });
+    const user = userEvent.setup();
+    await holdAndSelect(user, await screen.findByLabelText("Photo 1, by You"));
+    mockRemovePhoto.mockRejectedValueOnce(createConnectionError(new Error("timeout")));
+    await user.press(screen.getByRole("button", { name: "Delete 1" }));
+    await user.press(screen.getByRole("button", { name: "Delete it" }));
+
+    expect(
+      await screen.findByText("We couldn’t confirm the photo was deleted. Check your connection."),
+    ).toBeOnTheScreen();
+  });
+
   describe("leaving the page while a photo is being deleted", () => {
     /** `client` for another client than the test one; `onLeaving` runs just before the page closes. */
     const leaveWhileDeleting = async ({ client, onLeaving }: { client?: QueryClient; onLeaving?: () => void } = {}) => {
@@ -4563,6 +4576,21 @@ describe("chapter 09 gallery", () => {
       expect(await screen.findByLabelText("Photo 1, by You")).toBeOnTheScreen();
       expect(screen.queryByText("One photo couldn’t be deleted. Try again.")).not.toBeOnTheScreen();
       expect(Alert.alert).not.toHaveBeenCalled();
+    });
+
+    test("says the next time that it may be gone when there was no answer", async () => {
+      const answer = await leaveWhileDeleting();
+
+      await act(async () => answer.reject(createConnectionError(new Error("timeout"))));
+      await render(
+        <QueryClientProvider client={clients.at(-1)!}>
+          <EventDetailScreen />
+        </QueryClientProvider>,
+      );
+
+      expect(
+        await screen.findByText("We couldn’t confirm the photo was deleted. Check your connection."),
+      ).toBeOnTheScreen();
     });
 
     test("still says so when the page opens again long after, with the app's own client", async () => {
