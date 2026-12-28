@@ -302,7 +302,7 @@ them. Covers and profile pictures stay.
 - **How it knows.** `expo-image` can't say which event a picture belongs to, so
   `lib/cached-photos.ts` keeps a small record of photo ids per event, with the
   closing time, in the app's cache folder. `api/watch-cached-photos.ts` fills it
-  from the answers the app gets anyway and makes no requests. It goes at
+  from the answers the app gets anyway. It goes at
   sign-out, with the pictures, and when the app starts with nobody signed in.
 - **What counts as gone.** An event the API says is closed, or leaves out of the
   list. A photo missing from a full read of the gallery that started after the
@@ -313,7 +313,8 @@ them. Covers and profile pictures stay.
   the event closes.
 - **Its page doesn't bring them back.** The event's photo list leaves the app's
   memory too, and its page shows it as closed at once. Otherwise it could open
-  with the old gallery and download the pictures again.
+  with the old gallery and download the pictures again. The page also asks once
+  more, because the list may be the older answer.
 - **If the app was closed or offline**, the next answer cleans up. Without one,
   the phone's clock does, for events past their closing time, a few seconds
   after the app starts and when someone comes back to it.

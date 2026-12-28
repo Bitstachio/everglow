@@ -40,12 +40,16 @@ const eventAnswered = (queryClient: QueryClient, event: EventResponseDto, readFr
   else photosOver(queryClient, event.id);
 };
 
-/** The event's page may still know it as open, from before: it shows this first, and asks again when it opens. */
+/**
+ * The event's page may still know it as open, from before, so it takes this
+ * over. The list can also be the older answer of the two, so the page asks
+ * again: at once if it is on screen, otherwise when it opens.
+ */
 const showOnItsPage = (queryClient: QueryClient, event: EventResponseDto) => {
   if (keepsPhotos(event)) return;
   const queryKey = eventsKeys.detail(event.id);
   queryClient.setQueryData<EventResponseDto>(queryKey, (known) => known && event);
-  void queryClient.invalidateQueries({ queryKey, refetchType: "none" });
+  void queryClient.invalidateQueries({ queryKey });
 };
 
 const closesAtOf = (queryClient: QueryClient, eventId: string) =>
@@ -79,7 +83,8 @@ const photosAnswered = (queryClient: QueryClient, eventId: string, query: Query,
 
 /**
  * Learns from the answers the app gets anyway, and only from those: what the
- * app itself puts in a list (`manual`) may be older. It never asks for anything.
+ * app itself puts in a list (`manual`) may be older. It asks for nothing
+ * itself, except that an open page whose event the list calls gone asks once more.
  */
 const watchAnswers = (queryClient: QueryClient) => {
   const readsFrom = new WeakMap<Query, number>();

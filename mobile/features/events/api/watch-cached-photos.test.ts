@@ -1,5 +1,5 @@
 /* eslint-disable no-restricted-syntax -- Native File/Directory APIs require constructable filesystem test doubles. */
-import { InfiniteQueryObserver, QueryClient } from "@tanstack/react-query";
+import { InfiniteQueryObserver, QueryClient, QueryObserver } from "@tanstack/react-query";
 import type * as AccountCleared from "@/lib/account-cleared";
 import { createApiError } from "@/lib/api/errors";
 import { buildEvent, buildPhoto } from "../testing/fixtures";
@@ -183,6 +183,33 @@ test("the page of an event that closed doesn't open with its photos again", asyn
   expect(client.getQueryState(eventsKeys.detail("lake"))?.isInvalidated).toBe(true);
   expect(client.getQueryData(eventsKeys.photos("party"))).toHaveLength(3);
   expect(client.getQueryData(eventsKeys.detail("party"))).toMatchObject({ galleryState: "OPEN" });
+});
+
+test.each([
+  ["closed", { galleryState: "CLOSED" }],
+  ["suspended", { status: "SUSPENDED" }],
+] as const)("an older list that says %s doesn't stay on an open page, or take its pictures", async (_, before) => {
+  let answerList = (_list: EventResponseDto[]) => {};
+  const list = client.fetchQuery({
+    queryKey: eventsKeys.list("user-1"),
+    queryFn: () => new Promise<EventResponseDto[]>((resolve) => (answerList = resolve)),
+    staleTime: 0,
+  });
+  // The page asks later than Home, and is answered first.
+  const askEvent = jest.fn(async () => open("lake"));
+  const page = new QueryObserver(client, { queryKey: eventsKeys.detail("lake"), queryFn: askEvent, staleTime: 60_000 });
+  const closePage = page.subscribe(() => {});
+  await jest.advanceTimersByTimeAsync(0);
+  expect(askEvent).toHaveBeenCalledTimes(1);
+
+  answerList([open("lake", before), open("party")]);
+  await list;
+  await settle();
+
+  expect(askEvent).toHaveBeenCalledTimes(2);
+  expect(page.getCurrentResult().data).toMatchObject({ galleryState: "OPEN", status: "ACTIVE" });
+  expect(picturesOf("lake")).toHaveLength(9);
+  closePage();
 });
 
 test("a suspended event's pictures go: the app hides them", async () => {
