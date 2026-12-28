@@ -145,4 +145,4 @@ Add further test YAML files under `flows/`. Keep reusable subflows in a sibling 
 
 The GitHub Actions workflow **Phone test: iPhone** ([`macos-smoke.yml`](../../.github/workflows/macos-smoke.yml)) builds a Release iOS app on a hosted Mac and runs this smoke suite against staging, nightly and on pull requests labelled `mac-smoke`. Its triggers, secrets, retries, artifacts and caches are in [Phone test: iPhone](./mac-smoke.md).
 
-**Phone test: Android** ([`android-smoke.yml`](../../.github/workflows/android-smoke.yml)) runs the same flows on an Android emulator, on pull requests labelled `android-smoke`. See [Phone test: Android](./android-smoke.md).
+**Phone test: Android** ([`android-smoke.yml`](../../.github/workflows/android-smoke.yml)) runs the same flows on an Android emulator, nightly and on pull requests labelled `android-smoke`. See [Phone test: Android](./android-smoke.md).

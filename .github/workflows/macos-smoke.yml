@@ -363,7 +363,9 @@ jobs:
           if [ "$RESULT" = "success" ]; then
             [ -z "$issue" ] || gh issue close "$issue" --comment "The nightly run passed again: $RUN_URL"
           # A run over its time limit counts as cancelled, not failed.
-          elif [ "$RESULT" != "skipped" ] && [ -z "$issue" ]; then
+          elif [ "$RESULT" != "skipped" ] && [ -n "$issue" ]; then
+            gh issue comment "$issue" --body "The nightly run failed again: $RUN_URL"
+          elif [ "$RESULT" != "skipped" ]; then
             gh issue create --label mac-smoke --title "iPhone test fails at night" \
               --body "The nightly test of the iPhone app failed: $RUN_URL. The guide is mobile/docs/mac-smoke.md. This issue closes by itself when a nightly run passes."
           fi

@@ -28,7 +28,7 @@ gh pr edit <number> --add-label mac-smoke   # or run it on a pull request
 
 Without the label, a pull request's run shows the job as skipped and costs no Mac minutes. The workflow uses `pull_request`, never `pull_request_target`, because the repository is public. Pull requests from forks get no secrets, so their run fails at the secrets check with a message saying so; push the branch to this repository and dispatch it instead.
 
-Every run signs in as the same seeded staging user, so both phone tests use one concurrency group for the whole repository (`macos-smoke-e2e-user`). A running test is never cancelled. Later runs wait for their turn, up to 100 of them (`queue: max`). Every push to a labelled pull request adds a run, and an older one still waiting is not dropped, so cancel the ones you no longer need.
+Every run signs in as the same seeded staging user, so both phone tests use one concurrency group for the whole repository (`macos-smoke-e2e-user`). A running test is never cancelled. Later runs wait for their turn, up to 100 of them (`queue: max`). The Android nightly starts at 10:00 UTC, after this one. Every push to a labelled pull request adds a run, and an older one still waiting is not dropped, so cancel the ones you no longer need.
 
 Because runs never overlap, two CI runs never delete each other's `Smoke-…` event. A local run at the same time as CI still can.
 
@@ -47,7 +47,7 @@ It finds a wrong name, a missing step or a wrong order. It can't check the real 
 
 ## When a nightly fails
 
-A nightly run belongs to no pull request, so the `report` job opens a GitHub issue with the `mac-smoke` label. While one is open, later failures add nothing. The first nightly that passes closes it. This alert is the one use of GitHub Issues here: work is tracked in Linear.
+A nightly run belongs to no pull request, so the `report` job opens a GitHub issue with the `mac-smoke` label. While one is open, each further failure adds a comment with its run. The first nightly that passes closes it. This alert is the one use of GitHub Issues here: work is tracked in Linear.
 
 If Auth0 says "Callback URL mismatch", the tenant doesn't accept the app's address yet. [`infra/auth0`](../../infra/auth0) has the addresses it needs.
 

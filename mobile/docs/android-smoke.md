@@ -16,10 +16,11 @@ Workflow: [`.github/workflows/android-smoke.yml`](../../.github/workflows/androi
 
 | Trigger             | When                                                                                        |
 | ------------------- | ------------------------------------------------------------------------------------------- |
+| `schedule`          | Nightly at 10:00 UTC, on `main`                                                             |
 | `workflow_dispatch` | By hand on any branch: `gh workflow run android-smoke.yml --ref <branch>`                   |
 | `pull_request`      | When the `android-smoke` label is added, and on each push or reopen while the PR carries it |
 
-Nightly `schedule` runs are not turned on yet. When you turn them on, use another time than the iPhone nightly (08:00 UTC), such as 10:00 UTC (`0 10 * * *`). GitHub can start scheduled runs hours late, so the two can still overlap; the later one then waits for the other.
+The nightly run starts two hours after the iPhone one (08:00 UTC, up to 90 minutes). GitHub can start scheduled runs hours late, so the two can still overlap; the later one then waits for the other.
 
 ```sh
 gh workflow run android-smoke.yml --ref <branch-with-workflow>
@@ -30,4 +31,4 @@ It shares the `macos-smoke-e2e-user` concurrency group with the iPhone test beca
 
 ## Required secrets and retries
 
-Uses the exact same repository secrets, secret-scrubbing step (`scripts/scrub-maestro-results.ts`), and single-retry failure classification (`scripts/run-maestro-login-android.ts` → `scripts/run-maestro-smoke.ts`) as the [iPhone test](./mac-smoke.md). Nightly failures open a GitHub issue with the `android-smoke` label and close it automatically when a nightly run passes again.
+Uses the exact same repository secrets, secret-scrubbing step (`scripts/scrub-maestro-results.ts`), and single-retry failure classification (`scripts/run-maestro-login-android.ts` → `scripts/run-maestro-smoke.ts`) as the [iPhone test](./mac-smoke.md). A failed nightly opens a GitHub issue with the `android-smoke` label. While it is open, each further failure adds a comment with its run, and the first nightly that passes closes it.
