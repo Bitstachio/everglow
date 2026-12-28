@@ -56,7 +56,7 @@ jobs:
       SIM_DEVICE: iPhone 17
       SIM_RUNTIME: iOS 26.5
       IS_FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
-      # Bump to invalidate every Mac smoke cache this workflow keeps.
+      # Bump to invalidate every cache this workflow keeps.
       CACHE_EPOCH: v1
 
     steps:
