@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { NotificationType, Prisma, Report } from "generated/prisma/client";
+import { NotificationStatus, NotificationType, Prisma, Report } from "generated/prisma/client";
 import { PrismaService } from "src/prisma/prisma.service";
 import { NOTIFICATION_CATALOGUE, NotificationDataByType, NotificationDefinition } from "./notification-catalogue";
 import { NotificationPreferencesService } from "./notification-preferences.service";
@@ -59,6 +59,30 @@ export class NotificationsService {
       skipDuplicates: true,
     });
     return count;
+  }
+
+  /**
+   * Leaves out the person whose own change this occasion is: it takes their
+   * place in the outbox, already skipped, so no later `notify` tells them.
+   */
+  async leaveOut<T extends NotificationType>(
+    tx: Prisma.TransactionClient,
+    type: T,
+    userId: string,
+    data: NotificationDataByType[T],
+  ): Promise<void> {
+    const definition = NOTIFICATION_CATALOGUE[type] as NotificationDefinition<NotificationDataByType[T]>;
+    await tx.notification.createMany({
+      data: {
+        userId,
+        type,
+        data: data as Prisma.InputJsonValue,
+        dedupeKey: definition.dedupeKey(userId, data),
+        status: NotificationStatus.SKIPPED,
+        lastError: "own_change",
+      },
+      skipDuplicates: true,
+    });
   }
 
   /**

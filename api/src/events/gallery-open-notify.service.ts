@@ -46,6 +46,11 @@ export class GalleryOpenNotifyService {
     this.logger.setContext(this.constructor.name);
   }
 
+  /** In the transaction that moves an event to today: whoever moves it knows that it opens, so only the others are told. */
+  leaveOut(tx: Prisma.TransactionClient, eventId: string, userId: string): Promise<void> {
+    return this.notifications.leaveOut(tx, NotificationType.GALLERY_OPENED, userId, { eventId });
+  }
+
   /**
    * After an event was moved to today and its gallery opened with it: announce
    * it now rather than at the next pass. Never throws and never waits; a
