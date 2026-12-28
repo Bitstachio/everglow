@@ -12,5 +12,6 @@ executionOrder:
     - "Account pages"
     - "Join: wrong links"
     - "Event: create, add a photo, delete"
+    - "Two people: invite, join, share"
     # Last, because it ends the session the others use.
     - "Sign out"
