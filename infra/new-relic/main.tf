@@ -33,7 +33,7 @@ locals {
   environments = {
     staging = {
       api_url = "https://api-staging.everglow.social"
-      # Jobs that render/staging.yaml switches on.
+      # Jobs that render/staging.yaml switches on. A test compares the two.
       optional_jobs  = []
       check_database = false
     }
