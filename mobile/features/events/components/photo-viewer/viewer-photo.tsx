@@ -1,11 +1,13 @@
-import { View } from "react-native";
+import { Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
+import Animated from "react-native-reanimated";
+import { Button } from "@/components/ui/button";
 import { Photo } from "@/components/ui/photo";
 import { RetryingPhoto } from "@/components/ui/retrying-photo";
-import { ScreenState } from "@/components/ui/screen-state";
-import { useIsOnline } from "@/hooks/use-is-online";
 import { Spinner } from "@/components/ui/spinner";
+import { MaxTextScale } from "@/constants/text-scale";
 import type { GalleryPhoto } from "../../lib/event-page";
+import type { usePhotoPageStyle, usePhotoPager } from "./use-photo-pager";
 import { useViewerPhoto, type RenewPhoto } from "./use-viewer-photo";
 import { useZoomedOriginal } from "./use-zoomed-original";
 
@@ -23,6 +25,8 @@ export const ViewerPhoto = ({
   full,
   zoomedSize,
   fadeMs,
+  pageStyle,
+  chromeStyle,
   onAspect,
   onRetry,
 }: {
@@ -36,12 +40,16 @@ export const ViewerPhoto = ({
   zoomedSize: number | null;
   /** How long a sharper picture takes to fade in over the one under it. */
   fadeMs: number;
+  /** Where a zoom or a drag has the pictures. */
+  pageStyle: ReturnType<typeof usePhotoPageStyle>;
+  /** Fades what lies over the pictures as they are dragged away. */
+  chromeStyle: ReturnType<typeof usePhotoPager>["chromeStyle"];
   /** The photo has loaded: its width divided by its height. */
   onAspect: (aspect: number) => void;
   onRetry: RenewPhoto;
 }) => {
   const { t } = useTranslation(["event", "common"]);
-  const { status, attempt, refreshing, retry, onProgress, onDisplay, onError, source, isCopy, thumbnailUri } =
+  const { status, isOnline, attempt, refreshing, retry, onProgress, onDisplay, onError, source, isCopy, thumbnailUri } =
     useViewerPhoto({ photo: frame.photo, active, onRetry });
   const zoomed = useZoomedOriginal({
     photo: frame.photo,
@@ -49,9 +57,8 @@ export const ViewerPhoto = ({
     wanted: zoomedSize !== null && status === "loaded",
     onRetry,
   });
-  const isOnline = useIsOnline();
 
-  return (
+  const pictures = (
     <View className="flex-1">
       <View className="absolute inset-0">
         <RetryingPhoto
@@ -125,18 +132,46 @@ export const ViewerPhoto = ({
           <Spinner tone="foreground" label={t("viewer.loading")} />
         </View>
       ) : null}
-      {active && status === "failed" ? (
-        <View className="absolute inset-0 justify-center bg-viewer px-5">
-          <ScreenState
-            inline
-            state="error"
-            message={t("viewer.loadFailed")}
-            offline={!isOnline}
-            retrying={refreshing}
-            onRetry={() => void retry()}
-          />
-        </View>
-      ) : null}
     </View>
+  );
+
+  return (
+    <>
+      {/* What a zoom and a drag move: the pictures, not the line that says what went wrong. */}
+      <Animated.View
+        testID={`photo-page-${frame.photo.id}`}
+        style={[{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }, pageStyle]}
+      >
+        {pictures}
+      </Animated.View>
+      {active && status === "failed" ? (
+        // Along the top, so the thumbnail still shows and what a save says at the foot doesn't cover it.
+        <Animated.View
+          testID="photo-viewer-failed"
+          style={chromeStyle}
+          className="absolute inset-x-0 top-0 min-h-12 flex-row items-center justify-center gap-3 bg-scrim px-5"
+        >
+          {/* The button's size and limit, so the two stand on one line of text at any text size. */}
+          <Text
+            accessibilityRole="alert"
+            maxFontSizeMultiplier={MaxTextScale.bar}
+            className="shrink py-2 font-mono text-text-button uppercase text-text-2"
+          >
+            {isOnline ? t("viewer.loadFailed") : t("common:loadState.offlineEdge")}
+          </Text>
+          {/* A text button starts at the top of a row by itself; this centers it. */}
+          <View>
+            <Button
+              title={t("common:actions.retry")}
+              variant="ghost"
+              fullWidth={false}
+              maxFontSizeMultiplier={MaxTextScale.bar}
+              isLoading={refreshing}
+              onPress={() => void retry()}
+            />
+          </View>
+        </Animated.View>
+      ) : null}
+    </>
   );
 };
