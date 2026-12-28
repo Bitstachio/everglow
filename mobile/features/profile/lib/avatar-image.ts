@@ -1,7 +1,12 @@
 import { prepareImage, type CropRect, type PickedImage, type PreparedImage } from "@/lib/prepare-image";
 
-/** Avatars are shown at 80pt at most; 1024px covers 3x screens with room to spare. */
-export const AVATAR_MAX_DIMENSION = 1024;
+/**
+ * An avatar is at most 114pt wide on every screen but one, which is 342px on a
+ * 3x phone. When an organizer checks a report about a person, it is as wide as
+ * the page: about 405pt on the largest iPhone. That is to see who it is, and
+ * 640px does that, a little softer than the phone could draw it.
+ */
+export const AVATAR_MAX_DIMENSION = 640;
 
 export type AvatarImage = PreparedImage;
 
