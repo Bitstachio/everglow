@@ -7,7 +7,8 @@ in its header comment; why is in [docs/photo-privacy.md](../docs/photo-privacy.m
 The API itself runs on Render ([api/docs/deployment.md](../api/docs/deployment.md)).
 
 Auth0 tenant settings are a separate Terraform root in
-[`auth0/`](auth0/README.md). They share this state bucket and nothing else.
+[`auth0/`](auth0/README.md), and the alerts on the hosted API are another in
+[`new-relic/`](new-relic/README.md). They share this state bucket and nothing else.
 
 Each environment's photo storage is one instance of
 [modules/photo-storage](modules/photo-storage): the bucket and its policy, the

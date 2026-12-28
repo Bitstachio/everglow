@@ -12,10 +12,11 @@
 
 locals {
   terraform_state_key = "dev/terraform.tfstate"
-  auth0_state_keys = [
+  other_state_keys = [
     "auth0/dev/terraform.tfstate",
     "auth0/staging/terraform.tfstate",
     "auth0/production/terraform.tfstate",
+    "new-relic/terraform.tfstate",
   ]
 }
 
@@ -129,7 +130,7 @@ resource "aws_iam_policy" "terraform_state" {
         Action = ["s3:GetObject", "s3:PutObject"]
         Resource = concat(
           ["${aws_s3_bucket.terraform_state.arn}/${local.terraform_state_key}"],
-          [for key in local.auth0_state_keys : "${aws_s3_bucket.terraform_state.arn}/${key}"],
+          [for key in local.other_state_keys : "${aws_s3_bucket.terraform_state.arn}/${key}"],
         )
       },
       {
@@ -137,7 +138,7 @@ resource "aws_iam_policy" "terraform_state" {
         Action = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
         Resource = concat(
           ["${aws_s3_bucket.terraform_state.arn}/${local.terraform_state_key}.tflock"],
-          [for key in local.auth0_state_keys : "${aws_s3_bucket.terraform_state.arn}/${key}.tflock"],
+          [for key in local.other_state_keys : "${aws_s3_bucket.terraform_state.arn}/${key}.tflock"],
         )
       },
     ]
