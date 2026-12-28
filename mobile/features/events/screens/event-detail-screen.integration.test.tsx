@@ -3441,6 +3441,86 @@ test("a refresh nothing answers in time isn't asked again, and the photos stay",
   expect(mockListPhotos).toHaveBeenCalledTimes(1);
 });
 
+describe("a next page of photos that doesn't come", () => {
+  const older = buildPhoto({ id: "photo-old", createdAt: fromNow(-2 * DAY) });
+  const cursorOf = ([{ query }]: [{ query: { cursor?: string } }]) => query.cursor;
+
+  /** The first page answers and says there is another; `next` answers that one. */
+  const renderWithMore = async (next: () => Promise<unknown>) => {
+    const client = await renderScreen({ event: openEvent({ photoCount: 2 }), photos: oneFrame });
+    await screen.findByLabelText(/^Photo 2/);
+    mockListPhotos.mockImplementation(({ query }: { query: { cursor?: string } }) =>
+      query.cursor ? next() : Promise.resolve({ data: { data: { items: oneFrame, nextCursor: "next" } } }),
+    );
+    await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
+    await waitFor(() => expect(mockListPhotos).toHaveBeenCalledTimes(2));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    mockListPhotos.mockClear();
+    return client;
+  };
+
+  test("says so under the photos, and Try again asks for that page alone and shows it is trying", async () => {
+    const again = deferred<unknown>();
+    const next = jest
+      .fn()
+      .mockRejectedValueOnce(createConnectionError(new Error("Network request failed")))
+      .mockReturnValueOnce(again.promise);
+    await renderWithMore(next);
+    await fireEvent(screen.getByTestId("event-gallery"), "endReached");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load more photos");
+    expect(screen.getByLabelText(/^Photo 2/)).toBeOnTheScreen();
+    // The list says it again when the words take the spinner's place.
+    await fireEvent(screen.getByTestId("event-gallery"), "endReached");
+    expect(next).toHaveBeenCalledTimes(1);
+
+    await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByLabelText("Loading")).toBeOnTheScreen();
+    expect(screen.queryByText("Couldn’t load more photos")).not.toBeOnTheScreen();
+    expect(mockListPhotos.mock.calls.map(cursorOf)).toEqual(["next", "next"]);
+
+    await act(async () => again.resolve({ data: { data: { items: [older], nextCursor: null } } }));
+    expect(await screen.findByLabelText(/^Photo 1/)).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
+  });
+
+  test.each([
+    ["with nothing else waiting", false],
+    ["behind a reload that waits too", true],
+  ])("offline, %s, says that more photos come once the phone is back, and loads them", async (_what, reloads) => {
+    const client = await renderWithMore(async () => ({ data: { data: { items: [older], nextCursor: null } } }));
+    try {
+      await act(async () => onlineManager.setOnline(false));
+      if (reloads) {
+        await act(async () => void client.invalidateQueries());
+        await screen.findByText(/^You’re offline/);
+      }
+      await fireEvent(screen.getByTestId("event-gallery"), "endReached");
+      expect(await screen.findByText("You’re offline. More photos load when you’re back.")).toBeOnTheScreen();
+    } finally {
+      await act(async () => onlineManager.setOnline(true));
+    }
+    expect(await screen.findByLabelText(/^Photo 1/)).toBeOnTheScreen();
+    expect(screen.queryByText(/^You’re offline/)).not.toBeOnTheScreen();
+  });
+});
+
+test("photos that couldn't be refreshed say so under them, with a Try again that shows it is trying", async () => {
+  await renderScreen({ event: openEvent({ photoCount: 1 }), photos: oneFrame });
+  await screen.findByLabelText(/^Photo 1/);
+  mockListPhotos.mockRejectedValue(createApiError("Server error", { status: 500 }));
+  await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
+  expect(await screen.findByText("Couldn’t refresh the photos")).toBeOnTheScreen();
+
+  const again = deferred<unknown>();
+  mockListPhotos.mockReturnValue(again.promise);
+  await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Try again" })).toBeBusy());
+  await act(async () => again.resolve({ data: { data: { items: oneFrame, nextCursor: null } } }));
+  await waitFor(() => expect(screen.queryByText("Couldn’t refresh the photos")).not.toBeOnTheScreen());
+  expect(screen.getByLabelText(/^Photo 1/)).toBeOnTheScreen();
+});
+
 test("the refresh spinner shows for a pull, not for a reload nobody asked for", async () => {
   const client = await renderScreen({ photos: oneFrame });
   await screen.findByLabelText(/^Photo 1/);

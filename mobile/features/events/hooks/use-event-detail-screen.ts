@@ -280,8 +280,8 @@ export const useEventDetailScreen = () => {
 
   const loadMore = async () => {
     if (!photosQuery.hasNextPage || photosQuery.isFetchingNextPage) return;
-    // After a reload under way, not instead of it: the list won't ask again for the same end.
-    if (photosQuery.isFetching) await photosQuery.refetch({ cancelRefetch: false });
+    // After a reload under way or waiting for the network, not instead of it: the list won't ask again for the same end.
+    if (photosQuery.fetchStatus !== "idle") await photosQuery.refetch({ cancelRefetch: false });
     await photosQuery.fetchNextPage({ cancelRefetch: false });
   };
 
@@ -525,13 +525,25 @@ export const useEventDetailScreen = () => {
   return {
     ...gallery,
     loadMore: () => void loadMore(),
+    /** Not after a failure: the list reaches its end again as the footer changes size, and would ask forever. */
+    onEndReached: () => {
+      if (!photosQuery.isFetchNextPageError) void loadMore();
+    },
     hasMore: photosQuery.hasNextPage,
     loadingMore: photosQuery.isFetchingNextPage,
     galleryError: photosQuery.isError,
     galleryFailure,
+    /** The next page of photos failed, or waits for the network. The ones above it stay. */
+    morePhotos:
+      pages.length > 0 && photosQuery.hasNextPage && photosQuery.isPaused
+        ? ("offline" as const)
+        : photosQuery.isFetchNextPageError
+          ? ("failed" as const)
+          : null,
     retryingGallery: photosQuery.isFetching,
     onRetryGallery: () => {
-      void photosQuery.refetch();
+      if (photosQuery.isFetchNextPageError) void loadMore();
+      else void photosQuery.refetch();
       if (eventQuery.isError) void eventQuery.refetch();
     },
     photosWaiting,
