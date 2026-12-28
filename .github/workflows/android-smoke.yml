@@ -214,8 +214,7 @@ jobs:
           # The photo file gets the photo's own date: Android ignores the date inside when the file is newer.
           script: |
             ./scripts/check-emulator-internet.sh
-            adb shell 'echo "chrome --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line && chmod 644 /data/local/tmp/chrome-command-line' || true
-            adb shell am force-stop com.android.chrome
+            ./scripts/probe-chrome.sh
             adb install -r "$APK_PATH"
             TZ=UTC touch -t 200101011200 .maestro/fixtures/smoke-photo.jpg
             adb push .maestro/fixtures/smoke-photo.jpg /sdcard/Pictures/smoke-photo.jpg
