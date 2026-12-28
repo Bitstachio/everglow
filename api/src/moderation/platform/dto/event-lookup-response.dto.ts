@@ -163,7 +163,7 @@ export class EventDetailResponseDto extends EventSummaryDto {
   @ApiProperty({
     type: Date,
     nullable: true,
-    description: "When an organizer closed the event early; null otherwise.",
+    description: "When an organizer ended the event early; null otherwise. Its photos can stay until galleryClosesAt.",
   })
   deactivatedAt: Date | null;
 

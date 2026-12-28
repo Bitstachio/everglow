@@ -7,11 +7,14 @@ import { EVIDENCE_S3_KEY_PREFIX, isEvidenceS3Key } from "./evidence.constants";
  * Registers evidence/ with the S3 orphan reconciler. A copy is made before
  * its ReportEvidence row points at it, so a copy whose row update failed, or
  * whose report was purged while its delete failed, is an object nothing
- * references: an orphan.
+ * references: an orphan. A copy can't be made again, so the reconciler only
+ * reports it and a person decides (api/docs/alerting.md §3).
  */
 @Injectable()
 export class EvidenceOrphanSource implements OrphanSource, OnModuleInit {
   readonly prefix = EVIDENCE_S3_KEY_PREFIX;
+  readonly kind = "evidence";
+  readonly policy = "never-deletes";
   // A copy exists a moment before its row is updated; give it a day.
   readonly minObjectAgeMs = 24 * 60 * 60 * 1000;
 

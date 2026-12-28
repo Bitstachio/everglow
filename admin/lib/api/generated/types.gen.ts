@@ -44,7 +44,7 @@ export type AccessLevel = 'ORGANIZER' | 'PARTICIPANT' | 'VIEWER';
 export type EventStatus = 'ACTIVE' | 'UNDER_REVIEW' | 'SUSPENDED';
 
 /**
- * UPCOMING until galleryOpensAt: people can join, nobody can add photos, and the date and gallery length can still change. OPEN while photos can be added and downloaded. CLOSED once galleryClosesAt has passed: the photos are removed and the event itself stays. Separate from status, which is the moderation state.
+ * UPCOMING until galleryOpensAt: people can join, nobody can add photos, and the date and gallery length can still change. OPEN while photos can be added and downloaded; only downloaded once deactivatedAt is set. CLOSED once galleryClosesAt has passed: the photos are removed and the event itself stays. Separate from status, which is the moderation state.
  */
 export type GalleryState = 'UPCOMING' | 'OPEN' | 'CLOSED';
 
@@ -377,7 +377,7 @@ export type EventDetailResponseDto = {
      */
     galleryClosesAtOnceRestored: string | null;
     /**
-     * When an organizer closed the event early; null otherwise.
+     * When an organizer ended the event early; null otherwise. Its photos can stay until galleryClosesAt.
      */
     deactivatedAt: string | null;
     /**

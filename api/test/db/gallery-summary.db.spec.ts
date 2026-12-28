@@ -20,6 +20,7 @@ import {
 import { AbilityFactory } from "src/casl/ability.factory";
 import { EventsService } from "src/events/events.service";
 import { MemberlessEventPurgeService } from "src/moderation/evidence/memberless-event-purge.service";
+import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
 import { GalleryCloseService } from "src/photos/gallery-close.service";
 import { EventPlanService } from "src/plans/event-plan.service";
@@ -65,7 +66,8 @@ describeDbSuite("gallery summary")("the summary of a gallery against Postgres", 
     purge as never,
     {} as never,
     {} as never,
-    {} as never,
+    new PhotoVisibilityService(db as never),
+    { kick: jest.fn() } as never,
     { kick: jest.fn() } as never,
     quietLogger() as never,
   );
@@ -199,11 +201,14 @@ describeDbSuite("gallery summary")("the summary of a gallery against Postgres", 
       galleryClosesAt: new Date(Date.now() + 48 * HOUR_MS),
     });
     for (const eventId of [open, upcoming]) await events.deactivate(eventId, hostId);
-    const { deactivatedAt } = await db.event.findUniqueOrThrow({ where: { id: open } });
+    const { galleryClosesAt } = await db.event.findUniqueOrThrow({ where: { id: open } });
 
+    // The photos of the open one stay until the end of the next day.
     await closeDueGalleries();
+    expect(await summaryOf(open)).toBeNull();
+    await closeDueGalleries(galleryClosesAt!);
 
-    expect(await summaryOf(open)).toMatchObject({ deactivated: true, closedAt: deactivatedAt });
+    expect(await summaryOf(open)).toMatchObject({ deactivated: true, photos: 3, closedAt: galleryClosesAt });
     expect(await summaryOf(upcoming)).toMatchObject({ deactivated: true, openedAt: null });
   });
 
@@ -257,6 +262,8 @@ describeDbSuite("gallery summary")("the summary of a gallery against Postgres", 
     it("is saved for an event deactivated and deleted before the job ran", async () => {
       const eventId = await openGallery();
       await events.deactivate(eventId, hostId);
+      // The day its photos stayed is over.
+      await db.event.update({ where: { id: eventId }, data: { galleryClosesAt: new Date(Date.now() - 1000) } });
 
       expect(await leftBy(() => events.delete(eventId, hostId))).toMatchObject({
         deactivated: true,

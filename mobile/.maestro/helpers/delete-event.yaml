@@ -1,11 +1,34 @@
-# From an event you host: cut it if it is still open, then delete it, and land on
-# Home. Only a closed event can be deleted. Not discovered as a standalone test.
+# From an event you host: end it if it is still open, then delete it, and land on
+# Home. Only a closed event can be deleted, and one that is ended with photos keeps
+# them until the next day, so its photos are deleted first.
+# Not discovered as a standalone test.
 appId: ${APP_ID}
 ---
 - extendedWaitUntil:
     visible:
       id: "event-menu-button"
     timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: "gallery-photo"
+    timeout: 10000
+    optional: true
+- runFlow:
+    when:
+      visible:
+        id: "gallery-photo"
+    commands:
+      - tapOn: "Select"
+      - tapOn: "All"
+      - tapOn: "Delete [0-9]+"
+      - extendedWaitUntil:
+          visible: "Delete (it|them)"
+          timeout: 10000
+      - tapOn: "Delete (it|them)"
+      - extendedWaitUntil:
+          notVisible:
+            id: "gallery-photo"
+          timeout: 30000
 - tapOn:
     id: "event-menu-button"
 - extendedWaitUntil:
@@ -22,6 +45,10 @@ appId: ${APP_ID}
       - extendedWaitUntil:
           visible:
             id: "end-early-confirm"
+          timeout: 30000
+      # The photos are gone on the server too.
+      - extendedWaitUntil:
+          notVisible: ".*photos stay until.*"
           timeout: 30000
       - tapOn:
           id: "end-early-confirm"

@@ -22,6 +22,8 @@ const YEAR = 365 * 86_400_000;
 const LOGIN = "login-smoke";
 const ADA = "ada@example.com";
 const GUEST = "ben@example.com";
+/** Not a flow for the phones: what the two-people flow does after a step failed halfway Ben's sign-in. */
+const CLEAN_UP = "clean-up";
 
 /** A plain login page and photo picker, with the words the flows look for on an iPhone. */
 const pageScript = (signedInAs: string, onePageLogin: boolean) => {
@@ -61,6 +63,12 @@ const pageScript = (signedInAs: string, onePageLogin: boolean) => {
     signedIn: signedInAs !== "",
     email: signedInAs || undefined,
     logIn: async () => {
+      // As Auth0's page, it knows who signed in here before and only asks for a yes.
+      const known = await fetch("/smoke/browser").then((answer) => answer.text());
+      if (known) {
+        await show("<button>Accept</button>");
+        return session(known);
+      }
       const email = '<input placeholder="Email address">';
       const password = '<input placeholder="Password">';
       const next = "<button>Continue</button>";
@@ -120,9 +128,9 @@ const pageScript = (signedInAs: string, onePageLogin: boolean) => {
 };
 
 /** The made-up API, with what the flows write: it remembers the profiles, the events, who is in them and the photos. */
-const smokeApi = (signedInAs: string) => {
+const smokeApi = (hasProfile: boolean) => {
   const accounts = new Map([
-    [ADA, signedInAs ? person() : newPerson()],
+    [ADA, hasProfile ? person() : newPerson()],
     [GUEST, { ...newPerson(), id: "user-2" }],
   ]);
   const data = { ...world(), events: [], people: [], photos: [] } as ReturnType<typeof world>;
@@ -197,9 +205,11 @@ const smokeApi = (signedInAs: string) => {
       }
       case "POST events/:id/deactivate": {
         const now = new Date().toISOString();
-        return {
-          data: Object.assign(event ?? {}, { galleryState: "CLOSED", galleryClosesAt: now, deactivatedAt: now }),
-        };
+        // As the API: with photos to save the gallery stays for a last day.
+        const closes = event?.photoCount
+          ? { galleryClosesAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() }
+          : { galleryState: "CLOSED" as const, galleryClosesAt: now };
+        return { data: Object.assign(event ?? {}, { ...closes, deactivatedAt: now }) };
       }
       case "DELETE events/:id":
         data.events = data.events.filter((item) => item.id !== id);
@@ -207,6 +217,9 @@ const smokeApi = (signedInAs: string) => {
         return { data: null };
     }
     if (method === "DELETE" && kind === "photos") {
+      const of = data.photos.find((photo) => photo.id === id)?.eventId;
+      const its = data.events.find((item) => item.id === of);
+      if (its) its.photoCount -= 1;
       data.photos = data.photos.filter((photo) => photo.id !== id);
       return { data: null };
     }
@@ -255,9 +268,11 @@ const smokeApi = (signedInAs: string) => {
 };
 
 /** The build and its made-up API, at a free port. */
-const serve = async (startsSignedIn: boolean, onePageLogin: boolean, missing: Set<string>) => {
-  let signedInAs = startsSignedIn ? ADA : "";
-  const { answerTo, left } = smokeApi(signedInAs);
+const serve = async (name: string, onePageLogin: boolean, missing: Set<string>) => {
+  let signedInAs = name === LOGIN || name === CLEAN_UP ? "" : ADA;
+  // Who the browser of the login page remembers, until somebody signs out.
+  let inBrowser = name === CLEAN_UP ? GUEST : signedInAs;
+  const { answerTo, left } = smokeApi(name !== LOGIN);
   let clipboard = "";
   const server = createServer(async (request, response) => {
     const { pathname, searchParams } = new URL(request.url ?? "/", "http://127.0.0.1");
@@ -269,8 +284,10 @@ const serve = async (startsSignedIn: boolean, onePageLogin: boolean, missing: Se
 
     if (pathname === "/smoke/session") {
       signedInAs = text;
+      inBrowser = text;
       return send("", "text/plain");
     }
+    if (pathname === "/smoke/browser") return send(inBrowser, "text/plain");
     if (pathname === "/smoke/clipboard") {
       if (request.method === "PUT") clipboard = text;
       return send(clipboard, "text/plain");
@@ -316,12 +333,21 @@ const copyFlows = (to: string, origin: string) => {
     const flow = readFileSync(target, "utf8").replace(/^appId: .*$/m, `url: ${origin}`);
     writeFileSync(target, flow.replace(/^( +)id: .*\n(?=\1text: )/gm, ""));
   }
+  const cleanUp = `url: ${origin}
+---
+- runFlow: ../helpers/return-to-first-account.yaml
+- launchApp: { clearState: false }
+- extendedWaitUntil: { visible: { id: "events-profile-button" }, timeout: 30000 }
+- tapOn: { id: "events-profile-button" }
+- extendedWaitUntil: { visible: "Ada Lovelace", timeout: 30000 }
+`;
+  writeFileSync(path.join(to, `flows/${CLEAN_UP}.yaml`), cleanUp);
 };
 
 /** One flow in its own Chrome. Every flow but the login one starts signed in, as it does on the phone. */
 const runFlow = async (name: string, out: string, onePageLogin: boolean) => {
   const missing = new Set<string>();
-  const { origin, left, stop } = await serve(name !== LOGIN, onePageLogin, missing);
+  const { origin, left, stop } = await serve(name, onePageLogin, missing);
   copyFlows(path.join(out, ".maestro"), origin);
   const args = ["test", "--headless", "--screen-size", "390x844", "--test-output-dir", out, "--debug-output", out];
   const values = [`E2E_EMAIL=${ADA}`, "E2E_PASSWORD=preview", `E2E_GUEST_EMAIL=${GUEST}`, "E2E_GUEST_PASSWORD=preview"];
@@ -357,7 +383,8 @@ export const smoke = async (only?: string) => {
   rmSync(out, { recursive: true, force: true });
   const all = readdirSync(path.join(MOBILE, ".maestro/flows"))
     .map((file) => path.parse(file).name)
-    .filter((name) => name !== PHONE_ONLY);
+    .filter((name) => name !== PHONE_ONLY)
+    .concat(CLEAN_UP);
   const flows = all.filter((name) => !only || name === only);
   if (flows.length === 0) throw new Error(`No flow is named ${only}. There are: ${all.join(", ")}`);
   const runs = flows.map((name) => ({ name, folder: name, onePageLogin: false }));

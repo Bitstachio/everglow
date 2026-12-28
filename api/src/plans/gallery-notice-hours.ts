@@ -5,31 +5,50 @@ import { Prisma } from "generated/prisma/client";
  * When the pushes about a gallery's schedule (GALLERY_OPENED, GALLERY_CLOSING)
  * may go out, as hours on the clock of the person who gets them: from 09:00
  * until 21:00. Which day they are about is the event's calendar
- * (docs/notifications.md §3, "When the gallery pushes go out").
+ * (docs/notifications.md §3, "When the gallery pushes go out"). Report pushes
+ * keep to the same hours, unless a report is severe.
  */
 export const GALLERY_NOTICE_FROM_HOUR = 9;
 export const GALLERY_NOTICE_UNTIL_HOUR = 21;
+
+const morningOf = (time: DateTime): DateTime => time.startOf("day").set({ hour: GALLERY_NOTICE_FROM_HOUR });
+
+/** The next 09:00 in `timezone` when `now` is outside the notice hours there, or null when it is within them. */
+export const nextNoticeMorning = (timezone: string, now: Date): Date | null => {
+  const local = DateTime.fromJSDate(now, { zone: timezone });
+  if (local.hour < GALLERY_NOTICE_FROM_HOUR) return morningOf(local).toJSDate();
+  return local.hour < GALLERY_NOTICE_UNTIL_HOUR ? null : morningOf(local.plus({ days: 1 })).toJSDate();
+};
+
+/**
+ * Until when a push about a gallery has to wait for someone in `timezone`, or
+ * null when it may go out at `now`. Outside the notice hours it waits for
+ * their next morning, unless the gallery will have closed by then: late in the
+ * evening is better than never, but never between midnight and 09:00.
+ */
+export const galleryNoticeWaitsUntil = (
+  { timezone, galleryClosesAt }: { timezone: string; galleryClosesAt: Date | null },
+  now: Date,
+): Date | null => {
+  const morning = nextNoticeMorning(timezone, now);
+  if (!morning || !galleryClosesAt || galleryClosesAt > morning) return morning;
+  const isEvening = DateTime.fromJSDate(now, { zone: timezone }).hour >= GALLERY_NOTICE_UNTIL_HOUR;
+  return isEvening ? null : morning;
+};
 
 /**
  * Whether a push about the event day that began at `dayStart` may go out at
  * `now` to someone in `timezone`: from their first 09:00 in that day on. An
  * evening in which the event's day has only just begun further east is too
- * early. Outside the notice hours it waits for their next morning, unless the
- * gallery will have closed by then: late in the evening is better than never,
- * but never between midnight and 09:00.
+ * early. Outside the notice hours it waits (galleryNoticeWaitsUntil).
  */
 export const isGalleryNoticeTime = (
   { timezone, dayStart, galleryClosesAt }: { timezone: string; dayStart: Date; galleryClosesAt: Date | null },
   now: Date,
 ): boolean => {
-  const local = DateTime.fromJSDate(now, { zone: timezone });
-  const morningOf = (time: DateTime) => time.startOf("day").set({ hour: GALLERY_NOTICE_FROM_HOUR });
-
   const start = DateTime.fromJSDate(dayStart, { zone: timezone });
   const firstMorning = start <= morningOf(start) ? morningOf(start) : morningOf(start.plus({ days: 1 }));
-  if (local < firstMorning || local.hour < GALLERY_NOTICE_FROM_HOUR) return false;
-  if (local.hour < GALLERY_NOTICE_UNTIL_HOUR) return true;
-  return galleryClosesAt !== null && galleryClosesAt.getTime() <= morningOf(local.plus({ days: 1 })).toMillis();
+  return now >= firstMorning.toJSDate() && galleryNoticeWaitsUntil({ timezone, galleryClosesAt }, now) === null;
 };
 
 /** What `membersToNotify` reads: each member, with the time zone of the phone they last used. */

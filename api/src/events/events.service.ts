@@ -7,11 +7,12 @@ import { EventPlanService, galleryNotClosed } from "src/plans/event-plan.service
 import {
   calendarDateOf,
   canonicalizeIanaTimeZone,
+  galleryClosesAtOnceEnded,
   gallerySchedule,
   parseCalendarDate,
 } from "src/plans/gallery-schedule";
 import { countRefusal } from "src/plans/limit-refusals";
-import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
+import { GALLERY_STATES, galleryStateOf, isEventOver } from "src/plans/plans.constants";
 import { PinoLogger } from "nestjs-pino";
 import { AbilityFactory } from "src/casl/ability.factory";
 import { authorize } from "src/casl/authorize";
@@ -23,6 +24,7 @@ import { hasControlCharacters } from "src/common/validation/is-readable-text.dec
 import { ImageUploadService } from "src/images/image-upload.service";
 import { lockEventReports } from "src/moderation/report-closure";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
+import { GalleryClosingReminderService } from "src/photos/gallery-closing-reminder.service";
 import { saveGallerySummary } from "src/photos/gallery-summary";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { isForeignKeyViolation, isRecordNotFound, isUniqueConstraintViolation } from "src/prisma/prisma.errors";
@@ -81,6 +83,7 @@ export class EventsService {
     private readonly eventPlanService: EventPlanService,
     private readonly photoVisibilityService: PhotoVisibilityService,
     private readonly galleryOpenNotify: GalleryOpenNotifyService,
+    private readonly closingReminders: GalleryClosingReminderService,
     private readonly logger: PinoLogger,
   ) {
     this.logger.setContext(this.constructor.name);
@@ -396,7 +399,7 @@ export class EventsService {
 
     const state = ((): InvitePreviewState => {
       if (membership) return INVITE_PREVIEW_STATES.ALREADY_A_MEMBER;
-      if (galleryStateOf(event) === GALLERY_STATES.CLOSED) return INVITE_PREVIEW_STATES.EVENT_GALLERY_CLOSED;
+      if (isEventOver(event)) return INVITE_PREVIEW_STATES.EVENT_GALLERY_CLOSED;
       if (ban) return INVITE_PREVIEW_STATES.REMOVED_FROM_EVENT;
       if (event.suspendedAt) return INVITE_PREVIEW_STATES.EVENT_SUSPENDED;
       if (event.underReviewAt) return INVITE_PREVIEW_STATES.EVENT_UNDER_REVIEW;
@@ -467,16 +470,20 @@ export class EventsService {
     const schedule = await this.rescheduleFor(event, dto, now);
     const reschedules = Object.keys(schedule).length > 0;
 
-    const updated = await this.prisma.event
-      .update({
-        // Still upcoming when the new schedule is written: it must not reopen
-        // an event another organizer deactivated since it was read.
-        where: { id: eventId, ...(reschedules && { AND: [{ galleryOpensAt: { gt: now } }, galleryNotClosed(now)] }) },
-        data: {
-          ...(dto.title !== undefined && { title: dto.title }),
-          ...(dto.description !== undefined && { description: dto.description }),
-          ...schedule,
-        },
+    const updated = await this.prisma
+      .$transaction(async (tx) => {
+        const saved = await tx.event.update({
+          // Still upcoming when the new schedule is written: it must not reopen
+          // an event another organizer deactivated since it was read.
+          where: { id: eventId, ...(reschedules && { AND: [{ galleryOpensAt: { gt: now } }, galleryNotClosed(now)] }) },
+          data: {
+            ...(dto.title !== undefined && { title: dto.title }),
+            ...(dto.description !== undefined && { description: dto.description }),
+            ...schedule,
+          },
+        });
+        if (reschedules && saved.galleryOpensAt <= now) await this.galleryOpenNotify.leaveOut(tx, eventId, callerId);
+        return saved;
       })
       .catch(async (error: unknown) => {
         if (reschedules && isRecordNotFound(error) && (await this.eventExists(eventId))) {
@@ -553,35 +560,50 @@ export class EventsService {
   }
 
   /**
-   * Closes the event's gallery now, for an organizer who is done early or
-   * needs the place for a new event (docs/event-quotas.md). From this moment
-   * it is closed like any other: no uploads, joins or invite links, its photos
-   * hidden, and it no longer counts as active. The close job removes the
-   * photos within the hour, keeping those with open reports. It can't be
-   * undone.
+   * Ends the event now, for an organizer who is done early or needs the place
+   * for a new event (docs/event-quotas.md). From this moment no uploads, joins
+   * or invite links, and it no longer counts as active. Its photos stay until
+   * the end of the next day, so people can save them, and the others in it are
+   * told. With nothing to save the gallery closes at once: a photoCount
+   * of 0, not open yet, or suspended. It can't be undone.
    *
-   * Deactivating an event that has already closed changes nothing, so a
-   * retried request succeeds and a gallery that closed on schedule is never
-   * recorded as deactivated.
+   * Deactivating an event that was ended or has closed changes nothing, so a
+   * retried request succeeds, never gives the photos longer, and a gallery
+   * that closed on schedule is never recorded as deactivated.
    */
   async deactivate(eventId: string, callerId: string): Promise<Event> {
     // Allowed for a suspended event: closing it changes nothing anyone sees,
     // and frees the host's place (docs/moderation.md §8).
-    await this.getUpdatable(eventId, callerId, { readOnly: true });
+    const event = await this.getUpdatable(eventId, callerId, { readOnly: true });
 
     const now = new Date();
+    const savesPhotos =
+      !event.suspendedAt &&
+      galleryStateOf(event, now) === GALLERY_STATES.OPEN &&
+      (await this.photosSeenByOrganizer(event, callerId)) > 0;
+    const galleryClosesAt = savesPhotos ? galleryClosesAtOnceEnded(event, now) : now;
     // Conditional, so of two organizers deactivating at once one is recorded.
     const { count } = await this.prisma.event.updateMany({
-      where: { id: eventId, ...galleryNotClosed(now) },
-      data: { galleryClosesAt: now, deactivatedAt: now, deactivatedById: callerId },
+      where: { id: eventId, deactivatedAt: null, ...galleryNotClosed(now) },
+      data: { galleryClosesAt, deactivatedAt: now, deactivatedById: callerId },
     });
     if (count > 0) {
       this.logger.info({ event: "event.deactivated", eventId, callerId, audit: true }, "Event deactivated");
+      if (savesPhotos) this.closingReminders.kick(eventId);
     }
 
     return this.prisma.event
       .findUniqueOrThrow({ where: { id: eventId } })
       .catch((error: unknown) => this.rethrowEventGone(error, eventId));
+  }
+
+  /** The event's `photoCount` as its organizer gets it, so ending an event does what the app said it would. */
+  private async photosSeenByOrganizer(event: Event, organizerId: string): Promise<number> {
+    const counts = await this.photoVisibilityService.countVisibleTo(organizerId, [
+      // How many people are in it only matters for what a member sees.
+      { ...event, eventAccesses: [{ accessLevel: AccessLevel.ORGANIZER }], _count: { eventAccesses: 0 } },
+    ]);
+    return counts.get(event.id) ?? 0;
   }
 
   async regenerateInvitationUrl(eventId: string, callerId: string): Promise<Event> {
@@ -657,7 +679,7 @@ export class EventsService {
   ): Promise<Map<string, EventInvite[]>> {
     const eventIds = events
       .filter((event) => accessLevels.get(event.id) === AccessLevel.ORGANIZER)
-      .filter((event) => galleryStateOf(event) !== GALLERY_STATES.CLOSED)
+      .filter((event) => !isEventOver(event))
       .map((event) => event.id);
     const invites = new Map<string, EventInvite[]>();
     if (eventIds.length === 0) return invites;

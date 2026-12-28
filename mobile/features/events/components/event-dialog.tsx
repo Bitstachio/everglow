@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { DialogCard } from "@/components/ui/dialog-card";
 import type { EventSheet, MemberRole } from "../lib/event-page";
 import { formatEventDay } from "../lib/event-clock";
-import { closedOn, saysPhotosAreRemoved } from "../lib/invite-status";
+import { closedOn, hasEnded, saysPhotosAreRemoved } from "../lib/invite-status";
 import type { EventResponseDto } from "../types";
 import { formatEventStorage, formatStorageBytes } from "../utils";
 import { DeleteEventDialog } from "./delete-event-dialog";
@@ -59,6 +59,7 @@ export const EventDialog = ({
   onClosed,
 }: EventDialogProps) => {
   const { t } = useTranslation(["event", "common"]);
+  const ended = hasEnded(event);
   const dismissible = !((sheet === "leave" && leave.isLeaving) || (sheet === "deleteEvent" && deleteEvent.isDeleting));
   const accessibilityLabel =
     sheet === "closedSending"
@@ -97,7 +98,7 @@ export const EventDialog = ({
           {...menu}
           role={role}
           canOpenSettings={role === "organizer" && event.status !== "SUSPENDED"}
-          canCut={role === "organizer" && event.galleryState !== "CLOSED"}
+          canCut={role === "organizer" && event.galleryState !== "CLOSED" && !ended}
           onOpenPeopleList={onOpenPeople}
         />
       </BottomSheet>
@@ -108,15 +109,20 @@ export const EventDialog = ({
     <BottomSheet key="event-dialog" {...sheetProps} kind="confirm">
       {sheet === "closedSending" && closedSending ? (
         <DialogCard
-          edge={t("closedSending.edge", {
-            when: formatEventDay(event, event.galleryState === "CLOSED" ? closedOn(event) : closedSending.at),
-          })}
+          edge={
+            ended
+              ? t("closedSending.edgeEnded")
+              : t("closedSending.edge", {
+                  when: formatEventDay(event, event.galleryState === "CLOSED" ? closedOn(event) : closedSending.at),
+                })
+          }
           title={t("closedSending.title", { count: closedSending.count })}
           body={[
             closedSending.landed > 0
-              ? t("closedSending.body", { count: closedSending.count })
-              : t("closedSending.bodyNone", { count: closedSending.count }),
-            saysPhotosAreRemoved(event) ? t("closed.photosRemoved") : null,
+              ? t(ended ? "closedSending.bodyEnded" : "closedSending.body", { count: closedSending.count })
+              : t(ended ? "closedSending.bodyNoneEnded" : "closedSending.bodyNone", { count: closedSending.count }),
+            // One that was ended still has its photos, and its page says until when.
+            !ended && saysPhotosAreRemoved(event) ? t("closed.photosRemoved") : null,
           ]
             .filter(Boolean)
             .join(" ")}

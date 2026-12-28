@@ -31,7 +31,7 @@ export class PublicInviteResponseDto {
   @ApiProperty({
     enum: GALLERY_STATES,
     enumName: "GalleryState",
-    description: "CLOSED means nobody can join any more.",
+    description: "CLOSED means nobody can join any more: its gallery closed, or an organizer ended the event.",
   })
   galleryState: GalleryState;
 }

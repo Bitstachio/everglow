@@ -1,5 +1,6 @@
 import type { PhotoPreview } from "@/components/ui/retrying-photo";
 import type { EventResponseDto, PhotoResponseDto } from "../types";
+import { closedOn } from "./invite-status";
 import { photoPreview } from "./photo-preview";
 
 /**
@@ -31,10 +32,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const time = (iso: string | null): number => (iso ? new Date(iso).getTime() : NaN);
 
-/** When a closed roll's photos were removed: cut short, or the window's end. */
-const closedAt = (event: EventResponseDto): number =>
-  time(event.deactivatedAt) || time(event.galleryClosesAt) || time(event.updatedAt);
-
 export const groupEvents = (events: EventResponseDto[]): GroupedEvents => {
   const live = events.filter((event) => event.galleryState === "OPEN");
   const upcoming = events.filter((event) => event.galleryState === "UPCOMING");
@@ -43,7 +40,7 @@ export const groupEvents = (events: EventResponseDto[]): GroupedEvents => {
   // Soonest to close first; a roll that never closes sits after the dated ones.
   live.sort((a, b) => (time(a.galleryClosesAt) || Infinity) - (time(b.galleryClosesAt) || Infinity));
   upcoming.sort((a, b) => time(a.galleryOpensAt) - time(b.galleryOpensAt));
-  closed.sort((a, b) => closedAt(b) - closedAt(a));
+  closed.sort((a, b) => time(closedOn(b)) - time(closedOn(a)));
 
   return { live, upcoming, closed };
 };
@@ -61,9 +58,7 @@ export type EventTime =
 
 export const eventTime = (event: EventResponseDto, now: Date = new Date()): EventTime => {
   if (event.galleryState === "UPCOMING") return { kind: "opensOn", day: event.date };
-  if (event.galleryState === "CLOSED") {
-    return { kind: "closedOn", iso: event.deactivatedAt ?? event.galleryClosesAt ?? event.updatedAt };
-  }
+  if (event.galleryState === "CLOSED") return { kind: "closedOn", iso: closedOn(event) };
 
   // OPEN
   if (!event.galleryClosesAt) return { kind: "open" };
