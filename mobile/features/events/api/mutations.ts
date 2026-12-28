@@ -172,8 +172,11 @@ export const useDeactivateEventMutation = () => {
       const { data } = await eventsControllerDeactivate({ path: { eventId }, throwOnError: true });
       return unwrapEnvelope(data);
     },
-    onSuccess: async (_data, eventId) => {
-      await invalidateEventCaches(queryClient, eventId);
+    // The event says that it ended at once; its photos, people and reports load again behind it.
+    onSuccess: async (event, eventId) => {
+      await showSaved<EventResponseDto>(queryClient, eventsKeys.detail(eventId), () => event);
+      setListedEvent(queryClient, eventId, event);
+      void invalidateEventCaches(queryClient, eventId);
     },
     // It may have ended without the answer.
     onError: (error, eventId) => {

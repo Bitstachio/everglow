@@ -145,6 +145,18 @@ test("cuts through the deactivate call, refreshes the roll and goes back to it",
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
+test("goes back once the API said yes, without waiting for the event to load again", async () => {
+  await renderScreen();
+  await screen.findByRole("button", { name: "End now" });
+  mockFindOne.mockReturnValue(new Promise(() => {}));
+  mockDeactivate.mockResolvedValue({ data: { data: openEvent({ deactivatedAt: "2026-07-03T15:00:00.000Z" }) } });
+  await userEvent.setup().press(screen.getByRole("button", { name: "End now" }));
+
+  await waitFor(() => expect(mockBack).toHaveBeenCalled());
+  await act(async () => {});
+  expect(mockBack).toHaveBeenCalledTimes(1);
+});
+
 test("while the cut is on its way it can't be dismissed", async () => {
   await renderScreen();
   const pending = deferred<unknown>();

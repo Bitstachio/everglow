@@ -6,6 +6,7 @@ import type { EventParticipantResponseDto, EventResponseDto } from "../types";
 import { eventsKeys } from "./keys";
 import {
   useCreateEventMutation,
+  useDeactivateEventMutation,
   useDeleteEventMutation,
   useLeaveEventMutation,
   useRegenerateInviteMutation,
@@ -35,6 +36,7 @@ jest.mock("@/lib/api/generated", () => ({
   eventsControllerRemoveParticipant: () => mockRemoveParticipant(),
   eventsControllerCreate: () => answer(mockSaved),
   eventsControllerRegenerateInvite: () => answer(mockSaved),
+  eventsControllerDeactivate: () => answer(mockEnded),
   eventsControllerRemove: () => Promise.resolve({}),
   eventsControllerLeave: () => Promise.resolve({}),
   eventsControllerRemoveCover: () => Promise.resolve({}),
@@ -50,6 +52,7 @@ const never = () => new Promise(() => {});
 
 const event = buildEvent({ title: "Old name" });
 const mockSaved = event;
+const mockEnded = { ...event, deactivatedAt: "2026-10-01T10:00:00.000Z" };
 const other = buildEvent({ id: "event-2", title: "Other" });
 const me = buildParticipant();
 const grace = buildParticipant({ userId: "user-2", name: "Grace", accessLevel: "PARTICIPANT" });
@@ -150,6 +153,7 @@ test("someone removed is gone at once", async () => {
 
 test.each<[string, () => { mutateAsync: (input: never) => Promise<unknown> }, unknown]>([
   ["creating an event", useCreateEventMutation, {}],
+  ["ending it now", useDeactivateEventMutation, "event-1"],
   ["deleting it", useDeleteEventMutation, "event-1"],
   ["leaving it", useLeaveEventMutation, { eventId: "event-1", photos: "KEEP" }],
   ["changing its cover", () => useSetEventCoverMutation("event-1"), {}],
@@ -173,4 +177,13 @@ test.each<[string, () => { mutateAsync: (input: never) => Promise<unknown> }, un
   await save(input as never);
 
   expect(home()).toEqual(["Other"]);
+});
+
+test("an event ended now says so at once, on its page and on Home", async () => {
+  const { client, save } = await renderSave(useDeactivateEventMutation);
+
+  await save("event-1");
+
+  expect(client.getQueryData(eventsKeys.detail("event-1"))).toEqual(mockEnded);
+  expect(client.getQueryData(eventsKeys.list("user-1"))).toEqual([mockEnded, other]);
 });
