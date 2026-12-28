@@ -13,6 +13,7 @@ import {
   thumbnailCacheKey,
 } from "../lib/photo-preview";
 import { photosGone } from "../lib/event-page";
+import { clockSays } from "../lib/events";
 import type { EventResponseDto, PhotoResponseDto } from "../types";
 import type { Gallery } from "./gallery";
 import { eventsKeys } from "./keys";
@@ -62,6 +63,8 @@ export const watchCachedPhotos = (queryClient: QueryClient) => {
   const record = readRecord();
   /** Events whose pictures are about to go. */
   const gone = new Set<string>();
+  /** When the API last called an event open: this phone's clock may be ahead (`clockSays`). */
+  const openAt = new Map<string, number>();
   let writeTimer: ReturnType<typeof setTimeout> | undefined;
   let cleanUpTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -116,6 +119,7 @@ export const watchCachedPhotos = (queryClient: QueryClient) => {
   const eventAnswered = (event: EventResponseDto) => {
     if (photosGone(event)) return photosOver(event.id);
     gone.delete(event.id);
+    openAt.set(event.id, Date.now());
     const known = (record[event.id] ??= { closesAt: null, photos: [] });
     if (known.closesAt === event.galleryClosesAt) return;
     known.closesAt = event.galleryClosesAt;
@@ -162,10 +166,11 @@ export const watchCachedPhotos = (queryClient: QueryClient) => {
       });
   });
 
-  // Offline there is no answer to go by, only the clock: once the app has opened, and on coming back to it.
+  // Offline there is no answer to go by, only the clock, as on the event's page: once the app has opened, and on coming back to it.
   const lookAtClock = () => {
     for (const [eventId, { closesAt }] of Object.entries(record))
-      if (closesAt !== null && Date.parse(closesAt) <= Date.now()) photosOver(eventId);
+      if (clockSays({ galleryState: "OPEN", galleryClosesAt: closesAt }, openAt.get(eventId) ?? 0) === "closed")
+        photosOver(eventId);
   };
   const opened = setTimeout(lookAtClock, CLEAN_UP_DELAY_MS);
   const subscription = AppState.addEventListener("change", (state) => {

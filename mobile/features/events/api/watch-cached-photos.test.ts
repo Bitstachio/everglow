@@ -2,6 +2,7 @@
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import type * as AccountCleared from "@/lib/account-cleared";
 import { createApiError } from "@/lib/api/errors";
+import { OPEN_ANSWER_MS } from "../lib/events";
 import { buildEvent, buildPhoto } from "../testing/fixtures";
 import type { EventResponseDto, PhotoResponseDto } from "../types";
 import type { Gallery } from "./gallery";
@@ -320,6 +321,34 @@ test("the same when the app starts, with an answer that takes a while", async ()
 
   expect(picturesOf("lake")).toHaveLength(9);
   expect(picturesOf("party")).toEqual([]);
+});
+
+describe("on a phone whose clock is ahead, once it is past the closing time", () => {
+  const AHEAD = Date.parse("2026-10-20T16:00:00.000Z");
+
+  test("an answer that the event is open, before the look at the clock, keeps its pictures", async () => {
+    closeApp();
+    jest.setSystemTime(AHEAD);
+    openApp();
+    await jest.advanceTimersByTimeAsync(1000);
+    await events(open("lake"), open("party"));
+    await settle();
+    expect(pictures()).toHaveLength(20);
+  });
+
+  test("coming back soon after such an answer keeps them, and long after it doesn't", async () => {
+    jest.setSystemTime(AHEAD);
+    await events(open("lake"), open("party"));
+    await jest.advanceTimersByTimeAsync(20_000);
+    mockAppStateChanged("active");
+    await settle();
+    expect(pictures()).toHaveLength(20);
+
+    await jest.advanceTimersByTimeAsync(OPEN_ANSWER_MS);
+    mockAppStateChanged("active");
+    await settle();
+    expect(picturesOf("lake")).toEqual([]);
+  });
 });
 
 test("a suspended event that is restored in time keeps its pictures", async () => {

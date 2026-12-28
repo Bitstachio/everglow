@@ -318,7 +318,9 @@ them. Covers, profile pictures and other events' pictures stay.
   and when the app starts with nobody signed in (`clearImageCaches`).
 - **Without an answer**, the phone's clock says when an event is past its closing
   time: a few seconds after the app starts, and when someone comes back to it.
-  An answer that the event is still open stops a deletion that hasn't run yet.
+  It is the rule of the event's page (`clockSays`): a phone's clock may be ahead,
+  so an answer from after that time that the event is still open counts for five
+  minutes. Such an answer also stops a deletion that hasn't run yet.
 - **Its page doesn't bring them back.** The photo list leaves the app's memory,
   and the page takes "closed" over from Home's list. The page also asks once
   more, because the list may be the older answer.
