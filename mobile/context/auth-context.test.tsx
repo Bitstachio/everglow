@@ -44,9 +44,7 @@ const mockReadSnapshot = jest.fn();
 const mockSaveSnapshot = jest.fn();
 const mockRemoveSnapshot = jest.fn();
 const mockClearImages = jest.fn();
-const mockRemoveCachedPhotosFile = jest.fn();
 const mockClearLocalCredentials = jest.fn(async () => undefined);
-jest.mock("@/lib/cached-photos-file", () => ({ removeCachedPhotosFile: () => mockRemoveCachedPhotosFile() }));
 jest.mock("@/lib/session-cache", () => ({
   readSessionSnapshot: (options: unknown) => mockReadSnapshot(options),
   saveSessionSnapshot: (snapshot: unknown) => mockSaveSnapshot(snapshot),
@@ -62,6 +60,8 @@ jest.mock("@/lib/auth0", () => ({
   loginWithUniversalLogin: () => mockLogin(),
   logoutFromAuth0: () => mockLogoutFromAuth0(),
 }));
+const mockRemoveCachedPhotosFile = jest.fn();
+jest.mock("@/lib/cached-photos-file", () => ({ removeCachedPhotosFile: () => mockRemoveCachedPhotosFile() }));
 
 const initialMetrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -472,15 +472,6 @@ describe("opening the app from the saved session", () => {
   });
 });
 
-test("with nobody signed in, a session left on the phone is deleted at launch", async () => {
-  mockHasValidSession.mockResolvedValue(false);
-  await renderProvider();
-  await screen.findByText("App");
-
-  expect(mockRemoveSnapshot).toHaveBeenCalled();
-  expect(mockGetUserProfile).not.toHaveBeenCalled();
-});
-
 test("with nobody signed in, the record of cached photos is deleted at launch; with someone, it stays", async () => {
   mockGetUserProfile.mockResolvedValue(profile);
   const { unmount } = await renderProvider();
@@ -491,6 +482,15 @@ test("with nobody signed in, the record of cached photos is deleted at launch; w
   mockHasValidSession.mockResolvedValue(false);
   await renderProvider();
   await waitFor(() => expect(mockRemoveCachedPhotosFile).toHaveBeenCalled());
+});
+
+test("with nobody signed in, a session left on the phone is deleted at launch", async () => {
+  mockHasValidSession.mockResolvedValue(false);
+  await renderProvider();
+  await screen.findByText("App");
+
+  expect(mockRemoveSnapshot).toHaveBeenCalled();
+  expect(mockGetUserProfile).not.toHaveBeenCalled();
 });
 
 test("a profile loaded from the API is saved with the rolls for the next launch", async () => {
