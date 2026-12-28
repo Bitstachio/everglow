@@ -7,6 +7,7 @@ describe("OrphanSourceRegistry", () => {
   const sourceFor = (prefix: string): OrphanSource => ({
     prefix,
     kind: "files",
+    policy: "stops-run",
     isOwnedKey: () => true,
     findReferencedKeys: () => Promise.resolve([]),
   });

@@ -48,14 +48,14 @@ describe("AppController (integration)", () => {
     const sources = app
       .get(OrphanSourceRegistry, { strict: false })
       .getAll()
-      .map((source) => [source.prefix, source.kind]);
+      .map((source) => [source.prefix, source.kind, source.policy]);
 
     expect([...sources].sort()).toEqual([
-      ["avatars/", "avatars"],
-      ["derived/photos/", "photos"],
-      ["event-covers/", "covers"],
-      ["evidence/", "evidence"],
-      ["photos/", "photos"],
+      ["avatars/", "avatars", "stops-kind"],
+      ["derived/photos/", "photos", "stops-run"],
+      ["event-covers/", "covers", "stops-kind"],
+      ["evidence/", "evidence", "never-deletes"],
+      ["photos/", "photos", "stops-run"],
     ]);
   });
 
