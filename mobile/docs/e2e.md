@@ -8,16 +8,17 @@ This document covers end-to-end testing for the Everglow mobile app: what we use
 
 **Flows:**
 
-| Flow                            | Tags                | What it checks                                                                                             |
-| ------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `flows/login-smoke.yaml`        | `smoke`, `login`    | Fresh install, Auth0 login, lands on Home                                                                  |
-| `flows/profile.yaml`            | `smoke`, `profile`  | Home avatar opens your lab card (account settings), Back returns Home                                      |
-| `flows/account-subscreens.yaml` | `smoke`, `account`  | Opens Usage, Blocked people, and Delete account from Account settings, then returns Home                   |
-| `flows/join-paste-invalid.yaml` | `smoke`, `join`     | Validates invalid paste input on Join, then opens an invalid `everglowmobile://` invite link (native only) |
-| `flows/event-upload.yaml`       | `smoke`, `event`    | Starts an event, adds a photo from the photo library, sees the photo in the event, then deletes the event  |
-| `flows/sign-out.yaml`           | `smoke`, `sign-out` | Signs out from the profile and lands on Welcome. Runs last                                                 |
+| Name                               | Flow                            | Tags                  | What it checks                                                                                                                 |
+| ---------------------------------- | ------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Sign in                            | `flows/login-smoke.yaml`        | `smoke`, `login`      | Fresh install, Auth0 login, lands on Home                                                                                      |
+| Profile                            | `flows/profile.yaml`            | `smoke`, `profile`    | Home avatar opens your lab card (account settings), Back returns Home                                                          |
+| Account pages                      | `flows/account-subscreens.yaml` | `smoke`, `account`    | Opens Usage, Blocked people, and Delete account from Account settings, then returns Home                                       |
+| Join: wrong links                  | `flows/join-paste-invalid.yaml` | `smoke`, `join`       | Validates invalid paste input on Join, then opens an invalid `everglowmobile://` invite link (native only)                     |
+| Event: create, add a photo, delete | `flows/event-upload.yaml`       | `smoke`, `event`      | Starts an event, adds a photo from the photo library, sees the photo in the event, then deletes the event                      |
+| Two people: invite, join, share    | `flows/two-people.yaml`         | `smoke`, `two-people` | A second account joins an event with its link; both add a photo; the organizer deletes the guest's photo and removes the guest |
+| Sign out                           | `flows/sign-out.yaml`           | `smoke`, `sign-out`   | Signs out from the profile and lands on Welcome. Runs last                                                                     |
 
-`config.yaml` runs them in that order (`executionOrder`), and stops at the first failure. The other flows reuse the session the login flow leaves on the device. The sign-out comes last, because it ends that session. Both phones run the same flows. Don't leave one out by its tag: Maestro ends the order there, and runs any flow listed after it on its own, even when the login fails.
+`config.yaml` runs them in that order (`executionOrder`) by their names, so change a name in both places. It stops at the first failure. The other flows reuse the session the login flow leaves on the device. The sign-out comes last, because it ends that session. Both phones run the same flows. Don't leave one out by its tag: Maestro ends the order there, and runs any flow listed after it on its own, even when the login fails.
 
 ## Layout
 
@@ -65,14 +66,15 @@ pnpm test:e2e:ios
 # Android emulator
 pnpm test:e2e:android
 
-# Smoke suite: login (clears app state, runs helpers/login.yaml), then profile,
-# then event upload. Export Auth0 creds in the shell — nested pnpm `--` breaks
+# Smoke suite: all flows, starting with the login, which clears app state. The guest is
+# the second account of the two-people flow. Export Auth0 creds in the shell — nested pnpm `--` breaks
 # Maestro's argv:
 E2E_EMAIL=user1@everglow.social E2E_PASSWORD='your-test-password' \
+  E2E_GUEST_EMAIL=second-user@example.com E2E_GUEST_PASSWORD='the-other-password' \
   pnpm test:e2e:login:ios
 ```
 
-The event upload flow needs a photo in the phone's library. Add the fixture once per simulator or emulator:
+The two flows with an event need a photo in the phone's library. Add the fixture once per simulator or emulator:
 
 ```sh
 # iOS simulator
@@ -131,6 +133,26 @@ The flow keeps app data (`clearState: false`): it needs a signed-in, onboarded s
 
 **Cleanup.** `helpers/delete-smoke-events.yaml` deletes every event on Home named `Smoke-…`: it opens the event, cuts it if it is still open (only a closed event can be deleted), then deletes it from the event menu. The flow runs it in `onFlowStart`, for events an earlier run left behind, and in `onFlowComplete`, so its own event goes whether the flow passed or failed. If cleanup fails, the flow fails. The E2E account runs on the free plan, which allows a limited number of events at a time, so leftover events would otherwise block the next run. Don't name your own events `Smoke-…` on the E2E account.
 
+## Two people: invite, join, share
+
+`flows/two-people.yaml` uses one phone, so the two test accounts take turns. Ada is `E2E_EMAIL`, Ben is `E2E_GUEST_EMAIL`:
+
+1. Ada starts an event, adds a photo, and copies the invite's link from the phone's share window.
+2. Ben signs in, pastes the link on Join, and joins as someone who can add photos. On Ada's photo he can open the report form, but there is no way to delete the photo. He adds his own.
+3. Ada signs in again, sees Ben's photo, deletes it, and removes Ben from the event.
+
+**Ben never sends a report.** He closes the form without picking a reason. A report on an organizer's own photo goes to Everglow's safety team, not to the organizer, and an event with an open report can't be deleted ([moderation.md §3](../../docs/moderation.md#3-who-handles-a-report)), so each run would leave one behind. `scripts/maestro-ids.test.ts` fails when a flow taps a reason or the send button.
+
+**Ben's name.** His first sign-in on a new database makes his profile as "Ben Smoke" (`helpers/sign-in-guest.yaml`). The flow tells the two people apart by that name, so don't change it in the app.
+
+**Cleanup.** Only Ada can delete the event. When a step fails while Ben is signed in, `helpers/return-to-first-account.yaml` signs him out and Ada in before the event is deleted. The flows after this one also expect Ada.
+
+**Copy on an iPhone.** Inside the iPhone's share window, Maestro 2.10.0 gets wrong positions (seen on iOS 26.5 and 27.3). So the flow taps "Copy" by its place in the window there, and right after that opens Join as Ada to check that the link was copied. When that check fails after a change of the phone model or of iOS, look at the window and correct the place in the flow.
+
+**Pictures.** The results are public, and a picture can't be redacted. When a step of this flow fails, its picture is kept only if it shows an event, its people, Home, a photo or the report form: other pages can show Ben's email or the invite's link. In every flow, a picture of an invite is deleted (`removePrivatePictures` in `scripts/scrub-maestro-results.ts`).
+
+## Rules for flows
+
 The phone tests in CI run one at a time (see [When it runs](./mac-smoke.md#when-it-runs)), so two CI runs never delete each other's event. A local run at the same time as CI still can.
 
 `scripts/maestro-ids.test.ts` runs with the unit tests. It fails when a flow uses an id that is no longer a `testID` in the app, so change the flow in the same pull request.
@@ -139,7 +161,7 @@ Add further test YAML files under `flows/`. Keep reusable subflows in a sibling 
 
 ## Login helper
 
-`helpers/login.yaml` taps `login-submit`, drives Auth0 Universal Login with `E2E_EMAIL` / `E2E_PASSWORD`, and waits for `events-profile-button`. It handles both pages Auth0 can show: the login form on a fresh simulator, and the "Authorize App" consent page (it taps **Accept**) when an earlier login on the same simulator left an Auth0 web session behind. That session lives in the system web view's cookies, which `clearState` and `clearKeychain` do not clear, so a CI retry after a later flow failed lands on the consent page instead of the form. The staging Auth0 API has **Allow Skipping User Consent** enabled, so the **Accept** tap is meant only as a fallback for a tenant where it is off. Run `42913061684` still showed the consent page on its retry after that setting was turned on, so do not remove the fallback. On Android, Chrome sometimes shows a page but never gives its texts to Maestro; the helper then starts again from the app, at most three times. A wrong password still fails: the form path waits for Events, and the CI script reads "Wrong email or password" from the screen and classifies it `clear`. It is not discovered as its own test; `flows/login-smoke.yaml` calls it after `clearState: true`. An account without a profile lands on sign-up instead of Events; `helpers/sign-up.yaml` then fills in a name and a new username, accepts the terms and skips the photo. That happens once per database.
+`helpers/login.yaml` taps `login-submit`, drives Auth0 Universal Login with `E2E_EMAIL` / `E2E_PASSWORD` (`helpers/sign-in-guest.yaml` gives it the second account's), and waits for `events-profile-button`. It handles both pages Auth0 can show: the login form on a fresh simulator, and the "Authorize App" consent page (it taps **Accept**) when an earlier login on the same simulator left an Auth0 web session behind. That session lives in the system web view's cookies, which `clearState` and `clearKeychain` do not clear, so a CI retry after a later flow failed lands on the consent page instead of the form. The staging Auth0 API has **Allow Skipping User Consent** enabled, so the **Accept** tap is meant only as a fallback for a tenant where it is off. Run `42913061684` still showed the consent page on its retry after that setting was turned on, so do not remove the fallback. On Android, Chrome sometimes shows a page but never gives its texts to Maestro; the helper then starts again from the app, at most three times. A wrong password still fails: the form path waits for Events, and the CI script reads "Wrong email or password" from the screen and classifies it `clear`. It is not discovered as its own test; `flows/login-smoke.yaml` calls it after `clearState: true`. An account without a profile lands on sign-up instead of Events; `helpers/sign-up.yaml` then fills in a name and a new username, accepts the terms and skips the photo. That happens once per database.
 
 ## CI: phone tests
 

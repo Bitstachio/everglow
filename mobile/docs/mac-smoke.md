@@ -1,6 +1,6 @@
 # Phone test: iPhone
 
-This GitHub Actions workflow builds the iOS app on a hosted Mac and runs the Maestro smoke suite against the staging API: login, profile, account settings, joining with a bad invite, event upload, then sign-out. This page covers how it runs: triggers, secrets, failure handling, retries, artifacts and caches. The flows themselves, and how to run them on your own simulator, are in [E2E tests (Maestro)](./e2e.md).
+This GitHub Actions workflow builds the iOS app on a hosted Mac and runs the Maestro smoke suite against the staging API: login, profile, account settings, joining with a bad invite, event upload, two people in one event, then sign-out. This page covers how it runs: triggers, secrets, failure handling, retries, artifacts and caches. The flows themselves, and how to run them on your own simulator, are in [E2E tests (Maestro)](./e2e.md).
 
 Workflow: [`.github/workflows/macos-smoke.yml`](../../.github/workflows/macos-smoke.yml), shown on GitHub as **Phone test: iPhone**.
 
@@ -53,17 +53,18 @@ If Auth0 says "Callback URL mismatch", the tenant doesn't accept the app's addre
 
 ## Required secrets
 
-| Secret                        | Purpose                                                                            |
-| ----------------------------- | ---------------------------------------------------------------------------------- |
-| `E2E_EMAIL` / `E2E_PASSWORD`  | Auth0 test user for Universal Login                                                |
-| `EXPO_PUBLIC_API_URL`         | Public HTTPS API (not `localhost`); Auth0 on that API must match the mobile tenant |
-| `EXPO_PUBLIC_AUTH0_DOMAIN`    | Native app Auth0 domain                                                            |
-| `EXPO_PUBLIC_AUTH0_CLIENT_ID` | Native app client id                                                               |
-| `EXPO_PUBLIC_AUTH0_AUDIENCE`  | API audience (same as API `AUTH0_AUDIENCE`)                                        |
+| Secret                                   | Purpose                                                                            |
+| ---------------------------------------- | ---------------------------------------------------------------------------------- |
+| `E2E_EMAIL` / `E2E_PASSWORD`             | Auth0 test user for Universal Login                                                |
+| `E2E_GUEST_EMAIL` / `E2E_GUEST_PASSWORD` | A second Auth0 test user, who joins the first one's event                          |
+| `EXPO_PUBLIC_API_URL`                    | Public HTTPS API (not `localhost`); Auth0 on that API must match the mobile tenant |
+| `EXPO_PUBLIC_AUTH0_DOMAIN`               | Native app Auth0 domain                                                            |
+| `EXPO_PUBLIC_AUTH0_CLIENT_ID`            | Native app client id                                                               |
+| `EXPO_PUBLIC_AUTH0_AUDIENCE`             | API audience (same as API `AUTH0_AUDIENCE`)                                        |
 
-The account needs no profile. When it has none, the login flow fills in sign-up once (`helpers/sign-up.yaml`), so a new database or Auth0 tenant needs no seed for it.
+The accounts need no profile. When one has none, its first sign-in fills in sign-up once (`helpers/sign-up.yaml`), so a new database or Auth0 tenant needs no seed for them.
 
-Only the steps that use the test account get it: the secrets check, the smoke and the scrub. The others run without it.
+Only the steps that use the test accounts get them: the secrets check, the smoke and the scrub. The others run without it.
 
 To change the Maestro version, set `MAESTRO_VERSION` and `MAESTRO_SHA256` together. The checksum of `maestro.zip` is in `checksums_sha256.txt` on that release. The job stops when the download doesn't match.
 
@@ -77,7 +78,7 @@ Each run, failed or not, uploads these files from `.maestro/results/` and keeps 
 
 The list is `UPLOADED` in `scripts/scrub-maestro-results.ts`, which deletes everything else first. To upload another file, add it there. For device logs or screen hierarchies, run the flow on your own simulator.
 
-The repository is public, so its workflow artifacts are too. Maestro writes every `-e` value into `commands.json`, including `E2E_EMAIL` and `E2E_PASSWORD`, so the same script then replaces both values with `***` in text files, deletes any binary file that holds either value, and fails the step if either value is still present. It looks for each value whole and typed in parts, and refuses a value shorter than 8 characters. The upload is skipped when the scrub step fails. Pass any new secret you add as a Maestro `-e` value to that step too.
+The repository is public, so its workflow artifacts are too. Maestro writes every `-e` value into `commands.json`, including both accounts' emails and passwords, so the same script then replaces these values, and the code in any invite link, with `***` in text files, deletes any binary file that holds one, and fails the step if one is still present. A picture that may show an invite or the second account is deleted before that ([Two people](./e2e.md#two-people-invite-join-share)). It looks for each value whole and typed in parts, and refuses a value shorter than 8 characters. The upload is skipped when the scrub step fails. Pass any new secret you add as a Maestro `-e` value to that step too.
 
 ## Fail fast
 

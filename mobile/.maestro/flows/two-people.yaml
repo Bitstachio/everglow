@@ -1,0 +1,214 @@
+appId: ${APP_ID}
+name: "Two people: invite, join, share"
+tags:
+  - smoke
+  - two-people
+# As in event-upload.yaml, no event stays behind. A step can fail while the second person is
+# signed in, so the first one, who can delete the event, comes back before that.
+onFlowStart:
+  - runFlow: ../helpers/delete-smoke-events.yaml
+onFlowComplete:
+  - runFlow: ../helpers/return-to-first-account.yaml
+  - runFlow: ../helpers/delete-smoke-events.yaml
+---
+# Ada (the first test account) and Ben (the second) share one event on one phone, so they
+# take turns signing in. Needs Ada's session and the fixture photo, as event-upload.yaml does.
+#
+# The invite's link and code, and Ben's email, must not end up in public results:
+# take no pictures here except of an event. See "Two people" in docs/e2e.md.
+- launchApp:
+    clearState: false
+    permissions:
+      photos: allow
+      camera: deny
+      notifications: deny
+- extendedWaitUntil:
+    visible:
+      id: "events-profile-button"
+    timeout: 60000
+
+# Ada starts an event, adds a photo and copies the link that lets guests add photos.
+- runFlow: ../helpers/start-event.yaml
+- runFlow: ../helpers/add-photo.yaml
+- extendedWaitUntil:
+    visible:
+      id: "gallery-photo"
+    timeout: 120000
+- tapOn: "Invite"
+- extendedWaitUntil:
+    visible: "Share link"
+    timeout: 30000
+- tapOn: "Share link"
+# "Copy" on iOS, "Copy text" on Android.
+- extendedWaitUntil:
+    visible: "Copy( text)?"
+    timeout: 60000
+# The window slides in, and a tap before it is still lands beside it.
+- waitForAnimationToEnd
+# Inside the iPhone's share window, Maestro 2.10.0 counts positions from the window's corner
+# and not from the screen's (iOS 26.5 and 27.3), so a tap on the text lands far above it. The
+# window's own place is right, so tap "Copy" by its place in the window. When the check below
+# fails after a change of the phone model or of iOS, look at the window and correct it.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          id: "ActivityListView"
+          point: "16%,80%"
+- runFlow:
+    when:
+      true: ${maestro.platform != "ios"}
+    commands:
+      - tapOn: "Copy( text)?"
+- extendedWaitUntil:
+    visible: "Share link"
+    timeout: 30000
+# A missed tap closes the window too, so see on Join that the link is on the clipboard. Not on
+# Android: its clipboard bubble covers "Join" for some seconds after a copy.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - launchApp:
+          clearState: false
+      - runFlow:
+          label: "Check that the invite link was copied"
+          file: ../helpers/paste-invite.yaml
+
+# Ben signs in and joins with the link on the clipboard.
+- runFlow: ../helpers/sign-out.yaml
+- runFlow: ../helpers/sign-in-guest.yaml
+- extendedWaitUntil:
+    notVisible:
+      id: "home-loading"
+    timeout: 30000
+- runFlow: ../helpers/paste-invite.yaml
+- tapOn: "Open the invite"
+- extendedWaitUntil:
+    visible: "Join and add photos"
+    timeout: 60000
+# The page fades in and takes no tap before it is fully there.
+- waitForAnimationToEnd
+- tapOn:
+    text: "Join and add photos"
+    retryTapIfNoChange: true
+# An iPhone can't refuse notifications beforehand, so the app offers a reminder over the event.
+- extendedWaitUntil:
+    visible: "Not now|Photo [0-9]+, by .*"
+    timeout: 60000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Not now"
+    commands:
+      - tapOn: "Not now"
+- extendedWaitUntil:
+    visible: "Photo [0-9]+, by .*"
+    timeout: 30000
+
+# On Ada's photo he can open the report form, but has no way to delete the photo.
+- tapOn: "Photo [0-9]+, by .*"
+- extendedWaitUntil:
+    visible:
+      id: "photo-viewer-close"
+    timeout: 30000
+- tapOn: "More.*"
+- extendedWaitUntil:
+    visible: "Report this photo"
+    timeout: 10000
+- assertNotVisible: "Delete.*"
+- tapOn: "Report this photo"
+# The form is closed again, never sent: a report on an organizer's photo goes to the safety
+# team, and the event can't be deleted until they decide (docs/moderation.md, section 3).
+- extendedWaitUntil:
+    visible:
+      id: "report-ticket"
+    timeout: 30000
+- assertVisible: "Spam"
+- tapOn: "Close"
+# The photo opens again.
+- extendedWaitUntil:
+    visible:
+      id: "photo-viewer-close"
+    timeout: 30000
+- tapOn:
+    id: "photo-viewer-close"
+
+# He adds his own. The label says whose photo it is.
+- extendedWaitUntil:
+    visible:
+      id: "event-add-photos"
+    timeout: 30000
+- runFlow: ../helpers/add-photo.yaml
+- extendedWaitUntil:
+    visible: "Photo [0-9]+, by You.*"
+    timeout: 120000
+- takeScreenshot: two-people-both-photos
+
+# Ada sees his photo, and as the organizer she can delete it.
+- runFlow: ../helpers/sign-out.yaml
+- runFlow: ../helpers/login.yaml
+- extendedWaitUntil:
+    visible:
+      id: "event-card"
+      text: "${output.rollName}.*"
+    timeout: 30000
+- tapOn:
+    id: "event-card"
+    text: "${output.rollName}.*"
+- extendedWaitUntil:
+    visible: "Photo [0-9]+, by Ben.*"
+    timeout: 60000
+- takeScreenshot: two-people-guest-photo
+- tapOn: "Photo [0-9]+, by Ben.*"
+- extendedWaitUntil:
+    visible:
+      id: "photo-viewer-close"
+    timeout: 30000
+- tapOn: "More.*"
+- extendedWaitUntil:
+    visible: "Delete Ben Smoke.s photo"
+    timeout: 10000
+- tapOn: "Delete Ben Smoke.s photo"
+- extendedWaitUntil:
+    visible: "Delete it"
+    timeout: 10000
+- tapOn: "Delete it"
+# The app shows the next photo, or the event.
+- extendedWaitUntil:
+    notVisible: "Delete it"
+    timeout: 10000
+- runFlow:
+    when:
+      visible:
+        id: "photo-viewer-close"
+    commands:
+      - tapOn:
+          id: "photo-viewer-close"
+- extendedWaitUntil:
+    visible: "Photo [0-9]+, by You.*"
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible: "Photo [0-9]+, by Ben.*"
+    timeout: 30000
+
+# She removes Ben, who then waits under Removed.
+- tapOn:
+    id: "event-stats-people"
+- extendedWaitUntil:
+    visible: "Ben Smoke, Participant"
+    timeout: 30000
+- tapOn: "Ben Smoke, Participant"
+- extendedWaitUntil:
+    visible: "Remove from the event"
+    timeout: 10000
+- tapOn: "Remove from the event"
+- extendedWaitUntil:
+    visible: "Remove Ben"
+    timeout: 10000
+- tapOn: "Remove Ben"
+- extendedWaitUntil:
+    visible: "Let Ben Smoke back in"
+    timeout: 30000
+- assertNotVisible: "Ben Smoke, Participant"

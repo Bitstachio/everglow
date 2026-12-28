@@ -3,7 +3,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { removeUnlistedFiles, scrubDirectory, secretForms, secretParts } from "./scrub-maestro-results";
+import {
+  removeColons,
+  removePrivatePictures,
+  removeUnlistedFiles,
+  scrubDirectory,
+  secretForms,
+  secretParts,
+  TWO_PEOPLE_FLOW,
+} from "./scrub-maestro-results";
 
 const SECRET = 'p@ss "word"/1';
 
@@ -160,6 +168,68 @@ test("lists the endings of a value, down to half of it", () => {
 test("refuses a value too short to look for", () => {
   write("attempt-1.log", "typed abcdefg");
   expect(() => scrubDirectory(dir, ["abcdefg"])).toThrow("at least 8 characters");
+});
+
+test("leaves no colon in a path, which GitHub can't upload", () => {
+  write("attempt-1/2026-01-02_080000/Join: wrong links/commands.json", "[]");
+  removeColons(dir);
+  expect(fs.existsSync(path.join(dir, "attempt-1/2026-01-02_080000/Join wrong links/commands.json"))).toBe(true);
+  expect(() => removeColons(path.join(dir, "missing"))).not.toThrow();
+});
+
+describe("what the flow with two people could show", () => {
+  const CODE = "0f8fad5b-d9cb-469f-a165-70867728950e";
+  const LINK = `https://everglow.example/join?code=${CODE}`;
+  const flowFolder = TWO_PEOPLE_FLOW;
+  const page = (...ids: string[]) => ({ children: ids.map((id) => ({ attributes: { "resource-id": id } })) });
+  const failedStep = (flow: string, screen?: object) => {
+    const folder = `2026-01-02_080000/${flow}`;
+    if (screen) write(`${folder}/screen-hierarchy/step-001-tap.json`, JSON.stringify(screen));
+    return write(`${folder}/screenshots/step-001-tap.png`, "x");
+  };
+
+  test("is named after the flow", () => {
+    const flow = fs.readFileSync(path.join(__dirname, "../.maestro/flows/two-people.yaml"), "utf8");
+    expect(flow).toContain(`name: "${TWO_PEOPLE_FLOW}"`);
+  });
+
+  test.each([
+    ["the login page", page("com.android.chrome:id/coordinator")],
+    ["the account page, with the email", page("account-settings")],
+    ["the pasted link", page("paste-invite-sheet")],
+    ["what was just copied, over the event", page("event-stats", "com.android.systemui:id/clipboard_ui")],
+    ["a screen without saved texts", undefined],
+  ])("deletes a picture of %s", (_name, screen) => {
+    const picture = failedStep(flowFolder, screen);
+    expect(removePrivatePictures(dir)).toBe(1);
+    expect(fs.existsSync(picture)).toBe(false);
+  });
+
+  test("keeps a picture of the event", () => {
+    const picture = failedStep(flowFolder, page("event-stats", "gallery-photo"));
+    expect(removePrivatePictures(dir)).toBe(0);
+    expect(fs.existsSync(picture)).toBe(true);
+  });
+
+  test("deletes a picture of an invite in any flow, and keeps the others", () => {
+    failedStep("Event: create, add a photo, delete", page("invite-close"));
+    failedStep("Profile", { attributes: { text: LINK } });
+    const login = failedStep("Sign in", page("com.android.chrome:id/coordinator"));
+    expect(removePrivatePictures(dir)).toBe(2);
+    expect(fs.existsSync(login)).toBe(true);
+  });
+
+  test("redacts the code of an invite link", () => {
+    const old = `everglowmobile://join/${CODE}`;
+    const file = write("run/logs/maestro.log", `${LINK}\n${old}\n${encodeURIComponent(LINK)}\nphoto ${CODE}\n`);
+
+    expect(scrubDirectory(dir, []).remaining).toEqual([]);
+
+    expect(fs.readFileSync(file, "utf8")).toBe(
+      "https://everglow.example/join?code=***\neverglowmobile://join/***\n" +
+        `https%3A%2F%2Feverglow.example%2Fjoin%3Fcode%3D***\nphoto ${CODE}\n`,
+    );
+  });
 });
 
 describe("the script", () => {

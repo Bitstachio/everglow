@@ -73,6 +73,7 @@ Manual runs can go faster where these pass, but still run the P1 cases by hand o
 | Area                                                              | Automated by                                                         |
 | ----------------------------------------------------------------- | -------------------------------------------------------------------- |
 | Login and account settings                                        | Maestro: `mobile/.maestro/flows/login-smoke.yaml`, `profile.yaml`    |
+| Invite link, joining, a guest's photo, removing a guest           | Maestro: `mobile/.maestro/flows/two-people.yaml`                     |
 | Event page states, closing, delete, leave, notifications question | `features/events/screens/event-detail-screen.integration.test.tsx`   |
 | Join refusals and sealed invites                                  | `features/events/screens/join-invite-screen.integration.test.tsx`    |
 | Invite and reset                                                  | `features/events/screens/invite-screen.integration.test.tsx`         |

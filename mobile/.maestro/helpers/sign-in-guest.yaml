@@ -1,0 +1,11 @@
+# From Welcome: signs in as the second test account. Its first sign-in on a new database
+# makes its profile, named Ben Smoke; other steps tell the two people apart by that name.
+# Not discovered as a standalone test.
+appId: ${APP_ID}
+---
+- runFlow:
+    file: login.yaml
+    env:
+      E2E_EMAIL: ${E2E_GUEST_EMAIL}
+      E2E_PASSWORD: ${E2E_GUEST_PASSWORD}
+      NAME: "Ben Smoke"

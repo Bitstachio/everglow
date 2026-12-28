@@ -66,9 +66,11 @@ jobs:
         env:
           E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          E2E_GUEST_EMAIL: ${{ secrets.E2E_GUEST_EMAIL }}
+          E2E_GUEST_PASSWORD: ${{ secrets.E2E_GUEST_PASSWORD }}
         run: |
           missing=0
-          for name in E2E_EMAIL E2E_PASSWORD EXPO_PUBLIC_API_URL \
+          for name in E2E_EMAIL E2E_PASSWORD E2E_GUEST_EMAIL E2E_GUEST_PASSWORD EXPO_PUBLIC_API_URL \
             EXPO_PUBLIC_AUTH0_DOMAIN EXPO_PUBLIC_AUTH0_CLIENT_ID EXPO_PUBLIC_AUTH0_AUDIENCE; do
             if [ -z "${!name}" ]; then
               echo "Missing repository secret: $name"
@@ -300,6 +302,8 @@ jobs:
         env:
           E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          E2E_GUEST_EMAIL: ${{ secrets.E2E_GUEST_EMAIL }}
+          E2E_GUEST_PASSWORD: ${{ secrets.E2E_GUEST_PASSWORD }}
           MAESTRO_ARTIFACT_NAME: maestro-login-ios-${{ github.run_id }}
         run: pnpm run test:e2e:login:ios:ci
 
@@ -311,7 +315,11 @@ jobs:
         env:
           E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
-        run: pnpm exec tsx ./scripts/scrub-maestro-results.ts .maestro/results E2E_EMAIL E2E_PASSWORD
+          E2E_GUEST_EMAIL: ${{ secrets.E2E_GUEST_EMAIL }}
+          E2E_GUEST_PASSWORD: ${{ secrets.E2E_GUEST_PASSWORD }}
+        run: |
+          pnpm exec tsx ./scripts/scrub-maestro-results.ts .maestro/results \
+            E2E_EMAIL E2E_PASSWORD E2E_GUEST_EMAIL E2E_GUEST_PASSWORD
 
       - name: Upload Maestro results
         id: upload

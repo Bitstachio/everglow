@@ -1,5 +1,5 @@
 appId: ${APP_ID}
-name: Join scanner validates paste input and deep link shows Not valid
+name: "Join: wrong links"
 tags:
   - smoke
   - join
