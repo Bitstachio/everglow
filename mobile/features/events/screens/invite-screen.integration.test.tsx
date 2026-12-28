@@ -1,13 +1,16 @@
 import "../testing/native-mocks";
 // eslint-disable-next-line no-restricted-imports
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
-import { screen, userEvent, waitFor, within } from "@testing-library/react-native";
+import { act, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 // The share sheet, clipboard and alerts are the native boundary.
 // eslint-disable-next-line no-restricted-imports
 import { Alert, Share } from "react-native";
 import InviteScreen from "./invite-screen";
+// Home's list is seeded under the key it is kept, as an offline launch would.
+// eslint-disable-next-line no-restricted-imports
+import { eventsKeys } from "../api/keys";
 import { buildEvent, buildParticipant } from "../testing/fixtures";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
 
@@ -181,6 +184,66 @@ test("offline, the invite says you're offline, and Back closes it", async () => 
   expect(await screen.findByRole("header", { name: "You’re offline" })).toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
   expect(mockBack).toHaveBeenCalledTimes(1);
+});
+
+describe("an event Home has listed, opened after a cold start with no network", () => {
+  const LATER = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString();
+  const listed = { ...nadia, galleryClosesAt: LATER };
+
+  /** Home's list is on the phone; the event's own request can't get through. */
+  const renderListed = async (event = listed) => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false, gcTime: 0 } },
+    });
+    client.setQueryData(eventsKeys.list("user-1"), [event]);
+    await renderWithI18n(
+      <QueryClientProvider client={client}>
+        <InviteScreen />
+      </QueryClientProvider>,
+    );
+  };
+
+  beforeEach(() => onlineManager.setOnline(false));
+  afterEach(() => act(async () => onlineManager.setOnline(true)));
+
+  test("shows the code, so people can still scan it", async () => {
+    await renderListed();
+
+    expect(screen.getByLabelText("QR code: https://everglow.social/join/weekend")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Share link" })).toBeEnabled();
+    expect(screen.queryByText("You’re offline")).not.toBeOnTheScreen();
+  });
+
+  test("shows no code once the closing time has passed", async () => {
+    await renderListed({ ...listed, galleryClosesAt: new Date(Date.now() - 60_000).toISOString() });
+
+    expect(screen.getByLabelText("Participant invite for Nadia turns 30")).toBeOnTheScreen();
+    expect(screen.queryByLabelText(/QR code/)).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Share link" })).not.toBeOnTheScreen();
+  });
+
+  test("shows no code while the event is under review", async () => {
+    await renderListed({ ...listed, status: "UNDER_REVIEW" });
+
+    expect(screen.queryByLabelText(/QR code/)).not.toBeOnTheScreen();
+  });
+
+  test("takes the code away when the server says they're not in the event any more", async () => {
+    onlineManager.setOnline(true);
+    mockFindOne.mockRejectedValue(createApiError("Not found", { status: 404 }));
+    await renderListed();
+
+    await waitFor(() => expect(screen.queryByLabelText(/QR code/)).not.toBeOnTheScreen());
+  });
+
+  test("shows the new code when the invite was reset on another phone", async () => {
+    onlineManager.setOnline(true);
+    const invites = listed.invites.map((invite) => ({ ...invite, invitationUrl: `${invite.invitationUrl}-new` }));
+    mockFindOne.mockResolvedValue({ data: { data: { ...listed, invites } } });
+    await renderListed();
+
+    expect(await screen.findByLabelText("QR code: https://everglow.social/join/weekend-new")).toBeOnTheScreen();
+  });
 });
 
 test("a non-organizer is sent back to the roll", async () => {

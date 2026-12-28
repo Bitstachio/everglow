@@ -10,6 +10,7 @@ const mockEventRefetch = jest.fn();
 let mockEvent: QueryState = {};
 jest.mock("../api/queries", () => ({
   useEventQuery: () => ({ isLoading: false, isError: false, ...mockEvent, refetch: mockEventRefetch }),
+  useListedEvent: () => null,
 }));
 const mockRegenerate = jest.fn();
 let mockRegenerating = false;
