@@ -141,9 +141,7 @@ export const useUpdateEventMutation = (eventId: string) => {
     // behind the closed sheet: a new date can move the event in its list.
     onSuccess: async (event) => {
       await showSaved<EventResponseDto>(queryClient, eventsKeys.detail(eventId), () => event);
-      queryClient.setQueriesData<EventResponseDto[]>({ queryKey: eventsKeys.all }, (events) =>
-        events?.map((known) => (known.id === event.id ? event : known)),
-      );
+      setListedEvent(queryClient, eventId, event);
       void queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
   });
@@ -395,9 +393,11 @@ export const useRemoveEventCoverMutation = (eventId: string) => {
       await retryOnceOnConflict(() => eventsControllerRemoveCover({ path: { eventId }, throwOnError: true }));
     },
     onSuccess: () => {
-      queryClient.setQueryData<EventResponseDto>(eventsKeys.detail(eventId), (event) =>
-        event ? { ...event, coverUrl: null } : event,
-      );
+      const eventKey = eventsKeys.detail(eventId);
+      queryClient.setQueryData<EventResponseDto>(eventKey, (event) => event && { ...event, coverUrl: null }, {
+        // Not the API's answer about the event, which is as old as it was.
+        updatedAt: queryClient.getQueryState(eventKey)?.dataUpdatedAt,
+      });
       void queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
     onError: refreshEventAfterCoverError,
