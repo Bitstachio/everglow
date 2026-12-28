@@ -17,4 +17,8 @@ module "tenant" {
   apple_team_id        = var.apple_team_id
   apple_key_id         = var.apple_key_id
   apple_private_key    = var.apple_private_key
+
+  resend_api_key     = var.resend_api_key
+  email_from_address = var.email_from_address
+  email_from_name    = var.email_from_name
 }

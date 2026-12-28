@@ -37,6 +37,8 @@ finished and the outputs are in the environment.
 - Username-Password database connection, enabled only for the mobile app
 - Google and Apple connections, when their secrets are in the tfvars.
   Both are on for the mobile app. The dashboard gets Google only.
+- The email service (Resend) and our own email texts, when `resend_api_key`
+  is set. See [Emails](#emails)
 
 Not managed here: the Terraform bootstrap application, leftover apps on
 dev, users, custom login domains, and the Universal Login theme. After an
@@ -54,7 +56,10 @@ application it authenticates as.
 3. Authorize it for the Auth0 Management API. Grant the scopes this
    config needs: clients, client grants, connections, resource servers,
    tenant settings, prompts, attack protection, and `read:client_keys`
-   (so the management client secret can be read back).
+   (so the management client secret can be read back). A tenant with a
+   Resend key also needs `create`, `read`, `update` and `delete` for
+   `email_provider`, and `create`, `read` and `update` for
+   `email_templates`.
 4. Put the domain, client id, and client secret in the shell. Do not
    commit them.
 
@@ -75,8 +80,8 @@ state (`infra/terraform-state.tf`):
 | Staging | `auth0/staging/terraform.tfstate` |
 | Production | `auth0/production/terraform.tfstate` |
 
-That state holds the management client secret and any social-login
-secrets. The bucket is encrypted; treat read access to it as access to
+That state holds the management client secret, any social-login
+secrets, and the Resend key. The bucket is encrypted; treat read access to it as access to
 those secrets. The IAM policy `everglow-terraform-state` must allow
 these keys before the first init that uses the backend. Until that AWS
 apply has landed, `terraform init -backend=false` still validates.
@@ -181,3 +186,52 @@ The Apple Services ID, Team ID, Key ID, and .p8 can be the same values
 the API already uses as `APPLE_SIWA_*`. After apply, confirm the Apple
 connection stores refresh tokens. Account deletion needs that
 ([docs/authentication.md](../../docs/authentication.md) §10.4).
+
+## Emails
+
+Auth0 sends the emails to confirm an address, to choose a new password and
+to unblock an account. Its own service is
+[for testing only](https://auth0.com/docs/customize/email/smtp-email-providers):
+10 emails a minute, from Auth0's address, with Auth0's texts. With
+`resend_api_key` in a tenant's tfvars, Resend sends them instead, from
+`email_from_name` and `email_from_address`, with the texts in
+`modules/tenant/emails.tf`. An email service that someone set up by hand in
+that tenant is replaced.
+
+### Set it up
+
+1. In Resend, add the domain `mail.everglow.social`. A subdomain, because
+   the mail of `everglow.social` itself is Google's. Leave click tracking
+   off: it would rewrite the links to choose a password.
+2. Add the records Resend shows to the DNS, each under `mail`, such as
+   `send.mail` and `resend._domainkey.mail`. Don't change the MX and SPF
+   records of `everglow.social`: they are Google's.
+3. When the domain is verified, make one API key per tenant, with sending
+   access to that domain only.
+4. Put the key in the gitignored tfvars of that tenant and in the team's
+   password manager. Resend shows it once. Terraform also keeps it in the
+   state (see [State](#state)).
+5. Plan. It should add one `auth0_email_provider` and five
+   `auth0_email_template`, and destroy nothing. Apply, then send yourself a
+   test from Branding → Email Provider in Auth0.
+
+Resend's free plan sends
+[100 emails a day](https://resend.com/docs/knowledge-base/account-quotas-and-limits)
+for all tenants together. An email over the limit is not sent later.
+
+To change a key, make a new one, put it in the tfvars, apply, and delete the
+old one in Resend.
+
+### Go back to Auth0's emails
+
+Terraform deletes an email text by turning that email off in Auth0, so a plan
+without the key stops with "Instance cannot be destroyed". If you didn't mean
+to remove the key, your tfvars file is missing it. If you did, let Terraform
+forget the texts first, which changes nothing in Auth0:
+
+```sh
+terraform state rm 'module.tenant.auth0_email_template.this'
+```
+
+Then take `resend_api_key` out of the tfvars, plan and apply. The plan should
+destroy `auth0_email_provider.resend[0]` and nothing else.
