@@ -87,7 +87,7 @@ account number or other ids, and write that into
 
 ## What it costs
 
-Nothing, on New Relic's Free edition. It has no card on file: past a limit it
+Nothing, on New Relic's Free edition. It needs no card: past a limit it
 stops instead of charging ([pricing](https://newrelic.com/pricing)).
 
 | We use | Free includes | What would end it |
