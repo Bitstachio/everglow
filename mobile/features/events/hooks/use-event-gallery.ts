@@ -378,8 +378,10 @@ export const useEventGallery = ({
       (task) => readAll(task, action),
       (error, task) => {
         if (task.active()) showNotice(getErrorMessage(error, t("gallery.loadFailed")));
-        // Not theirs any more: the page asks, and says so.
-        if (isRefusal(error)) void queryClient.invalidateQueries({ queryKey: eventsKeys.detail(eventId) });
+        if (!isRefusal(error)) return;
+        // Perhaps not theirs any more: the page asks for both again, and shows them or says why not.
+        for (const queryKey of [eventsKeys.detail(eventId), eventsKeys.photos(eventId)])
+          void queryClient.invalidateQueries({ queryKey });
       },
     );
 

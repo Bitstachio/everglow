@@ -17,7 +17,7 @@ import { useTranslation } from "react-i18next";
 import { useLeaveEventMutation } from "../api/mutations";
 import { useDeleteEvent } from "./use-delete-event";
 import { useEventParticipantsQuery, useEventQuery, useListedEvent } from "../api/queries";
-import { isRefusal, useIsRefused } from "../api/refusals";
+import { useIsRefused } from "../api/refusals";
 import { deleteWaitsFor, isDeletable } from "../lib/delete-event";
 import { closedOn, hasEnded, inviteState } from "../lib/invite-status";
 import { asksAboutPhotos, leaveMenuState } from "../lib/leave-event";
@@ -257,7 +257,7 @@ export const useEventDetailScreen = () => {
       error: photosQuery.error,
       fetchStatus: photosQuery.fetchStatus,
     },
-    !hasPhotos || isRefusal(photosQuery.error) || leavingEventPreview || pages.length > 0,
+    !hasPhotos || leavingEventPreview || pages.length > 0,
   );
 
   const { refreshing, onRefresh } = usePullRefresh(async () => {

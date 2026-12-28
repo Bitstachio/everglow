@@ -15,6 +15,8 @@ import { buildEvent, buildParticipant, buildPhoto, deferred } from "../testing/f
 // Seed and inspect caches at the integration boundary.
 // eslint-disable-next-line no-restricted-imports
 import { eventsKeys } from "../api/keys";
+// eslint-disable-next-line no-restricted-imports -- only its shape, for the cache.
+import type { Gallery } from "../api/gallery";
 // eslint-disable-next-line no-restricted-imports -- joins as the join page does, on the same client.
 import { useJoinEventMutation } from "../api/mutations";
 import { moderationKeys } from "@/features/moderation/api/keys";
@@ -3592,6 +3594,53 @@ describe("a reload behind the photos, with nobody asking for it", () => {
     await act(async () => answer.reject(refusalOf(403)));
     expect(await screen.findByText("You can’t open this event")).toBeOnTheScreen();
     expect(mockDownloadFile).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["answers normally", () => Promise.resolve({ data: { data: openEvent({ photoCount: 2 }) } })],
+    ["gets no answer", () => Promise.reject(createConnectionError(new Error("Network request failed")))],
+    ["fails on the server", () => Promise.reject(createApiError("Server error", { status: 500 }))],
+  ])("a refusal of Save all with an event that %s brings the photos back once they answer", async (_how, event) => {
+    await renderScreen({ event: openEvent({ photoCount: 2 }), photos: two });
+    await screen.findByLabelText("Photo 2, by You");
+    mockFindOne.mockImplementation(event);
+    mockListPhotos.mockRejectedValueOnce(refusalOf(403));
+
+    await userEvent.setup().press(screen.getByRole("button", { name: "Save all photos to Photos" }));
+
+    // The first time, for Save all, and once more.
+    await waitFor(() => expect(mockListPhotos).toHaveBeenCalledTimes(3));
+    expect(await screen.findByLabelText("Photo 2, by You")).toBeOnTheScreen();
+  });
+
+  test.each([
+    ["stay refused", refusalOf(403), "You don't have access to that."],
+    ["get no answer", createConnectionError(new Error("Network request failed")), "No connection"],
+    ["fail on the server", createApiError("Server error", { status: 500 }), "Something went wrong. Try again."],
+  ])("a refusal of Save all with photos that then %s ends in words and Try again, once", async (_how, error, words) => {
+    const client = await renderScreen({ event: openEvent({ photoCount: 2 }), photos: two });
+    await screen.findByLabelText("Photo 2, by You");
+    // There are more photos after these.
+    await act(async () =>
+      client.setQueryData<Gallery>(eventsKeys.gallery("event-1"), (list) => ({
+        ...list!,
+        pages: list!.pages.map((page) => ({ ...page, nextCursor: "next" })),
+      })),
+    );
+    mockListPhotos.mockReset().mockRejectedValueOnce(refusalOf(403)).mockRejectedValue(error);
+
+    await userEvent.setup().press(screen.getByRole("button", { name: "Save all photos to Photos" }));
+
+    expect(await screen.findByText(words)).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeOnTheScreen();
+    // The list reports its end again whenever the footer changes, and nobody may be listening then.
+    screen.getByTestId("event-gallery").props.onEndReached?.();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(mockListPhotos).toHaveBeenCalledTimes(2);
+
+    mockListPhotos.mockReset().mockResolvedValue({ data: { data: { items: two, nextCursor: null } } });
+    await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByLabelText("Photo 2, by You")).toBeOnTheScreen();
   });
 
   const noAnswer = createConnectionError(new Error("Network request failed"));
