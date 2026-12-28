@@ -40,7 +40,8 @@ through [`runScheduledJob`](../src/common/scheduling/run-scheduled-job.ts), whic
 - `<job>.run_failed` at `error` with `err` and `durationMs` when it threw.
 
 One alert is on the **absence** of both lines, another on runs that fail (§3 has the times). A disabled job logs neither
-line, so it is watched only in an environment where it is switched on.
+line, so it is watched only in an environment where it is switched on. Which jobs run on staging and in production is in
+[`render/`](../render).
 
 | Job                          | Heartbeat event                                 | Interval     | Enabled by                                      |
 | ---------------------------- | ----------------------------------------------- | ------------ | ----------------------------------------------- |
