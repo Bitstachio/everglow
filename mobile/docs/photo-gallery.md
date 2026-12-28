@@ -290,38 +290,39 @@ filmstrip intact until the native fade finishes. Revoked access still clears
 the viewer immediately. Changing photos or closing the viewer clears its menu
 and any deferred menu action, so the next photo starts with fresh controls.
 
-### When photos are gone
+### When an event's photos are gone
 
-Once an event's photos are gone, their thumbnails, screen-sized copies and
-originals are deleted from the phone too, a few seconds after the app learns it:
-the event closed, was suspended or deleted, or the person isn't in it any more.
-A single photo that was deleted or hidden goes the same way. An event that
+When an event closes, its pictures leave the phone too, a few seconds after the
+app learns it: thumbnails, screen-sized copies and originals. The same goes for
+a suspended event, and for one the API refuses with a 403 or 404. An event that
 ended early keeps its photos until its closing time, and one under review keeps
-them. Covers and profile pictures stay.
+them. Covers, profile pictures and other events' pictures stay.
 
 - **How it knows.** `expo-image` can't say which event a picture belongs to, so
-  `lib/cached-photos.ts` keeps a small record of photo ids per event, with the
-  closing time, in the app's cache folder. `api/watch-cached-photos.ts` fills it
-  from the answers the app gets anyway. It goes at
-  sign-out, with the pictures, and when the app starts with nobody signed in.
-- **What counts as gone.** An event the API says is closed, or leaves out of the
-  list. A photo missing from a full read of the gallery that started after the
-  photo was last seen; the next page, a filter or a renewed link say nothing.
-  An answer that the event is open stops a deletion that hasn't started, except
-  for a photo that was itself deleted.
-  A photo further down than the loaded pages goes at the next full read, or when
-  the event closes.
-- **Its page doesn't bring them back.** The event's photo list leaves the app's
-  memory too, and its page shows it as closed at once. Otherwise it could open
-  with the old gallery and download the pictures again. The page also asks once
+  `api/watch-cached-photos.ts` keeps a record in the app's cache folder: per
+  event, the closing time and the photo ids. It fills from the answers the app
+  gets anyway, and the last answer wins. It goes with the pictures at sign-out
+  and when the app starts with nobody signed in (`clearImageCaches`).
+- **Without an answer**, the phone's clock says when an event is past its closing
+  time: a few seconds after the app starts, and when someone comes back to it.
+  An answer that the event is still open stops a deletion that hasn't run yet.
+- **Its page doesn't bring them back.** The photo list leaves the app's memory,
+  and the page takes "closed" over from Home's list. The page also asks once
   more, because the list may be the older answer.
-- **If the app was closed or offline**, the next answer cleans up. Without one,
-  the phone's clock does, for events past their closing time, a few seconds
-  after the app starts and when someone comes back to it.
 - **How it deletes.** `expo-image` can find a cached file but not delete it, so
   the file is deleted directly. Both phones' image libraries treat a missing
-  file as not cached and download it again. Neither can drop one picture from
-  memory, so the memory cache is emptied once afterwards; what is on screen stays.
-- **A picture kept under another cache key** has to be added to `keysOf`, or it
-  stays. An iPhone keeps a blurred picture under a key of its own
-  (`blurredCacheKey`); its radius belongs in `REPORT_BLUR`.
+  file as not cached. Neither can drop one picture from memory, so the memory
+  cache is emptied once afterwards; what is on screen stays.
+- **A picture kept under another cache key** has to be added to `keysOf`. An
+  iPhone keeps a blurred picture under a key of its own (`blurredCacheKey`); its
+  radius belongs in `REPORT_BLUR`.
+
+Not covered on purpose. The image cache's normal limits remove these files:
+
+- A single photo that was deleted or hidden goes with its event, not before.
+- An event someone left goes at its closing time, unless the API refuses it
+  first. A list without it may be an older one, from before they joined.
+- An app that stays open offline past the closing time cleans up when someone
+  next comes back to it.
+- Photos listed in the last second before the app is killed aren't in the record.
+- A download that ends after the clean-up leaves its file.
