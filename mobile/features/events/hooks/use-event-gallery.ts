@@ -2,6 +2,7 @@ import { useFocusEffect } from "expo-router";
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
 import { useAccessAlert } from "@/hooks/use-access-alert";
 import { NOTICE_MS } from "@/hooks/use-notice";
+import { useQueryClient } from "@tanstack/react-query";
 import { onAccountCleared } from "@/lib/account-cleared";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,9 +12,11 @@ import { getErrorMessage } from "@/lib/api/errors";
 import { lift, tick } from "@/lib/haptics";
 import { keepScreenOn } from "@/lib/keep-screen-on";
 import { readAllGalleryPhotos, type SignedPhoto } from "../api/gallery";
+import { eventsKeys } from "../api/keys";
 import { useRefreshEventAfterUpload } from "../api/mutations";
 import { useDeletePhotosMutation, useRefusedWhileAway } from "../api/photo-deletes";
 import { useRenewEventPhoto } from "../api/queries";
+import { isRefusal } from "../api/refusals";
 import {
   isGonePhotoError,
   prepareSharedPhotos,
@@ -66,6 +69,7 @@ export const useEventGallery = ({
 }: Props) => {
   const { t } = useTranslation("event");
   const showAccessAlert = useAccessAlert();
+  const queryClient = useQueryClient();
   const renewPhoto = useRenewEventPhoto(eventId);
   const deletePhotos = useDeletePhotosMutation(eventId);
   const refusedWhileAway = useRefusedWhileAway(eventId);
@@ -358,7 +362,7 @@ export const useEventGallery = ({
   };
 
   const readAll = async (task: Task, action: "save" | "select") => {
-    const photos = await readAllGalleryPhotos(eventId, task.signal, filters, timeZone);
+    const photos = await readAllGalleryPhotos(queryClient, eventId, task.signal, filters, timeZone);
     if (!task.active()) return;
     photos.forEach((item) => bulk.current.set(item.photo.id, item));
     const all = photos.map((item) => item.photo);
@@ -374,6 +378,8 @@ export const useEventGallery = ({
       (task) => readAll(task, action),
       (error, task) => {
         if (task.active()) showNotice(getErrorMessage(error, t("gallery.loadFailed")));
+        // Not theirs any more: the page asks, and says so.
+        if (isRefusal(error)) void queryClient.invalidateQueries({ queryKey: eventsKeys.detail(eventId) });
       },
     );
 

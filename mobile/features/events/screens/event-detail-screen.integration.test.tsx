@@ -3579,6 +3579,21 @@ describe("a reload behind the photos, with nobody asking for it", () => {
     expect(screen.queryByLabelText("Photo 2, by You")).not.toBeOnTheScreen();
   });
 
+  test("a refusal of Save all takes the photos off the page at once, which then says why", async () => {
+    await renderScreen({ photos: two });
+    await screen.findByLabelText("Photo 2, by You");
+    mockListPhotos.mockRejectedValue(refusalOf(403));
+    const answer = deferred<unknown>();
+    mockFindOne.mockReturnValue(answer.promise);
+
+    await userEvent.setup().press(screen.getByRole("button", { name: "Save all photos to Photos" }));
+
+    await waitFor(() => expect(screen.queryByLabelText(/^Photo \d/)).not.toBeOnTheScreen());
+    await act(async () => answer.reject(refusalOf(403)));
+    expect(await screen.findByText("You can’t open this event")).toBeOnTheScreen();
+    expect(mockDownloadFile).not.toHaveBeenCalled();
+  });
+
   const noAnswer = createConnectionError(new Error("Network request failed"));
   const serverError = createApiError("Server error", { status: 500 });
   const both = [mockFindOne, mockListPhotos];
