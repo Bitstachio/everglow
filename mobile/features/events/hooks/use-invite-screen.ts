@@ -2,13 +2,14 @@ import { useAuth } from "@/context/auth-context";
 import { useIsOnline } from "@/hooks/use-is-online";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
-import { getErrorMessage, isApiError } from "@/lib/api/errors";
+import { getErrorMessage } from "@/lib/api/errors";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Share } from "react-native";
 import { useRegenerateInviteMutation } from "../api/mutations";
 import { useEventQuery, useListedEvent } from "../api/queries";
+import { useIsRefused } from "../api/refusals";
 import { formatEventDay } from "../lib/event-clock";
 import { hasClosed } from "../lib/events";
 import {
@@ -47,8 +48,9 @@ export const useInviteScreen = () => {
 
   // The event as Home listed it has its invites too, so the code shows at once, and with no network.
   const listedEvent = useListedEvent(eventId);
-  const refused = isApiError(eventQuery.error) && [403, 404].includes(eventQuery.error.status ?? 0);
-  const event = eventQuery.data ?? (refused ? null : listedEvent);
+  // Not theirs any more (403) or gone (404): no copy stands in, the one loaded before included.
+  const refused = useIsRefused("event", eventId);
+  const event = refused ? null : (eventQuery.data ?? listedEvent);
   const isLoading = !event;
   const loadFailure = useLoadFailure(eventQuery, !!event);
   const isOnline = useIsOnline();

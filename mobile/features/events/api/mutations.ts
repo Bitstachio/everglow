@@ -25,7 +25,7 @@ import { profileKeys } from "@/features/profile/api/keys";
 import { extractInvitationToken } from "../lib/invite";
 import { forgetQueue } from "../lib/upload-queue";
 import { eventsKeys } from "./keys";
-import { fetchRemovedPeople } from "./queries";
+import { fetchRemovedPeople, setListedEvent } from "./queries";
 import { forgetRefusal } from "./refusals";
 import type { AccessLevel, InviteAccessLevel, MemberPhotos } from "@/lib/api/generated";
 import type {
@@ -389,6 +389,8 @@ export const useRegenerateInviteMutation = (eventId: string) => {
     },
     onSuccess: async (event) => {
       queryClient.setQueryData(eventsKeys.detail(eventId), event);
+      // Home's copy too: its old code mustn't show if the reload gets no answer.
+      setListedEvent(queryClient, eventId, event);
       await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
   });
