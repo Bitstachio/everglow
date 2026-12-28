@@ -112,6 +112,30 @@ export class NotificationsService {
   }
 
   /**
+   * Leaves out the person whose own change this occasion is: it takes their
+   * place in the outbox, already skipped, so no later `notify` tells them.
+   */
+  async leaveOut<T extends NotificationType>(
+    tx: Prisma.TransactionClient,
+    type: T,
+    userId: string,
+    data: NotificationDataByType[T],
+  ): Promise<void> {
+    const definition = NOTIFICATION_CATALOGUE[type] as NotificationDefinition<NotificationDataByType[T]>;
+    await tx.notification.createMany({
+      data: {
+        userId,
+        type,
+        data: data as Prisma.InputJsonValue,
+        dedupeKey: definition.dedupeKey(userId, data),
+        status: "SKIPPED",
+        lastError: "own_change",
+      },
+      skipDuplicates: true,
+    });
+  }
+
+  /**
    * Tells these organizers about a report that was just filed, in its
    * transaction: at once, or grouped with others into a later push
    * (report-push-rounds.ts). Returns how many have one due or waiting.

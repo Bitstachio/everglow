@@ -182,6 +182,23 @@ describe("NotificationSenderService", () => {
       expect(message).not.toHaveProperty("ttl");
     });
 
+    it.each([
+      [NotificationType.REPORT_TO_CHECK, "high"],
+      [NotificationType.GALLERY_OPENED, undefined],
+    ])("wakes a sleeping Android phone only for a report: %s", async (type, priority) => {
+      const eventId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+      const push = claim({ type, data: { eventId, targetKey: "photo:1" } });
+      if (type === NotificationType.REPORT_TO_CHECK) claimReportPush(push);
+      else claimOnce(push);
+      withMember([{ eventId, accessLevel: AccessLevel.ORGANIZER }]);
+      expo.send.mockResolvedValue([{ status: "ok", id: "ticket-a" }]);
+
+      await service.sendPending();
+
+      const [[message]] = expo.send.mock.calls[0] as [Record<string, unknown>[]];
+      expect(message.priority).toBe(priority);
+    });
+
     it("sends the type's ttl when it has one", async () => {
       jest.replaceProperty(NOTIFICATION_CATALOGUE, "TEST", { ...NOTIFICATION_CATALOGUE.TEST, ttlSeconds: 3600 });
       claimOnce(claim());

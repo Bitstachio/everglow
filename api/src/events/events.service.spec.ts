@@ -2047,9 +2047,13 @@ describe("EventsService", () => {
         ],
       };
 
+      const leaveOut = jest.fn();
+
       beforeEach(() => {
         asOrganizerOf(upcomingEvent);
         prisma.event.update.mockResolvedValue(upcomingEvent);
+        leaveOut.mockReset();
+        Object.assign(galleryOpenNotify, { leaveOut });
       });
 
       it("moves the date, and the gallery opens on the new one for the same length", async () => {
@@ -2101,6 +2105,15 @@ describe("EventsService", () => {
         await service.update(eventId, callerId, { date: "2026-10-01" });
         expect(galleryOpenNotify.kick).toHaveBeenCalledTimes(1);
         expect(galleryOpenNotify.kick).toHaveBeenCalledWith(eventId);
+      });
+
+      it("leaves whoever moved the event out of that announcement, and only then", async () => {
+        await service.update(eventId, callerId, { date: "2026-11-14" });
+        expect(leaveOut).not.toHaveBeenCalled();
+
+        prisma.event.update.mockResolvedValue({ ...upcomingEvent, galleryOpensAt: today });
+        await service.update(eventId, callerId, { date: "2026-10-01" });
+        expect(leaveOut).toHaveBeenCalledWith(prisma, eventId, callerId);
       });
 
       it("accepts a date-only calendar day", async () => {

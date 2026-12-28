@@ -470,16 +470,20 @@ export class EventsService {
     const schedule = await this.rescheduleFor(event, dto, now);
     const reschedules = Object.keys(schedule).length > 0;
 
-    const updated = await this.prisma.event
-      .update({
-        // Still upcoming when the new schedule is written: it must not reopen
-        // an event another organizer deactivated since it was read.
-        where: { id: eventId, ...(reschedules && { AND: [{ galleryOpensAt: { gt: now } }, galleryNotClosed(now)] }) },
-        data: {
-          ...(dto.title !== undefined && { title: dto.title }),
-          ...(dto.description !== undefined && { description: dto.description }),
-          ...schedule,
-        },
+    const updated = await this.prisma
+      .$transaction(async (tx) => {
+        const saved = await tx.event.update({
+          // Still upcoming when the new schedule is written: it must not reopen
+          // an event another organizer deactivated since it was read.
+          where: { id: eventId, ...(reschedules && { AND: [{ galleryOpensAt: { gt: now } }, galleryNotClosed(now)] }) },
+          data: {
+            ...(dto.title !== undefined && { title: dto.title }),
+            ...(dto.description !== undefined && { description: dto.description }),
+            ...schedule,
+          },
+        });
+        if (reschedules && saved.galleryOpensAt <= now) await this.galleryOpenNotify.leaveOut(tx, eventId, callerId);
+        return saved;
       })
       .catch(async (error: unknown) => {
         if (reschedules && isRecordNotFound(error) && (await this.eventExists(eventId))) {
