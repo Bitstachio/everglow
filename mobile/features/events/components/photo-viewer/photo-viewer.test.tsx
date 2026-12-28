@@ -503,6 +503,17 @@ describe("a photo that isn't on the phone, with no network", () => {
     expect(line.props.className).not.toMatch(/\binset-0\b|bottom-0/);
   });
 
+  test("stays where it is while the small picture under it is zoomed", async () => {
+    await openOffline(props());
+    await pinchTo(3);
+
+    const page = screen.getByTestId("photo-page-photo-1");
+    expect(getAnimatedStyle(page).transform).toContainEqual({ scale: 3 });
+    expect(within(page).getByTestId("photo-viewer-thumbnail")).toBeOnTheScreen();
+    expect(within(page).queryByTestId("photo-viewer-failed")).not.toBeOnTheScreen();
+    expect(screen.getByTestId("photo-viewer-failed")).toBeOnTheScreen();
+  });
+
   test("loads by itself when the network is back", async () => {
     const input = props();
     await openOffline(input);
