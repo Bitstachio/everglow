@@ -21,6 +21,7 @@ export const ViewerPhoto = ({
   label,
   active,
   full,
+  zoomIn,
   zoomedSize,
   fadeMs,
   onAspect,
@@ -32,8 +33,10 @@ export const ViewerPhoto = ({
   active: boolean;
   /** Load the photo as well as the thumbnail. */
   full: boolean;
-  /** How many times the screen's size to draw the original at; null until someone zooms in. */
-  zoomedSize: number | null;
+  /** The latest zoom-in, a number that goes up with each one; 0 until someone zooms in. */
+  zoomIn: number;
+  /** How many times the screen's size to draw the original at. */
+  zoomedSize: number;
   /** How long a sharper picture takes to fade in over the one under it. */
   fadeMs: number;
   /** The photo has loaded: its width divided by its height. */
@@ -45,7 +48,7 @@ export const ViewerPhoto = ({
     useViewerPhoto({ photo: frame.photo, active, onRetry });
   const zoomed = useZoomedOriginal({
     photo: frame.photo,
-    wanted: zoomedSize !== null && status === "loaded",
+    zoomIn: status === "loaded" ? zoomIn : 0,
     onRetry,
   });
   const isOnline = useIsOnline();
@@ -81,7 +84,7 @@ export const ViewerPhoto = ({
           onError={onError}
         />
       ) : null}
-      {zoomedSize !== null && zoomed.source ? (
+      {zoomed.source ? (
         // Laid out larger and scaled back down to the same place, so it keeps
         // the detail the zoom shows and moves with the page's own transform.
         // Not with `scale`: it scales depth too, and inside the page's own zoom
@@ -98,7 +101,7 @@ export const ViewerPhoto = ({
           }}
         >
           <Photo
-            key={zoomed.source.uri}
+            key={zoomed.key}
             testID="photo-viewer-zoomed"
             source={zoomed.source}
             transition={{ duration: fadeMs, effect: "cross-dissolve" }}

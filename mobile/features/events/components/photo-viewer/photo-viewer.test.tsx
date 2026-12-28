@@ -734,6 +734,53 @@ test("an original that can't be had renews its link once, then leaves the copy a
   expect(screen.queryByText("Couldn’t load this photo.")).not.toBeOnTheScreen();
 });
 
+test("an original that couldn't be had offline is tried once more each time someone zooms in again", async () => {
+  const input = props();
+  input.frames = rollWithCopies("offline", 1);
+  input.frame = input.frames[0];
+  input.onRetry = jest.fn().mockRejectedValue(new Error("Network Error"));
+  await renderPager(input);
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "display");
+  const zoomed = () => screen.getByTestId("photo-viewer-zoomed");
+  const fail = async () => {
+    await fireEvent(zoomed(), "error", imageError());
+    await act(async () => {});
+  };
+
+  await pinchTo(2);
+  const first = zoomed();
+  await fail();
+  // Nothing tries by itself, nor while the photo stays zoomed.
+  await act(async () => jest.advanceTimersByTime(60_000));
+  await pinchTo(1.5);
+  expect(zoomed()).toBe(first);
+  expect(input.onRetry).toHaveBeenCalledTimes(1);
+
+  await pinchTo(0.1);
+  expect(zoomed()).toBe(first);
+  await pinchTo(2);
+  const second = zoomed();
+  expect(second).not.toBe(first);
+  expect(second.props.source[0]).toEqual(originalOf("offline-1"));
+  await fail();
+  expect(zoomed()).toBe(second);
+  expect(input.onRetry).toHaveBeenCalledTimes(2);
+});
+
+test("an original that is there stays when someone zooms out and in again", async () => {
+  const input = props();
+  input.frames = rollWithCopies("kept", 1);
+  input.frame = input.frames[0];
+  await renderPager(input);
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "display");
+  await pinchTo(2);
+  const original = screen.getByTestId("photo-viewer-zoomed");
+  await fireEvent(original, "display");
+  await pinchTo(0.1);
+  await pinchTo(2);
+  expect(screen.getByTestId("photo-viewer-zoomed")).toBe(original);
+});
+
 test("the time reads on a 24-hour clock that starts at 00", async () => {
   const input = props();
   const midnight = new Date(2026, 9, 31, 0, 5).toISOString();

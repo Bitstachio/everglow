@@ -5,7 +5,7 @@ import type { GalleryPhoto } from "../../lib/event-page";
 import { ViewerPhoto } from "./viewer-photo";
 import { loadsPhoto, pageWindow } from "./paging";
 import type { RenewPhoto } from "./use-viewer-photo";
-import { usePhotoPageStyle, usePhotoZoomed, type usePhotoPager } from "./use-photo-pager";
+import { usePhotoPageStyle, usePhotoZoomIn, type usePhotoPager } from "./use-photo-pager";
 
 type Pager = ReturnType<typeof usePhotoPager>;
 
@@ -30,7 +30,7 @@ const PhotoPage = ({
 }) => {
   const active = page === index;
   const style = usePhotoPageStyle(pager.zoom, active);
-  const zoomed = usePhotoZoomed(pager.zoom, frame.photo.id);
+  const zoomIn = usePhotoZoomIn(pager.zoom, frame.photo.id);
   return (
     <Animated.View
       testID={`photo-page-${frame.photo.id}`}
@@ -44,7 +44,8 @@ const PhotoPage = ({
         label={label}
         active={active}
         full={loadsPhoto(page, index)}
-        zoomedSize={active && zoomed ? pager.zoomedSize : null}
+        zoomIn={active ? zoomIn : 0}
+        zoomedSize={pager.zoomedSize}
         fadeMs={fadeMs}
         onAspect={(aspect) => pager.onPhotoAspect(frame.photo.id, aspect)}
         onRetry={onRetry}
