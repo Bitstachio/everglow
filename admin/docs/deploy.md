@@ -35,28 +35,24 @@ One setting on the API, `AUTH0_ADMIN_CLIENT_ID`, comes in part 2, because its va
 
 ## 2. Auth0
 
-In the same tenant as the API. The dashboard gets [an application of its own](https://auth0.com/docs/get-started/auth0-overview/create-applications/regular-web-apps), never the phone app's.
+In the same tenant as the API. Terraform makes [an application of its own](https://auth0.com/docs/get-started/auth0-overview/create-applications/regular-web-apps) for the dashboard, never the phone app's. Don't change it in Auth0: the next `terraform apply` puts it back.
 
-1. **Create it.** Applications → Applications → Create Application → **Regular Web Applications**.
-2. **Fill in the addresses** on its Settings tab, exactly like this, then save:
+1. **Get Google keys for this tenant**, if it has none yet. In the [Google Cloud console](https://console.cloud.google.com/auth/clients), make an OAuth client of the type Web application. Its authorized redirect URI is `https://<the tenant's domain>/login/callback`. [Auth0's guide](https://auth0.com/docs/authenticate/identity-providers/social-identity-providers/google) has the details. If Authentication → Social → Google already shows a Client ID, use those keys, or the phone app's sign-in changes too.
+2. **Fill in the tenant's tfvars** in `infra/auth0/environments/`. Git ignores that file:
 
-   | Field                 | Value                                     |
-   | --------------------- | ----------------------------------------- |
-   | Allowed Callback URLs | `https://admin.example.com/auth/callback` |
-   | Allowed Logout URLs   | `https://admin.example.com/sign-in`       |
+   | Setting                | Value                                              |
+   | ---------------------- | -------------------------------------------------- |
+   | `admin_dashboard_url`  | `https://admin.example.com`, with nothing after it |
+   | `google_client_id`     | From step 1                                        |
+   | `google_client_secret` | From step 1                                        |
 
-   No `localhost` and no `*` here. For work on your own machine, use another application, in a tenant for development.
+3. **Plan and apply** as [infra/auth0/README.md](../../infra/auth0/README.md#plan-and-apply) describes. If the tenant has a Google connection that Terraform doesn't manage yet, [import it first](../../infra/auth0/README.md#import-an-existing-tenant).
 
-3. **Leave one grant type on.** Settings → Advanced Settings → [Grant Types](https://auth0.com/docs/get-started/applications/application-settings#grant-types): only **Authorization Code**. Switch off Refresh Token too: the dashboard never asks for one, and a session ends after 12 hours at most.
-4. **Leave only Google on**, on the Connections tab. A new application starts with every connection of the tenant.
-5. **Let it use the API.** Applications → APIs → the Everglow API → Application Access → Edit, next to the new application: [**User-Delegated Access**](https://auth0.com/docs/get-started/apis/api-access-policies-for-applications): Grant Access. No permissions, and no Client Access.
-6. **Look at two things on that API's Settings tab.** Its **Identifier** is the audience, which you need in part 4. Its **Maximum Access Token Lifetime** must be at least `43200` seconds, or people are signed out before the 12 hours are over ([the default is `86400`](https://auth0.com/docs/secure/tokens/access-tokens/update-access-token-lifetime)).
-7. **For production, Google needs keys of your own.** Authentication → Social → Google. Without a Client ID there, sign-in runs on [Auth0's test keys](https://auth0.com/docs/authenticate/identity-providers/social-identity-providers/devkeys), which aren't meant for production.
-8. **Tell the API about the dashboard.** Set `AUTH0_ADMIN_CLIENT_ID` on the API to the new application's **Client ID**, and deploy the API. From then on the admin routes take only the dashboard's sign-ins.
+   _It worked if_ `terraform output admin_dashboard_client_id` prints an id.
+
+4. **Tell the API about the dashboard.** Set `AUTH0_ADMIN_CLIENT_ID` on the API to that id, and deploy the API. From then on the admin routes take only the dashboard's sign-ins.
 
 _It worked if_ Authentication → Social → Google → **Try Connection** signs you in, and the API still answers `401` as in part 1.
-
-> If Terraform manages the tenant, its list of applications that may use Google must have this one in it. Otherwise the next `terraform apply` switches Google off here, and nobody can sign in.
 
 ## 3. Neon
 
@@ -119,16 +115,16 @@ The dashboard also runs without this. It then has no Work section, and you can c
 
 2. **Import the repository.** [vercel.com/new](https://vercel.com/new) → this repository. When GitHub asks, give Vercel access to this one only. Set the framework to Next.js and **Root Directory** to `admin`. Leave the commands as they are. Don't press Deploy yet.
 
-3. **Add the settings**, on that same screen or later under Settings → Environment Variables. Choose **Production** for each, and for none of them Preview or Development. "Secret" ones [can't be read again](https://vercel.com/docs/environment-variables/sensitive-environment-variables) after you save them, so keep them in the password manager too.
+3. **Add the settings**, on that same screen or later under Settings → Environment Variables. Choose **Production** for each, and for none of them Preview or Development. "Secret" ones [can't be read again](https://vercel.com/docs/environment-variables/sensitive-environment-variables) after you save them, so keep them in the password manager too. Run the `terraform output` commands in `infra/auth0`, right after part 2.
 
    | Setting                        | Where the value comes from                                                                                                                         | Type       |
    | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
    | `EVERGLOW_API_URL`             | The API's address: `https://api.example.com`                                                                                                       | Config     |
    | `APP_BASE_URL`                 | `https://admin.example.com`, with nothing after it                                                                                                 | Config     |
-   | `AUTH0_DOMAIN`                 | The application's Settings tab, without `https://`. If the tenant has a custom domain, the one the API uses                                        | Config     |
-   | `AUTH0_CLIENT_ID`              | The same tab                                                                                                                                       | Config     |
-   | `AUTH0_CLIENT_SECRET`          | The same tab                                                                                                                                       | **Secret** |
-   | `AUTH0_AUDIENCE`               | The API's Identifier, from part 2                                                                                                                  | Config     |
+   | `AUTH0_DOMAIN`                 | `terraform output -raw auth0_domain`. If the tenant has a custom domain, the one the API uses                                                      | Config     |
+   | `AUTH0_CLIENT_ID`              | `terraform output -raw admin_dashboard_client_id`                                                                                                  | Config     |
+   | `AUTH0_CLIENT_SECRET`          | `terraform output -raw admin_dashboard_client_secret`                                                                                              | **Secret** |
+   | `AUTH0_AUDIENCE`               | `terraform output -raw api_identifier`                                                                                                             | Config     |
    | `AUTH0_SECRET`                 | Make a new one: `openssl rand -hex 32`. Not the one from your own machine                                                                          | **Secret** |
    | `WORK_DATABASE_URL`            | The address with `-pooler`, from part 3. Leave the setting out if there is no tracker yet                                                          | **Secret** |
    | `ENABLE_EXPERIMENTAL_COREPACK` | `1`. Only for the build: Vercel then uses [the pnpm version this repository names](https://vercel.com/docs/package-managers), and not an older one | Config     |
@@ -215,7 +211,7 @@ When something doesn't work:
 | What you see                                    | Most likely                                                                                                                                    |
 | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | Auth0 says "Callback URL mismatch"              | The callback address in Auth0 isn't exactly `<APP_BASE_URL>/auth/callback`                                                                     |
-| "Sign-in didn’t finish"                         | Wrong client secret or audience, or the application may not use the API (part 2, step 5)                                                       |
+| "Sign-in didn’t finish"                         | Wrong client secret or audience, or part 2 wasn't applied to this tenant                                                                       |
 | "Your session ended" right after every sign-in  | The API refuses the dashboard's token: `AUTH0_ADMIN_CLIENT_ID` isn't set there or isn't this Client ID, or the audience or tenant is another's |
 | "You Don’t Have Access" for someone with a role | The role is on their password account and not on the Google one                                                                                |
 | "This Page Didn’t Load" on Issues only          | The migrations of part 5 didn’t run, or a new one is missing                                                                                   |

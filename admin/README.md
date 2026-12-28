@@ -60,15 +60,7 @@ Staff sign in with Google, through Auth0. The API then decides who gets in: `GET
 
 ### Auth0
 
-The dashboard has its own application in the Everglow tenant, apart from the phone app's:
-
-- Type: Regular Web Application, with the Authorization Code grant only
-- Allowed Callback URLs: `<APP_BASE_URL>/auth/callback`
-- Allowed Logout URLs: `<APP_BASE_URL>/sign-in`
-- Connections: Google only
-- API access: user access to the Everglow API, and no refresh tokens
-
-[docs/deploy.md](docs/deploy.md) says where to find each of these.
+The dashboard has its own application in the Everglow tenant, apart from the phone app's. Terraform makes it, from the address in `APP_BASE_URL`: [infra/auth0](../infra/auth0/README.md#the-admin-dashboard) has the steps, and its `modules/tenant/main.tf` the settings. Change them there, not in Auth0.
 
 ## The issue tracker's database
 
