@@ -7,7 +7,7 @@ const filesIn = (folder: string, keep: RegExp) =>
     .filter((file) => keep.test(file) && !file.includes(".test."))
     .map((file) => readFileSync(path.join(MOBILE, folder, file), "utf8"));
 
-// The flows only run at night, on a Mac. A `testID` renamed or removed in the app fails here first.
+// The flows only run at night, or on a labelled pull request. A `testID` renamed or removed in the app fails here first.
 test("every id the Maestro flows use is a testID in the app", () => {
   const flows = ["flows", "helpers"].flatMap((folder) => filesIn(`.maestro/${folder}`, /\.yaml$/)).join("\n");
   const app = ["app", "components", "features"].flatMap((folder) => filesIn(folder, /\.tsx?$/)).join("\n");
