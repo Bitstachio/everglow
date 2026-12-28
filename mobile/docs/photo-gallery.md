@@ -289,3 +289,26 @@ On iOS, ordinary viewer dismissal keeps the selected photo, attribution and
 filmstrip intact until the native fade finishes. Revoked access still clears
 the viewer immediately. Changing photos or closing the viewer clears its menu
 and any deferred menu action, so the next photo starts with fresh controls.
+
+### When photos are gone
+
+Once an event's photos are gone, their thumbnails, screen-sized copies and
+originals are deleted from the phone too, a few seconds after the app learns it:
+the event closed, was suspended or deleted, or the person isn't in it any more.
+A single photo that was deleted or hidden goes the same way. An event that
+ended early keeps its photos until its closing time, and one under review keeps
+them. Covers and profile pictures stay.
+
+- **How it knows.** `expo-image` can't say which event a picture belongs to, so
+  `lib/cached-photos.ts` keeps a small record of photo ids per event, with the
+  closing time, in the app's cache folder. `api/watch-cached-photos.ts` fills it
+  from the answers the app gets anyway and makes no requests. It goes at
+  sign-out, with the pictures.
+- **If the app was closed or offline**, the next answer cleans up. Without one,
+  the phone's clock does, for events past their closing time, a few seconds
+  after the app starts and when someone comes back to it.
+- **How it deletes.** `expo-image` can find a cached file but not delete it, so
+  the file is deleted directly. Both phones' image libraries treat a missing
+  file as not cached and download it again. Neither can drop one picture from
+  memory, so the memory cache is emptied once afterwards; what is on screen stays.
+- **A picture kept under another cache key** has to be added to `keysOf`, or it stays.
