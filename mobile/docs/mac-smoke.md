@@ -1,6 +1,6 @@
-# Mac smoke (iOS CI)
+# Phone test: iPhone
 
-Mac smoke is the GitHub Actions job that builds the iOS app on a hosted Mac and runs the Maestro smoke suite against the staging API: login, profile, event upload, then sign-out. This page covers how the job runs: triggers, secrets, failure handling, retries, artifacts and caches. The flows themselves, and how to run them on your own simulator, are in [E2E tests (Maestro)](./e2e.md).
+This GitHub Actions workflow builds the iOS app on a hosted Mac and runs the Maestro smoke suite against the staging API: login, profile, account settings, joining with a bad invite, event upload, then sign-out. This page covers how it runs: triggers, secrets, failure handling, retries, artifacts and caches. The flows themselves, and how to run them on your own simulator, are in [E2E tests (Maestro)](./e2e.md).
 
 Workflow: [`.github/workflows/macos-smoke.yml`](../../.github/workflows/macos-smoke.yml), shown on GitHub as **Phone test: iPhone**.
 
@@ -37,11 +37,11 @@ Because runs never overlap, two CI runs never delete each other's `Smoke-…` ev
 A run on the Mac takes about half an hour. After a change to a flow, or to a screen that a flow uses, run the same flows in about a minute, from `mobile/`:
 
 ```sh
-pnpm preview smoke               # builds the app for Chrome and runs every flow, side by side
+pnpm preview smoke               # builds the app for Chrome and runs the flows, side by side
 pnpm preview smoke event-upload  # one flow
 ```
 
-It needs Google Chrome and [Maestro](./e2e.md), but no simulator, account or staging. The flows are the same files. The login page, the photo picker and the API are made up ([`smoke.ts`](../scripts/preview/smoke.ts)). The login runs twice: with the email and the password on two pages, as on staging, and with both on one. When a flow fails, its pictures are in `.preview/out/smoke/`. A line such as `no answer: POST /events` means that the made-up API needs that request too. `not deleted: Smoke-…` means that the flow left its event behind, which also fails the run.
+It needs Google Chrome and [Maestro](./e2e.md), but no simulator, account or staging. The flows are the same files, without `join-paste-invalid`, which opens a link that only a phone can. The login page, the photo picker and the API are made up ([`smoke.ts`](../scripts/preview/smoke.ts)). The login runs twice: with the email and the password on two pages, as on staging, and with both on one. When a flow fails, its pictures are in `.preview/out/smoke/`. A line such as `no answer: POST /events` means that the made-up API needs that request too. `not deleted: Smoke-…` means that the flow left its event behind, which also fails the run.
 
 It finds a wrong name, a missing step or a wrong order. It can't check the real Auth0 page, iOS's own popups, keyboard and photo picker, or staging, so a change to the flows still needs one run on the Mac.
 
@@ -84,7 +84,7 @@ The repository is public, so its workflow artifacts are too. Maestro writes ever
 - **Staging preflight.** Right after the secrets check, `scripts/check-maestro-api.sh` calls the API's liveness route `GET /api/v2` (`api/src/app.controller.ts`, the same path as the load balancer health check) up to four times with a 10 s timeout. If staging does not answer, the job fails in under a minute instead of after the build.
 - **Pinned simulator.** `SIM_DEVICE` and `SIM_RUNTIME` in the workflow pin the iPhone model and iOS runtime (`iPhone 17` on `iOS 26.5`, from the `macos-26-arm64` image). `scripts/pick-maestro-simulator.ts` prints the device it chose. When the image no longer has that runtime, it uses the newest iOS runtime with the same model and adds a warning annotation to the run; when no runtime has the model, it fails and lists every available iPhone.
 - **Boot overlaps the build.** The simulator starts booting before `pnpm install` and finishes while the app compiles. The job waits on `simctl bootstatus` only before installing the app. An already booted simulator is fine; any other boot error fails the step.
-- **Sign-in errors in the app.** `helpers/login.yaml` asserts that the app's "Couldn’t sign in" alert is not showing once the sign-in tap has had time to open Auth0, so an app error fails in seconds instead of after the two-minute wait for the Auth0 page. When any later step fails, the CI script reads the screen hierarchy Maestro saved for the failing command (`commands.json` points at `screen-hierarchy/step-*.json`), prints it as `Screen at failure (attempt N): …`, and classifies it with the log. "Couldn’t sign in", `OSStatus`, `errSec…`, "… the Keychain" and Auth0's "Wrong email or password" on screen are clear failures, so they are not retried.
+- **Sign-in errors in the app.** `helpers/login.yaml` asserts that the app's "Couldn’t sign in" alert is not showing once the sign-in tap has had time to open Auth0, so an app error fails in seconds instead of after the two-minute wait for the Auth0 page. The helper restarts the sign-in only when a page gets stuck, at most three times, and checks for the alert before each restart, so a sign-in that failed once can't pass on a later try. When any later step fails, the CI script reads the screen hierarchy Maestro saved for the failing command (`commands.json` points at `screen-hierarchy/step-*.json`), prints it as `Screen at failure (attempt N): …`, and classifies it with the log. "Couldn’t sign in", `OSStatus`, `errSec…`, "… the Keychain" and Auth0's "Wrong email or password" on screen are clear failures, so they are not retried.
 
 ## Retries
 

@@ -9,5 +9,8 @@ executionOrder:
   flowsOrder:
     - "Log in reaches Events home"
     - "Events avatar opens the lab card and Back returns home"
+    - "Account settings opens Usage, Blocked people and Delete account"
+    - "Join scanner validates paste input and deep link shows Not valid"
     - "Start an event, add a photo, then delete the event"
+    # Last, because it ends the session the others use.
     - "Sign out returns to Welcome"
