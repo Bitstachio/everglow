@@ -59,10 +59,26 @@ test("says how many events are running and lists them with the soonest close fir
     edge: "Free plan · 2 of 2 running",
     title: "Limit reached.",
     runs: "A free account runs 2 events at a time.",
-    frees: "Once an event closes, a spot opens.",
+    frees: "Once an event ends, a spot opens.",
   });
   // Only events you started count; the one that frees a spot comes first.
   expect(result.current?.events.map((event) => event.id)).toEqual(["party", "wedding"]);
+});
+
+test("leaves out an event that ended, whose spot is free already, and says what still counts", async () => {
+  const ended = buildEvent({
+    id: "ended",
+    galleryState: "OPEN",
+    deactivatedAt: "2026-11-01T12:00:00.000Z",
+    galleryClosesAt: "2026-11-02T23:59:59.999Z",
+  });
+  mockEvents = [ended, party, wedding];
+  const { result } = await run(limits());
+  expect(result.current?.edge).toBe("Free plan · 2 of 2 running");
+  expect(result.current?.events.map((event) => event.id)).toEqual(["party", "wedding"]);
+
+  mockEvents = [ended, party];
+  expect((await run(limits())).result.current?.left).toBe("One event you’re no longer in still counts until it ends.");
 });
 
 test("puts the next-closing event first when it is not already first", async () => {
@@ -84,7 +100,7 @@ test("reads the numbers from the plan, never from the app", async () => {
     edge: "Free plan · 3 of 3 running",
     title: "Limit reached.",
     runs: "A free account runs 3 events at a time.",
-    frees: "Once an event closes, a spot opens.",
+    frees: "Once an event ends, a spot opens.",
   });
   expect(result.current?.events.map((event) => event.id)).toEqual(["party", "wedding"]);
 });
@@ -98,11 +114,9 @@ test("says how many events you are no longer in still count", async () => {
   expect((await run(limits())).result.current?.left).toBeNull();
 
   mockEvents = [party, joined];
-  expect((await run(limits())).result.current?.left).toBe(
-    "One event you’re no longer in still counts until it closes.",
-  );
+  expect((await run(limits())).result.current?.left).toBe("One event you’re no longer in still counts until it ends.");
   mockEvents = [joined];
-  expect((await run(limits())).result.current?.left).toBe("2 events you’re no longer in still count until they close.");
+  expect((await run(limits())).result.current?.left).toBe("2 events you’re no longer in still count until they end.");
 });
 
 test("counts no left events until both the list and the limits are read", async () => {

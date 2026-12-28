@@ -96,7 +96,7 @@ test.each([
 });
 
 test("an event you created says it still counts as yours, with or without photos", async () => {
-  const words = "You can join again with an invite link. It still counts as one of your events until it closes.";
+  const words = "You can join again with an invite link. It still counts as one of your events until it ends.";
   const view = await renderWithI18n(<LeaveEventDialog {...props} countsAsYours />);
   expect(screen.getByText(words)).toBeOnTheScreen();
 

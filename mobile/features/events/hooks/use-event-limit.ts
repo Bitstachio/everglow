@@ -2,6 +2,7 @@ import { useAuth } from "@/context/auth-context";
 import { useTranslation } from "react-i18next";
 import { useEventsQuery } from "../api/queries";
 import { groupEvents } from "../lib/events";
+import { hasEnded } from "../lib/invite-status";
 import type { Event, UserLimitsResponseDto } from "../types";
 
 /**
@@ -28,9 +29,12 @@ export const useEventLimit = (
   const used = limits.usage.activeEvents;
   if (used < limit && !hitLimit) return null;
 
-  // Events you started that still count; the one that frees a spot comes first.
+  // Events you started that still count; the one that frees a spot comes first. One
+  // an organizer ended freed its spot then, though its photos stay for a last day.
   const next = limits.nextClosingEvent;
-  const { live, upcoming } = groupEvents((events ?? []).filter((event) => event.creatorId === user?.id));
+  const { live, upcoming } = groupEvents(
+    (events ?? []).filter((event) => event.creatorId === user?.id && !hasEnded(event)),
+  );
   const running = [...live, ...upcoming];
   const rolls: Event[] = next
     ? [...running.filter((event) => event.id === next.id), ...running.filter((event) => event.id !== next.id)]

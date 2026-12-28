@@ -74,9 +74,9 @@
       "FREE_one": "A free account runs one event at a time.",
       "FREE_other": "A free account runs {{count}} events at a time."
     },
-    "frees": "Once an event closes, a spot opens.",
-    "left_one": "One event you’re no longer in still counts until it closes.",
-    "left_other": "{{count}} events you’re no longer in still count until they close.",
+    "frees": "Once an event ends, a spot opens.",
+    "left_one": "One event you’re no longer in still counts until it ends.",
+    "left_other": "{{count}} events you’re no longer in still count until they end.",
     "back": "Back to your events"
   }
 }
