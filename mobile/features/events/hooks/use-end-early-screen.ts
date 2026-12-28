@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDeactivateEventMutation } from "../api/mutations";
 import { useCantOpenEvent, useEventQuery } from "../api/queries";
-import { lastDayIfEnded, memberRole } from "../lib/event-page";
+import { closesSoonerIfEnded, lastDayIfEnded, memberRole } from "../lib/event-page";
 import { hasEnded } from "../lib/invite-status";
 
 /**
@@ -55,8 +55,9 @@ export const useEndEarlyScreen = () => {
 
   const stays = t("cut.bodyStays", { count: members });
   const photosLine = photoCount > 0 && event && t("cut.bodyPhotos", { day: formatDate(lastDayIfEnded(event, now)) });
-  // Everglow is looking at one on hold, so nobody gets a message about it.
-  const toldLine = photosLine && members > 1 && event?.status === "ACTIVE" && t("cut.bodyTold");
+  // As the API: nobody gets a message about one Everglow is looking at, or that closes that day anyway.
+  const tellsOthers = members > 1 && event?.status === "ACTIVE" && closesSoonerIfEnded(event, now);
+  const toldLine = photosLine && tellsOthers && t("cut.bodyTold");
   const body = (
     photosLine
       ? [t("cut.bodyLeadPhotos"), photosLine, toldLine, stays]

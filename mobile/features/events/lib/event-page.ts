@@ -56,6 +56,16 @@ export const lastDayIfEnded = (
   return ownLastDay < tomorrow ? ownLastDay : tomorrow;
 };
 
+/**
+ * Whether ending an event `now` brings its last day forward. Only then does the API tell the
+ * others: about its own last day, today or tomorrow, they hear anyway.
+ */
+export const closesSoonerIfEnded = (
+  event: Pick<EventResponseDto, "galleryClosesAt" | "timezone">,
+  now: Date,
+): boolean =>
+  !event.galleryClosesAt || lastDayIfEnded(event, now) < calendarDayIn(new Date(event.galleryClosesAt), event.timezone);
+
 export const eventStage = (
   event: Pick<EventResponseDto, "status" | "galleryState">,
   frameCount: number,

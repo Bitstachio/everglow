@@ -88,6 +88,14 @@ describe("what it says", () => {
     expect(screen.getByRole("button", { name: "Keep open" })).toBeOnTheScreen();
   });
 
+  test.each([
+    ["the day after tomorrow", "2026-07-05T23:59:59.999Z"],
+    ["never", null],
+  ])("the others are told when it would have closed %s", async (_, galleryClosesAt) => {
+    await renderScreen({ event: openEvent({ galleryClosesAt }) });
+    expect(await screen.findByText(/We tell everyone who allows notifications\./)).toBeOnTheScreen();
+  });
+
   test("on the event's own last day, the photos stay only that day", async () => {
     await renderScreen({ event: openEvent({ galleryClosesAt: "2026-07-03T23:59:59.999Z" }) });
     expect(await screen.findByText(new RegExp(stays("Fri, 3 Jul")))).toBeOnTheScreen();
@@ -96,9 +104,11 @@ describe("what it says", () => {
   test.each<[string, Parameters<typeof openEvent>[0]]>([
     ["when nobody else is in it", { usage: { members: 1, storageBytes: "0" } }],
     ["while Everglow reviews it", { status: "UNDER_REVIEW" }],
+    ["when it closes tomorrow anyway", { galleryClosesAt: "2026-07-04T23:59:59.999Z" }],
+    ["when it closes today anyway", { galleryClosesAt: "2026-07-03T23:59:59.999Z" }],
   ])("promises no message %s", async (_, overrides) => {
     await renderScreen({ event: openEvent({ galleryClosesAt: "2026-07-14T23:59:59.999Z", ...overrides }) });
-    expect(await screen.findByText(new RegExp(stays("Sat, 4 Jul")))).toBeOnTheScreen();
+    expect(await screen.findByText(/The photos stay until (Fri, 3|Sat, 4) Jul so/)).toBeOnTheScreen();
     expect(screen.queryByText(/We tell everyone/)).toBeNull();
   });
 });
