@@ -1,7 +1,6 @@
-import { View } from "react-native";
+import { Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { EdgePrint } from "@/components/ui/edge-print";
 import { Photo } from "@/components/ui/photo";
 import { RetryingPhoto } from "@/components/ui/retrying-photo";
 import { Spinner } from "@/components/ui/spinner";
@@ -131,17 +130,25 @@ export const ViewerPhoto = ({
           testID="photo-viewer-failed"
           className="absolute inset-x-0 top-0 min-h-12 flex-row items-center justify-center gap-3 bg-scrim px-5"
         >
-          <EdgePrint tone="text" accessibilityRole="alert" className="shrink">
-            {isOnline ? t("viewer.loadFailed") : t("common:loadState.offlineEdge")}
-          </EdgePrint>
-          <Button
-            title={t("common:actions.retry")}
-            variant="ghost"
-            fullWidth={false}
+          {/* The button's size and limit, so the two stand on one line of text at any text size. */}
+          <Text
+            accessibilityRole="alert"
             maxFontSizeMultiplier={MaxTextScale.bar}
-            isLoading={refreshing}
-            onPress={() => void retry()}
-          />
+            className="shrink py-2 font-mono text-text-button uppercase text-text-2"
+          >
+            {isOnline ? t("viewer.loadFailed") : t("common:loadState.offlineEdge")}
+          </Text>
+          {/* A text button starts at the top of a row by itself; this centers it. */}
+          <View>
+            <Button
+              title={t("common:actions.retry")}
+              variant="ghost"
+              fullWidth={false}
+              maxFontSizeMultiplier={MaxTextScale.bar}
+              isLoading={refreshing}
+              onPress={() => void retry()}
+            />
+          </View>
         </View>
       ) : null}
     </View>
