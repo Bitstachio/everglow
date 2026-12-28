@@ -1,5 +1,5 @@
 import { createApiError, createConnectionError } from "@/lib/api/errors";
-import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 import { Alert, Button, Text, View } from "react-native";
 import { isLastDay } from "../lib/events";
@@ -141,6 +141,13 @@ describe("an event that closes while Home is open", () => {
     expect(screen.getByTestId("closed")).toHaveTextContent("1");
     expect(mockFindAll.mock.calls.length).toBeGreaterThan(3);
     expect(mockFindAll.mock.calls.length).toBeLessThanOrEqual(7);
+
+    // Nothing in the background.
+    mockFindAll.mockClear();
+    await act(async () => focusManager.setFocused(false));
+    await pass(5 * MINUTE);
+    expect(mockFindAll).not.toHaveBeenCalled();
+    await act(async () => focusManager.setFocused(undefined));
 
     // Its date was moved: it is back, and Home asks no more.
     const moved = { ...event, galleryClosesAt: new Date(Date.now() + 3000 * MINUTE).toISOString() };

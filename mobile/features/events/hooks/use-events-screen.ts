@@ -4,6 +4,7 @@ import { getErrorMessage, isOfflineError } from "@/lib/api/errors";
 import { formatSavedAt } from "@/lib/format-date";
 import { usePullRefresh } from "@/hooks/use-pull-refresh";
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
+import { focusManager } from "@tanstack/react-query";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -68,7 +69,10 @@ export const useEventsScreen = () => {
   useFocusEffect(
     useCallback(() => {
       if (!asks) return;
-      const timer = setInterval(() => void askQuietly(), ASK_AGAIN_MS);
+      const timer = setInterval(() => {
+        // Not in the background.
+        if (focusManager.isFocused()) void askQuietly();
+      }, ASK_AGAIN_MS);
       return () => clearInterval(timer);
     }, [asks, askQuietly]),
   );
