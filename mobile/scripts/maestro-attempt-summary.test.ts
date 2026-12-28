@@ -1,6 +1,7 @@
 import {
   attemptsRecord,
   formatDuration,
+  phoneNotes,
   rescueWarning,
   rescuedFrom,
   summaryMarkdown,
@@ -119,4 +120,30 @@ test("uses the Android names when suite and deviceKind are provided", () => {
   });
   expect(markdown).toContain("## Smoke test: Android");
   expect(markdown).toContain("- Emulator: pixel_7 on Android API 35");
+});
+
+test("a crash fails the run even when the retry passed, and is not a rescued flake", () => {
+  const attempts = [{ ...fail(1, "ambiguous", true), crashes: [["EXC_CRASH SIGABRT", "Everglow: main"]] }, pass(2)];
+  expect(rescueWarning(attempts)).toBeNull();
+  expect(attemptsRecord(run(attempts)).outcome).toBe("failed");
+  expect(summaryMarkdown(run(attempts))).toContain(
+    "**Everglow crashed or stopped responding**\n\n```text\nEXC_CRASH SIGABRT\nEverglow: main\n```",
+  );
+  expect(phoneNotes(attempts)).toEqual([
+    "::error title=Smoke test%3A iOS crash::Everglow crashed or stopped responding (1). The run fails even if a later attempt passed.",
+  ]);
+});
+
+test("a crash in an attempt that passed fails the run too", () => {
+  const attempts = [{ ...pass(1), crashes: [["EXC_CRASH SIGABRT"]] }];
+  expect(attemptsRecord(run(attempts)).outcome).toBe("failed");
+  expect(summaryMarkdown(run(attempts))).toContain("| 1 | passed, but the app crashed |");
+});
+
+test("notes each attempt that had to open the invite link twice", () => {
+  const attempts = [{ ...pass(1), secondOpening: true }];
+  expect(phoneNotes(attempts)).toEqual([
+    "::warning title=Smoke test%3A iOS second opening::Attempt 1 had to open the invite link a second time.",
+  ]);
+  expect(phoneNotes([pass(1)])).toEqual([]);
 });

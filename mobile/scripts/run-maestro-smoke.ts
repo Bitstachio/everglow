@@ -11,7 +11,8 @@
  *
  * Each attempt's result, failure class and duration go to `attempts.json` in
  * the results, to the GitHub job summary, and, when a retry rescued the run,
- * to a `::warning::` annotation (see `maestro-attempt-summary.ts`).
+ * to a `::warning::` annotation (see `maestro-attempt-summary.ts`). A crash of
+ * the app fails the run even when a retry passes.
  */
 
 import { spawn } from "node:child_process";
@@ -21,6 +22,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   attemptsRecord,
+  phoneNotes,
   rescueWarning,
   summaryMarkdown,
   withArticle,
@@ -42,6 +44,8 @@ export type MaestroSmokeOptions = {
   device?: string;
   runtime?: string;
   artifact?: string;
+  /** The app's crashes since a moment, in lines that a public log may show. Throws when it can't look. */
+  findCrashes?: (sinceMs: number) => string[][];
 };
 
 const mobileRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -49,6 +53,8 @@ const resultsDir = path.join(mobileRoot, ".maestro", "results");
 const stagingDir = path.join(mobileRoot, ".maestro", "attempt-staging");
 const MAX_ATTEMPTS = 2;
 const SECRET_NAMES = ["E2E_EMAIL", "E2E_PASSWORD", "E2E_GUEST_EMAIL", "E2E_GUEST_PASSWORD"];
+/** The phone needs a moment to write down a crash. */
+const CRASH_REPORT_MS = 5000;
 /** Milliseconds Maestro waits for its own driver on the phone. The default is too short for a slow runner. */
 const MAESTRO_DRIVER_STARTUP_TIMEOUT = "300000";
 
@@ -132,6 +138,22 @@ export const screenTextAtFailure = (dir: string, sinceMs: number, secrets: strin
   return [...text];
 };
 
+/** The label of the step in `join-paste-invalid.yaml` that opens the invite link again. */
+export const SECOND_OPENING = "Open the invite link a second time";
+
+/** Whether this attempt had to open the invite link twice. Maestro lists only the steps that ran. */
+export const neededSecondOpening = (dir: string, sinceMs: number): boolean =>
+  debugCommandFiles(dir, sinceMs).some((file) => {
+    try {
+      const steps = JSON.parse(fs.readFileSync(file, "utf8")) as {
+        command?: { openLinkCommand?: { label?: string } };
+      }[];
+      return steps.some(({ command }) => command?.openLinkCommand?.label === SECOND_OPENING);
+    } catch {
+      return false;
+    }
+  });
+
 const failureText = (stdio: string, screenText: string[]): string => {
   const reportPath = path.join(resultsDir, "report.xml");
   const report = fs.existsSync(reportPath) ? fs.readFileSync(reportPath, "utf8") : "";
@@ -186,6 +208,7 @@ const recordAttempts = (options: MaestroSmokeOptions, attempts: MaestroAttempt[]
     fs.writeFileSync(path.join(resultsDir, "attempts.json"), `${JSON.stringify(attemptsRecord(run), null, 2)}\n`);
     const warning = rescueWarning(attempts, run.artifact, options.suite);
     if (warning) console.log(warning);
+    for (const note of phoneNotes(attempts, options.suite)) console.log(note);
     if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summaryMarkdown(run));
   } catch (error) {
     console.error("Failed to record Maestro attempts:", error);
@@ -195,6 +218,7 @@ const recordAttempts = (options: MaestroSmokeOptions, attempts: MaestroAttempt[]
 export const runMaestroSmoke = async (options: MaestroSmokeOptions): Promise<void> => {
   let exitCode = 1;
   const attempts: MaestroAttempt[] = [];
+  let crashCheckFailed = false;
   fs.rmSync(stagingDir, { recursive: true, force: true });
   fs.mkdirSync(stagingDir, { recursive: true });
   clearPreviousAttemptArtifacts();
@@ -207,8 +231,29 @@ export const runMaestroSmoke = async (options: MaestroSmokeOptions): Promise<voi
       const result = await runLoginSmoke(options.npmScript, path.join(stagingDir, `attempt-${attempt}.log`));
       const durationMs = Date.now() - startedMs;
       exitCode = result.code;
+      const secondOpening = neededSecondOpening(resultsDir, startedMs);
+      let crashes: string[][] = [];
+      if (options.findCrashes) {
+        await new Promise((resolve) => setTimeout(resolve, CRASH_REPORT_MS));
+        try {
+          crashes = options.findCrashes(startedMs);
+          console.log(`Everglow crashes in attempt ${attempt}: ${crashes.length}`);
+        } catch (error) {
+          crashCheckFailed = true;
+          console.error(`Could not look for crashes of Everglow in attempt ${attempt}:`, error);
+        }
+        for (const crash of crashes) console.error(crash.join("\n"));
+      }
       if (exitCode === 0) {
-        attempts.push({ attempt, passed: true, failureClass: null, durationMs, retried: false });
+        attempts.push({
+          attempt,
+          passed: true,
+          failureClass: null,
+          durationMs,
+          retried: false,
+          crashes,
+          secondOpening,
+        });
         if (firstFailureClass !== null) {
           console.log(
             `Maestro login smoke passed on attempt ${attempt} after ${withArticle(firstFailureClass)} failure.`,
@@ -224,7 +269,7 @@ export const runMaestroSmoke = async (options: MaestroSmokeOptions): Promise<voi
       const failureClass = classifyMaestroFailure(failureText(result.text, screenText));
       if (firstFailureClass === null) firstFailureClass = failureClass;
       const retry = shouldRetryMaestroFailure(failureClass, attempt, MAX_ATTEMPTS);
-      attempts.push({ attempt, passed: false, failureClass, durationMs, retried: retry });
+      attempts.push({ attempt, passed: false, failureClass, durationMs, retried: retry, crashes, secondOpening });
       if (retry) {
         console.error(
           `Maestro login smoke attempt ${attempt} failed (${failureClass}). Retrying once without rebuilding.`,
@@ -245,6 +290,7 @@ export const runMaestroSmoke = async (options: MaestroSmokeOptions): Promise<voi
     }
     fs.rmSync(stagingDir, { recursive: true, force: true });
     recordAttempts(options, attempts);
+    if (crashCheckFailed || attempts.some(({ crashes }) => crashes?.length)) exitCode = 1;
     process.exitCode = exitCode;
   }
 };

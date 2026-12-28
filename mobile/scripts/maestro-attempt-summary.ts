@@ -19,6 +19,10 @@ export type MaestroAttempt = {
   durationMs: number;
   /** whether another attempt followed this one */
   retried: boolean;
+  /** One entry per crash of the app: the error type, then the top lines of the code. */
+  crashes?: string[][];
+  /** The invite link had to be opened twice, because the phone stayed on its home screen. */
+  secondOpening?: boolean;
 };
 
 export type MaestroRun = {
@@ -38,6 +42,8 @@ const formatDuration = (ms: number): string => {
   return minutes > 0 ? `${minutes}m ${seconds % 60}s` : `${seconds}s`;
 };
 
+const crashesIn = (attempts: MaestroAttempt[]): string[][] => attempts.flatMap(({ crashes }) => crashes ?? []);
+
 /**
  * The failure class of the attempt a later pass recovered from, or null when
  * the first attempt passed, the run failed, or it never retried. A clear
@@ -45,7 +51,7 @@ const formatDuration = (ms: number): string => {
  */
 const rescuedFrom = (attempts: MaestroAttempt[]): MaestroFailureClass | null => {
   const last = attempts[attempts.length - 1];
-  if (!last?.passed || attempts.length < 2) return null;
+  if (!last?.passed || attempts.length < 2 || crashesIn(attempts).length > 0) return null;
   return attempts[0].failureClass;
 };
 
@@ -55,12 +61,12 @@ const withArticle = (failureClass: MaestroFailureClass, text: string = failureCl
 
 const outcome = (attempts: MaestroAttempt[]): "passed" | "passed after retry" | "failed" => {
   const last = attempts[attempts.length - 1];
-  if (!last?.passed) return "failed";
+  if (!last?.passed || crashesIn(attempts).length > 0) return "failed";
   return attempts.length > 1 ? "passed after retry" : "passed";
 };
 
 const attemptResult = (attempt: MaestroAttempt): string => {
-  if (attempt.passed) return "passed";
+  if (attempt.passed) return attempt.crashes?.length ? "passed, but the app crashed" : "passed";
   const next = attempt.retried ? "retried" : attempt.failureClass === "clear" ? "not retried" : "no retries left";
   return `failed (${attempt.failureClass}), ${next}`;
 };
@@ -74,6 +80,25 @@ const rescueWarning = (attempts: MaestroAttempt[], artifact?: string, suite = "S
   if (from === null) return null;
   const where = artifact ? ` Attempt 1 is in attempt-1/ of the ${artifact} artifact.` : "";
   return `::warning title=${suite.replaceAll(":", "%3A")} retry::Login smoke passed on attempt ${attempts.length} after ${withArticle(from)} failure.${where}`;
+};
+
+/** An `::error::` annotation when the app crashed in any attempt, and a `::warning::` for each second opening. */
+const phoneNotes = (attempts: MaestroAttempt[], suite = "Smoke test: iOS"): string[] => {
+  const title = suite.replaceAll(":", "%3A");
+  const crashes = crashesIn(attempts).length;
+  return [
+    ...(crashes > 0
+      ? [
+          `::error title=${title} crash::Everglow crashed or stopped responding (${crashes}). The run fails even if a later attempt passed.`,
+        ]
+      : []),
+    ...attempts
+      .filter(({ secondOpening }) => secondOpening)
+      .map(
+        ({ attempt }) =>
+          `::warning title=${title} second opening::Attempt ${attempt} had to open the invite link a second time.`,
+      ),
+  ];
 };
 
 /**
@@ -102,6 +127,8 @@ const summaryMarkdown = ({
   for (const attempt of attempts) {
     lines.push(`| ${attempt.attempt} | ${attemptResult(attempt)} | ${formatDuration(attempt.durationMs)} |`);
   }
+  for (const crash of crashesIn(attempts))
+    lines.push("", "**Everglow crashed or stopped responding**", "", "```text", ...crash, "```");
   return `${lines.join("\n")}\n`;
 };
 
@@ -117,4 +144,4 @@ const attemptsRecord = ({ device, runtime, artifact, attempts }: MaestroRun) => 
   attempts,
 });
 
-export { attemptsRecord, formatDuration, rescueWarning, rescuedFrom, summaryMarkdown, withArticle };
+export { attemptsRecord, formatDuration, phoneNotes, rescueWarning, rescuedFrom, summaryMarkdown, withArticle };

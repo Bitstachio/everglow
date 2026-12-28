@@ -7,6 +7,7 @@
 
 import { pathToFileURL } from "node:url";
 
+import { iosCrashes } from "./ios-crash-reports";
 import { runMaestroSmoke } from "./run-maestro-smoke";
 
 const main = (): Promise<void> =>
@@ -17,6 +18,7 @@ const main = (): Promise<void> =>
     device: process.env.SIM_NAME,
     runtime: process.env.SIM_RUNTIME_USED,
     artifact: process.env.MAESTRO_ARTIFACT_NAME,
+    findCrashes: (sinceMs) => iosCrashes("social.everglow.app", sinceMs),
   });
 
 const invokedDirectly = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;

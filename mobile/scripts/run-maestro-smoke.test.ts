@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { screenTextAtFailure } from "./run-maestro-smoke";
+import { neededSecondOpening, screenTextAtFailure, SECOND_OPENING } from "./run-maestro-smoke";
 
 const EMAIL = "smoke@example.test";
 const PASSWORD = "made-up-password";
@@ -44,4 +44,23 @@ test("leaves out all screen text when a value is too short to look for", () => {
   writeFailedFlow(["Email address", "short"]);
 
   expect(screenTextAtFailure(dir, 0, [EMAIL, "short"])).toEqual([]);
+});
+
+test("knows from the steps that ran whether the invite link was opened twice", () => {
+  const flow = path.join(dir, "2026-01-02_080000", "Join wrong links");
+  fs.mkdirSync(flow, { recursive: true });
+  const write = (...steps: object[]) =>
+    fs.writeFileSync(path.join(flow, "commands.json"), JSON.stringify(steps.map((command) => ({ command }))));
+  const second = { openLinkCommand: { label: SECOND_OPENING } };
+
+  // A skipped block lists its steps, but none of them ran.
+  write({ openLinkCommand: {} }, { runFlowCommand: { commands: [second] } });
+  expect(neededSecondOpening(dir, 0)).toBe(false);
+  write({ openLinkCommand: {} }, { runFlowCommand: { commands: [second] } }, second);
+  expect(neededSecondOpening(dir, 0)).toBe(true);
+});
+
+test("the flow has the step that is counted", () => {
+  const flow = path.resolve(__dirname, "../.maestro/flows/join-paste-invalid.yaml");
+  expect(fs.readFileSync(flow, "utf8")).toContain(`label: "${SECOND_OPENING}"`);
 });
