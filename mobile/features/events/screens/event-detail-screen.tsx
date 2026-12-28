@@ -30,6 +30,7 @@ import { EventPageHeader } from "../components/event-page-header";
 import { EventUploadStatus } from "../components/event-upload-status";
 import { GalleryFilter } from "../components/gallery-filter";
 import { eventLoadFailed } from "../lib/event-load-failed";
+import { hasEnded } from "../lib/invite-status";
 import { useEventDetailScreen } from "../hooks/use-event-detail-screen";
 import { organizerName } from "../lib/event-page";
 import { eventPhotoCount } from "../lib/events";
@@ -201,7 +202,7 @@ const EventDetailScreen = () => {
                   ) : null}
                 </View>
               </View>
-            ) : stage === "empty" && role === "viewer" ? (
+            ) : stage === "empty" && role === "viewer" && !hasEnded(event) ? (
               <View className="px-5 py-8">
                 <Text className="font-sans text-body text-text">{t("gallery.emptyViewer.title")}</Text>
                 <Text className="mt-1 font-sans text-body text-text-2">{t("gallery.emptyViewer.body")}</Text>
@@ -324,6 +325,7 @@ const EventDetailScreen = () => {
           <EventUploadStatus
             queue={queue}
             offline={screen.queueOffline}
+            ended={hasEnded(event)}
             bottom={insets.bottom + FOOT_SPACE - 52}
             onOpen={screen.onOpenUploads}
           />

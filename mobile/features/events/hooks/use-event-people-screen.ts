@@ -12,7 +12,7 @@ import { Alert } from "react-native";
 import { useRemoveEventParticipantMutation, useUpdateParticipantAccessMutation } from "../api/mutations";
 import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
 import { memberRole, photosGone } from "../lib/event-page";
-import { inviteState, isFullOfPeople } from "../lib/invite-status";
+import { hasEnded, inviteState, isFullOfPeople } from "../lib/invite-status";
 import { useRemovedPeople } from "./use-removed-people";
 import type { AccessLevel, EventParticipantResponseDto, MemberPhotos } from "../types";
 
@@ -105,7 +105,7 @@ export const useEventPeopleScreen = () => {
     joining: event ? inviteState(event) : undefined,
     memberCount,
     memberLimit,
-    showInvite: isOrganizer && event?.galleryState !== "CLOSED",
+    showInvite: isOrganizer && !(event && (event.galleryState === "CLOSED" || hasEnded(event))),
     /** Inviting lets no one in for now. The count beside it says how many are in. */
     showFull: isOrganizer && event !== null && inviteState(event) === "open" && isFullOfPeople(event),
     sheet: openSheet,

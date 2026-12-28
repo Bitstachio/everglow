@@ -141,7 +141,22 @@ locals {
       what  = "Some files could not be deleted, or there were too many for one run."
       means = "Files of deleted photos stay stored for longer."
       first = "Look at failed and completed in the log line."
-      where = "event = 'storage.orphan_reconcile.run_completed' AND (failed > 0 OR completed IS FALSE)"
+      where = "event = 'storage.orphan_reconcile.run_completed' AND (stopped IS NULL OR stopped IS FALSE) AND (failed > 0 OR completed IS FALSE)"
+    }
+    "photos.orphans_stopped" = {
+      name  = "The clean-up of left-over photo files stopped itself"
+      what  = "Too many files of one kind looked left over, so it kept them. Kind of file: {{tags.kind}}. If that is photos, it deleted nothing at all. The log line has the numbers in kinds."
+      means = "The database may be empty, or restored to an older copy. The files are probably good."
+      first = "Switch PHOTO_ORPHAN_RECONCILER_ENABLED off in Render, then check whether the database misses new photos. The guide has the next steps."
+      where = "event = 'storage.orphan_reconcile.stopped'"
+      facet = "kind"
+    }
+    "photos.orphans_kept" = {
+      name  = "A left-over evidence file needs a look"
+      what  = "The database knows nothing of it, and the clean-up never deletes evidence. The log line has the files in keys."
+      means = "The database may miss a report, or the file was left behind."
+      first = "Look the report up by the id in the key. The guide says when to keep the file."
+      where = "event = 'storage.orphan_reconcile.kept'"
     }
     "notifications.credentials" = {
       name  = "Apple or Google refuses our notifications"

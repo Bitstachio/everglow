@@ -75,3 +75,16 @@ test.each([
   expect(screen.getByRole("header", { name: title })).toBeOnTheScreen();
   expect(screen.getByText(body)).toBeOnTheScreen();
 });
+
+test.each([
+  [0, "The event ended before they were sent."],
+  [1, "The event ended while they were sending."],
+])("says photos didn't go before an organizer ended the event (%i did)", async (landed, body) => {
+  await open({
+    event: buildEvent({ deactivatedAt: "2026-10-01T10:00:00.000Z" }),
+    sheet: "closedSending",
+    closedSending: { count: 3, at: "2026-10-01T10:00:00.000Z", landed },
+  });
+  expect(screen.getByText("Ended early")).toBeOnTheScreen();
+  expect(screen.getByText(body)).toBeOnTheScreen();
+});

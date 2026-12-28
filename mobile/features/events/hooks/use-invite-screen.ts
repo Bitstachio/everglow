@@ -87,7 +87,7 @@ export const useInviteScreen = () => {
           stamp: t(`${state}.stamp`),
           stampLine: t(`${state}.stampLine`),
           body: neverOpened(event) ? ("closed.bodyNeverOpened" as const) : (`${state}.body` as const),
-          date: state === "closed" ? formatEventDay(event, closedOn(event)) : undefined,
+          date: state === "closed" || state === "ended" ? formatEventDay(event, closedOn(event)) : undefined,
         }
       : null;
 
@@ -120,6 +120,7 @@ export const useInviteScreen = () => {
   return {
     invite,
     invitationUrl,
+    justCreated,
     /** Said beside Share: the invite works, but lets no one in for now. */
     full: event && isFullOfPeople(event) ? t("full", { count: event.usage.members }) : null,
     state,

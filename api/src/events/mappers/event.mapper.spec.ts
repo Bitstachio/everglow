@@ -145,6 +145,28 @@ describe("EventMapper", () => {
       expect(JSON.stringify(dto)).not.toContain(deactivatedById);
     });
 
+    it("shows the photos of an event that was ended until they go, with no link to join", () => {
+      const ended = { ...event, galleryClosesAt: new Date(Date.now() + 60_000), deactivatedAt: new Date() };
+
+      expect(EventMapper.toResponseDto(ended, null, limits, usage, 0, AccessLevel.ORGANIZER)).toMatchObject({
+        galleryState: "OPEN",
+        invitationUrl: null,
+      });
+      // To someone who isn't in it, it is closed.
+      expect(EventMapper.toPublicInviteResponseDto({ event: ended, hostName: null }).galleryState).toBe("CLOSED");
+      expect(
+        EventMapper.toInvitePreviewResponseDto({
+          state: "EVENT_GALLERY_CLOSED",
+          event: ended,
+          token: inviteToken,
+          accessLevel: AccessLevel.PARTICIPANT,
+          memberCount: 4,
+          memberLimit: 30,
+          host: null,
+        }).galleryState,
+      ).toBe("CLOSED");
+    });
+
     it("reports SUSPENDED over anything else, and hides the description", () => {
       const suspended = {
         ...event,

@@ -49,6 +49,16 @@ test("filters by status and role", () => {
   ).toEqual(["up-participant", "closed-viewer"]);
 });
 
+test("an event that ended is with the closed ones, also while its photos are still there", () => {
+  const ended = buildEvent({ id: "ended", galleryState: "OPEN", deactivatedAt: "2026-06-01T12:00:00.000Z" });
+  const open = buildEvent({ id: "open", galleryState: "OPEN" });
+  const closed = buildEvent({ id: "closed", galleryState: "CLOSED" });
+  const only = (status: "OPEN" | "CLOSED") =>
+    filterHomeEvents([ended, open, closed], { ...DEFAULT_HOME_EVENTS_FILTERS, statuses: [status] }).map((e) => e.id);
+  expect(only("OPEN")).toEqual(["open"]);
+  expect(only("CLOSED")).toEqual(["ended", "closed"]);
+});
+
 test("sorts each gallery-state group by event date", () => {
   const early = buildEvent({ id: "early", date: "2026-01-01T00:00:00.000Z", galleryState: "OPEN" });
   const late = buildEvent({ id: "late", date: "2026-12-01T00:00:00.000Z", galleryState: "OPEN" });

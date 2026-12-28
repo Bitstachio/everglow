@@ -5,6 +5,7 @@ import { EdgeValue } from "@/components/ui/edge-print";
 import { bandStock, bandTime, isEventLastDay, storagePair, type Duration, type EventStage } from "../lib/event-page";
 import type { EventParticipantResponseDto, EventResponseDto } from "../types";
 import { formatEventDay } from "../lib/event-clock";
+import { hasEnded } from "../lib/invite-status";
 import { formatStorageBytes } from "../utils";
 import { EventHeader } from "./event-header";
 import { EventNotice } from "./event-notice";
@@ -101,6 +102,12 @@ export const EventPageHeader = ({
         circleTime={isEventLastDay(event, now)}
         circleStock={isFull}
       />
+      {hasEnded(event) && (stage === "open" || stage === "empty") ? (
+        <EventNotice
+          edge={t("notice.endedEdge")}
+          body={t(stage === "empty" ? "notice.endedBodyEmpty" : "notice.endedBody")}
+        />
+      ) : null}
       {stage === "underReview" ? <EventNotice edge={t("notice.reviewEdge")} body={t("notice.reviewBody")} /> : null}
       {stage === "suspended" ? (
         <EventNotice

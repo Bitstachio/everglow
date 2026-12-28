@@ -205,9 +205,11 @@ const smokeApi = (hasProfile: boolean) => {
       }
       case "POST events/:id/deactivate": {
         const now = new Date().toISOString();
-        return {
-          data: Object.assign(event ?? {}, { galleryState: "CLOSED", galleryClosesAt: now, deactivatedAt: now }),
-        };
+        // As the API: with photos to save the gallery stays for a last day.
+        const closes = event?.photoCount
+          ? { galleryClosesAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() }
+          : { galleryState: "CLOSED" as const, galleryClosesAt: now };
+        return { data: Object.assign(event ?? {}, { ...closes, deactivatedAt: now }) };
       }
       case "DELETE events/:id":
         data.events = data.events.filter((item) => item.id !== id);
@@ -215,6 +217,9 @@ const smokeApi = (hasProfile: boolean) => {
         return { data: null };
     }
     if (method === "DELETE" && kind === "photos") {
+      const of = data.photos.find((photo) => photo.id === id)?.eventId;
+      const its = data.events.find((item) => item.id === of);
+      if (its) its.photoCount -= 1;
       data.photos = data.photos.filter((photo) => photo.id !== id);
       return { data: null };
     }

@@ -7,6 +7,8 @@ import { USER_AVATAR_S3_KEY_PREFIX } from "./users.constants";
 /** Registers avatars/ with the S3 orphan reconciler: an avatar object is kept while a profile references it. */
 @Injectable()
 export class UserAvatarOrphanSource extends ImageOrphanSource {
+  readonly kind = "avatars";
+
   constructor(
     registry: OrphanSourceRegistry,
     private readonly prisma: PrismaService,
