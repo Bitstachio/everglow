@@ -780,7 +780,7 @@ export const eventsControllerPreviewInvite = <ThrowOnError extends boolean = fal
 /**
  * Delete an event
  *
- * Organizers only, and only once the event is closed: deactivate it first, or wait for its gallery to close. Otherwise 403 EVENT_STILL_ACTIVE. Moderation has to finish first: 403 EVENT_UNDER_REVIEW while the event is under review, and 403 EVENT_HAS_OPEN_REPORTS while any report about it, its photos or its members is open. A suspended event, closed or not, is the platform's: 403 EVENT_SUSPENDED.
+ * Organizers only, and only once the event's gallery has closed, on schedule or after deactivating it. Otherwise 403 EVENT_STILL_ACTIVE. Moderation has to finish first: 403 EVENT_UNDER_REVIEW while the event is under review, and 403 EVENT_HAS_OPEN_REPORTS while any report about it, its photos or its members is open. A suspended event, closed or not, is the platform's: 403 EVENT_SUSPENDED.
  */
 export const eventsControllerRemove = <ThrowOnError extends boolean = false>(
   options: Options<EventsControllerRemoveData, ThrowOnError>,
@@ -821,7 +821,7 @@ export const eventsControllerUpdate = <ThrowOnError extends boolean = false>(
 /**
  * Deactivate an event
  *
- * Organizers only. Closes the gallery now: uploads, joins and invite links stop, the photos are hidden at once and removed within the hour, and the event stops counting toward the caller's active events. It can't be undone. An event that has already closed is returned unchanged.
+ * Organizers only. Uploads, joins and invite links stop now, and the event stops counting toward its creator's active events. The photos can be seen and saved until the end of the next day in the event's timezone, or until the gallery's own close time if that is sooner; the other members get a notification. Without photos, while upcoming or while suspended, the gallery closes at once. It can't be undone. An event that was deactivated before or has closed is returned unchanged.
  */
 export const eventsControllerDeactivate = <ThrowOnError extends boolean = false>(
   options: Options<EventsControllerDeactivateData, ThrowOnError>,
