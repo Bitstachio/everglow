@@ -16,3 +16,10 @@ api_identifier = "https://api.everglow.social"
 # apple_team_id        = ""
 # apple_key_id         = ""
 # apple_private_key    = ""
+#
+# Sends the emails through Resend, as no-reply@mail.everglow.social. A key with
+# sending access only, one per tenant.
+# resend_api_key = ""
+#
+# Asks for a code from the email at sign-up. Needs the key above.
+# signup_email_code = true

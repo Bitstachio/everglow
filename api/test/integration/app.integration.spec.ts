@@ -45,12 +45,18 @@ describe("AppController (integration)", () => {
   // Sources register themselves from onModuleInit; a module that forgets to
   // import StorageModule or to provide its source would leave a prefix unswept.
   it("registers every owned S3 prefix with the orphan reconciler", () => {
-    const prefixes = app
+    const sources = app
       .get(OrphanSourceRegistry, { strict: false })
       .getAll()
-      .map((source) => source.prefix);
+      .map((source) => [source.prefix, source.kind]);
 
-    expect([...prefixes].sort()).toEqual(["avatars/", "derived/photos/", "event-covers/", "evidence/", "photos/"]);
+    expect([...sources].sort()).toEqual([
+      ["avatars/", "avatars"],
+      ["derived/photos/", "photos"],
+      ["event-covers/", "covers"],
+      ["evidence/", "evidence"],
+      ["photos/", "photos"],
+    ]);
   });
 
   it("registers the scheduled jobs but leaves them stopped, so none fires during a test", () => {

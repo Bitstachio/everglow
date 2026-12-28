@@ -62,3 +62,24 @@ variable "apple_private_key" {
   default   = ""
   sensitive = true
 }
+
+variable "resend_api_key" {
+  type      = string
+  default   = ""
+  sensitive = true
+}
+
+variable "email_from_address" {
+  type    = string
+  default = ""
+}
+
+variable "email_from_name" {
+  type    = string
+  default = ""
+}
+
+variable "signup_email_code" {
+  type    = bool
+  default = false
+}
