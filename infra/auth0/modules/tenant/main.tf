@@ -250,6 +250,10 @@ resource "auth0_connection" "database" {
     }
   }
 
+  # When the emails can't be set up, the code must not go live either: nobody
+  # could sign up.
+  depends_on = [auth0_email_provider.resend, auth0_email_template.this]
+
   lifecycle {
     # Auth0 deletes a connection's users with it: every account with a password.
     prevent_destroy = true
