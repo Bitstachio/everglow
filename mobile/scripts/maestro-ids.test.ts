@@ -21,12 +21,29 @@ test("every id the Maestro flows use is a testID in the app", () => {
   expect([...new Set(ids)].filter((id) => !testIds.has(id))).toEqual([]);
 });
 
+/** What the flows tap by its text, however it is written. A `text:` counts anywhere: too many are safer than one missed. */
+const tapped = (flows: string): RegExp[] =>
+  [...flows.matchAll(/\b(?:tapOn|text):[ \t]*(?:"([^"]+)"|'([^']+)'|([^\s"'{#][^\n#,}]*))/g)].map(
+    ([, double, single, plain]) => new RegExp(`^(?:${(double ?? single ?? plain).trim().replace("(?i)", "")})$`, "i"),
+  );
+
+test.each([
+  '- tapOn: "Spam"',
+  "- tapOn: 'Spam'",
+  "- tapOn: Spam",
+  "- tapOn: Spam # the first reason",
+  '- tapOn:\n    text: "Spam"',
+  "- tapOn:\n    text: Spam",
+  "- tapOn:\n    retryTapIfNoChange: true\n    text: Spam",
+  "- tapOn: { retryTapIfNoChange: true, text: Spam }",
+])("finds the text in %j", (flow) => {
+  expect(tapped(flow).some((tap) => tap.test("Spam"))).toBe(true);
+});
+
 // A report on an organizer's photo goes to Everglow's safety team, and the event can't be deleted until they decide.
 test("no Maestro flow sends a report", () => {
   const flows = ["flows", "helpers"].flatMap((folder) => filesIn(`.maestro/${folder}`, /\.yaml$/)).join("\n");
-  const taps = [...flows.matchAll(/tapOn:\s*(?:\n\s+text: )?"([^"]+)"/g)].map(
-    ([, text]) => new RegExp(`^(?:${text.replace("(?i)", "")})$`, "i"),
-  );
+  const taps = tapped(flows);
 
   expect(taps.length).toBeGreaterThan(0);
   for (const button of ["Send report", "Send to Everglow", ...Object.values(report.reasons.photo)]) {
