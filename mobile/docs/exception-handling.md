@@ -170,7 +170,8 @@ Every query follows one default rule, in
 
 | A read that failed with              | What happens                                                                      |
 | ------------------------------------ | --------------------------------------------------------------------------------- |
-| No answer, 408 or a 5xx              | Two more tries, after 1 and 2 seconds                                             |
+| A lost connection, 408 or a 5xx      | Two more tries, after 1 and 2 seconds                                             |
+| Nothing answered within 10 seconds   | Not tried again: the screen says so, with Try again, or keeps what it has         |
 | 429 that asks for 10 seconds or less | Waits as long as `Retry-After` asks, then tries again, twice at most              |
 | 429 that asks for longer             | Not tried again: the screen shows its error instead of loading for up to a minute |
 | Any other 4xx, a refusal             | It is final: no second request, so the screen gets the error at once              |

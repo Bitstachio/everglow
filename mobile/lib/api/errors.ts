@@ -96,6 +96,10 @@ export const isConnectionError = (error: unknown): boolean => {
 /** `isConnectionError`, without the ones the network isn't to blame for. Picks the words, not what to do. */
 export const isOfflineError = (error: unknown): boolean => isConnectionError(error) && !isSignInCheckError(error);
 
+/** True when the API gave no answer within the client's time limit (`lib/api/axios-instance.ts`). */
+export const isTimeoutError = (error: unknown): boolean =>
+  isApiError(error) && (error.cause as { code?: string } | undefined)?.code === "ECONNABORTED";
+
 /**
  * Maps transport failures into Error instances. UI copy comes from `code` via
  * i18n (`errors` namespace) — Nest response bodies are never shown (they often
