@@ -1,10 +1,11 @@
 # Auth0 tenants
 
 Terraform for the Auth0 settings that have to stay the same on every
-Everglow tenant: Universal Login, the mobile application, the API, the
-management client the API uses, and the login connections. AWS lives in
-the parent [`infra/`](../README.md) folder. This root is separate because
-it talks to Auth0, not AWS, and each tenant has its own state.
+Everglow tenant: Universal Login, the mobile application, the admin
+dashboard's application, the API, the management client the API uses, and
+the login connections. AWS lives in the parent [`infra/`](../README.md)
+folder. This root is separate because it talks to Auth0, not AWS, and each
+tenant has its own state.
 
 The tenants themselves are created in the Auth0 dashboard. This provider
 cannot create a tenant, change its name, or change its region.
@@ -29,19 +30,18 @@ finished and the outputs are in the environment.
   and these tenants are on Essentials.
 - `Everglow Mobile` (native, authorization code + rotating refresh tokens)
 - `Everglow Management` (machine-to-machine) and its Management API scopes
-- `Everglow API`, with a user grant for the mobile app and no machine grant
+- `Everglow Admin Dashboard` (regular web, authorization code only), when
+  `admin_dashboard_url` is set
+- `Everglow API`, with a user grant for the mobile app and the dashboard, and
+  no machine grant
 - Username-Password database connection, enabled only for the mobile app
 - Google and Apple connections, when their secrets are in the tfvars.
-  Google is on for the mobile app, and for the admin dashboard when
-  `admin_dashboard_client_id` is set. **Set it before the next apply** once
-  the dashboard has an application: an apply without it switches Google off
-  there, and staff can't sign in.
+  Both are on for the mobile app. The dashboard gets Google only.
 
 Not managed here: the Terraform bootstrap application, leftover apps on
-dev, users, the admin dashboard application, custom login domains, and
-the Universal Login theme. After an apply, brand the tenant with
-`pnpm run auth0:sync-theme` from `api/`, using that tenant's management
-credentials.
+dev, users, custom login domains, and the Universal Login theme. After an
+apply, brand the tenant with `pnpm run auth0:sync-theme` from `api/`, using
+that tenant's management credentials.
 
 ## Bootstrap (once per tenant)
 
@@ -111,6 +111,31 @@ Put the client ids and the management secret into that environment's
 config (`api/.env`, Render, EAS). Then run the theme sync
 against the same tenant.
 
+`terraform test` checks this folder against a made-up Auth0. It needs no
+tenant and no credentials.
+
+## The admin dashboard
+
+Set `admin_dashboard_url` in the tenant's tfvars to the address the dashboard
+runs at, with nothing after the host. Only dev may use `http://localhost:3100`.
+It needs `google_client_id` and `google_client_secret` too, because staff sign
+in with Google only. After the apply:
+
+```sh
+terraform output -raw admin_dashboard_client_id
+terraform output -raw admin_dashboard_client_secret
+```
+
+[admin/docs/deploy.md](../../admin/docs/deploy.md) says where the two go.
+
+- **Terraform refuses to delete the application.** When a plan stops with
+  "Instance cannot be destroyed", `admin_dashboard_url` is probably missing
+  from your tfvars. To remove the dashboard on purpose, take out
+  `prevent_destroy` first.
+- **A dashboard application that was made by hand** loses Google at that apply.
+  Move the dashboard and the API's `AUTH0_ADMIN_CLIENT_ID` to the new client id,
+  sign in once, then delete the old application in Auth0.
+
 ## Import an existing tenant
 
 A tenant that already has these objects will refuse a create. Import
@@ -126,9 +151,18 @@ terraform import -var-file=environments/dev.tfvars module.tenant.auth0_resource_
 terraform import -var-file=environments/dev.tfvars module.tenant.auth0_connection.database <connection id>
 ```
 
-Also import the client credentials, grants, connection-client links, and
-Google or Apple connections when those already exist. Tenant, prompt,
-and attack protection accept any UUID; the others need the real id.
+A tenant may have a Google connection already, listed under
+Authentication → Social. Fill in the Google values in the tfvars, then import
+it and its list of applications. Both take the connection id:
+
+```sh
+terraform import -var-file=environments/staging.tfvars 'module.tenant.auth0_connection.google[0]' <connection id>
+terraform import -var-file=environments/staging.tfvars 'module.tenant.auth0_connection_clients.google[0]' <connection id>
+```
+
+Also import the client credentials, grants, other connection-client links,
+and the Apple connection when those already exist. Tenant, prompt, and
+attack protection accept any UUID; the others need the real id.
 
 On a brand-new tenant, Auth0 still creates a Default App and a
 Username-Password connection. Import that database connection. Leave

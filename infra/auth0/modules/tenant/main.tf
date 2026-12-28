@@ -1,5 +1,6 @@
-# One Everglow Auth0 tenant: login settings, the mobile app, the API, the
-# management client the API calls, and the connections those apps may use.
+# One Everglow Auth0 tenant: login settings, the mobile app, the admin
+# dashboard, the API, the management client the API calls, and the connections
+# those apps may use.
 #
 # Leftover applications on the development tenant (Synapse, test clients) are
 # not managed here. Do not import them.
@@ -12,6 +13,9 @@ locals {
     var.apple_key_id != "" &&
     var.apple_private_key != ""
   )
+
+  # A tenant without a dashboard leaves the URL empty and gets no application.
+  manage_admin_dashboard = var.admin_dashboard_url != ""
 
   mobile_callbacks = [
     "${var.app_scheme}://${var.auth0_domain}/ios/${var.ios_bundle_id}/callback",
@@ -113,6 +117,39 @@ resource "auth0_client_credentials" "mobile" {
   authentication_method = "none"
 }
 
+# The staff dashboard in admin/. Its paths are in admin/lib/auth/paths.ts.
+resource "auth0_client" "admin_dashboard" {
+  count = local.manage_admin_dashboard ? 1 : 0
+
+  name              = "Everglow Admin Dashboard"
+  app_type          = "regular_web"
+  is_first_party    = true
+  oidc_conformant   = true
+  cross_origin_auth = false
+  # No refresh tokens: a staff session ends within 12 hours.
+  grant_types = ["authorization_code"]
+
+  callbacks           = ["${var.admin_dashboard_url}/auth/callback"]
+  allowed_logout_urls = ["${var.admin_dashboard_url}/sign-in"]
+
+  jwt_configuration {
+    alg = "RS256"
+  }
+
+  lifecycle {
+    # The URL lives in a gitignored tfvars file. An apply from a machine that
+    # doesn't have it would delete the application, and staff couldn't sign in.
+    prevent_destroy = true
+  }
+}
+
+resource "auth0_client_credentials" "admin_dashboard" {
+  count = local.manage_admin_dashboard ? 1 : 0
+
+  client_id             = auth0_client.admin_dashboard[0].id
+  authentication_method = "client_secret_post"
+}
+
 resource "auth0_client" "management" {
   name            = "Everglow Management"
   app_type        = "non_interactive"
@@ -139,8 +176,9 @@ resource "auth0_resource_server" "api" {
   skip_consent_for_verifiable_first_party_clients = true
   enforce_policies                                = false
   token_dialect                                   = "access_token"
-  token_lifetime                                  = 86400
-  token_lifetime_for_web                          = 7200
+  # At least 43200: a dashboard session lasts up to 12 hours and has no refresh token.
+  token_lifetime         = 86400
+  token_lifetime_for_web = 7200
 
   # User tokens need an explicit grant. Machine tokens are refused by the API
   # anyway; requiring a grant keeps a stray M2M app from minting one.
@@ -156,6 +194,15 @@ resource "auth0_resource_server" "api" {
 
 resource "auth0_client_grant" "mobile_api" {
   client_id    = auth0_client.mobile.id
+  audience     = auth0_resource_server.api.identifier
+  scopes       = []
+  subject_type = "user"
+}
+
+resource "auth0_client_grant" "admin_dashboard_api" {
+  count = local.manage_admin_dashboard ? 1 : 0
+
+  client_id    = auth0_client.admin_dashboard[0].id
   audience     = auth0_resource_server.api.identifier
   scopes       = []
   subject_type = "user"
@@ -224,7 +271,7 @@ resource "auth0_connection_clients" "google" {
   connection_id = auth0_connection.google[0].id
   # This list is complete: an app that isn't in it loses Google. Staff sign in
   # to the admin dashboard with nothing else.
-  enabled_clients = compact([auth0_client.mobile.id, trimspace(var.admin_dashboard_client_id)])
+  enabled_clients = concat([auth0_client.mobile.id], auth0_client.admin_dashboard[*].id)
 }
 
 resource "auth0_connection_clients" "apple" {
