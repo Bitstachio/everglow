@@ -4,7 +4,6 @@ import { Image } from "expo-image";
 import { AppState, Platform } from "react-native";
 import { z } from "zod";
 import { onAccountCleared } from "@/lib/account-cleared";
-import { getErrorCode } from "@/lib/api/errors";
 import { cachedPhotosFile } from "@/lib/cached-photos-file";
 import {
   blurredCacheKey,
@@ -13,9 +12,11 @@ import {
   REPORT_BLUR,
   thumbnailCacheKey,
 } from "../lib/photo-preview";
+import { photosGone } from "../lib/event-page";
 import type { EventResponseDto, PhotoResponseDto } from "../types";
 import type { Gallery } from "./gallery";
 import { eventsKeys } from "./keys";
+import { isRefusal } from "./refusals";
 
 /** By then the page has let go of the photos, and the app has opened. */
 const CLEAN_UP_DELAY_MS = 3000;
@@ -49,12 +50,6 @@ const idOf = (key: QueryKey) => (key[0] as ApiKey)?._id;
 const LIST_ID = idOf(eventsKeys.all);
 const DETAIL_ID = idOf(eventsKeys.detail(""));
 const PHOTOS_ID = idOf(eventsKeys.photos(""));
-
-/** The API's answers when the event is gone, or isn't this person's any more. */
-const NO_ACCESS_CODES = ["FORBIDDEN", "NOT_FOUND"];
-
-/** An event ended early keeps its photos until it closes, and one under review keeps them too. */
-const keepsPhotos = (event: EventResponseDto) => event.galleryState === "OPEN" && event.status !== "SUSPENDED";
 
 /**
  * Deletes an event's pictures from this phone once its photos are gone: it
@@ -119,7 +114,7 @@ export const watchCachedPhotos = (queryClient: QueryClient) => {
   };
 
   const eventAnswered = (event: EventResponseDto) => {
-    if (!keepsPhotos(event)) return photosOver(event.id);
+    if (photosGone(event)) return photosOver(event.id);
     gone.delete(event.id);
     const known = (record[event.id] ??= { closesAt: null, photos: [] });
     if (known.closesAt === event.galleryClosesAt) return;
@@ -135,7 +130,7 @@ export const watchCachedPhotos = (queryClient: QueryClient) => {
   const showOnItsPage = (event: EventResponseDto) => {
     const queryKey = eventsKeys.detail(event.id);
     const known = queryClient.getQueryData<EventResponseDto>(queryKey);
-    if (!known || !keepsPhotos(known) || keepsPhotos(event)) return;
+    if (!known || photosGone(known) || !photosGone(event)) return;
     queryClient.setQueryData(queryKey, event);
     void queryClient.invalidateQueries({ queryKey });
   };
@@ -154,9 +149,8 @@ export const watchCachedPhotos = (queryClient: QueryClient) => {
     const { action, query } = change;
     const id = idOf(query.queryKey);
     const eventId = (query.queryKey[0] as ApiKey)?.path?.eventId;
-    if (action.type === "error" && eventId && (id === DETAIL_ID || id === PHOTOS_ID)) {
-      if (NO_ACCESS_CODES.includes(getErrorCode(action.error) ?? "")) photosOver(eventId);
-    }
+    if (action.type === "error" && eventId && (id === DETAIL_ID || id === PHOTOS_ID) && isRefusal(action.error))
+      photosOver(eventId);
     // What the app itself puts in a list (`manual`) may be older than the last answer.
     if (action.type !== "success" || action.manual || !query.state.data) return;
     if (id === DETAIL_ID) eventAnswered(query.state.data as EventResponseDto);
