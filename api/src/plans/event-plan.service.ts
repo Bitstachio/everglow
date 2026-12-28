@@ -14,6 +14,7 @@ import {
   GALLERY_STATES,
   GalleryState,
   galleryStateOf,
+  isEventOver,
 } from "./plans.constants";
 
 /** Preferred create default when the plan offers it; otherwise the plan's longest. */
@@ -38,7 +39,7 @@ export interface EventLimits {
 /** The fields of an event its limits and its gallery's schedule depend on. */
 export type PlannedEvent = Pick<
   Event,
-  "id" | "planId" | "bonusStorageBytes" | "galleryOpensAt" | "galleryClosesAt" | "galleryClosedAt"
+  "id" | "planId" | "bonusStorageBytes" | "galleryOpensAt" | "galleryClosesAt" | "galleryClosedAt" | "deactivatedAt"
 >;
 
 /** What an account may hold: its plan's terms. null means no limit. */
@@ -69,7 +70,7 @@ export interface NewEventTerms {
 
 /** What an account holds now, measured the way its limits are. */
 export interface AccountUsage {
-  /** Events the account created that are upcoming or whose galleries are open. */
+  /** Events the account created that are upcoming or open, and that no organizer ended. */
   activeEvents: number;
   /** The active event they are in whose gallery closes first; null when none is set to close. */
   nextClosingEvent: ClosingEvent | null;
@@ -94,12 +95,14 @@ export const eventsInGalleryState = (state: GalleryState, now: Date = new Date()
 };
 
 /**
- * Events a user created that haven't closed: upcoming ones, from the moment
- * they are created, and open ones. These count toward the account's
- * active-event limit; joined, closed and deleted events never do.
+ * Events a user created that haven't ended: upcoming ones, from the moment
+ * they are created, and open ones no organizer ended. These count toward the
+ * account's active-event limit; joined, ended, closed and deleted events never
+ * do.
  */
 export const activeEventsCreatedBy = (userId: string, now: Date = new Date()): Prisma.EventWhereInput => ({
   creatorId: userId,
+  deactivatedAt: null,
   ...galleryNotClosed(now),
 });
 
@@ -316,27 +319,18 @@ export class EventPlanService {
     throw new PlanLimitException("EVENT_MEMBER_LIMIT_REACHED", refused, { limit: memberLimit });
   }
 
-  /** Refuses photos for a gallery that hasn't opened yet, or has closed. */
+  /** Refuses photos for a gallery that hasn't opened yet or has closed, and for an event that was ended. */
   assertGalleryOpen(event: PlannedEvent): void {
-    const state = galleryStateOf(event);
-    if (state === GALLERY_STATES.OPEN) return;
-    if (state === GALLERY_STATES.UPCOMING) {
-      throw new ApiException("EVENT_GALLERY_NOT_OPEN");
-    }
-    this.throwGalleryClosed();
+    this.assertGalleryNotClosed(event);
+    if (galleryStateOf(event) === GALLERY_STATES.UPCOMING) throw new ApiException("EVENT_GALLERY_NOT_OPEN");
   }
 
   /**
-   * Refuses what a closed event no longer allows, joining and new invite
-   * links, while an upcoming event allows them like an open one.
+   * Refuses what an event that was ended or has closed no longer allows,
+   * joining and new invite links. An upcoming event allows them like an open one.
    */
   assertGalleryNotClosed(event: PlannedEvent): void {
-    if (galleryStateOf(event) !== GALLERY_STATES.CLOSED) return;
-    this.throwGalleryClosed();
-  }
-
-  private throwGalleryClosed(): never {
-    throw new ApiException("EVENT_GALLERY_CLOSED");
+    if (isEventOver(event)) throw new ApiException("EVENT_GALLERY_CLOSED");
   }
 
   /**
