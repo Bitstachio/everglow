@@ -115,6 +115,8 @@
     "editCover": {
       "menuTitle": "Cover",
       "remove": "Remove the cover",
+      "removeTitle": "Remove the cover?",
+      "removeBody": "It’s removed for everyone in the event.",
       "updateFailed": "Couldn’t change the cover",
       "removeFailed": "Couldn’t remove the cover",
       "updateFailedAway": "Couldn’t change the cover of {{title}}",

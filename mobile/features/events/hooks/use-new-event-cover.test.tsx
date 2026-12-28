@@ -1,7 +1,8 @@
 import { I18nProvider } from "@/providers/i18n-provider";
+import { chooseInPhotoMenu } from "@/testing/photo-menu";
 import { act, renderHook } from "@testing-library/react-native";
 import * as ImagePicker from "expo-image-picker";
-import { Alert, type AlertButton } from "react-native";
+import { Alert } from "react-native";
 import { useNewEventCover } from "./use-new-event-cover";
 
 const mockPrepare = jest.fn();
@@ -25,14 +26,11 @@ const useFrame = async (current: ReturnType<typeof useNewEventCover>) => {
   await act(async () => current.crop.onUse(frame));
 };
 
-/** Opens the cover menu and presses one of its buttons. */
-const choose = async (onPickCover: () => void, text: string) => {
+/** Opens the cover menu and chooses in it. */
+const choose = async (hook: { current: ReturnType<typeof useNewEventCover> }, label: string) => {
   alert.mockClear();
-  onPickCover();
-  const buttons = (alert.mock.calls[0]?.[2] ?? []) as AlertButton[];
-  await act(async () => {
-    buttons.find((button) => button.text === text)?.onPress?.();
-  });
+  await act(async () => hook.current.onPickCover());
+  await chooseInPhotoMenu(() => hook.current.menu, label);
 };
 
 beforeEach(() => {
@@ -47,7 +45,7 @@ test("frames a photo from the library as the first frame, then can remove it", a
   const { result } = await renderHook(() => useNewEventCover(), { wrapper: I18nProvider });
   expect(result.current.cover).toBeNull();
 
-  await choose(result.current.onPickCover, "Choose from Photos");
+  await choose(result, "Choose from Photos");
   // iOS's editor only crops square, so the picker leaves the photo whole for the cover crop.
   expect(picker.launchImageLibraryAsync).toHaveBeenCalledWith(expect.not.objectContaining({ allowsEditing: true }));
   expect(result.current.crop.photo).toEqual(asset);
@@ -58,14 +56,14 @@ test("frames a photo from the library as the first frame, then can remove it", a
   expect(mockPrepare).toHaveBeenCalledWith(asset, frame);
   expect(result.current.cover).toEqual(prepared);
 
-  await choose(result.current.onPickCover, "Remove the cover");
+  await choose(result, "Remove the cover");
   expect(result.current.cover).toBeNull();
 });
 
 test("says so when the phone can't hand the photo over", async () => {
   picker.launchImageLibraryAsync.mockRejectedValue(new Error("Failed to read picked image"));
   const { result } = await renderHook(() => useNewEventCover(), { wrapper: I18nProvider });
-  await choose(result.current.onPickCover, "Choose from Photos");
+  await choose(result, "Choose from Photos");
   expect(alert).toHaveBeenLastCalledWith(
     "The cover didn’t take",
     expect.stringMatching(/^Couldn’t open what you picked\. If it’s only in iCloud/),
@@ -74,7 +72,7 @@ test("says so when the phone can't hand the photo over", async () => {
 
 test("takes a photo with the camera", async () => {
   const { result } = await renderHook(() => useNewEventCover(), { wrapper: I18nProvider });
-  await choose(result.current.onPickCover, "Take a photo");
+  await choose(result, "Take a photo");
   expect(picker.launchCameraAsync).toHaveBeenCalled();
   await useFrame(result.current);
   expect(result.current.cover).toEqual(prepared);
@@ -82,7 +80,7 @@ test("takes a photo with the camera", async () => {
 
 test("keeps the frame as it was when the crop is cancelled", async () => {
   const { result } = await renderHook(() => useNewEventCover(), { wrapper: I18nProvider });
-  await choose(result.current.onPickCover, "Choose from Photos");
+  await choose(result, "Choose from Photos");
 
   await act(async () => result.current.crop.onCancel());
   expect(result.current.crop.photo).toBeNull();
@@ -94,7 +92,7 @@ test("says how to allow access, and leaves the frame empty when cancelled", asyn
   picker.requestCameraPermissionsAsync.mockResolvedValueOnce({ granted: false } as never);
   const { result } = await renderHook(() => useNewEventCover(), { wrapper: I18nProvider });
 
-  await choose(result.current.onPickCover, "Take a photo");
+  await choose(result, "Take a photo");
   expect(alert).toHaveBeenLastCalledWith(
     "No access to the camera",
     "Allow camera access in Settings to take a photo.",
@@ -103,7 +101,7 @@ test("says how to allow access, and leaves the frame empty when cancelled", asyn
   expect(picker.launchCameraAsync).not.toHaveBeenCalled();
 
   picker.launchImageLibraryAsync.mockResolvedValueOnce({ canceled: true, assets: null } as never);
-  await choose(result.current.onPickCover, "Choose from Photos");
+  await choose(result, "Choose from Photos");
   expect(result.current.cover).toBeNull();
 });
 
@@ -111,7 +109,7 @@ test("says so when the photo can't be used", async () => {
   mockPrepare.mockRejectedValueOnce(new Error("decode failed"));
   const { result } = await renderHook(() => useNewEventCover(), { wrapper: I18nProvider });
 
-  await choose(result.current.onPickCover, "Choose from Photos");
+  await choose(result, "Choose from Photos");
   await useFrame(result.current);
   expect(alert).toHaveBeenLastCalledWith("Couldn’t use that photo. Try another.");
   expect(result.current.cover).toBeNull();
@@ -122,7 +120,7 @@ test("says nothing when the photo can't be used after the form was left", async 
   let fail!: (reason: Error) => void;
   mockPrepare.mockReturnValueOnce(new Promise((_resolve, reject) => (fail = reject)));
   const { result, unmount } = await renderHook(() => useNewEventCover(), { wrapper: I18nProvider });
-  await choose(result.current.onPickCover, "Choose from Photos");
+  await choose(result, "Choose from Photos");
   await useFrame(result.current);
   await unmount();
   alert.mockClear();
