@@ -366,8 +366,9 @@ model Event {
   // When the close job found the closed gallery to hold no photo any more. It
   // gets none while it is closed, so the job stops looking at it.
   galleryEmptiedAt  DateTime?
-  // When an organizer deactivated the event, which set galleryClosesAt to
-  // that moment. Null when the gallery closes on schedule.
+  // When an organizer deactivated the event, which moved galleryClosesAt to
+  // the end of the next day at the latest, or to that moment with no photos to
+  // save. Null when the gallery closes on schedule.
   deactivatedAt     DateTime?
   // The organizer who deactivated it; null once that account is deleted.
   deactivatedById   String?   @db.Uuid
@@ -412,7 +413,7 @@ model GallerySummary {
   // Null when the event was deactivated or deleted before its gallery opened.
   openedAt          DateTime?
   closedAt          DateTime
-  // An organizer closed it early.
+  // An organizer ended it early.
   deactivated       Boolean
   // The limits it closed with, bonus storage included; null means no limit.
   memberLimit       Int?

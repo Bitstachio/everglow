@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { Event, NotificationType, PhotoStatus, Prisma } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
+import { trackBackgroundWork } from "src/common/shutdown/background-work";
 import { GalleryClosingWindow } from "src/notifications/notification-catalogue";
 import { NotificationsService } from "src/notifications/notifications.service";
 import {
@@ -29,7 +30,9 @@ const DAY_HOURS = 24;
 /** Galleries shorter than this get no 7-day reminder. */
 const MIN_WINDOW_DAYS_FOR_7D = 14;
 
-type ClosingGallery = Pick<Event, "id" | "timezone" | "galleryWindowDays"> & { galleryClosesAt: Date };
+type ClosingGallery = Pick<Event, "id" | "timezone" | "galleryWindowDays" | "deactivatedById"> & {
+  galleryClosesAt: Date;
+};
 
 /**
  * Queues the closing reminders from docs/event-quotas.md and EV-72: every
@@ -44,9 +47,10 @@ type ClosingGallery = Pick<Event, "id" | "timezone" | "galleryWindowDays"> & { g
  * a dedupe key, so nobody gets both, and reruns are safe. Only people with a
  * phone to send to are counted, and one whose reminder never went out gets it
  * again, so someone who allows notifications late, or an outage at 09:00,
- * costs nobody the warning. A
- * deactivated gallery closes at once and is skipped. A gallery whose notify
- * throws is logged and the pass carries on with the rest.
+ * costs nobody the warning. An event an organizer ended closes the day after,
+ * so its members are reminded the same way, at once by `kick`; not the
+ * organizer who did it. A gallery whose notify throws is logged and the pass
+ * carries on with the rest.
  */
 @Injectable()
 export class GalleryClosingReminderService {
@@ -58,14 +62,25 @@ export class GalleryClosingReminderService {
     this.logger.setContext(this.constructor.name);
   }
 
-  async remindClosingGalleries(now: Date = new Date()): Promise<GalleryClosingReminderResult> {
+  /**
+   * After an organizer ended an event: tell the others now rather than at the
+   * next pass. Never throws and never waits; a stopping API does wait for it.
+   */
+  kick(eventId: string): void {
+    trackBackgroundWork(this.remindClosingGalleries(new Date(), eventId)).catch((error: unknown) =>
+      this.logFailure(error, eventId),
+    );
+  }
+
+  /** One pass over every gallery that closes soon, or over one event's. */
+  async remindClosingGalleries(now: Date = new Date(), eventId?: string): Promise<GalleryClosingReminderResult> {
     // Hours bound the query; the days on the event's own calendar decide. During
     // the day before its last day a gallery has 24 to 48 hours left, and seven
     // days before it 7 to 8 days, an hour either way when clocks change.
-    const closingSoon = (await this.findClosing(now, 0, 2 * DAY_HOURS + 1)).filter(
+    const closingSoon = (await this.findClosing(now, 0, 2 * DAY_HOURS + 1, eventId)).filter(
       (event) => daysUntilLastGalleryDay(event, now) <= 1,
     );
-    const closingIn7d = (await this.findClosing(now, 7 * DAY_HOURS - 1, 8 * DAY_HOURS + 1)).filter(
+    const closingIn7d = (await this.findClosing(now, 7 * DAY_HOURS - 1, 8 * DAY_HOURS + 1, eventId)).filter(
       (event) =>
         event.galleryWindowDays !== null &&
         event.galleryWindowDays >= MIN_WINDOW_DAYS_FOR_7D &&
@@ -97,19 +112,24 @@ export class GalleryClosingReminderService {
    * Open galleries with confirmed photos that close after `fromHours` and at
    * most `toHours` from now.
    */
-  private async findClosing(now: Date, fromHours: number, toHours: number): Promise<ClosingGallery[]> {
+  private async findClosing(
+    now: Date,
+    fromHours: number,
+    toHours: number,
+    eventId?: string,
+  ): Promise<ClosingGallery[]> {
     const from = new Date(now.getTime() + fromHours * HOUR_MS);
     const until = new Date(now.getTime() + toHours * HOUR_MS);
     const events = await this.prisma.event.findMany({
       where: {
+        ...(eventId && { id: eventId }),
         galleryClosedAt: null,
-        deactivatedAt: null,
         suspendedAt: null,
         underReviewAt: null,
         galleryClosesAt: { gt: from, lte: until },
         photos: { some: { status: PhotoStatus.READY } },
       },
-      select: { id: true, timezone: true, galleryWindowDays: true, galleryClosesAt: true },
+      select: { id: true, timezone: true, galleryWindowDays: true, galleryClosesAt: true, deactivatedById: true },
     });
     return events.filter((event): event is ClosingGallery => event.galleryClosesAt !== null);
   }
@@ -119,19 +139,28 @@ export class GalleryClosingReminderService {
     try {
       return await this.notifyMembers(gallery, window, now);
     } catch (error) {
-      this.logger.error(
-        { err: error as Error, event: "event.gallery_closing_reminder.failed", eventId: gallery.id, window },
-        "Closing reminder failed for a gallery; the next run retries it",
-      );
+      this.logFailure(error, gallery.id, window);
       return 0;
     }
   }
 
+  private logFailure(error: unknown, eventId: string, window?: GalleryClosingWindow): void {
+    this.logger.error(
+      { err: error as Error, event: "event.gallery_closing_reminder.failed", eventId, window },
+      "Closing reminder failed for a gallery; the next run retries it",
+    );
+  }
+
   private async notifyMembers(gallery: ClosingGallery, window: GalleryClosingWindow, now: Date): Promise<number> {
-    const { id: eventId, timezone, galleryClosesAt } = gallery;
+    const { id: eventId, timezone, galleryClosesAt, deactivatedById } = gallery;
     const members = await this.prisma.eventAccess.findMany({
       // Whoever has no phone yet is found by a later pass, once they do.
-      where: { eventId, user: { devices: { some: {} } } },
+      where: {
+        eventId,
+        user: { devices: { some: {} } },
+        // Whoever ended the event knows.
+        ...(deactivatedById && { userId: { not: deactivatedById } }),
+      },
       select: noticeMemberSelect,
     });
     const userIds = membersToNotify(members, gallery, now, now);

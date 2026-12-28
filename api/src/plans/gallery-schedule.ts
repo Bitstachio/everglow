@@ -80,6 +80,19 @@ export const gallerySchedule = (
 };
 
 /**
+ * When the gallery closes if an organizer ends its event at `now`: at the end
+ * of the next day on the event's calendar, so everyone has time to save the
+ * photos, or on its own date if that comes first (docs/event-quotas.md).
+ */
+export const galleryClosesAtOnceEnded = (
+  { galleryClosesAt, timezone }: Pick<Event, "galleryClosesAt" | "timezone">,
+  now: Date = new Date(),
+): Date => {
+  const endOfTomorrow = DateTime.fromJSDate(now, { zone: timezone }).plus({ days: 1 }).endOf("day").toJSDate();
+  return galleryClosesAt && galleryClosesAt < endOfTomorrow ? galleryClosesAt : endOfTomorrow;
+};
+
+/**
  * When the gallery closes if the platform restores its event at `now`. A
  * suspension stops the clock: the days the gallery should have been open but
  * nobody could use it are added, rounded up to whole days on the event's

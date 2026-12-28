@@ -8,11 +8,17 @@
 import { randomUUID } from "crypto";
 import { DateTime } from "luxon";
 import { AccessLevel, DevicePlatform } from "generated/prisma/client";
+import { AbilityFactory } from "src/casl/ability.factory";
+import { ApiException } from "src/common/errors/api.exception";
+import { backgroundWorkDone } from "src/common/shutdown/background-work";
+import { EventsService } from "src/events/events.service";
 import { GalleryOpenNotifyService } from "src/events/gallery-open-notify.service";
+import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { NotificationPreferencesService } from "src/notifications/notification-preferences.service";
 import { NotificationSenderService } from "src/notifications/notification-sender.service";
 import { NotificationsService } from "src/notifications/notifications.service";
 import { GalleryClosingReminderService } from "src/photos/gallery-closing-reminder.service";
+import { EventPlanService } from "src/plans/event-plan.service";
 import { gallerySchedule } from "src/plans/plans.constants";
 import { ExpoPushRequestError } from "src/sdk/expo/expo-push.service";
 import { cleanUp, createEvent, createPhoto, createUser, describeDbSuite, newClient, quietLogger } from "./helpers";
@@ -66,6 +72,17 @@ describeDbSuite("notice delivery")("gallery notices on their way to a phone, aga
   );
   const openings = new GalleryOpenNotifyService(client as never, notifications, quietLogger() as never);
   const reminders = new GalleryClosingReminderService(client as never, notifications, quietLogger() as never);
+  const events = new EventsService(
+    client as never,
+    new AbilityFactory(client as never),
+    {} as never,
+    {} as never,
+    new EventPlanService(client as never),
+    new PhotoVisibilityService(client as never),
+    openings,
+    reminders,
+    quietLogger() as never,
+  );
   let sender: NotificationSenderService;
 
   const at = (local: string, timezone = TORONTO): Date => DateTime.fromISO(local, { zone: timezone }).toJSDate();
@@ -191,6 +208,81 @@ describeDbSuite("notice delivery")("gallery notices on their way to a phone, aga
       await run("2026-07-02T08:00", "2026-07-04T12:00");
 
       expect(receivedBy(userId)).toEqual(["02 09:00 An event closes tomorrow"]);
+    });
+  });
+
+  describe("an event its host ends early", () => {
+    const eventOf = async (userId: string) => {
+      const { event } = await client.eventAccess.findFirstOrThrow({ where: { userId }, include: { event: true } });
+      return event;
+    };
+    /** An open event with a photo until the end of 14 July, with a host and a guest who both have a phone. */
+    const openEvent = async () => {
+      const guestId = await schedule("2026-07-01", 14);
+      const hostId = await createUser(client, SUB_PREFIX);
+      const { id: eventId } = await eventOf(guestId);
+      await client.eventAccess.create({
+        // In after it opened, so the only message there can be is about the end.
+        data: { eventId, userId: hostId, accessLevel: AccessLevel.ORGANIZER, createdAt: at("2026-07-01T12:00") },
+      });
+      await Promise.all([phoneIn(guestId), phoneIn(hostId)]);
+      return { eventId, guestId, hostId };
+    };
+    const end = async (when: string, eventId: string, hostId: string) => {
+      jest.setSystemTime(at(when));
+      await events.deactivate(eventId, hostId);
+      await backgroundWorkDone();
+    };
+
+    it("tells the guests at once, and not the host", async () => {
+      const { eventId, guestId, hostId } = await openEvent();
+
+      await end("2026-07-05T14:02", eventId, hostId);
+      await run("2026-07-05T14:05", "2026-07-08T12:00");
+
+      expect(receivedBy(guestId)).toEqual(["05 14:05 An event closes tomorrow"]);
+      expect(receivedBy(hostId)).toEqual([]);
+      expect((await eventOf(guestId)).galleryClosesAt).toEqual(at("2026-07-06T23:59:59.999"));
+    });
+
+    it("tells them in the morning when it ends at night, on the day it closes", async () => {
+      const { eventId, guestId, hostId } = await openEvent();
+
+      await end("2026-07-05T23:10", eventId, hostId);
+      await run("2026-07-05T23:15", "2026-07-08T12:00");
+
+      expect(receivedBy(guestId)).toEqual(["06 09:00 An event closes today"]);
+    });
+
+    it("says nothing new when they already heard that it closes that day", async () => {
+      const { eventId, guestId, hostId } = await openEvent();
+      await run("2026-07-13T08:00", "2026-07-13T12:00");
+
+      await end("2026-07-13T12:00", eventId, hostId);
+      await run("2026-07-13T12:00", "2026-07-15T12:00");
+
+      expect(receivedBy(guestId)).toEqual(["13 09:00 An event closes tomorrow"]);
+      expect((await eventOf(guestId)).galleryClosesAt).toEqual(at("2026-07-14T23:59:59.999"));
+    });
+
+    it("takes no more photos or people, frees the place, and can't be ended again for more time", async () => {
+      const { eventId, hostId } = await openEvent();
+      await client.event.update({ where: { id: eventId }, data: { creatorId: hostId } });
+      const plans = new EventPlanService(client as never);
+      jest.setSystemTime(at("2026-07-05T14:00"));
+      expect(await plans.accountUsageFor(hostId)).toMatchObject({ activeEvents: 1 });
+
+      await end("2026-07-05T14:00", eventId, hostId);
+      await end("2026-07-06T10:00", eventId, hostId);
+
+      const event = await client.event.findUniqueOrThrow({ where: { id: eventId } });
+      expect(event).toMatchObject({
+        deactivatedAt: at("2026-07-05T14:00"),
+        galleryClosesAt: at("2026-07-06T23:59:59.999"),
+      });
+      expect(() => plans.assertGalleryOpen(event)).toThrow(ApiException);
+      expect(() => plans.assertGalleryNotClosed(event)).toThrow(ApiException);
+      expect(await plans.accountUsageFor(hostId)).toEqual({ activeEvents: 0, nextClosingEvent: null });
     });
   });
 

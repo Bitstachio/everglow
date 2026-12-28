@@ -75,6 +75,7 @@ describeDbSuite("moderator former organizers")("a moderator who stopped organizi
       {} as never,
       { countVisibleByUploader: () => Promise.resolve(new Map()) } as never,
       { kick: jest.fn() } as never,
+      { kick: jest.fn() } as never,
       quietLogger() as never,
     );
   const reportsOn = (prisma: unknown) =>

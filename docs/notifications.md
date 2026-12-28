@@ -188,6 +188,10 @@ the clock of the place they went to, and the dedupe key keeps it to one. Clock c
 
 - **An event moved to today.** Its gallery opens at once, and the push goes out with it
   (`GalleryOpenNotifyService.kick`). For people who are past 21:00 it waits for their next morning.
+- **An event an organizer ends early.** Its photos stay until the end of the next day, so everyone else in it hears
+  "closes tomorrow" at once (`GalleryClosingReminderService.kick`), or after 21:00 "closes today" the next morning. The
+  organizer who ended it gets no closing reminder. When it was about to close anyway and they have had the reminder,
+  they get no second one.
 - **No next morning.** A push that would wait until after the gallery closes goes out in the evening instead, but
   never between midnight and 09:00: at 23:00 on a Vancouver event's last day, a guest in Halifax is left to sleep.
 - **People who join an open event** get no `GALLERY_OPENED`, also when they join before 09:00: they have seen it open.
@@ -252,7 +256,8 @@ falls back to Expo's default channel.
   closing time has passed (`gallery_closed`). These are the two gallery types, and the report pushes: organizers can
   decide nothing in a suspended event, and once a gallery closes its reports belong to the platform. A skipped push
   is not sent later if the event is restored. The removal notices and `TEST` still go out. A deleted event has no
-  members left, so its pushes are `not_a_member`.
+  members left, so its pushes are `not_a_member`. In an event an organizer ended early, whose photos stay one more
+  day, a waiting `GALLERY_OPENED` is skipped too (`event_ended`): it asks for photos the event no longer takes.
 - **One bad message.** Expo answers a request with a 400 when one message in it is invalid, failing all of them.
   The sender then splits that request in halves until the bad message is alone: it is `FAILED` with Expo's code,
   and the rest go out. A 429, a 5xx or no answer is not split: the whole request is retried.
