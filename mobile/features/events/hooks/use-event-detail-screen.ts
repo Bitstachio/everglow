@@ -18,7 +18,7 @@ import { useLeaveEventMutation } from "../api/mutations";
 import { useDeleteEvent } from "./use-delete-event";
 import { useEventParticipantsQuery, useEventQuery, useListedEvent } from "../api/queries";
 import { isRefusal, useIsRefused } from "../api/refusals";
-import { deleteWaitsFor } from "../lib/delete-event";
+import { deleteWaitsFor, isDeletable } from "../lib/delete-event";
 import { closedOn, hasEnded, inviteState } from "../lib/invite-status";
 import { asksAboutPhotos, leaveMenuState } from "../lib/leave-event";
 import { handOverLeftEvent } from "../lib/left-event";
@@ -650,8 +650,8 @@ export const useEventDetailScreen = () => {
     onChooseLeavePhotos: setLeavePhotos,
     onConfirmLeave,
     onCut,
-    // Only an organizer's closed roll can be deleted; Leave is separate (see leaveMenuState).
-    canDeleteEvent: role === "organizer" && event?.galleryState === "CLOSED" && event.status !== "SUSPENDED",
+    // Leave is separate (see leaveMenuState).
+    canDeleteEvent: role === "organizer" && event !== null && isDeletable(event) && event.status !== "SUSPENDED",
     canLeave: leaveState !== "hidden",
     deleteWaits: event ? deleteWaitsFor(event, reports.groups) : null,
     onDeleteEvent: () => {

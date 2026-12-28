@@ -1153,7 +1153,13 @@ describe("closed (07.9)", () => {
 
   describe("ended early, with its photos here for a last day", () => {
     const endedEvent = () =>
-      openEvent({ deactivatedAt: fromNow(-60 * 1000), galleryClosesAt: fromNow(DAY + 60 * 1000), invites: [] });
+      openEvent({
+        deactivatedAt: fromNow(-60 * 1000),
+        galleryClosesAt: fromNow(DAY + 60 * 1000),
+        invites: [],
+        usage: { members: 3, storageBytes: "2048" },
+      });
+    const emptyEndedEvent = () => ({ ...endedEvent(), usage: { members: 3, storageBytes: "0" } });
 
     test.each([
       ["the host", "user-1"],
@@ -1175,6 +1181,50 @@ describe("closed (07.9)", () => {
 
       expect(await screen.findByRole("button", { name: "Event settings" })).toBeOnTheScreen();
       expect(screen.queryByTestId("event-menu-end-early")).toBeNull();
+      expect(screen.queryByTestId("event-menu-delete")).toBeNull();
+    });
+
+    test("without photos there is nothing to save, and the host can delete it", async () => {
+      await renderScreen({ event: emptyEndedEvent(), participants: [organizer, participant] });
+      const user = userEvent.setup();
+
+      expect(await screen.findByText("Nobody can add photos or join anymore.")).toBeOnTheScreen();
+      expect(screen.queryByText(/Save the ones you want/)).toBeNull();
+      await user.press(screen.getByRole("button", { name: "Event menu" }));
+      await user.press(await screen.findByTestId("event-menu-delete"));
+
+      expect(await screen.findByText("Ended early · 3 people")).toBeOnTheScreen();
+      expect(screen.getByText("The event disappears for all 3 people.")).toBeOnTheScreen();
+      await user.press(screen.getByTestId("delete-event-confirm"));
+      await waitFor(() =>
+        expect(mockRemoveEvent).toHaveBeenCalledWith(expect.objectContaining({ path: { eventId: "event-1" } })),
+      );
+    });
+
+    test("an API that refuses to delete it yet says when it can", async () => {
+      mockRemoveEvent.mockRejectedValue(createApiError("Forbidden", { status: 403, code: "EVENT_STILL_ACTIVE" }));
+      await renderScreen({ event: emptyEndedEvent(), participants: [organizer, participant] });
+      const user = userEvent.setup();
+      await user.press(await screen.findByRole("button", { name: "Event menu" }));
+      await user.press(await screen.findByTestId("event-menu-delete"));
+      await user.press(await screen.findByTestId("delete-event-confirm"));
+
+      expect(await screen.findByText("You can delete the event once it has closed.")).toBeOnTheScreen();
+      expect(mockReplace).not.toHaveBeenCalled();
+    });
+
+    test("a guest can't delete it, nor the host while something still takes up space", async () => {
+      mockUser = { id: "user-2" };
+      await renderScreen({ event: emptyEndedEvent(), participants: [organizer, participant] });
+      await userEvent.setup().press(await screen.findByRole("button", { name: "Event menu" }));
+      expect(await screen.findByRole("button", { name: "Leave the event" })).toBeOnTheScreen();
+      expect(screen.queryByTestId("event-menu-delete")).toBeNull();
+      await screen.unmount();
+
+      mockUser = { id: "user-1" };
+      await renderScreen({ event: endedEvent(), participants: [organizer, participant] });
+      await userEvent.setup().press(await screen.findByRole("button", { name: "Event menu" }));
+      expect(await screen.findByRole("button", { name: "Event settings" })).toBeOnTheScreen();
       expect(screen.queryByTestId("event-menu-delete")).toBeNull();
     });
   });

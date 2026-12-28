@@ -1,6 +1,7 @@
 import { File, Paths } from "expo-file-system";
 import * as MediaLibrary from "expo-media-library";
 import { isApiError } from "@/lib/api/errors";
+import { SHARED_FILE_PREFIX } from "@/lib/shared-files";
 import { fetchEventPhoto } from "./queries";
 import type { PhotoResponseDto } from "../types";
 
@@ -25,8 +26,8 @@ let downloads = 0;
 /** A temporary file of its own for every download, so two saves of one frame never share or delete each other's. */
 const temporaryFile = (photo: PhotoResponseDto, purpose: "photo" | "share") => {
   downloads += 1;
-  const prefix = purpose === "share" ? "everglow-share" : "everglow";
-  return new File(Paths.cache, `${prefix}-${photo.id}-${downloads}.${EXTENSIONS[photo.contentType]}`);
+  const prefix = purpose === "share" ? SHARED_FILE_PREFIX : "everglow-";
+  return new File(Paths.cache, `${prefix}${photo.id}-${downloads}.${EXTENSIONS[photo.contentType]}`);
 };
 
 const removeQuietly = (file: File) => {
@@ -110,7 +111,8 @@ export const saveEventPhoto = async (photo: PhotoResponseDto, signedAt: number, 
 
 /**
  * Files handed to the share sheet. Android's receiving app can read them after
- * `Share.open` resolves, so they stay until the next share starts.
+ * `Share.open` resolves, so they stay until the next share starts or
+ * the account leaves the phone (`clearSharedFiles`).
  */
 let sharedFiles: File[] = [];
 

@@ -250,7 +250,8 @@ built app. A feature that needs one has to remove it from that list.
 Sharing uses `react-native-share` with local files, for both one photo and a
 selection. It never shares signed storage URLs and does not require library
 access. Android's receiving app can read the files after `Share.open`
-resolves, so they stay in the cache until the next share starts. Progress
+resolves, so they stay in the cache until the next share starts, the account
+leaves the phone or the app starts signed out (`lib/shared-files.ts`). Progress
 shows done/total and can be stopped; a stopped or partly failed download
 opens no incomplete share sheet and removes its files at once. Photos deleted
 meanwhile are left out, the rest are shared, and a notice says so. Rebuild the
