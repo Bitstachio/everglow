@@ -45,7 +45,6 @@ export const ViewerPhoto = ({
     useViewerPhoto({ photo: frame.photo, active, onRetry });
   const zoomed = useZoomedOriginal({
     photo: frame.photo,
-    showingCopy: active && isCopy && status === "loaded",
     wanted: zoomedSize !== null && status === "loaded",
     onRetry,
   });
@@ -80,17 +79,6 @@ export const ViewerPhoto = ({
           }}
           onDisplay={onDisplay}
           onError={onError}
-        />
-      ) : null}
-      {zoomed.ahead && zoomed.source ? (
-        // Out of sight: it only puts the original in the disk cache, for the zoom.
-        <Photo
-          testID="photo-viewer-ahead"
-          source={zoomed.source}
-          priority="low"
-          className="absolute h-px w-px opacity-0"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
         />
       ) : null}
       {zoomedSize !== null && zoomed.source ? (

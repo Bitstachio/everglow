@@ -9,14 +9,13 @@ import { buildPhoto } from "../../testing/fixtures";
 import { giveUpOnImage } from "@/components/ui/retrying-photo";
 import { PhotoViewer } from "./photo-viewer";
 import { PAGE_GAP, zoomedSize } from "./paging";
-import { STAY_MS } from "./use-zoomed-original";
 
 // iOS keeps the closing modal's contents mounted until its native fade ends.
 // The default Jest mock removes them as soon as visible becomes false.
-const mockNetwork = jest.fn();
-jest.mock("@react-native-community/netinfo", () => ({ fetch: () => mockNetwork() }));
-const WIFI = { type: "wifi", details: { isConnectionExpensive: false } };
-beforeEach(() => mockNetwork.mockResolvedValue(WIFI));
+// Wi-Fi: the original waits for a zoom there too.
+jest.mock("@react-native-community/netinfo", () => ({
+  fetch: async () => ({ type: "wifi", details: { isConnectionExpensive: false } }),
+}));
 
 jest.mock("react-native/Libraries/Modal/Modal", () => {
   const { View } = jest.requireActual<typeof import("react-native")>("react-native");
@@ -673,44 +672,26 @@ test("a zoomed original is drawn larger than the screen, in exactly the copy's p
   });
 });
 
-/** Opens a photo that has a copy, on this network, and stays on it for `ms`. */
-const stayOn = async (id: string, network: object, ms: number) => {
-  mockNetwork.mockResolvedValue(network);
+test("on Wi-Fi too, a photo's original waits for a zoom, however long someone looks at it", async () => {
   const input = props();
-  input.frames = rollWithCopies(id, 2);
+  input.frames = rollWithCopies("looked", 2);
   input.frame = input.frames[0];
-  const view = await renderPager(input);
+  await renderPager(input);
   await fireEvent(screen.getByTestId("photo-viewer-photo"), "display");
-  await act(async () => jest.advanceTimersByTime(ms));
-  return { input, view };
-};
-const ahead = () => screen.queryByTestId("photo-viewer-ahead", { includeHiddenElements: true });
+  await act(async () => jest.advanceTimersByTime(60_000));
+  // Not on screen, nor out of sight.
+  expect(JSON.stringify(screen.toJSON())).not.toContain(`"source":[{"uri":"${originalOf("looked-1").uri}"`);
 
-test("on Wi-Fi, the original of a photo someone stays on is fetched before they zoom", async () => {
-  const { input, view } = await stayOn("stayed", WIFI, STAY_MS);
-  expect(ahead()?.props.source[0]).toEqual(originalOf("stayed-1"));
-  // Nothing to see yet, and the zoom then asks for the same file.
-  expect(screen.queryByTestId("photo-viewer-zoomed")).not.toBeOnTheScreen();
   await pinchTo(2);
-  expect(screen.getByTestId("photo-viewer-zoomed").props.source[0]).toEqual(originalOf("stayed-1"));
-
-  await view.rerender(<PhotoViewer {...input} frame={input.frames[1]} />);
-  expect(ahead()).not.toBeOnTheScreen();
-});
-
-test.each([
-  ["swiping past", WIFI, STAY_MS - 100],
-  ["mobile data", { type: "cellular", details: { isConnectionExpensive: true } }, STAY_MS],
-  ["a phone's hotspot", { type: "wifi", details: { isConnectionExpensive: true } }, STAY_MS],
-])("no original is fetched before a zoom: %s", async (_, network, ms) => {
-  await stayOn("waits", network, ms);
-  expect(ahead()).not.toBeOnTheScreen();
-  await pinchTo(2);
-  expect(screen.getByTestId("photo-viewer-zoomed").props.source[0]).toEqual(originalOf("waits-1"));
+  expect(screen.getByTestId("photo-viewer-zoomed").props.source[0]).toEqual(originalOf("looked-1"));
 });
 
 test("a copy keeps all its pixels for the zoom, and an original is sized to the screen", async () => {
-  await stayOn("pixels", WIFI, 0);
+  const input = props();
+  input.frames = rollWithCopies("pixels", 1);
+  input.frame = input.frames[0];
+  await renderPager(input);
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "display");
   expect(screen.getByTestId("photo-viewer-photo").props.allowDownscaling).toBe(false);
   await fireEvent(screen.getByTestId("photo-viewer-photo"), "error", imageError());
   expect(shownSource()).toEqual(originalOf("pixels-1"));
