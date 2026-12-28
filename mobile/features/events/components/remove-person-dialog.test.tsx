@@ -1,6 +1,6 @@
 import { renderWithI18n } from "@/testing/render";
 import { renderInSheet } from "@/testing/render-in-sheet";
-import { screen } from "@testing-library/react-native";
+import { screen, userEvent } from "@testing-library/react-native";
 import type { InviteState } from "../lib/invite-status";
 import { RemovePersonDialog } from "./remove-person-dialog";
 
@@ -113,4 +113,28 @@ test.each([
   expect(screen.getByRole("header", { name: title })).toBeOnTheScreen();
   expect(screen.getByRole("radio", { name: /^Keep their photos/ })).toBeOnTheScreen();
   expect(screen.getByRole("radio", { name: "Delete them too. They’re removed for everyone" })).toBeOnTheScreen();
+});
+
+test.each([
+  ["they have none", 0, false],
+  ["they have only the reported one", 1, true],
+])("deletes nothing it no longer asks about: chosen while unknown, then %s", async (_, photoCount, reportedFrame) => {
+  const onConfirm = jest.fn();
+  const dialog = (count: number | null) => (
+    <RemovePersonDialog
+      name="Grace Hopper"
+      photoCount={count}
+      reportedFrame={reportedFrame}
+      onConfirm={onConfirm}
+      onCancel={jest.fn()}
+    />
+  );
+  const { rerender } = await renderWithI18n(dialog(null));
+  const user = userEvent.setup();
+  await user.press(screen.getByRole("radio", { name: /^Delete them too/ }));
+  await rerender(dialog(photoCount));
+
+  expect(screen.queryByRole("radio")).not.toBeOnTheScreen();
+  await user.press(screen.getByRole("button", { name: "Remove Grace" }));
+  expect(onConfirm).toHaveBeenCalledWith("KEEP");
 });

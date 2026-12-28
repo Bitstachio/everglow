@@ -78,7 +78,8 @@ export const RemovePersonDialog = ({
             title={t("remove.confirm", { name: firstName })}
             variant="danger"
             isLoading={busy}
-            onPress={() => onConfirm(photos)}
+            // The number can become known while the sheet is open: what isn't asked any more stays.
+            onPress={() => onConfirm(others === 0 ? "KEEP" : photos)}
           />
           <Button title={t("common:actions.cancel")} variant="secondary" disabled={busy} onPress={onCancel} />
         </>
