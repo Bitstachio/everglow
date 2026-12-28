@@ -19,7 +19,7 @@ type CantConnectScreenProps = {
   /** Repeats the step that failed. */
   onRetry: () => void;
   isRetrying: boolean;
-  /** Offered when the login can't be checked. */
+  /** Goes to the sign-in. Offered when the login can't be checked, and when Everglow has a problem. */
   onSignIn: () => void;
 };
 
@@ -44,8 +44,8 @@ export const CantConnectScreen = ({ reason, onRetry, isRetrying, onSignIn }: Can
       </View>
       <View className="gap-2 px-5 pb-footer">
         <Button title={t("common:actions.retry")} onPress={onRetry} isLoading={isRetrying} />
-        {shown === "signIn" ? (
-          <Button variant="ghost" title={t("connection.signInAgain")} onPress={onSignIn} disabled={isRetrying} />
+        {shown === "signIn" || shown === "problem" ? (
+          <Button variant="ghost" title={t(`connection.${shown}.leave`)} onPress={onSignIn} disabled={isRetrying} />
         ) : null}
       </View>
       <FilmGrain />

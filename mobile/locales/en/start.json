@@ -26,15 +26,16 @@
       "edge": "$t(common:loadState.failedEdge)",
       "title": "Everglow has",
       "titleDim": "a problem.",
-      "body": "It isn’t your connection. Try again in a moment."
+      "body": "It isn’t your connection. Try again in a moment.",
+      "leave": "Use another account"
     },
     "signIn": {
       "edge": "Sign-in",
       "title": "Can’t reach",
       "titleDim": "Everglow.",
-      "body": "$t(common:error.signInCheck)"
-    },
-    "signInAgain": "Sign in again"
+      "body": "$t(common:error.signInCheck)",
+      "leave": "Sign in again"
+    }
   },
   "signedOut": {
     "edge": "Signed out",

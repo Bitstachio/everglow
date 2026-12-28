@@ -11,8 +11,9 @@ const renderScreen = (reason: CantConnectReason, isRetrying = false) =>
 beforeEach(() => {
   onRetry.mockReset();
   onSignIn.mockReset();
+  onlineManager.setOnline(true);
 });
-afterEach(() => act(async () => onlineManager.setOnline(true)));
+afterAll(() => onlineManager.setOnline(true));
 
 test.each([
   ["unreachable", "Can’t reach\nEverglow.", "Try again in a moment."],
@@ -22,9 +23,21 @@ test.each([
   expect(screen.getByRole("header", { name: title })).toBeOnTheScreen();
   expect(screen.getByRole("alert")).toHaveTextContent(body);
   expect(screen.queryByText("No connection")).not.toBeOnTheScreen();
-  expect(screen.queryByRole("button", { name: "Sign in again" })).not.toBeOnTheScreen();
   fireEvent.press(screen.getByRole("button", { name: "Try again" }));
   expect(onRetry).toHaveBeenCalledTimes(1);
+});
+
+test("offers another account only when Everglow has a problem and the phone is online", async () => {
+  await renderScreen("problem");
+  fireEvent.press(screen.getByRole("button", { name: "Use another account" }));
+  expect(onSignIn).toHaveBeenCalledTimes(1);
+  await act(async () => onlineManager.setOnline(false));
+  expect(screen.getAllByRole("button")).toHaveLength(1);
+});
+
+test("offers only Try again when nothing answers", async () => {
+  await renderScreen("unreachable");
+  expect(screen.getAllByRole("button")).toHaveLength(1);
 });
 
 test("says the phone is offline only while it is, whatever went wrong before", async () => {

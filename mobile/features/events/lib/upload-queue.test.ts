@@ -506,14 +506,17 @@ test("a deliberate sign-out removes the account's queue and files from the phone
   expect(mockRemoveStorage).toHaveBeenCalledWith("account-a");
 });
 
-test("an expired session stops the work but keeps the queue for the same account to retry", async () => {
+test.each([
+  ["an expired session", "sessionExpired"],
+  ["a session left for another account", "sessionLeft"],
+] as const)("%s stops the work but keeps the queue for the same account to retry", async (_what, reason) => {
   activateUploadQueues("account-a", settle);
   mockUpload.mockImplementation(() => new Promise(() => undefined));
   addToQueue("event-1", [item("a")], settle);
   const { signal, requestSignal } = mockUpload.mock.calls[0]![2];
   mockRemoveStorage.mockClear();
 
-  runAccountCleared("sessionExpired");
+  runAccountCleared(reason);
 
   expect(signal.aborted).toBe(true);
   expect(requestSignal.aborted).toBe(true);
