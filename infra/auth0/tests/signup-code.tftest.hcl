@@ -84,10 +84,16 @@ run "allows_the_code_without_an_email_service_on_dev" {
   }
 }
 
-run "allows_the_code_with_an_email_service" {
+# From the root, so that it fails when main.tf stops passing the setting on.
+run "a_tenant_with_an_email_service_can_turn_the_code_on" {
   command = plan
   variables {
     resend_api_key    = "none"
     signup_email_code = true
+  }
+
+  assert {
+    condition     = module.tenant.signup_check == "otp" && module.tenant.email_sender != null
+    error_message = "A tenant that asked for the code must get it, together with the email service."
   }
 }
