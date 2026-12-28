@@ -1,4 +1,4 @@
-import { createApiError } from "@/lib/api/errors";
+import { createApiError, createConnectionError } from "@/lib/api/errors";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 import { Alert, Button, Text, View } from "react-native";
@@ -114,6 +114,59 @@ test("without a network it is offline at once: the query waits instead of failin
   } finally {
     onlineManager.setOnline(true);
   }
+});
+
+describe("an event that closes while Home is open", () => {
+  const MINUTE = 60_000;
+  /** Lets time pass a minute at a time, since React only renders after each `act`. */
+  const pass = async (ms: number) => {
+    for (let left = ms; left >= 0; left -= MINUTE) {
+      await act(async () => void (await jest.advanceTimersByTimeAsync(Math.min(left, MINUTE))));
+      if (left === MINUTE) break;
+    }
+  };
+  beforeEach(() => jest.useFakeTimers({ advanceTimers: true }));
+  afterEach(() => jest.useRealTimers());
+
+  test("moves below at once, and Home asks every minute until the API answers", async () => {
+    const event = buildEvent({ galleryClosesAt: new Date(Date.now() + MINUTE / 2).toISOString() });
+    mockFindAll.mockResolvedValue({ data: { data: [event] } });
+    await renderHome();
+    await waitFor(() => expect(screen.getByTestId("live")).toHaveTextContent("1"));
+    mockFindAll.mockClear().mockRejectedValue(createConnectionError(new Error("Network request failed")));
+
+    await pass(MINUTE);
+    expect(screen.getByTestId("closed")).toHaveTextContent("1");
+    await pass(5 * MINUTE);
+    expect(screen.getByTestId("closed")).toHaveTextContent("1");
+    expect(mockFindAll.mock.calls.length).toBeGreaterThan(3);
+    expect(mockFindAll.mock.calls.length).toBeLessThanOrEqual(7);
+
+    // Its date was moved: it is back, and Home asks no more.
+    const moved = { ...event, galleryClosesAt: new Date(Date.now() + 3000 * MINUTE).toISOString() };
+    mockFindAll.mockResolvedValue({ data: { data: [moved] } });
+    await pass(MINUTE);
+    expect(screen.getByTestId("live")).toHaveTextContent("1");
+    mockFindAll.mockClear();
+    await pass(60 * MINUTE);
+    expect(mockFindAll).not.toHaveBeenCalled();
+  });
+
+  test("shows no alert for a question of its own that fails, only for one the person asked", async () => {
+    const event = buildEvent({ galleryClosesAt: new Date(Date.now() + MINUTE / 2).toISOString() });
+    mockFindAll.mockResolvedValue({ data: { data: [event] } });
+    await renderHome();
+    await waitFor(() => expect(screen.getByTestId("live")).toHaveTextContent("1"));
+    mockFindAll.mockRejectedValue(createApiError("gateway", { status: 500 }));
+
+    await pass(4.5 * MINUTE);
+    expect(screen.getByTestId("closed")).toHaveTextContent("1");
+    expect(Alert.alert).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByText("Refresh"));
+    await pass(100);
+    expect(Alert.alert).toHaveBeenCalledTimes(1);
+  });
 });
 
 test("an unexpected failure with no list is Home's error state, not an alert", async () => {
