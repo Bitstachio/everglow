@@ -42,32 +42,35 @@ locals {
     }) },
   )
 
-  # The log lines behind each rule. A job's two rules share theirs.
-  lines = { for key, rule in local.rules : rule.page =>
-    try(rule.lines, "FROM Log SELECT * WHERE env = '${var.environment}' AND (${rule.where})")...
-  }
+  # The log lines behind each rule, one dashboard page each: New Relic
+  # documents no link to a log search, but every page has one.
+  pages = { for policy in ["states", "events"] : policy => {
+    for key, rule in local.rules : rule.page => {
+      name  = rule.page
+      lines = try(rule.lines, "FROM Log SELECT * WHERE env = '${var.environment}' AND (${rule.where})")
+    }... if rule.policy == policy
+  } }
 }
 
-# One dashboard for each, because New Relic documents no link to a log search.
-# Not one page each in a shared dashboard: a page added to a dashboard that
-# exists has no id until after the apply, and the provider plans it as null, so
-# the link in the alert's text fails.
 resource "newrelic_one_dashboard" "lines" {
-  for_each    = local.lines
-  name        = "Everglow ${var.environment}: ${each.key}"
+  for_each    = local.pages
+  name        = "Everglow ${var.environment}: lines behind the alerts (${each.key})"
   permissions = "public_read_only"
 
-  page {
-    name = each.key
+  dynamic "page" {
+    for_each = each.value
+    content {
+      name = page.key
 
-    widget_log_table {
-      title  = each.key
-      row    = 1
-      column = 1
-      width  = 12
-      height = 9
-      nrql_query {
-        query = "${each.value[0]} SINCE 1 day ago"
+      widget_log_table {
+        title  = page.key
+        row    = 1
+        column = 1
+        width  = 12
+        height = 9
+        nrql_query {
+          query = "${page.value[0].lines} SINCE 1 day ago"
+        }
       }
     }
   }
@@ -76,7 +79,7 @@ resource "newrelic_one_dashboard" "lines" {
 # "states" can be over again, and then send a second email. "events" have
 # happened: a report isn't fine again because an hour has passed.
 resource "newrelic_alert_policy" "this" {
-  for_each            = local.emails
+  for_each            = local.pages
   name                = "Everglow ${var.environment}: ${each.key}"
   incident_preference = "PER_CONDITION_AND_TARGET"
 }
@@ -92,7 +95,7 @@ resource "newrelic_nrql_alert_condition" "this" {
     each.value.what,
     "What it means: ${each.value.means}",
     "First step (${each.value.urgent ? "now" : "today"}): ${each.value.first}",
-    "Logs: https://one.newrelic.com/redirect/entity/${newrelic_one_dashboard.lines[each.value.page].guid}",
+    "Logs: https://one.newrelic.com/redirect/entity/${newrelic_one_dashboard.lines[each.value.policy].page[index(keys(local.pages[each.value.policy]), each.value.page)].guid}",
     "Guide: https://github.com/Bitstachio/everglow/blob/main/api/docs/alerting.md#${each.value.guide}",
   ])
 

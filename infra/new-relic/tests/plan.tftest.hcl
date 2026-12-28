@@ -113,6 +113,10 @@ run "rules_stay_within_the_limits" {
     error_message = "silent_after must be 30 seconds to 48 hours."
   }
   assert {
+    condition     = alltrue([for lines in values(newrelic_one_dashboard.lines) : length(lines.page) <= 25])
+    error_message = "A dashboard holds 25 pages. Let rules share one with `page`."
+  }
+  assert {
     condition     = alltrue([for triggers in output.email_triggers : strcontains(triggers, "ACTIVATED")])
     error_message = "New Relic refuses an email that doesn't also go out when an alert starts (ACTIVATED)."
   }
