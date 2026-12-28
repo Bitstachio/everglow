@@ -37,13 +37,20 @@ appId: ${APP_ID}
       # the app's sign-in error, which gets no second run (maestro-failure-class.ts).
       # [ *]*: Android reads the mark of a required field with its label, as "Email address ".
       - extendedWaitUntil:
-          visible: ".*Wants to Use.*|Email address[ *]*|Accept|Couldn.t.sign.in"
+          visible: ".*Wants to Use.*|Use without an account|Email address[ *]*|Accept|Couldn.t.sign.in"
           timeout: 60000
       - runFlow:
           when:
             visible: ".*Wants to Use.*"
           commands:
             - tapOn: "Continue"
+      # Chrome's welcome page. The workflow turns it off, but it has been there anyway.
+      - runFlow:
+          when:
+            platform: Android
+            visible: "Use without an account"
+          commands:
+            - tapOn: "Use without an account"
       # Say so when the app shows its sign-in error (for example a Keychain OSStatus)
       # instead of opening Auth0.
       - assertNotVisible: "Couldn.t sign in"
