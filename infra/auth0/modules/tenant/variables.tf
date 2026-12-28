@@ -78,3 +78,8 @@ variable "email_from_name" {
   type    = string
   default = ""
 }
+
+variable "signup_email_code" {
+  type    = bool
+  default = false
+}

@@ -127,3 +127,14 @@ variable "email_from_name" {
     error_message = "email_from_name may have letters, numbers and spaces only."
   }
 }
+
+variable "signup_email_code" {
+  description = "Ask for a code from the email before someone can create an account with a password. Also sends a code instead of a link for a forgotten password."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.signup_email_code || var.environment == "dev" || var.resend_api_key != ""
+    error_message = "signup_email_code also needs resend_api_key on staging and production: Auth0's own emails are for testing, and nobody can sign up without the code."
+  }
+}

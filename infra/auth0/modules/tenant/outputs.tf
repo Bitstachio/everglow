@@ -28,3 +28,8 @@ output "email_sender" {
   description = "Who our emails come from. Null while Auth0 sends its own."
   value       = one(toset([for email in auth0_email_template.this : email.from]))
 }
+
+output "signup_check" {
+  description = "How sign-up checks the email before it makes the account. Null when it doesn't."
+  value       = one(auth0_connection.database.options[0].attributes[*].email[0].verification_method)
+}
