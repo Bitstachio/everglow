@@ -1,7 +1,10 @@
 # Rules for things that happened. The fields are explained in states.tf.
 #
-# One email at once, and the next only after an hour without it. Rules on a
-# report look at each report by itself, so every report has its own email.
+# One email at once, and the next only after a quiet time (`silent_after`):
+# 90 minutes, longer than the hour in which an hourly job says the same again,
+# and 30 minutes where each line is about something new, so the next hour's
+# line has its own email. Rules on a report look at each report by itself, so
+# every report has one.
 
 locals {
   urgent_report = "reason IN ('CHILD_SAFETY', 'NON_CONSENSUAL_INTIMATE_IMAGE')"
@@ -48,6 +51,8 @@ locals {
       means = "People who reported something have no answer yet."
       first = "Open the waiting reports in the dashboard."
       where = "event = 'report.stale'"
+      # Each report has one line, and later a weekly reminder.
+      silent_after = 1800
     }
     "evidence.viewed_urgent" = {
       name   = "Someone opened the evidence of a child safety report"
@@ -87,6 +92,8 @@ locals {
       first  = "Find the reason in the log lines, fix it, then follow Recovering an abandoned deletion in docs/account-deletion.md."
       urgent = true
       where  = "event = 'user.account.deletion_abandoned'"
+      # Each account has one line only.
+      silent_after = 1800
     }
     "deletion.unavailable" = {
       name   = "Accounts cannot be deleted"
@@ -103,6 +110,8 @@ locals {
       first  = "Check that the access key of the API may delete, then delete them by hand."
       urgent = true
       where  = "event = 'user.account.deletion_outbox.given_up'"
+      # Each file is counted in one line only.
+      silent_after = 1800
     }
     "deletion.stuck" = {
       name  = "An account deletion takes too long"
