@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fails in seconds when the API the phone tests sign in against is not answering,
+# Fails in seconds when the API the smoke tests sign in against is not answering,
 # so a staging outage is not mistaken for an app failure after a long build.
 #
 # Usage: scripts/check-maestro-api.sh <api-base-url>

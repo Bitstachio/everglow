@@ -1,11 +1,11 @@
 /**
- * Records what each phone test attempt did, so a run that passed only
+ * Records what each smoke test attempt did, so a run that passed only
  * on its retry stays visible after the log scrolls away.
  *
  * `scripts/run-maestro-login-ios.ts` uses these to write the GitHub job summary,
  * `attempts.json` in the results artifact, and a `::warning::` annotation when
  * a retry rescued the run. Annotations stay on the run and can be queried with
- * the checks API (see `mobile/docs/mac-smoke.md`).
+ * the checks API (see `mobile/docs/smoke-tests.md`).
  */
 
 import type { MaestroFailureClass } from "./maestro-failure-class";
@@ -22,7 +22,7 @@ export type MaestroAttempt = {
 };
 
 export type MaestroRun = {
-  /** Human-readable workflow name used in the job summary and warning title (defaults to "Phone test: iPhone"). */
+  /** Human-readable workflow name used in the job summary and warning title (defaults to "Smoke test: iOS"). */
   suite?: string;
   /** Label for the device line in the job summary (defaults to "Simulator"). */
   deviceKind?: string;
@@ -69,7 +69,7 @@ const attemptResult = (attempt: MaestroAttempt): string => {
  * One line for a `::warning::` annotation when a retry rescued the run.
  * GitHub reads `%3A` in the title as a colon; a plain one could end the title.
  */
-const rescueWarning = (attempts: MaestroAttempt[], artifact?: string, suite = "Phone test: iPhone"): string | null => {
+const rescueWarning = (attempts: MaestroAttempt[], artifact?: string, suite = "Smoke test: iOS"): string | null => {
   const from = rescuedFrom(attempts);
   if (from === null) return null;
   const where = artifact ? ` Attempt 1 is in attempt-1/ of the ${artifact} artifact.` : "";
@@ -80,7 +80,7 @@ const rescueWarning = (attempts: MaestroAttempt[], artifact?: string, suite = "P
  * GitHub-flavoured Markdown for `$GITHUB_STEP_SUMMARY`.
  */
 const summaryMarkdown = ({
-  suite = "Phone test: iPhone",
+  suite = "Smoke test: iOS",
   deviceKind = "Simulator",
   device,
   runtime,

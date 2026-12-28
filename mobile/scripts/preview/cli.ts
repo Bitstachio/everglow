@@ -11,7 +11,7 @@ import { smoke } from "./smoke";
 const USAGE = `pnpm preview build                    build this checkout for the preview
 pnpm preview shot <route>             one picture, such as /events/event-1/invite
 pnpm preview run <scenario.ts>        the pictures and the video of a scenario
-pnpm preview smoke [flow]             builds, then runs the phone tests' flows in a hidden Chrome
+pnpm preview smoke [flow]             builds, then runs the smoke tests' flows in a hidden Chrome
 
   --signed-out        with shot: nobody is signed in
   --before <folder>   run the same on another checkout's mobile folder, for a before and after`;
