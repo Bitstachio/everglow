@@ -145,7 +145,7 @@ The flow keeps app data (`clearState: false`): it needs a signed-in, onboarded s
 
 **Ben's name.** His first sign-in on a new database makes his profile as "Ben Smoke" (`helpers/sign-in-guest.yaml`). The flow tells the two people apart by that name, so don't change it in the app.
 
-**Cleanup.** Only Ada can delete the event. When a step fails while Ben is signed in, `helpers/return-to-first-account.yaml` signs him out and Ada in before the event is deleted. The flows after this one also expect Ada.
+**Cleanup.** Only Ada can delete the event. When a step fails while Ben is signed in, `helpers/return-to-first-account.yaml` signs him out and Ada in before the event is deleted. It looks at the profile to see who came in, because after a sign-in that failed halfway the browser can bring Ben back. The flows after this one also expect Ada.
 
 **Copy on an iPhone.** Inside the iPhone's share window, Maestro 2.10.0 gets wrong positions (seen on iOS 26.5 and 27.3). So the flow taps "Copy" by its place in the window there, and right after that opens Join as Ada to check that the link was copied. When that check fails after a change of the phone model or of iOS, look at the window and correct the place in the flow.
 
