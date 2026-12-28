@@ -663,12 +663,13 @@ test("a zoomed original is drawn larger than the screen, in exactly the copy's p
   const size = zoomedSize(Dimensions.get("window").width, 610, PixelRatio.get());
   expect(size).toBeGreaterThan(1);
   // Both edges stick out by the same amount, and the scale brings them back.
+  // Never `scale`, which scales depth too: iOS then draws the photo blurry.
   expect(screen.getByTestId("photo-viewer-zoomed").parent).toHaveStyle({
     width: `${size * 100}%`,
     height: `${size * 100}%`,
     left: `${(1 - size) * 50}%`,
     top: `${(1 - size) * 50}%`,
-    transform: [{ scale: 1 / size }],
+    transform: [{ scaleX: 1 / size }, { scaleY: 1 / size }],
   });
 });
 
