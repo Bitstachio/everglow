@@ -15,13 +15,13 @@ export const knownPhotoCount = (
 /**
  * Whether a photo in the queue is in the event, or may be without this phone
  * knowing yet. One with a photo id may have been confirmed by a request whose
- * answer was lost; one without, that waits or failed, was never sent.
+ * answer was lost, also when a second try was refused; one without, that waits or failed, was never sent.
  */
 export const mayBeInEvent = ({ status, minted }: Pick<UploadItem, "status" | "minted">): boolean => {
   if (status.kind === "uploaded" || status.kind === "inEvent" || status.kind === "sending") return true;
   const answerLost =
     status.kind === "waiting" ||
-    (status.kind === "failed" && (status.reason === "connection" || status.reason === "interrupted"));
+    (status.kind === "failed" && ["connection", "interrupted", "refused"].includes(status.reason));
   return minted !== undefined && answerLost;
 };
 

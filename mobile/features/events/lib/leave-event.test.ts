@@ -28,7 +28,8 @@ describe("mayBeInEvent", () => {
     ["waiting to ask about it again", true, { status: { kind: "waiting" }, minted }],
     ["waiting for its first turn", false, { status: { kind: "waiting" } }],
     ["never sent, for want of a connection", false, { status: { kind: "failed", reason: "connection" } }],
-    ["refused", false, { status: { kind: "failed", reason: "refused" }, minted }],
+    ["refused after a first try without an answer", true, { status: { kind: "failed", reason: "refused" }, minted }],
+    ["refused before it had a link", false, { status: { kind: "failed", reason: "refused" } }],
     ["too large to send", false, { status: { kind: "rejected", reason: "tooLarge" } }],
   ])("a photo that is %s: %s", (_, expected, item) => {
     expect(mayBeInEvent(item)).toBe(expected);
