@@ -16,7 +16,7 @@ See also:
 - [Bottom sheets](./bottom-sheets.md): action, confirm, and task kinds
 - [Testing](./testing.md): Jest + React Native Testing Library
 - [E2E](./e2e.md): Maestro setup and flows under `.maestro/`
-- [Phone test: iPhone](./mac-smoke.md): the iOS CI job that runs the smoke flows against staging
+- [Smoke tests](./smoke-tests.md): the CI jobs that run the smoke flows against staging on iOS and Android
 - `mobile/eslint.config.js`: what lint enforces automatically
 
 ## Codebase conventions

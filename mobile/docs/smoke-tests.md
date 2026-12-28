@@ -1,40 +1,49 @@
-# Phone test: iPhone
+# Smoke tests
 
-This GitHub Actions workflow builds the iOS app on a hosted Mac and runs the Maestro smoke suite against the staging API: login, profile, account settings, joining with a bad invite, event upload, two people in one event, then sign-out. This page covers how it runs: triggers, secrets, failure handling, retries, artifacts and caches. The flows themselves, and how to run them on your own simulator, are in [E2E tests (Maestro)](./e2e.md).
+Two GitHub Actions workflows build the app and run the same Maestro flows against the staging API: login, profile, account settings, joining with a bad invite, event upload, two people in one event, then sign-out. This page covers how they run: triggers, secrets, failure handling, retries, artifacts and caches. The flows themselves, and how to run them on your own phone or simulator, are in [E2E tests (Maestro)](./e2e.md). The short pass by hand is the [smoke suite](./qa/smoke-suite.md).
 
-Workflow: [`.github/workflows/macos-smoke.yml`](../../.github/workflows/macos-smoke.yml), shown on GitHub as **Phone test: iPhone**.
+|             | Smoke test: iOS                                           | Smoke test: Android                                                         |
+| ----------- | --------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Workflow    | [`ios-smoke.yml`](../../.github/workflows/ios-smoke.yml)  | [`android-smoke.yml`](../../.github/workflows/android-smoke.yml)            |
+| Label       | `ios-smoke`                                               | `android-smoke`                                                             |
+| Nightly     | 08:00 UTC, on `main`                                      | 10:00 UTC, on `main`                                                        |
+| Runs on     | A hosted Mac                                              | A Linux runner with KVM                                                     |
+| Phone       | iPhone 17 simulator, iOS 26.5                             | `pixel_7` emulator, Android API 35 (`google_apis`, `x86_64`), no animations |
+| App         | Release simulator app, built with `xcodebuild` (no Metro) | Release APK for `x86_64` only, built with Gradle (no Metro)                 |
+| Time limit  | 90 minutes                                                | 75 minutes                                                                  |
+| Test script | `pnpm test:e2e:login:ios:ci`                              | `pnpm test:e2e:login:android:ci`                                            |
 
 ## What a run does
 
 1. Checks the required secrets, then that the staging API answers ([Fail fast](#fail-fast)).
-2. Picks the pinned simulator and starts booting it.
-3. Installs JS dependencies and the Maestro CLI, prebuilds the native project, and builds a Release simulator app with `xcodebuild` (no Metro).
-4. Waits for the simulator, installs the app, and adds `.maestro/fixtures/smoke-photo.jpg` to the simulator's photo library.
-5. Runs `pnpm test:e2e:login:ios:ci`. That script runs the smoke suite (`--include-tags smoke`) against the app already on the simulator. It does not prebuild or rebuild. A retry runs the whole suite again, from login ([Retries](#retries)).
+2. On iOS, picks the pinned simulator and starts booting it.
+3. Installs JS dependencies and the Maestro CLI, prebuilds the native project, and builds the app.
+4. Waits for the simulator, or boots the emulator, then installs the app and adds `.maestro/fixtures/smoke-photo.jpg` to the phone's photos.
+5. Runs the test script. It runs the smoke suite (`--include-tags smoke`) against the app already on the phone, and does not prebuild or rebuild. A retry runs the whole suite again, from login ([Retries](#retries)).
 6. Scrubs secrets from the results, uploads them as an artifact, and writes the job summary.
 
 ## When it runs
 
-| Trigger             | When                                                                                    |
-| ------------------- | --------------------------------------------------------------------------------------- |
-| `schedule`          | Nightly at 08:00 UTC, on `main`                                                         |
-| `workflow_dispatch` | By hand on any branch: `gh workflow run macos-smoke.yml --ref <branch>`                 |
-| `pull_request`      | When the `mac-smoke` label is added, and on each push or reopen while the PR carries it |
+| Trigger             | When                                                                                   |
+| ------------------- | -------------------------------------------------------------------------------------- |
+| `schedule`          | Every night, on `main`                                                                 |
+| `workflow_dispatch` | By hand, on any branch that has the workflow                                           |
+| `pull_request`      | When the workflow's label is added, and on each push or reopen while the PR carries it |
 
 ```sh
-gh workflow run macos-smoke.yml --ref <branch-with-workflow>
-gh pr edit <number> --add-label mac-smoke   # or run it on a pull request
+gh workflow run ios-smoke.yml --ref <branch>   # or android-smoke.yml
+gh pr edit <number> --add-label ios-smoke      # or android-smoke, to run it on a pull request
 ```
 
-Without the label, a pull request's run shows the job as skipped and costs no Mac minutes. The workflow uses `pull_request`, never `pull_request_target`, because the repository is public. Pull requests from forks get no secrets, so their run fails at the secrets check with a message saying so; push the branch to this repository and dispatch it instead.
+Without the label, a pull request's run shows the job as skipped and costs no minutes. The workflows use `pull_request`, never `pull_request_target`, because the repository is public. Pull requests from forks get no secrets, so their run fails at the secrets check with a message saying so; push the branch to this repository and dispatch it instead.
 
-Every run signs in as the same seeded staging user, so both phone tests use one concurrency group for the whole repository (`macos-smoke-e2e-user`). A running test is never cancelled. Later runs wait for their turn, up to 100 of them (`queue: max`). The Android nightly starts at 10:00 UTC, after this one. Every push to a labelled pull request adds a run, and an older one still waiting is not dropped, so cancel the ones you no longer need.
+Every run signs in as the same seeded staging users, so both workflows use one concurrency group for the whole repository (`smoke-test-accounts`). A running test is never cancelled. Later runs wait for their turn, up to 100 of them (`queue: max`). The Android nightly starts two hours after the iOS one for the same reason. GitHub can start scheduled runs hours late, so the two can still meet; the later one then waits. Every push to a labelled pull request adds a run, and an older one still waiting is not dropped, so cancel the ones you no longer need.
 
 Because runs never overlap, two CI runs never delete each other's `Smoke-…` event. A local run at the same time as CI still can.
 
 ## Try it in Chrome first
 
-A run on the Mac takes about half an hour. After a change to a flow, or to a screen that a flow uses, run the same flows in about a minute, from `mobile/`:
+A run on GitHub takes about half an hour or more. After a change to a flow, or to a screen that a flow uses, run the same flows in about a minute, from `mobile/`:
 
 ```sh
 pnpm preview smoke               # builds the app for Chrome and runs the flows, side by side
@@ -43,11 +52,11 @@ pnpm preview smoke event-upload  # one flow
 
 It needs Google Chrome and [Maestro](./e2e.md), but no simulator, account or staging. The flows are the same files, without `join-paste-invalid`, which opens a link that only a phone can. The login page, the photo picker and the API are made up ([`smoke.ts`](../scripts/preview/smoke.ts)). The login runs twice: with the email and the password on two pages, as on staging, and with both on one. When a flow fails, its pictures are in `.preview/out/smoke/`. A line such as `no answer: POST /events` means that the made-up API needs that request too. `not deleted: Smoke-…` means that the flow left its event behind, which also fails the run.
 
-It finds a wrong name, a missing step or a wrong order. It can't check the real Auth0 page, iOS's own popups, keyboard and photo picker, or staging, so a change to the flows still needs one run on the Mac.
+It finds a wrong name, a missing step or a wrong order. It can't check the real Auth0 page, the phone's own popups, keyboard and photo picker, or staging, so a change to the flows still needs one run on GitHub.
 
 ## When a nightly fails
 
-A nightly run belongs to no pull request, so the `report` job opens a GitHub issue with the `mac-smoke` label. While one is open, each further failure adds a comment with its run. The first nightly that passes closes it. This alert is the one use of GitHub Issues here: work is tracked in Linear.
+A nightly run belongs to no pull request, so the `report` job opens a GitHub issue with that workflow's label. While one is open, each further failure adds a comment with its run. The first nightly of that workflow that passes closes it. The job finds the issue by its label, not by its title. This alert is the one use of GitHub Issues here: work is tracked in Linear.
 
 If Auth0 says "Callback URL mismatch", the tenant doesn't accept the app's address yet. [`infra/auth0`](../../infra/auth0) has the addresses it needs.
 
@@ -83,13 +92,13 @@ The repository is public, so its workflow artifacts are too. Maestro writes ever
 ## Fail fast
 
 - **Staging preflight.** Right after the secrets check, `scripts/check-maestro-api.sh` calls the API's liveness route `GET /api/v2` (`api/src/app.controller.ts`, the same path as the load balancer health check) up to four times with a 10 s timeout. If staging does not answer, the job fails in under a minute instead of after the build.
-- **Pinned simulator.** `SIM_DEVICE` and `SIM_RUNTIME` in the workflow pin the iPhone model and iOS runtime (`iPhone 17` on `iOS 26.5`, from the `macos-26-arm64` image). `scripts/pick-maestro-simulator.ts` prints the device it chose. When the image no longer has that runtime, it uses the newest iOS runtime with the same model and adds a warning annotation to the run; when no runtime has the model, it fails and lists every available iPhone.
-- **Boot overlaps the build.** The simulator starts booting before `pnpm install` and finishes while the app compiles. The job waits on `simctl bootstatus` only before installing the app. An already booted simulator is fine; any other boot error fails the step.
+- **Pinned simulator (iOS).** `SIM_DEVICE` and `SIM_RUNTIME` in `ios-smoke.yml` pin the iPhone model and iOS runtime (`iPhone 17` on `iOS 26.5`, from the `macos-26-arm64` image). `scripts/pick-maestro-simulator.ts` prints the device it chose. When the image no longer has that runtime, it uses the newest iOS runtime with the same model and adds a warning annotation to the run; when no runtime has the model, it fails and lists every available iPhone.
+- **Boot overlaps the build (iOS).** The simulator starts booting before `pnpm install` and finishes while the app compiles. The job waits on `simctl bootstatus` only before installing the app. An already booted simulator is fine; any other boot error fails the step.
 - **Sign-in errors in the app.** `helpers/login.yaml` asserts that the app's "Couldn’t sign in" alert is not showing once the sign-in tap has had time to open Auth0, so an app error fails in seconds instead of after the two-minute wait for the Auth0 page. The helper restarts the sign-in only when a page gets stuck, at most three times, and checks for the alert before each restart, so a sign-in that failed once can't pass on a later try. When any later step fails, the CI script reads the screen hierarchy Maestro saved for the failing command (`commands.json` points at `screen-hierarchy/step-*.json`), prints it as `Screen at failure (attempt N): …`, and classifies it with the log. "Couldn’t sign in", `OSStatus`, `errSec…`, "… the Keychain" and Auth0's "Wrong email or password" on screen are clear failures, so they are not retried.
 
 ## Retries
 
-`pnpm test:e2e:login:ios` on a laptop runs once. The CI script (`scripts/run-maestro-login-ios.ts`) classifies a failed attempt from the Maestro log, `report.xml` and the text on screen when the failing command ran, then retries **once** or stops:
+`pnpm test:e2e:login:ios` and `pnpm test:e2e:login:android` on a laptop run once. The CI scripts (`scripts/run-maestro-login-ios.ts` and `scripts/run-maestro-login-android.ts`, both through `scripts/run-maestro-smoke.ts`) classify a failed attempt from the Maestro log, `report.xml` and the text on screen when the failing command ran, then retry **once** or stop:
 
 | Class     | What it looks like                                                                                                                                                                                                                          | What the job does          |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
@@ -109,42 +118,43 @@ Maestro replaces `report.xml` on each run. Before a retry, the first attempt is 
 
 `scripts/maestro-attempt-summary.ts` keeps each attempt's result, failure class and duration in three places:
 
-| Where                                         | What                                                                                                         | Kept               |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------ |
-| Job summary (the run's Summary page)          | Simulator and runtime, one row per attempt, the results artifact name and download link                      | As long as the run |
-| `Phone test: iPhone retry` warning annotation | Only when a retry rescued the run: `Login smoke passed on attempt 2 after a flake failure.` (or `ambiguous`) | As long as the run |
-| `attempts.json` in the artifact               | `outcome`, `rescuedFrom`, device, runtime and the attempts array                                             | Artifact, 7 days   |
+| Where                                                                     | What                                                                                                         | Kept               |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------ |
+| Job summary (the run's Summary page)                                      | Phone and runtime, one row per attempt, the results artifact name and download link                          | As long as the run |
+| `Smoke test: iOS retry` or `Smoke test: Android retry` warning annotation | Only when a retry rescued the run: `Login smoke passed on attempt 2 after a flake failure.` (or `ambiguous`) | As long as the run |
+| `attempts.json` in the artifact                                           | `outcome`, `rescuedFrom`, device, runtime and the attempts array                                             | Artifact, 7 days   |
 
-A first-try pass records no warning. A clear failure is never retried, so it is never counted as a rescued flake. To list rescued runs, query the annotations; the job id is also its check run id. Runs from before the workflow's new name have `Mac smoke retry`:
+A first-try pass records no warning. A clear failure is never retried, so it is never counted as a rescued flake. To list rescued runs, query the annotations; the job id is also its check run id. For Android, use its workflow file and title:
 
 ```sh
-gh run list --workflow macos-smoke.yml --limit 50 --json databaseId -q '.[].databaseId' |
+gh run list --workflow ios-smoke.yml --limit 50 --json databaseId -q '.[].databaseId' |
   while read -r run; do
     gh api "repos/Bitstachio/everglow/actions/runs/$run/jobs" -q '.jobs[].id' |
       while read -r job; do
         gh api "repos/Bitstachio/everglow/check-runs/$job/annotations" \
-          -q ".[] | select(.title == \"Phone test: iPhone retry\" or .title == \"Mac smoke retry\") | \"$run \(.message)\""
+          -q ".[] | select(.title == \"Smoke test: iOS retry\") | \"$run \(.message)\""
       done
   done
 ```
 
 ## Caches
 
-The hosted runner is ephemeral. Cross-run speedups come from Actions caches. Bump `CACHE_EPOCH` in the workflow to invalidate every layer at once.
+The hosted runner is ephemeral. Cross-run speedups come from Actions caches. Bump `CACHE_EPOCH` in a workflow to invalidate every layer it keeps.
 
-| Layer               | Path                         | Key inputs                                                                 | Notes                                                                                                                                                                                                           |
-| ------------------- | ---------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| pnpm store          | via `actions/setup-node`     | `mobile/pnpm-lock.yaml`                                                    | Already present before EV-210                                                                                                                                                                                   |
-| Built app           | `~/everglow-app`             | epoch + Xcode + everything in `mobile/` but flows, docs, scripts and tests | On a hit the prebuild and the build are skipped, so a run that only changes the flows is about 10 minutes shorter                                                                                               |
-| CocoaPods downloads | `~/Library/Caches/CocoaPods` | epoch + lockfile + Expo config                                             | Speeds `pod install` fetches during prebuild; does not cache `ios/Pods`                                                                                                                                         |
-| Maestro CLI         | `~/.maestro`                 | version + checksum                                                         | Skips the download on a hit                                                                                                                                                                                     |
-| Xcode DerivedData   | not cached                   |                                                                            | Measured and dropped: prebuild regenerates `ios/` and `pnpm install` writes `node_modules` fresh each run, so Xcode recompiled a restored tree anyway (warm run `42901234610`). The built app is reused instead |
+| Layer                     | Path                                    | Key inputs                                                                 | Notes                                                                                                                                                                                                           |
+| ------------------------- | --------------------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| pnpm store                | via `actions/setup-node`                | `mobile/pnpm-lock.yaml`                                                    | Already present before EV-210                                                                                                                                                                                   |
+| Built app (iOS)           | `~/everglow-app`                        | epoch + Xcode + everything in `mobile/` but flows, docs, scripts and tests | On a hit the prebuild and the build are skipped, so a run that only changes the flows is about 10 minutes shorter                                                                                               |
+| CocoaPods downloads (iOS) | `~/Library/Caches/CocoaPods`            | epoch + lockfile + Expo config                                             | Speeds `pod install` fetches during prebuild; does not cache `ios/Pods`                                                                                                                                         |
+| Maestro CLI               | `~/.maestro`                            | version + checksum                                                         | Skips the download on a hit                                                                                                                                                                                     |
+| Gradle (Android)          | `~/.gradle/caches`, `~/.gradle/wrapper` | epoch + lockfile + Expo config                                             | Saved after a successful build                                                                                                                                                                                  |
+| Xcode DerivedData (iOS)   | not cached                              |                                                                            | Measured and dropped: prebuild regenerates `ios/` and `pnpm install` writes `node_modules` fresh each run, so Xcode recompiled a restored tree anyway (warm run `42901234610`). The built app is reused instead |
 
 A run restores caches saved on its own branch or on `main` (and, for a pull request, on its base branch), never from a sibling branch ([GitHub docs](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)). Caches saved on a feature branch only speed up later runs of that branch; caches saved by a run on `main` speed up every branch.
 
-The workflow restores each cache with `actions/cache/restore` and saves it with `actions/cache/save`, so a cold run keeps its caches even when the smoke fails. The Maestro CLI is saved right after install, before any flow can write session files under `~/.maestro`. CocoaPods downloads are saved after a successful prebuild, in an `always()` step at the end of the job. An exact-key hit is not saved again. Saving needs no extra `permissions`: the cache service uses the job's cache token, whose access comes from the trigger's `cache-mode` (write for `workflow_dispatch`, `schedule` and `push`), not from `GITHUB_TOKEN` scopes.
+The workflow restores each cache with `actions/cache/restore` and saves it with `actions/cache/save`, so a cold run keeps its caches even when the smoke fails. The Maestro CLI is saved right after install, before any flow can write session files under `~/.maestro`. CocoaPods downloads are saved after a successful prebuild and the Gradle files after a successful build, in an `always()` step at the end of the job. An exact-key hit is not saved again. Saving needs no extra `permissions`: the cache service uses the job's cache token, whose access comes from the trigger's `cache-mode` (write for `workflow_dispatch`, `schedule` and `push`), not from `GITHUB_TOKEN` scopes.
 
-## Build and signing
+## iOS build and signing
 
 The simulator build keeps Xcode's ad hoc signing. Do not pass `CODE_SIGNING_ALLOWED=NO`: an unsigned app has no Keychain entitlement, and Auth0 sign-in then fails in the app with `OSStatus -34018`. The build step fails if the `.app` is not signed.
 
