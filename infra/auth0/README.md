@@ -245,9 +245,10 @@ with a password types their email, gets a code, enters it and then chooses a
 password. Auth0 makes the account
 [only after the right code](https://support.auth0.com/center/s/article/Verify-email-address-before-signup-completes).
 "Forgot password?" sends a code instead of a link, because Auth0 has one
-setting for both. Existing accounts, and sign-in with Apple and Google, stay
-as they are. It is off by default, and staging and production refuse it
-without the [email service](#emails).
+setting for both. Auth0 describes this for new sign-ups only, so existing
+accounts, and sign-in with Apple and Google, should stay as they are; the
+list below checks that. It is off by default, and staging and production
+refuse it without the [email service](#emails).
 
 This is Auth0's "Flexible Identifiers". Auth0
 [warns](https://auth0.com/docs/authenticate/database-connections/flexible-identifiers-and-attributes)
