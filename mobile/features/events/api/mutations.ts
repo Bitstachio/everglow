@@ -25,7 +25,8 @@ import { profileKeys } from "@/features/profile/api/keys";
 import { extractInvitationToken } from "../lib/invite";
 import { forgetQueue } from "../lib/upload-queue";
 import { eventsKeys } from "./keys";
-import { fetchRemovedPeople } from "./queries";
+import { fetchRemovedPeople, setListedEvent } from "./queries";
+import { forgetRefusal } from "./refusals";
 import type { AccessLevel, InviteAccessLevel, MemberPhotos } from "@/lib/api/generated";
 import type {
   CreateEventDto,
@@ -98,10 +99,13 @@ export const useJoinEventMutation = () => {
       queryClient.removeQueries({
         queryKey: eventsKeys.invitePreview(extractInvitationToken(body.invitationUrl) ?? body.invitationUrl),
       });
-      // The event opens from this answer at once and loads again behind it. It also replaces the
-      // event's refusal, if they were removed from it before.
+      // The event opens from this answer at once and loads again behind it. It also ends the
+      // refusal of the event and its photos, if they were removed from it before.
       await showSaved<EventResponseDto>(queryClient, eventsKeys.detail(event.id), () => event);
+      forgetRefusal(queryClient, "event", event.id);
+      forgetRefusal(queryClient, "photos", event.id);
       void queryClient.invalidateQueries({ queryKey: eventsKeys.detail(event.id) });
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.photos(event.id) });
       void queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
   });
@@ -119,9 +123,7 @@ export const useUpdateEventMutation = (eventId: string) => {
     // behind the closed sheet: a new date can move the event in its list.
     onSuccess: async (event) => {
       await showSaved<EventResponseDto>(queryClient, eventsKeys.detail(eventId), () => event);
-      queryClient.setQueriesData<EventResponseDto[]>({ queryKey: eventsKeys.all }, (events) =>
-        events?.map((known) => (known.id === event.id ? event : known)),
-      );
+      setListedEvent(queryClient, eventId, event);
       void queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
   });
@@ -365,9 +367,11 @@ export const useRemoveEventCoverMutation = (eventId: string) => {
       await retryOnceOnConflict(() => eventsControllerRemoveCover({ path: { eventId }, throwOnError: true }));
     },
     onSuccess: async () => {
-      queryClient.setQueryData<EventResponseDto>(eventsKeys.detail(eventId), (event) =>
-        event ? { ...event, coverUrl: null } : event,
-      );
+      const eventKey = eventsKeys.detail(eventId);
+      queryClient.setQueryData<EventResponseDto>(eventKey, (event) => event && { ...event, coverUrl: null }, {
+        // Not the API's answer about the event, which is as old as it was.
+        updatedAt: queryClient.getQueryState(eventKey)?.dataUpdatedAt,
+      });
       await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
     onError: refreshEventAfterCoverError,
@@ -385,6 +389,8 @@ export const useRegenerateInviteMutation = (eventId: string) => {
     },
     onSuccess: async (event) => {
       queryClient.setQueryData(eventsKeys.detail(eventId), event);
+      // Home's copy too: its old code mustn't show if the reload gets no answer.
+      setListedEvent(queryClient, eventId, event);
       await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
   });
