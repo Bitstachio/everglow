@@ -10,7 +10,10 @@ const ROLL = "11111111-1111-4111-8111-111111111111";
 const OTHER_ROLL = "22222222-2222-4222-8222-222222222222";
 let mockPathname = "/events";
 
-jest.mock("expo-notifications", () => ({ setNotificationHandler: jest.fn() }));
+jest.mock("expo-notifications", () => ({
+  setNotificationHandler: jest.fn(),
+  dismissAllNotificationsAsync: jest.fn(() => Promise.resolve()),
+}));
 jest.mock("expo-router", () => ({ usePathname: () => mockPathname }));
 jest.mock("../hooks/use-push-registration", () => ({ usePushRegistration: jest.fn() }));
 jest.mock("../hooks/use-notification-taps", () => ({ useNotificationTaps: jest.fn() }));
@@ -57,6 +60,30 @@ test("a cleared account takes its registration and unopened taps with it", async
   await unmount();
 });
 
+test.each(["signedOut", "accountDeleted", "sessionExpired"] as const)(
+  "takes the account's messages out of the phone's list (%s)",
+  async (reason) => {
+    const { unmount } = await render(<NotificationsProvider />);
+    expect(Notifications.dismissAllNotificationsAsync).not.toHaveBeenCalled();
+
+    runAccountCleared(reason);
+
+    expect(Notifications.dismissAllNotificationsAsync).toHaveBeenCalledTimes(1);
+    await unmount();
+  },
+);
+
+test("the rest of the clean-up doesn't depend on that list", async () => {
+  jest.mocked(Notifications.dismissAllNotificationsAsync).mockRejectedValueOnce(new Error("unavailable"));
+  const { unmount } = await render(<NotificationsProvider />);
+
+  expect(() => runAccountCleared("signedOut")).not.toThrow();
+
+  expect(resetDeviceRegistration).toHaveBeenCalledWith("signedOut");
+  expect(forgetTaps).toHaveBeenCalledTimes(1);
+  await unmount();
+});
+
 test("unmounting undoes the wiring", async () => {
   const { unmount } = await render(<NotificationsProvider />);
   await unmount();
@@ -66,6 +93,7 @@ test("unmounting undoes the wiring", async () => {
 
   expect(unregisterThisDevice).not.toHaveBeenCalled();
   expect(resetDeviceRegistration).not.toHaveBeenCalled();
+  expect(Notifications.dismissAllNotificationsAsync).not.toHaveBeenCalled();
   expect(setHandler).toHaveBeenLastCalledWith(null);
 });
 
