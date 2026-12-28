@@ -482,6 +482,34 @@ test("with nobody signed in, a session left on the phone is deleted at launch", 
   expect(mockGetUserProfile).not.toHaveBeenCalled();
 });
 
+test("with nobody signed in, cached pictures and shared files are deleted at launch, without the launch waiting", async () => {
+  mockHasValidSession.mockResolvedValue(false);
+  jest.useFakeTimers();
+  try {
+    const { result } = await renderAuth();
+    expect(result.current.isLoading).toBe(false);
+    // The app is open, and nothing has run yet.
+    expect(mockClearImages).not.toHaveBeenCalled();
+    expect(mockClearShared).not.toHaveBeenCalled();
+
+    await act(async () => jest.advanceTimersByTime(1));
+    expect(mockClearImages).toHaveBeenCalledTimes(1);
+    expect(mockClearShared).toHaveBeenCalledTimes(1);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("with someone signed in, the launch keeps the cached pictures and shared files", async () => {
+  mockGetUserProfile.mockResolvedValue(profile);
+  await renderProvider();
+  await screen.findByText("App");
+  await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+
+  expect(mockClearImages).not.toHaveBeenCalled();
+  expect(mockClearShared).not.toHaveBeenCalled();
+});
+
 test("a profile loaded from the API is saved with the rolls for the next launch", async () => {
   mockGetUserProfile.mockResolvedValue(profile);
   await renderProvider();

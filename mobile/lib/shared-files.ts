@@ -5,7 +5,8 @@ export const SHARED_FILE_PREFIX = "everglow-share-";
 
 /**
  * Deletes the photos left from the last share, also from before the app was
- * last closed. Run when an account leaves the phone.
+ * last closed. Run when an account leaves the phone, and when the app starts
+ * with nobody signed in.
  */
 export const clearSharedFiles = () => {
   let items: ReturnType<typeof Paths.cache.list>;
