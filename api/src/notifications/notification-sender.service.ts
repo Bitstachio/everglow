@@ -11,6 +11,7 @@ import {
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS, ALERT_SEVERITY } from "src/common/logging/alert-events.constants";
 import { trackBackgroundWork } from "src/common/shutdown/background-work";
+import { galleryNoticeWaitsUntil, nextNoticeMorning } from "src/plans/gallery-notice-hours";
 import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
 import { runExclusively } from "src/prisma/advisory-lock";
 import { PrismaService } from "src/prisma/prisma.service";
@@ -57,7 +58,7 @@ export interface SendRunResult {
   failed: number;
   skipped: number;
   retried: number;
-  /** Report pushes put back because the organizer got one too recently. */
+  /** Put back untried: a report push too soon after the last one, or a push that waits for the recipient's morning. */
   deferred: number;
   givenUp: number;
   invalidatedDevices: number;
@@ -88,6 +89,7 @@ interface Device {
   token: string;
   platform: DevicePlatform;
   locale: string | null;
+  timezone: string | null;
 }
 
 /** A claimed notification with what to send and where: one message per phone, in its language. */
@@ -109,10 +111,10 @@ type Answer = ExpoPushTicket | { status: "request_failed"; reason: string; retry
  */
 interface Outcome {
   claim: ClaimedNotification;
-  kind: "sent" | "failed" | "skipped" | "retried" | "given_up";
+  kind: "sent" | "failed" | "skipped" | "retried" | "deferred" | "given_up";
   /** Stored as lastError: an Expo code or a short reason. Null when sent cleanly. */
   reason: string | null;
-  /** For "retried": when to try again. */
+  /** For "retried" and "deferred": when to try again. */
   nextAttemptAt?: Date;
   deliveries?: Prisma.NotificationDeliveryCreateManyInput[];
   invalidDeviceIds?: string[];
@@ -293,7 +295,11 @@ export class NotificationSenderService {
         id: true,
         deletionStartedAt: true,
         suspendedAt: true,
-        devices: { select: { id: true, token: true, platform: true, locale: true } },
+        devices: {
+          // The phone used last tells where they are.
+          orderBy: { lastSeenAt: "desc" },
+          select: { id: true, token: true, platform: true, locale: true, timezone: true },
+        },
         // Only the events this batch is about: enough to tell whether each recipient is in theirs now, as what,
         // and whether the event is still live.
         eventAccesses: {
@@ -302,7 +308,13 @@ export class NotificationSenderService {
             eventId: true,
             accessLevel: true,
             event: {
-              select: { suspendedAt: true, galleryOpensAt: true, galleryClosesAt: true, galleryClosedAt: true },
+              select: {
+                timezone: true,
+                suspendedAt: true,
+                galleryOpensAt: true,
+                galleryClosesAt: true,
+                galleryClosedAt: true,
+              },
             },
           },
         },
@@ -317,6 +329,7 @@ export class NotificationSenderService {
       const eventId = eventIdOf(claim);
       const isForMembers = eventId !== null && isForMembersOnly(claim);
       const access = eventId === null ? undefined : user?.eventAccesses.find((row) => row.eventId === eventId);
+      const waitsUntil = access ? this.waitsUntil(claim, user?.devices ?? [], access.event) : null;
       const over = access && notificationDefinitionOf(claim.type).needsLiveEvent ? whyOver(access.event) : null;
       if (claim.attempts > maxAttempts) {
         // Claimed again after passes that died mid-send: stop here rather than loop.
@@ -340,8 +353,17 @@ export class NotificationSenderService {
         settled.push({ claim, kind: "skipped", reason: over });
       } else if (user.devices.length === 0) {
         settled.push({ claim, kind: "skipped", reason: "no_devices" });
+      } else if (waitsUntil && !isForOrganizers(claim)) {
+        // Night where they are. "Closes tomorrow" is not kept for a morning it is no longer true on: the closing
+        // job queues "closes today" then, as this one was never sent.
+        const expires = ttlLeftSeconds(claim, waitsUntil.getTime()) === 0;
+        settled.push(
+          expires
+            ? { claim, kind: "skipped", reason: "expired" }
+            : { claim, kind: "deferred", reason: null, nextAttemptAt: waitsUntil },
+        );
       } else {
-        const ready = await this.prepare(claim, result);
+        const ready = await this.prepare(claim, waitsUntil, result);
         if (!ready) continue;
         const rendered = this.render(ready, user.devices, access?.accessLevel ?? null);
         if (typeof rendered === "string") settled.push({ claim, kind: "failed", reason: rendered });
@@ -355,16 +377,33 @@ export class NotificationSenderService {
     }
   }
 
+  /** The recipient's next 09:00 when a push has to wait for it, or null when it may go out now. */
+  private waitsUntil(
+    claim: ClaimedNotification,
+    devices: Device[],
+    event: Pick<Event, "timezone" | "galleryClosesAt">,
+  ): Date | null {
+    if (!notificationDefinitionOf(claim.type).daytimeOnly) return null;
+    const timezone = devices.find((device) => device.timezone)?.timezone ?? event.timezone;
+    const now = new Date();
+    if (isForOrganizers(claim)) return nextNoticeMorning(timezone, now);
+    return galleryNoticeWaitsUntil({ timezone, galleryClosesAt: event.galleryClosesAt }, now);
+  }
+
   /**
    * The claim as it can be sent now, or null when it is not sent in this
    * pass. Only report pushes change here (report-push-rounds.ts): their count
    * is taken, or they are put back or skipped, which is already written.
    */
-  private async prepare(claim: ClaimedNotification, result: SendRunResult): Promise<ClaimedNotification | null> {
+  private async prepare(
+    claim: ClaimedNotification,
+    morning: Date | null,
+    result: SendRunResult,
+  ): Promise<ClaimedNotification | null> {
     if (!REPORT_PUSH_TYPES.includes(claim.type)) return claim;
     if (!notificationDefinitionOf(claim.type).isData(claim.data)) return claim; // render fails it.
 
-    const prepared = await prepareReportPush(this.prisma, claim, reportPushWaitsFrom(this.configService));
+    const prepared = await prepareReportPush(this.prisma, claim, reportPushWaitsFrom(this.configService), morning);
     if (prepared.kind === "send") return { ...claim, data: prepared.data };
     if (prepared.kind === "lost") this.recordLeaseLost({ claim, kind: "skipped", reason: null }, result);
     else result[prepared.kind]++;
@@ -659,6 +698,9 @@ export class NotificationSenderService {
       case "retried":
         result.retried++;
         return;
+      case "deferred":
+        result.deferred++;
+        return;
       case "given_up":
         result.givenUp++;
         this.logger.error(
@@ -899,6 +941,9 @@ const settledData = (outcome: Outcome, now: Date): Prisma.NotificationUpdateMany
       return { status: NotificationStatus.SKIPPED, claimedUntil: null, lastError: outcome.reason };
     case "retried":
       return { claimedUntil: null, lastError: outcome.reason, nextAttemptAt: outcome.nextAttemptAt };
+    case "deferred":
+      // Nothing was tried tonight, so the morning starts with all its attempts.
+      return { claimedUntil: null, lastError: null, nextAttemptAt: outcome.nextAttemptAt, attempts: 0 };
   }
 };
 
