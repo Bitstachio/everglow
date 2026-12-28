@@ -247,6 +247,8 @@ type DetailSeed = {
   refetched?: ReturnType<typeof buildEvent>;
   /** The first page of photos fails with this. */
   photosError?: unknown;
+  /** The people haven't loaded. */
+  peopleMissing?: boolean;
   /** When Home was last answered: now, unless the app was closed since. */
   answeredAt?: number;
   /** Another client than the test one, such as the app's own. */
@@ -295,6 +297,7 @@ const renderScreen = async (seed: DetailSeed = {}) => {
     photoCount: photoCount === 0 ? (seed.photos?.length ?? 0) : photoCount,
   };
   mockDetailResponses({ ...seed, event });
+  if (seed.peopleMissing) mockGetParticipants.mockReturnValue(new Promise(() => {}));
   if (seed.refetched) {
     mockFindOne.mockResolvedValueOnce({ data: { data: event } }).mockResolvedValue({ data: { data: seed.refetched } });
   }
@@ -4110,6 +4113,21 @@ describe("holding a photo", () => {
     await user.longPress(await screen.findByLabelText(/^Photo 1/));
     return { user, client };
   };
+
+  test.each([
+    { people: "is missing", label: "Photo 1" },
+    { people: "is there without them", label: "Photo by Unknown photographer" },
+  ])("is called $label when the people list $people", async ({ people, label }) => {
+    const client = await renderScreen({
+      photos: [buildPhoto({ addedById: "user-9" })],
+      peopleMissing: people === "is missing",
+    });
+    const user = userEvent.setup();
+    if (people !== "is missing")
+      await waitFor(() => expect(client.getQueryData(eventsKeys.participants("event-1"))).toBeDefined());
+    await user.longPress(await screen.findByLabelText("Photo 1"));
+    expect(within(screen.getByTestId("hold-preview")).getByLabelText(label)).toBeOnTheScreen();
+  });
 
   test("lifts with one knock and renders no tile, neither then nor when it closes", async () => {
     const photos = Array.from({ length: 9 }, (_, index) => buildPhoto({ id: `photo-${index}` }));

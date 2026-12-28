@@ -8,6 +8,7 @@ import type { ComponentProps } from "react";
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import { getAnimatedStyle } from "react-native-reanimated";
+import { formatEventMoment } from "../../lib/event-clock";
 import { buildPhoto } from "../../testing/fixtures";
 import { giveUpOnImage } from "@/components/ui/retrying-photo";
 import { PhotoViewer } from "./photo-viewer";
@@ -977,6 +978,28 @@ test("changing photos clears a closing menu's deferred action", async () => {
   expect(input.onDelete).not.toHaveBeenCalled();
   await user.press(screen.getByRole("button", { name: "More" }));
   expect(screen.getByRole("button", { name: "Delete Leila’s photo" })).toBeOnTheScreen();
+});
+
+test("while the people list is missing it leaves the name out and keeps the time", async () => {
+  const input = props();
+  input.isOwn = false;
+  input.canDelete = true;
+  input.onReport = jest.fn();
+  const frame = { ...input.frame!, by: null, number: 3 };
+  const signed = (namePending: boolean) => ({ frame: { ...frame, namePending }, frames: [{ ...frame, namePending }] });
+  const view = await render(<PhotoViewer {...input} {...signed(true)} />);
+  expect(screen.queryByText("Unknown photographer")).not.toBeOnTheScreen();
+  expect(screen.queryByLabelText(/Unknown photographer/)).not.toBeOnTheScreen();
+  const time = formatEventMoment({ timezone: input.timeZone }, frame.photo.createdAt);
+  expect(screen.getByText(time)).toBeOnTheScreen();
+  expect(screen.getByRole("adjustable").props.accessibilityLabel).toBe(time);
+  // The open photo and its place on the strip.
+  expect(screen.getAllByLabelText("Photo 3")).toHaveLength(2);
+
+  await view.rerender(<PhotoViewer {...input} {...signed(false)} />);
+  expect(screen.getByText("Unknown photographer")).toBeOnTheScreen();
+  expect(screen.getByLabelText("Photo by Unknown photographer")).toBeOnTheScreen();
+  expect(screen.getByLabelText("Photo 3, by Unknown photographer")).toBeOnTheScreen();
 });
 
 test("a frame kept by a deleted account is signed as one, not as an unknown photographer", async () => {

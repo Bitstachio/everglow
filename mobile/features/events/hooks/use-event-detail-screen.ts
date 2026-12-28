@@ -204,9 +204,10 @@ export const useEventDetailScreen = () => {
   const reloading = eventQuery.isFetching || photosQuery.isFetching;
   const total = (reloading ? sameNumbersTotal(numbering, photos) : null) ?? galleryCount;
   if (numbering.photos !== photos || numbering.total !== total) setNumbering({ photos, total });
+  const hasPeople = !!(leftEvent ?? participantsQuery.data);
   const frames = useMemo(
-    () => galleryPhotos(photos, participants, user?.id, lastVisit, you, total),
-    [photos, participants, user?.id, lastVisit, you, total],
+    () => galleryPhotos(photos, hasPeople ? participants : null, user?.id, lastVisit, you, total),
+    [photos, hasPeople, participants, user?.id, lastVisit, you, total],
   );
   // Uploading photos are always the caller's; hide them when filtering them out.
   const uploading =
