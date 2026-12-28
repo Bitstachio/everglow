@@ -5,7 +5,15 @@ import { createSignInCheckError, toApiError } from "@/lib/api/errors";
 import { clearPendingInvite, savePendingInvite, takePendingInvite } from "@/lib/pending-invite";
 import { renderWithI18n } from "@/testing/render";
 import { I18nProvider } from "@/providers/i18n-provider";
-import { dehydrate, onlineManager, QueryClient, QueryClientProvider, skipToken, useQuery } from "@tanstack/react-query";
+import {
+  dehydrate,
+  focusManager,
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+  skipToken,
+  useQuery,
+} from "@tanstack/react-query";
 import { act, fireEvent, renderHook, screen, waitFor } from "@testing-library/react-native";
 import { useEffect, type ReactNode } from "react";
 import { Pressable, Text } from "react-native";
@@ -901,6 +909,70 @@ test("a request refused with ACCOUNT_SUSPENDED mid-session reloads the account o
   await act(async () => mockSuspended?.());
   expect(mockGetUserProfile).toHaveBeenCalledTimes(calls + 1);
   expect(mockReplace).toHaveBeenCalledTimes(1);
+});
+
+describe("a suspended account that is restored", () => {
+  const suspended = { ...profile, suspendedAt: "2026-10-01" };
+  const comeBack = () =>
+    act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+  const reconnect = async () => {
+    await act(async () => onlineManager.setOnline(false));
+    await act(async () => onlineManager.setOnline(true));
+  };
+  afterEach(() => focusManager.setFocused(undefined));
+
+  test.each([
+    ["coming back to the app", comeBack],
+    ["reconnecting", reconnect],
+  ])("opens Home on %s", async (_name, returning) => {
+    mockGetUserProfile.mockResolvedValue(suspended);
+    const { result } = await renderAuth();
+    await waitFor(() => expect(result.current.isSuspended).toBe(true));
+    mockGetUserProfile.mockClear().mockResolvedValue(profile);
+
+    await returning();
+
+    await waitFor(() => expect(mockReplace.mock.calls).toEqual([["/events"]]));
+    expect(result.current.isSuspended).toBe(false);
+    await returning();
+    expect(mockGetUserProfile).toHaveBeenCalledTimes(1);
+  });
+
+  test("stays while the account is still suspended or the answer doesn't come, with one question per return", async () => {
+    mockGetUserProfile.mockResolvedValue(suspended);
+    const { result } = await renderAuth();
+    await waitFor(() => expect(result.current.isSuspended).toBe(true));
+    const shown = result.current.user;
+
+    mockGetUserProfile
+      .mockClear()
+      .mockResolvedValueOnce(suspended)
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(offline());
+    for (let times = 1; times <= 3; times++) {
+      await comeBack();
+      expect(mockGetUserProfile).toHaveBeenCalledTimes(times);
+    }
+
+    expect(result.current.user).toBe(shown);
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  test("opened from the phone while offline, it opens Home once the API says so", async () => {
+    mockGetUserProfile.mockRejectedValueOnce(offline()).mockResolvedValue(profile);
+    mockReadSnapshot.mockReturnValue({ ...savedSession(), profile: suspended });
+    onlineManager.setOnline(false);
+    const { result } = await renderAuth();
+    await waitFor(() => expect(result.current.isSuspended).toBe(true));
+
+    await act(async () => onlineManager.setOnline(true));
+
+    await waitFor(() => expect(mockReplace.mock.calls).toEqual([["/events"]]));
+    expect(result.current.isSuspended).toBe(false);
+  });
 });
 
 const SignIn = () => {
