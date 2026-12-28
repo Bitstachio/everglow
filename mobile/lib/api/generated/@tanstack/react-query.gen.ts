@@ -43,6 +43,7 @@ import {
   eventsControllerRemoveParticipant,
   eventsControllerUpdate,
   eventsControllerUpdateParticipantAccess,
+  healthControllerGetDatabaseHealth,
   metricsControllerAppHealth,
   metricsControllerEvents,
   metricsControllerGrowth,
@@ -185,6 +186,8 @@ import type {
   EventsControllerUpdateParticipantAccessError,
   EventsControllerUpdateParticipantAccessResponse,
   EventsControllerUpdateResponse,
+  HealthControllerGetDatabaseHealthData,
+  HealthControllerGetDatabaseHealthError,
   MetricsControllerAppHealthData,
   MetricsControllerAppHealthError,
   MetricsControllerAppHealthResponse,
@@ -2902,4 +2905,26 @@ export const metricsControllerAppHealthOptions = (options?: Options<MetricsContr
       return data;
     },
     queryKey: metricsControllerAppHealthQueryKey(options),
+  });
+
+export const healthControllerGetDatabaseHealthQueryKey = (options?: Options<HealthControllerGetDatabaseHealthData>) =>
+  createQueryKey("healthControllerGetDatabaseHealth", options);
+
+export const healthControllerGetDatabaseHealthOptions = (options?: Options<HealthControllerGetDatabaseHealthData>) =>
+  queryOptions<
+    unknown,
+    AxiosError<HealthControllerGetDatabaseHealthError>,
+    unknown,
+    ReturnType<typeof healthControllerGetDatabaseHealthQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await healthControllerGetDatabaseHealth({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: healthControllerGetDatabaseHealthQueryKey(options),
   });

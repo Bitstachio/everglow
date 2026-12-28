@@ -160,7 +160,7 @@ export const PhotoViewer = (props: Props) => {
                 </Text>
                 <EdgePrint>{time}</EdgePrint>
               </View>
-              <CloseButton accessibilityLabel={t("viewer.close")} onPress={requestClose} />
+              <CloseButton testID="photo-viewer-close" accessibilityLabel={t("viewer.close")} onPress={requestClose} />
             </View>
           </Animated.View>
           <View className="flex-1">

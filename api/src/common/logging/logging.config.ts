@@ -19,10 +19,18 @@ const CORRELATION_ID_HEADER = "x-correlation-id";
 /**
  * Routes that are too chatty to log per-request. Health checks and metrics
  * scrapes run on a tight interval and add only noise to the ingress stream.
- * `/api/v2` is the load balancer's health check (AppController under the
- * global prefix; `healthcheck` in copilot/api/manifest.yml).
+ * `/api/v2` is Render's health check (AppController under the global prefix;
+ * `healthCheckPath` in render/), and `/api/v2/health/database` the uptime
+ * check's: DatabaseHealthService logs when its answer changes.
  */
-const SILENCED_ROUTES = new Set(["/api/v2", "/health", "/api/health", "/metrics", "/api/metrics"]);
+const SILENCED_ROUTES = new Set([
+  "/api/v2",
+  "/api/v2/health/database",
+  "/health",
+  "/api/health",
+  "/metrics",
+  "/api/metrics",
+]);
 
 /** The path without its query string: a query can carry a person's name (username availability). */
 const pathOf = (url: string): string => url.split("?", 1)[0];

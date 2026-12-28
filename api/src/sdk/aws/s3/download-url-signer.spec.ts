@@ -21,7 +21,7 @@ describe("DownloadUrlSigner", () => {
     ["another region", clientWith({ region: "ca-central-1" }), "everglow-test", photoKey],
     ["a bucket name with a dot, which goes in the path", clientWith(), "photos.everglow-test", photoKey],
     [
-      "a task role, whose session token is part of the URL",
+      "a temporary key, whose session token is part of the URL",
       clientWith({ credentials: { ...credentials, sessionToken: "IQoJb3JpZ2luX2VjE+a/b==" } }),
       "everglow-test",
       photoKey,

@@ -1,5 +1,5 @@
 # How this job runs (triggers, secrets, retries, caches): mobile/docs/mac-smoke.md
-name: Mac smoke
+name: "Phone test: iPhone"
 
 on:
   # Nightly on main. 08:00 UTC is the middle of the night in North America,
@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   login-ios:
-    name: Maestro login (iOS)
+    name: Run the tests
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'schedule' && github.repository == 'Bitstachio/everglow') ||
@@ -26,7 +26,7 @@ jobs:
         ((github.event.action == 'labeled' && github.event.label.name == 'mac-smoke') ||
          (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'mac-smoke'))))
     runs-on: macos-latest
-    timeout-minutes: 75
+    timeout-minutes: 90
     # Every run signs in as the same seeded staging user, so one run at a time
     # across the repository. A running smoke is never cancelled. GitHub keeps
     # one pending run per group: a newer run that queues replaces the pending

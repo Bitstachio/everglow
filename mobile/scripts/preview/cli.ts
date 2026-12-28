@@ -5,11 +5,13 @@ import { parseArgs } from "node:util";
 import { withBrowser } from "./app";
 import { BUILD, build, PREVIEW } from "./build";
 import { run, type Scenario, type Side } from "./record";
+import { smoke } from "./smoke";
 
 // See docs/preview.md.
 const USAGE = `pnpm preview build                    build this checkout for the preview
 pnpm preview shot <route>             one picture, such as /events/event-1/invite
 pnpm preview run <scenario.ts>        the pictures and the video of a scenario
+pnpm preview smoke [flow]             builds, then runs the Mac smoke's flows in a hidden Chrome
 
   --signed-out        with shot: nobody is signed in
   --before <folder>   run the same on another checkout's mobile folder, for a before and after`;
@@ -21,6 +23,10 @@ const main = async () => {
   });
   const [command, target] = positionals;
   if (command === "build") return build();
+  if (command === "smoke") {
+    build();
+    return smoke(target);
+  }
   if (!target || (command !== "shot" && command !== "run")) throw new Error(USAGE);
 
   const sides: Side[] = values.before

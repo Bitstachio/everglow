@@ -25,7 +25,7 @@ Everything here about a moderator holds for an admin too: their own case goes to
 SELECT id, "providerSub" LIKE 'google-oauth2|%' AS signs_in_with_google FROM "User" WHERE id = '<user id>';
 ```
 
-The role is checked on every request (`PlatformModeratorGuard`), so revoking it takes effect at once. Every `/admin` action is logged with the moderator's id. Opening a report, looking at its evidence, every verdict, hold and report to the authorities, and every change to an event or an account are also kept for good in the audit log ([moderation.md §8](../../docs/moderation.md#the-audit-log)). Listing the queue, looking up accounts, events and their members, and reading the audit log are only logged, and log lines are deleted after 90 days.
+The role is checked on every request (`PlatformModeratorGuard`), so revoking it takes effect at once. Every `/admin` action is logged with the moderator's id. Opening a report, looking at its evidence, every verdict, hold and report to the authorities, and every change to an event or an account are also kept for good in the audit log ([moderation.md §8](../../docs/moderation.md#the-audit-log)). Listing the queue, looking up accounts, events and their members, and reading the audit log are only logged, and log lines are deleted after 30 days.
 
 A moderator or admin can't be suspended, by themselves or by anyone else (403 `CANNOT_SUSPEND_MODERATOR`): a suspended account can't reach `/admin`, so a sole moderator would be locked out. To suspend a moderator's account, revoke the role in the database first.
 
@@ -41,7 +41,7 @@ A moderator or admin can't be suspended, by themselves or by anyone else (403 `C
 
 **A report about you stays shut to you**: opening it, its evidence, its hold and its authority report answer 403 `CANNOT_HANDLE_OWN_REPORT`. `GET /admin/reports` lists it under `aboutCaller`, with its id and `removalDueAt`. Send the id to another moderator the same day.
 
-**When the other moderator doesn't react**, nothing opens by itself, however late it gets. The report pages when it is filed if it is severe, and an intimate-image one pages again at 36 and 48 hours. Keep more than one moderator in `alert_emails`, so a case about one of them doesn't depend on them passing it on. Before the 48 hours are over:
+**When the other moderator doesn't react**, nothing opens by itself, however late it gets. The report pages when it is filed if it is severe, and an intimate-image one pages again at 36 and 48 hours. Have more than one moderator read the alert emails (`alert_emails` in [`infra/new-relic`](../../infra/new-relic/README.md)), so a case about one of them doesn't depend on them passing it on. Before the 48 hours are over:
 
 1. Reach the other moderator by phone, with the report id.
 2. If you can't, the owner gives someone else the role (the SQL above). They can act at once.
@@ -99,7 +99,7 @@ To go back, unset it and deploy.
 
 ## Every escalated report: within 24 hours
 
-`report.escalated` raises a ticket, and `report.stale` fires once for any report that has waited 24 hours in the platform's queue. A report still OPEN a week after filing comes back in a weekly `report.stale` with `reminder: true` until someone closes it. The alert names only the report: open it in the platform queue to see who filed it and whom it is about.
+`report.escalated` raises a ticket, and `report.stale` fires once for any report that has waited 24 hours in the platform's queue. A report still OPEN a week after filing comes back in a weekly `report.stale` with `reminder: true` until someone closes it. Each escalated report has its own email with the report's id and reason (for `report.stale`, the ids are in the log lines it links to). Open it in the platform queue to see who filed it and whom it is about.
 
 1. Open it with `GET /admin/reports/:reportId`. `escalationReasons` says why it reached you.
 2. Look at the evidence if the reason needs it.
@@ -118,7 +118,15 @@ To go back, unset it and deploy.
 
 `POST /admin/users/:userId/unsuspend` with the `suspendedAt` that `GET /admin/users/:userId` shows, then restore the account's events one by one: until then they stay suspended and their photos are kept. 204 means the person isn't suspended any more.
 
-An old report may name an account that has since been deleted. Use that id, with `suspendedAt: null`: the suspension is lifted from what the deletion left behind, or from the account the person signed in to since. 404 means nothing under that id can be lifted: the person's new account was suspended for something else, or the deletion is too long ago to trace. To find the new account, search the logs for `user.account.suspension_carried_over` with the old id as `formerUserId`: `userId` is the new account. Check why that one is suspended before you lift it.
+An old report may name an account that has since been deleted. Use that id, with `suspendedAt: null`: the suspension is lifted from what the deletion left behind, or from the account the person signed in to since. 404 means nothing under that id can be lifted: the person's new account was suspended for something else, or the deletion is too long ago to trace. To find the new account, ask the database:
+
+```sql
+SELECT u.id, u."suspendedAt" < u."createdAt" AS carried_over FROM "User" u
+JOIN "DeletedProviderSub" d ON d."providerSubHash" = encode(sha256(convert_to(u."providerSub", 'UTF8')), 'hex')
+WHERE d."formerUserId" = '<old user id>';
+```
+
+`carried_over` is true when the suspension came from the old account, false when the new one was suspended for something else, and empty when it isn't suspended. No row means the person hasn't signed in again, or the record of the deletion is gone. If the person came back in the last 30 days, the logs still say so: search for `user.account.suspension_carried_over` with the old id as `formerUserId`, and `userId` is the new account. Check why that one is suspended before you lift it.
 
 ## Someone asks by email to delete their account
 

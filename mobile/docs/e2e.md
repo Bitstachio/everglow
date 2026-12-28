@@ -8,13 +8,16 @@ This document covers end-to-end testing for the Everglow mobile app: what we use
 
 **Flows:**
 
-| Flow                      | Tags               | What it checks                                                                                            |
-| ------------------------- | ------------------ | --------------------------------------------------------------------------------------------------------- |
-| `flows/login-smoke.yaml`  | `smoke`, `login`   | Fresh install, Auth0 login, lands on Home                                                                 |
-| `flows/profile.yaml`      | `smoke`, `profile` | Home avatar opens your lab card (account settings), Back returns Home                                     |
-| `flows/event-upload.yaml` | `smoke`, `event`   | Starts an event, adds a photo from the photo library, sees the photo in the event, then deletes the event |
+| Flow                            | Tags                | What it checks                                                                                             |
+| ------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `flows/login-smoke.yaml`        | `smoke`, `login`    | Fresh install, Auth0 login, lands on Home                                                                  |
+| `flows/profile.yaml`            | `smoke`, `profile`  | Home avatar opens your lab card (account settings), Back returns Home                                      |
+| `flows/account-subscreens.yaml` | `smoke`, `account`  | Opens Usage, Blocked people, and Delete account from Account settings, then returns Home                   |
+| `flows/join-paste-invalid.yaml` | `smoke`, `join`     | Validates invalid paste input on Join, then opens an invalid `everglowmobile://` invite link (native only) |
+| `flows/event-upload.yaml`       | `smoke`, `event`    | Starts an event, adds a photo from the photo library, sees the photo in the event, then deletes the event  |
+| `flows/sign-out.yaml`           | `smoke`, `sign-out` | Signs out from the profile and lands on Welcome. Runs last                                                 |
 
-`config.yaml` runs them in that order (`executionOrder`), and stops at the first failure. Profile and event upload reuse the session the login flow leaves on the device.
+`config.yaml` runs them in that order (`executionOrder`), and stops at the first failure. The other flows reuse the session the login flow leaves on the device. The sign-out comes last, because it ends that session. Both phones run the same flows. Don't leave one out by its tag: Maestro ends the order there, and runs any flow listed after it on its own, even when the login fails.
 
 ## Layout
 
@@ -69,10 +72,17 @@ E2E_EMAIL=user1@everglow.social E2E_PASSWORD='your-test-password' \
   pnpm test:e2e:login:ios
 ```
 
-The event upload flow needs a photo in the simulator's library. Add the fixture once per simulator:
+The event upload flow needs a photo in the phone's library. Add the fixture once per simulator or emulator:
 
 ```sh
+# iOS simulator
 xcrun simctl addmedia booted .maestro/fixtures/smoke-photo.jpg
+
+# Android emulator. The file needs the photo's own date first: Android ignores the date
+# inside the photo when the file is newer, and shows today's date in the picker.
+TZ=UTC touch -t 200101011200 .maestro/fixtures/smoke-photo.jpg
+adb push .maestro/fixtures/smoke-photo.jpg /sdcard/Pictures/
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/smoke-photo.jpg
 ```
 
 Point `EXPO_PUBLIC_API_URL` at staging when exercising seeded Neon users. Staging API Auth0 (`AUTH0_DOMAIN` / `AUTH0_AUDIENCE`) must match the mobile tenant or login succeeds in Auth0 and then fails on API calls. On iOS Simulator, disable Password AutoFill if Maestro cannot type into the Auth0 password field.
@@ -114,13 +124,14 @@ The flow keeps app data (`clearState: false`): it needs a signed-in, onboarded s
 1. Taps New event (`home-new-event`) and names the event `Smoke-<timestamp>`.
 2. Creates it for today, the day a new event starts on, so it opens at once. Photos can only be added once it has opened.
 3. Closes the envelope, and taps the shutter (`event-add-photos`).
-4. Picks the fixture photo in the system photo picker by its date label (`Photo, January 01, 2001, …`), taps Done (Add on older iOS), and waits up to two minutes for a photo in the event (`gallery-photo`).
+4. Picks the fixture photo in the system photo picker by its date label (`Photo, January 01, 2001, …` on iOS, `Photo taken on Jan 1, 2001, …` on Android), taps Done (Add on older iOS and on Android), and waits up to two minutes for a photo in the event (`gallery-photo`).
+5. Opens the photo full screen and closes it, then opens the invite, sees its link to share, and closes it.
 
-`launchApp` grants Photos access, so no permission alert shows. The photo is `.maestro/fixtures/smoke-photo.jpg`, a 15 KB generated image. Its EXIF date, 1 January 2001, is older than every sample photo the simulator ships with, so its label in the picker is unique. CI adds it with `xcrun simctl addmedia` before Maestro runs.
+`launchApp` grants Photos access, so no permission alert shows. The photo is `.maestro/fixtures/smoke-photo.jpg`, a 15 KB generated image. Its EXIF date, 1 January 2001, is older than every sample photo a simulator or emulator ships with, so its label in the picker is unique. CI adds it before Maestro runs.
 
 **Cleanup.** `helpers/delete-smoke-events.yaml` deletes every event on Home named `Smoke-…`: it opens the event, cuts it if it is still open (only a closed event can be deleted), then deletes it from the event menu. The flow runs it in `onFlowStart`, for events an earlier run left behind, and in `onFlowComplete`, so its own event goes whether the flow passed or failed. If cleanup fails, the flow fails. The E2E account runs on the free plan, which allows a limited number of events at a time, so leftover events would otherwise block the next run. Don't name your own events `Smoke-…` on the E2E account.
 
-Mac smoke runs one at a time (see [When it runs](./mac-smoke.md#when-it-runs)), so two CI runs never delete each other's event. A local run at the same time as CI still can.
+The phone tests in CI run one at a time (see [When it runs](./mac-smoke.md#when-it-runs)), so two CI runs never delete each other's event. A local run at the same time as CI still can.
 
 `scripts/maestro-ids.test.ts` runs with the unit tests. It fails when a flow uses an id that is no longer a `testID` in the app, so change the flow in the same pull request.
 
@@ -128,8 +139,8 @@ Add further test YAML files under `flows/`. Keep reusable subflows in a sibling 
 
 ## Login helper
 
-`helpers/login.yaml` taps `login-submit`, drives Auth0 Universal Login with `E2E_EMAIL` / `E2E_PASSWORD`, and waits for `events-profile-button`. It handles both pages Auth0 can show: the login form on a fresh simulator, and the "Authorize App" consent page (it taps **Accept**) when an earlier login on the same simulator left an Auth0 web session behind. That session lives in the system web view's cookies, which `clearState` and `clearKeychain` do not clear, so a CI retry after a later flow failed lands on the consent page instead of the form. The staging Auth0 API has **Allow Skipping User Consent** enabled, so the **Accept** tap is meant only as a fallback for a tenant where it is off. Run `42913061684` still showed the consent page on its retry after that setting was turned on, so do not remove the fallback. A wrong password still fails: the form path waits for Events, and the CI script reads "Wrong email or password" from the screen and classifies it `clear`. It is not discovered as its own test; `flows/login-smoke.yaml` calls it after `clearState: true`. An account without a profile lands on sign-up instead of Events; `helpers/sign-up.yaml` then fills in a name and a new username, accepts the terms and skips the photo. That happens once per database.
+`helpers/login.yaml` taps `login-submit`, drives Auth0 Universal Login with `E2E_EMAIL` / `E2E_PASSWORD`, and waits for `events-profile-button`. It handles both pages Auth0 can show: the login form on a fresh simulator, and the "Authorize App" consent page (it taps **Accept**) when an earlier login on the same simulator left an Auth0 web session behind. That session lives in the system web view's cookies, which `clearState` and `clearKeychain` do not clear, so a CI retry after a later flow failed lands on the consent page instead of the form. The staging Auth0 API has **Allow Skipping User Consent** enabled, so the **Accept** tap is meant only as a fallback for a tenant where it is off. Run `42913061684` still showed the consent page on its retry after that setting was turned on, so do not remove the fallback. On Android, Chrome sometimes shows a page but never gives its texts to Maestro; the helper then starts again from the app, at most three times. A wrong password still fails: the form path waits for Events, and the CI script reads "Wrong email or password" from the screen and classifies it `clear`. It is not discovered as its own test; `flows/login-smoke.yaml` calls it after `clearState: true`. An account without a profile lands on sign-up instead of Events; `helpers/sign-up.yaml` then fills in a name and a new username, accepts the terms and skips the photo. That happens once per database.
 
-## CI: Mac smoke
+## CI: Phone test: iPhone
 
-The Mac smoke GitHub Actions job builds a Release iOS app on a hosted Mac and runs this smoke suite against staging, nightly and on pull requests labelled `mac-smoke`. Its triggers, secrets, retries, artifacts and caches are in [Mac smoke](./mac-smoke.md).
+The GitHub Actions workflow **Phone test: iPhone** ([`macos-smoke.yml`](../../.github/workflows/macos-smoke.yml)) builds a Release iOS app on a hosted Mac and runs this smoke suite against staging, nightly and on pull requests labelled `mac-smoke`. Its triggers, secrets, retries, artifacts and caches are in [Mac smoke](./mac-smoke.md).

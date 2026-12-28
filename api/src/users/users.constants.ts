@@ -42,9 +42,8 @@ export const ACCOUNT_DELETION_CLAIM_LEASE_SECONDS = 5 * 60;
 
 // How long one pass of the saga spends on the outbox (purging objects, moving
 // kept photos) before it leaves the rest to the reconciler, where that is on.
-// The app gives up on a request after 10 s and the load balancer after 60 s
-// (the ALB default; copilot/ does not change it), and the pass still has Apple,
-// Auth0 and the row to do.
+// The app gives up on a request after 10 s, and the pass still has Apple, Auth0
+// and the row to do.
 export const ACCOUNT_DELETION_PASS_DRAIN_BUDGET_MS = 5_000;
 
 // Outbox entries one drain handles per round: one select, one S3 batch.

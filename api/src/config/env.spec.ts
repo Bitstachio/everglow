@@ -6,6 +6,8 @@ const valid = {
   AUTH0_AUDIENCE: "https://api.example.com",
   AUTH0_NATIVE_CLIENT_ID: "native-client-id",
   AWS_S3_BUCKET: "everglow-photos-dev",
+  AWS_ACCESS_KEY_ID: "AKIAtest",
+  AWS_SECRET_ACCESS_KEY: "secret",
 } as const;
 
 describe("parseEnv", () => {
@@ -13,31 +15,16 @@ describe("parseEnv", () => {
     expect(parseEnv({ ...valid }).AWS_REGION).toBe("us-east-1");
   });
 
-  it("allows missing AWS access keys", () => {
-    expect(parseEnv({ ...valid }).AWS_ACCESS_KEY_ID).toBeUndefined();
-    expect(parseEnv({ ...valid }).AWS_SECRET_ACCESS_KEY).toBeUndefined();
-  });
-
   it("keeps provided values", () => {
-    expect(
-      parseEnv({
-        ...valid,
-        AWS_REGION: "eu-west-1",
-        AWS_ACCESS_KEY_ID: "AKIAtest",
-        AWS_SECRET_ACCESS_KEY: "secret",
-      }),
-    ).toEqual({
-      ...valid,
-      AWS_REGION: "eu-west-1",
-      AWS_ACCESS_KEY_ID: "AKIAtest",
-      AWS_SECRET_ACCESS_KEY: "secret",
-    });
+    expect(parseEnv({ ...valid, AWS_REGION: "eu-west-1" })).toEqual({ ...valid, AWS_REGION: "eu-west-1" });
   });
 
   it("rejects missing required values", () => {
     expect(() => parseEnv({})).toThrow(/Invalid API env:.*DATABASE_URL/s);
     expect(() => parseEnv({ ...valid, AUTH0_DOMAIN: "" })).toThrow(/Invalid API env:.*AUTH0_DOMAIN/s);
     expect(() => parseEnv({ ...valid, AWS_S3_BUCKET: "" })).toThrow(/Invalid API env:.*AWS_S3_BUCKET/s);
+    expect(() => parseEnv({ ...valid, AWS_ACCESS_KEY_ID: "" })).toThrow(/Invalid API env:.*AWS_ACCESS_KEY_ID/s);
+    expect(() => parseEnv({ ...valid, AWS_SECRET_ACCESS_KEY: "" })).toThrow(/Invalid API env:.*AWS_SECRET_ACCESS_KEY/s);
   });
 
   it("starts without the dashboard's client id, and reads an empty one as none", () => {

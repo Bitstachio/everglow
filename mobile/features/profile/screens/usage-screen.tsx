@@ -19,7 +19,7 @@ const UsageScreen = () => {
     <SafeAreaView testID="usage" className="flex-1 bg-ground">
       <TopBar
         title={t("usageScreen.title")}
-        left={<BackButton accessibilityLabel={t("common:actions.back")} onPress={onBack} />}
+        left={<BackButton testID="usage-back" accessibilityLabel={t("common:actions.back")} onPress={onBack} />}
       />
       <ScrollView className="flex-1" contentContainerClassName="px-5 pb-8 pt-4">
         {isLoading ? (

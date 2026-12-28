@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars, which git ignores.
+account_id   = 1234567
+alert_emails = ["alerts@example.com"]
+
+# At launch:
+# production_enabled = true
+# Optional, see README.md:
+# production_database_check = true

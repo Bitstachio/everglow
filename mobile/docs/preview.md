@@ -15,6 +15,8 @@ pnpm preview shot /login --signed-out
 pnpm preview run scripts/preview/example.ts         # the pictures and the video of a scenario
 ```
 
+`pnpm preview smoke` runs the Mac smoke's flows in the same way: see [Try it in Chrome first](./mac-smoke.md#try-it-in-chrome-first).
+
 Results are in `.preview/out/<name>/`, which git ignores. **Look at every picture before you use it.** A line such as `no answer: POST /events` means that the scenario has to answer that request.
 
 ## Write a scenario
