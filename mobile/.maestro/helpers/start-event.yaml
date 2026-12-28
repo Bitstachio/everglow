@@ -23,6 +23,16 @@ appId: ${APP_ID}
     id: "new-event-load"
 
 # A new event opens on its envelope; closing it shows the event.
+# The first time on a phone, the app offers notifications over it.
+- extendedWaitUntil:
+    visible: "Not now|Share link"
+    timeout: 30000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Not now"
+    commands:
+      - tapOn: "Not now"
 - extendedWaitUntil:
     visible:
       id: "invite-close"
