@@ -9,7 +9,7 @@ module "tenant" {
   ios_bundle_id   = var.ios_bundle_id
   android_package = var.android_package
 
-  admin_dashboard_client_id = var.admin_dashboard_client_id
+  admin_dashboard_url = var.admin_dashboard_url
 
   google_client_id     = var.google_client_id
   google_client_secret = var.google_client_secret

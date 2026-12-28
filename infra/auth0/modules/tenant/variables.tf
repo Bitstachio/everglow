@@ -26,7 +26,7 @@ variable "android_package" {
   type = string
 }
 
-variable "admin_dashboard_client_id" {
+variable "admin_dashboard_url" {
   type    = string
   default = ""
 }

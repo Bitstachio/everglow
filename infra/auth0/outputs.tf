@@ -23,3 +23,14 @@ output "management_client_secret" {
   value       = module.tenant.management_client_secret
   sensitive   = true
 }
+
+output "admin_dashboard_client_id" {
+  description = "Everglow Admin Dashboard client id (AUTH0_CLIENT_ID on the dashboard, AUTH0_ADMIN_CLIENT_ID on the API)."
+  value       = module.tenant.admin_dashboard_client_id
+}
+
+output "admin_dashboard_client_secret" {
+  description = "Everglow Admin Dashboard client secret (AUTH0_CLIENT_SECRET on the dashboard). Do not commit it."
+  value       = module.tenant.admin_dashboard_client_secret
+  sensitive   = true
+}
