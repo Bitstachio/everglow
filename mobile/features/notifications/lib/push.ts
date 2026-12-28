@@ -1,3 +1,4 @@
+import { requireNativeModule } from "expo";
 import Constants from "expo-constants";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
@@ -83,15 +84,23 @@ export const getDevicePushToken = async (): Promise<Notifications.DevicePushToke
   return Notifications.getDevicePushTokenAsync();
 };
 
+/** The part of expo-notifications that keeps whether Expo's own registration is on. */
+type ExpoRegistration = { setRegistrationInfoAsync: (info: string) => Promise<void> };
+
 /**
  * Stops every push to this phone, without the API. iOS does it at once; Android
  * has Google drop the device token, which needs a network and fails without one.
  * Expo's own registration goes off first: it runs at every launch, and would
  * give Expo a new device token for the same Expo push token. Getting an Expo
  * push token (below) turns both on again.
+ *
+ * Written natively, because setAutoServerRegistrationEnabledAsync(false) always
+ * fails on iOS before expo-notifications 59.0.0 (expo/expo#54430). From that
+ * version on, call it here instead.
  */
 export const switchPushOff = async (): Promise<void> => {
-  await Notifications.setAutoServerRegistrationEnabledAsync(false);
+  const expoRegistration = requireNativeModule<ExpoRegistration>("NotificationsServerRegistrationModule");
+  await expoRegistration.setRegistrationInfoAsync(JSON.stringify({ isEnabled: false }));
   await Notifications.unregisterForNotificationsAsync();
 };
 

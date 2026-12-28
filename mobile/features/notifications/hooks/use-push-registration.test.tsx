@@ -15,6 +15,15 @@ let mockAuth: { user: { id: string } | null; isOnboarded: boolean } = { user: { 
 /** What this phone and Expo do with a push: both must be on for one to arrive. */
 const mockPhone = { takesPushes: false, expoKnowsIt: false, network: true };
 
+/** Expo's own registration, as the iPhone keeps it: text only. It refuses null, which Android takes. */
+const mockSetRegistrationInfo = async (info: unknown) => {
+  if (typeof info !== "string") throw new Error("ERR_ARGUMENT_CAST");
+  mockPhone.expoKnowsIt = JSON.parse(info).isEnabled === true;
+};
+jest.mock("expo", () => ({
+  requireNativeModule: () => ({ setRegistrationInfoAsync: mockSetRegistrationInfo }),
+}));
+
 /** Like the native module: every device-token fetch also reports the token to the listeners, a moment later. */
 const mockFetchDeviceToken = jest.fn(() => {
   const token = mockDeviceToken;
@@ -32,10 +41,12 @@ jest.mock("expo-notifications", () => ({
   // Without a device token, Expo fetches one itself, which reports it again.
   getExpoPushTokenAsync: async ({ devicePushToken }: { devicePushToken?: DeviceToken }) => {
     const device = devicePushToken ?? (await mockFetchDeviceToken());
-    mockPhone.expoKnowsIt = true;
+    await mockSetRegistrationInfo(JSON.stringify({ isEnabled: true }));
     return { type: "expo", data: `ExponentPushToken[${device.data}]` };
   },
-  setAutoServerRegistrationEnabledAsync: async (enabled: boolean) => void (mockPhone.expoKnowsIt = enabled),
+  // As in the installed version: off is null.
+  setAutoServerRegistrationEnabledAsync: (enabled: boolean) =>
+    mockSetRegistrationInfo(enabled ? JSON.stringify({ isEnabled: true }) : null),
   // As on Android: Google has to hear it.
   unregisterForNotificationsAsync: async () => {
     if (!mockPhone.network) throw new Error("SERVICE_NOT_AVAILABLE");

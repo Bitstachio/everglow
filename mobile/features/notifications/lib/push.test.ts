@@ -17,11 +17,15 @@ jest.mock("expo-notifications", () => ({
   deleteNotificationChannelAsync: jest.fn(),
   getDevicePushTokenAsync: jest.fn(),
   getExpoPushTokenAsync: jest.fn(),
-  setAutoServerRegistrationEnabledAsync: jest.fn(() => Promise.resolve()),
   unregisterForNotificationsAsync: jest.fn(() => Promise.resolve()),
   AndroidImportance: { DEFAULT: 3, HIGH: 4 },
   IosAuthorizationStatus: { NOT_DETERMINED: 0, DENIED: 1, AUTHORIZED: 2, PROVISIONAL: 3 },
   PermissionStatus: { DENIED: "denied", GRANTED: "granted", UNDETERMINED: "undetermined" },
+}));
+const mockSetRegistrationInfo = jest.fn();
+jest.mock("expo", () => ({
+  requireNativeModule: (name: string) =>
+    name === "NotificationsServerRegistrationModule" ? { setRegistrationInfoAsync: mockSetRegistrationInfo } : null,
 }));
 jest.mock("expo-device", () => ({ __esModule: true, isDevice: true }));
 jest.mock("expo-constants", () => ({ __esModule: true, default: { expoConfig: null, easConfig: null } }));
@@ -162,11 +166,11 @@ describe("tokens", () => {
 });
 
 test("switching push off stops Expo's own registration first, which would bring it back at the next launch", async () => {
-  const stopExpo = jest.mocked(Notifications.setAutoServerRegistrationEnabledAsync);
   const unregister = jest.mocked(Notifications.unregisterForNotificationsAsync);
 
   await switchPushOff();
 
-  expect(stopExpo).toHaveBeenCalledWith(false);
-  expect(stopExpo.mock.invocationCallOrder[0]).toBeLessThan(unregister.mock.invocationCallOrder[0]);
+  // A string: iOS refuses null.
+  expect(mockSetRegistrationInfo).toHaveBeenCalledWith('{"isEnabled":false}');
+  expect(mockSetRegistrationInfo.mock.invocationCallOrder[0]).toBeLessThan(unregister.mock.invocationCallOrder[0]);
 });
