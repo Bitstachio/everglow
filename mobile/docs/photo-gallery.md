@@ -22,6 +22,10 @@ Home's copy also stays when the event can't be reached, with the reason where
 the photos would be; a 403 or 404 replaces it with "You can't open this event". Only an
 event Home doesn't list waits behind a spinner, which has a Back button.
 
+A reload that fails behind photos already on screen takes nothing away: the
+open photo, a selection and a save or share under way go on. Only a 403 or 404,
+for the event or for its photos, ends them.
+
 Applying a filter keeps the last photos on screen, with a spinner in place of
 the count, until the new ones arrive. Nothing can be opened or selected until
 then, since a photo may be about to go. Offline it says there is no connection
