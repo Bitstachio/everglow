@@ -11,6 +11,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import type { PhoneFindings } from "./maestro-attempt-summary";
+
 const REPORTS_DIR = path.join(os.homedir(), "Library", "Logs", "DiagnosticReports");
 /** The first line of a report calls a crash this. Hangs and other reports have other numbers. */
 const CRASH = "309";
@@ -48,22 +50,28 @@ const describeCrash = (body: string): string[] => {
   ];
 };
 
-/** The app's crashes since `sinceMs`. Reports of any other program are ignored, also of the app's own extensions. */
-export const iosCrashes = (appId: string, sinceMs: number, dir = REPORTS_DIR): string[][] => {
-  // The folder appears with the first crash on a Mac.
-  if (!fs.existsSync(dir)) return [];
-  return fs
-    .readdirSync(dir)
-    .filter((name) => name.endsWith(".ips"))
-    .map((name) => path.join(dir, name))
-    .filter((file) => fs.statSync(file).mtimeMs >= sinceMs)
-    .flatMap((file) => {
-      const [firstLine, ...rest] = fs.readFileSync(file, "utf8").split("\n");
-      try {
-        const about = JSON.parse(firstLine) as { bundleID?: unknown; bug_type?: unknown };
-        return about.bundleID === appId && about.bug_type === CRASH ? [describeCrash(rest.join("\n"))] : [];
-      } catch {
-        return [];
-      }
-    });
+/**
+ * Looks for the app's crashes after `sinceMs` that an earlier look did not find. Reports of any other program are
+ * ignored, also of the app's own extensions.
+ */
+export const iosCrashFinder = (appId: string, sinceMs: number, dir = REPORTS_DIR): (() => PhoneFindings) => {
+  const seen = new Set<string>();
+  const crashIn = (file: string): string[][] => {
+    const [firstLine, ...rest] = fs.readFileSync(file, "utf8").split("\n");
+    try {
+      const about = JSON.parse(firstLine) as { bundleID?: unknown; bug_type?: unknown };
+      if (about.bundleID !== appId || about.bug_type !== CRASH) return [];
+    } catch {
+      return [];
+    }
+    seen.add(file);
+    return [describeCrash(rest.join("\n"))];
+  };
+  return () => {
+    // The folder appears with the first crash on a Mac.
+    const names = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+    const files = names.filter((name) => name.endsWith(".ips")).map((name) => path.join(dir, name));
+    const fresh = files.filter((file) => !seen.has(file) && fs.statSync(file).mtimeMs >= sinceMs);
+    return { crashes: fresh.flatMap(crashIn), freezes: 0 };
+  };
 };

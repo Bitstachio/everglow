@@ -8,34 +8,40 @@
 import { execFileSync } from "node:child_process";
 
 import { codeName } from "./ios-crash-reports";
+import type { PhoneFindings } from "./maestro-attempt-summary";
 
 /**
- * The app's events in `adb logcat -b events -v brief`: what happened and the error's type. The error's message is
- * left out, because it can hold anything.
+ * The app's events in `adb logcat -b events -v brief`: a crash with its error's type, or `null` when the app stopped
+ * responding. The error's message is left out, because it can hold anything.
  *
  *   I/am_crash( 512): [4321,0,social.everglow.app,551042630,java.lang.IllegalStateException,<message>,File.java,12,0]
  *   I/am_anr  ( 512): [0,4321,social.everglow.app,551042630,<reason>]
  */
-export const crashEvents = (log: string, appId: string): string[][] =>
+export const appEvents = (log: string, appId: string): (string | null)[] =>
   [...log.matchAll(/^\S+\/am_(crash|anr)\s*\([ \d]+\): \[\d+,\d+,([^,]+),-?\d+,([^,\]]*)/gm)]
     .filter(([, , process]) => process === appId)
-    .map(([, event, , type]) => [event === "crash" ? codeName(type) : "Not responding"]);
+    .map(([, event, , type]) => (event === "crash" ? codeName(type) : null));
 
-/** Looks for the app's crashes since the last look, or since the emulator started. Throws when the log can't be read. */
-export const androidCrashFinder = (appId: string): (() => string[][]) => {
+/**
+ * Looks for the app's events since the last look, or since the emulator started. Throws when the log can't be read.
+ * That error holds what adb printed, so never print it.
+ */
+export const androidCrashFinder = (appId: string): (() => PhoneFindings) => {
   let seen = 0;
   return () => {
-    const filter = ["-s", "am_crash:V", "am_anr:V"];
-    const log = execFileSync("adb", ["logcat", "-b", "events", "-d", "-v", "brief", ...filter], {
+    const log = execFileSync("adb", ["logcat", "-b", "events", "-d", "-v", "brief", "-s", "am_crash:V", "am_anr:V"], {
       encoding: "utf8",
       // Without this, what adb writes to stderr goes to the public log.
       stdio: ["ignore", "pipe", "pipe"],
       // adb waits forever for an emulator that is gone.
       timeout: 60_000,
     });
-    const all = crashEvents(log, appId);
+    const all = appEvents(log, appId);
     const fresh = all.slice(seen);
     seen = all.length;
-    return fresh;
+    return {
+      crashes: fresh.flatMap((type) => (type === null ? [] : [[type]])),
+      freezes: fresh.filter((type) => type === null).length,
+    };
   };
 };

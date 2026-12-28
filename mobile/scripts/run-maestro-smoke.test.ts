@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { neededSecondOpening, screenTextAtFailure, SECOND_OPENING } from "./run-maestro-smoke";
+import { lookForCrashes, neededSecondOpening, screenTextAtFailure, SECOND_OPENING } from "./run-maestro-smoke";
 
 const EMAIL = "smoke@example.test";
 const PASSWORD = "made-up-password";
@@ -63,4 +63,41 @@ test("knows from the steps that ran whether the invite link was opened twice", (
 test("the flow has the step that is counted", () => {
   const flow = path.resolve(__dirname, "../.maestro/flows/join-paste-invalid.yaml");
   expect(fs.readFileSync(flow, "utf8")).toContain(`label: "${SECOND_OPENING}"`);
+});
+
+describe("looking for a crash", () => {
+  const none = { crashes: [], freezes: 0 };
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.spyOn(console, "log").mockImplementation(() => {});
+    jest.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  test("finds a report that comes 32 seconds late, and stops waiting then", async () => {
+    const start = Date.now();
+    const find = jest.fn(() =>
+      Date.now() - start >= 32_000 ? { crashes: [["EXC_CRASH SIGABRT"]], freezes: 0 } : none,
+    );
+    const looking = lookForCrashes(2, find, 40_000);
+    await jest.runAllTimersAsync();
+
+    expect(await looking).toEqual({ crashes: [["EXC_CRASH SIGABRT"]], freezes: 0 });
+    expect(Date.now() - start).toBe(32_000);
+  });
+
+  test("gives up after the time, and keeps what an earlier look found", async () => {
+    const start = Date.now();
+    const find = jest.fn(() => none).mockReturnValueOnce({ crashes: [], freezes: 1 });
+    const looking = lookForCrashes(2, find, 40_000);
+    await jest.runAllTimersAsync();
+
+    expect(await looking).toEqual({ crashes: [], freezes: 1 });
+    expect(Date.now() - start).toBe(40_000);
+  });
 });

@@ -1,5 +1,6 @@
 import {
   attemptsRecord,
+  crashVerdict,
   formatDuration,
   phoneNotes,
   rescueWarning,
@@ -127,10 +128,10 @@ test("a crash fails the run even when the retry passed, and is not a rescued fla
   expect(rescueWarning(attempts)).toBeNull();
   expect(attemptsRecord(run(attempts)).outcome).toBe("failed");
   expect(summaryMarkdown(run(attempts))).toContain(
-    "**Everglow crashed or stopped responding**\n\n```text\nEXC_CRASH SIGABRT\nEverglow: main\n```",
+    "**Everglow crashed**\n\n```text\nEXC_CRASH SIGABRT\nEverglow: main\n```",
   );
   expect(phoneNotes(attempts)).toEqual([
-    "::error title=Smoke test%3A iOS crash::Everglow crashed or stopped responding (1). The run fails even if a later attempt passed.",
+    "::error title=Smoke test%3A iOS crash::Everglow crashed (1). The run fails even if a later attempt passed.",
   ]);
 });
 
@@ -146,4 +147,32 @@ test("notes each attempt that had to open the invite link twice", () => {
     "::warning title=Smoke test%3A iOS second opening::Attempt 1 had to open the invite link a second time.",
   ]);
   expect(phoneNotes([pass(1)])).toEqual([]);
+});
+
+test("says that the crash check didn't work instead of passed", () => {
+  const attempts = [fail(1, "flake", true), { ...pass(2), crashCheckFailed: "exit code 1" }];
+  const why = "The crash check didn't work in attempt 2 (exit code 1), so a crash may have been missed.";
+  expect(attemptsRecord(run(attempts))).toMatchObject({ outcome: "failed", rescuedFrom: null });
+  expect(rescueWarning(attempts)).toBeNull();
+  expect(summaryMarkdown(run(attempts))).toContain(`**Result:** failed`);
+  expect(summaryMarkdown(run(attempts))).toContain(`- ${why}\n`);
+  expect(summaryMarkdown(run(attempts))).toContain("| 2 | passed, but the crash check didn't work |");
+  expect(phoneNotes(attempts)).toEqual([`::error title=Smoke test%3A iOS crash::${why}`]);
+});
+
+test("only warns when Everglow stopped responding and the retry passed", () => {
+  const attempts = [{ ...fail(1, "ambiguous", true), freezes: 1 }, pass(2)];
+  expect(crashVerdict(attempts)).toBeNull();
+  expect(attemptsRecord(run(attempts)).outcome).toBe("passed after retry");
+  expect(summaryMarkdown(run(attempts))).toContain("- Everglow stopped responding in attempt 1. The retry passed.\n");
+  expect(phoneNotes(attempts, "Smoke test: Android")).toEqual([
+    "::warning title=Smoke test%3A Android not responding::Everglow stopped responding in attempt 1. The retry passed.",
+  ]);
+});
+
+test("names not responding as the likely reason when the last attempt failed", () => {
+  const attempts = [fail(1, "ambiguous", true), { ...fail(2, "ambiguous", false), freezes: 2 }];
+  expect(summaryMarkdown(run(attempts))).toContain(
+    "- Everglow stopped responding in attempt 2. This is the likely reason that the attempt failed.\n",
+  );
 });

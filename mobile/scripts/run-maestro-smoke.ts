@@ -12,7 +12,7 @@
  * Each attempt's result, failure class and duration go to `attempts.json` in
  * the results, to the GitHub job summary, and, when a retry rescued the run,
  * to a `::warning::` annotation (see `maestro-attempt-summary.ts`). A crash of
- * the app fails the run even when a retry passes.
+ * the app, or a failed look for one, fails the run even when a retry passes.
  */
 
 import { spawn } from "node:child_process";
@@ -22,11 +22,13 @@ import { fileURLToPath } from "node:url";
 
 import {
   attemptsRecord,
+  crashVerdict,
   phoneNotes,
   rescueWarning,
   summaryMarkdown,
   withArticle,
   type MaestroAttempt,
+  type PhoneFindings,
 } from "./maestro-attempt-summary";
 import {
   classifyMaestroFailure,
@@ -44,8 +46,10 @@ export type MaestroSmokeOptions = {
   device?: string;
   runtime?: string;
   artifact?: string;
-  /** The app's crashes since a moment, in lines that a public log may show. Throws when it can't look. */
-  findCrashes?: (sinceMs: number) => string[][];
+  /** What happened to the app since the last look, in lines that a public log may show. Throws when it can't look. */
+  findCrashes?: () => PhoneFindings;
+  /** How long a crash can take to show up. Only the last attempt waits for it: the next one finds what came late. */
+  lateCrashMs?: number;
 };
 
 const mobileRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -161,6 +165,32 @@ const failureCode = (error: unknown): string => {
   return typeof status === "number" ? `exit code ${status}` : "no code";
 };
 
+/** Looks every second until there is a crash or the time is over. */
+export const lookForCrashes = async (
+  attempt: number,
+  find: () => PhoneFindings,
+  waitMs: number,
+): Promise<PhoneFindings & { crashCheckFailed?: string }> => {
+  const until = Date.now() + waitMs;
+  let freezes = 0;
+  try {
+    for (;;) {
+      const found = find();
+      freezes += found.freezes;
+      if (found.crashes.length > 0 || Date.now() >= until) {
+        console.log(`Everglow in attempt ${attempt}: ${found.crashes.length} crashes, ${freezes} times not responding`);
+        for (const crash of found.crashes) console.error(crash.join("\n"));
+        return { crashes: found.crashes, freezes };
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+  } catch (error) {
+    const crashCheckFailed = failureCode(error);
+    console.error(`Could not look for crashes of Everglow in attempt ${attempt} (${crashCheckFailed}).`);
+    return { crashes: [], freezes, crashCheckFailed };
+  }
+};
+
 const failureText = (stdio: string, screenText: string[]): string => {
   const reportPath = path.join(resultsDir, "report.xml");
   const report = fs.existsSync(reportPath) ? fs.readFileSync(reportPath, "utf8") : "";
@@ -225,7 +255,6 @@ const recordAttempts = (options: MaestroSmokeOptions, attempts: MaestroAttempt[]
 export const runMaestroSmoke = async (options: MaestroSmokeOptions): Promise<void> => {
   let exitCode = 1;
   const attempts: MaestroAttempt[] = [];
-  let crashCheckFailed = false;
   fs.rmSync(stagingDir, { recursive: true, force: true });
   fs.mkdirSync(stagingDir, { recursive: true });
   clearPreviousAttemptArtifacts();
@@ -239,18 +268,9 @@ export const runMaestroSmoke = async (options: MaestroSmokeOptions): Promise<voi
       const durationMs = Date.now() - startedMs;
       exitCode = result.code;
       const secondOpening = neededSecondOpening(resultsDir, startedMs);
-      let crashes: string[][] = [];
-      if (options.findCrashes) {
-        await new Promise((resolve) => setTimeout(resolve, CRASH_REPORT_MS));
-        try {
-          crashes = options.findCrashes(startedMs);
-          console.log(`Everglow crashes in attempt ${attempt}: ${crashes.length}`);
-        } catch (error) {
-          crashCheckFailed = true;
-          console.error(`Could not look for crashes of Everglow in attempt ${attempt} (${failureCode(error)}).`);
-        }
-        for (const crash of crashes) console.error(crash.join("\n"));
-      }
+      const phone = async (last: boolean) =>
+        options.findCrashes &&
+        lookForCrashes(attempt, options.findCrashes, (last && options.lateCrashMs) || CRASH_REPORT_MS);
       if (exitCode === 0) {
         attempts.push({
           attempt,
@@ -258,8 +278,8 @@ export const runMaestroSmoke = async (options: MaestroSmokeOptions): Promise<voi
           failureClass: null,
           durationMs,
           retried: false,
-          crashes,
           secondOpening,
+          ...(await phone(true)),
         });
         if (firstFailureClass !== null) {
           console.log(
@@ -276,7 +296,15 @@ export const runMaestroSmoke = async (options: MaestroSmokeOptions): Promise<voi
       const failureClass = classifyMaestroFailure(failureText(result.text, screenText));
       if (firstFailureClass === null) firstFailureClass = failureClass;
       const retry = shouldRetryMaestroFailure(failureClass, attempt, MAX_ATTEMPTS);
-      attempts.push({ attempt, passed: false, failureClass, durationMs, retried: retry, crashes, secondOpening });
+      attempts.push({
+        attempt,
+        passed: false,
+        failureClass,
+        durationMs,
+        retried: retry,
+        secondOpening,
+        ...(await phone(!retry)),
+      });
       if (retry) {
         console.error(
           `Maestro login smoke attempt ${attempt} failed (${failureClass}). Retrying once without rebuilding.`,
@@ -297,7 +325,7 @@ export const runMaestroSmoke = async (options: MaestroSmokeOptions): Promise<voi
     }
     fs.rmSync(stagingDir, { recursive: true, force: true });
     recordAttempts(options, attempts);
-    if (crashCheckFailed || attempts.some(({ crashes }) => crashes?.length)) exitCode = 1;
+    if (crashVerdict(attempts) !== null) exitCode = 1;
     process.exitCode = exitCode;
   }
 };

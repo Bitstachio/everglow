@@ -2,13 +2,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { iosCrashes } from "./ios-crash-reports";
+import { iosCrashFinder } from "./ios-crash-reports";
 
 const APP = "social.everglow.app";
 const PRIVATE =
   "/Users/someone/Library/Devices/0F9D2A97-C482-43D0-BD9F-808939DB6B2A smoke@example.test everglow.social/join";
 
 let dir: string;
+const iosCrashes = (appId: string, sinceMs: number, folder: string) => iosCrashFinder(appId, sinceMs, folder)().crashes;
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "crash-reports-"));
@@ -95,4 +96,13 @@ test("still counts a crash whose report can't be read", () => {
 
 test("finds nothing on a Mac without the folder", () => {
   expect(iosCrashes(APP, 0, path.join(dir, "missing"))).toEqual([]);
+});
+
+test("finds each crash once, also one that is written late", () => {
+  const look = iosCrashFinder(APP, 0, dir);
+  writeReport(APP, { name: "First.ips" });
+  expect(look().crashes).toHaveLength(1);
+  expect(look().crashes).toHaveLength(0);
+  writeReport(APP, { name: "Late.ips" });
+  expect(look().crashes).toHaveLength(1);
 });
