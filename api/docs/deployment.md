@@ -62,6 +62,26 @@ Auto Sync is on for staging: a merged change to `render/staging.yaml` makes Rend
 
 To change a setting later, merge the change, and for production then use Manual Sync. A sync puts back anything the file sets that was changed in the dashboard. It never asks for a new `sync: false` value: set that one in the dashboard.
 
+## The database may sleep
+
+**Decided on 2026-12-27:** the database may sleep when nobody uses it, on staging and in production. Nothing keeps it awake on purpose: no check asks it more often than the quarter-hour jobs, which wake it anyway.
+
+**Why.** Neon suspends an idle database after 5 minutes and wakes it at the next query, [within a few hundred milliseconds](https://neon.com/docs/introduction/scale-to-zero). The API waits up to 8 seconds for a connection (`DATABASE_CONNECT_TIMEOUT_MS`), and when loading a screen fails, the app tries twice more by itself. Asleep between the jobs, the database uses about 60 compute hours a month ($6.50 on Neon's Launch plan) plus real use. Always awake, it would be about 182 ($19). Both are calculated for the smallest size (0.25 CU at [$0.106 an hour](https://neon.com/docs/introduction/plans)), not measured.
+
+**What we accept.**
+
+- The first person after a quiet time waits a moment longer.
+- The app doesn't repeat a save by itself. If waking ever took longer than 8 seconds, that person would see an error and have to tap again.
+- An outage in a quiet hour is noticed within about 30 minutes, when the jobs that need the database have failed, not at once.
+
+**When to look at it again.**
+
+- Real use keeps the database awake for most of the day anyway. Then asking it every minute adds little.
+- People report slow first loads or failed saves.
+- An outage at night has to be known at once.
+
+The switch for asking production's database every minute is in [`infra/new-relic/`](../../infra/new-relic/README.md#the-two-switches).
+
 ## What happens when you merge
 
 1. A pull request lands on `main` (with API changes, or a manual workflow run).
