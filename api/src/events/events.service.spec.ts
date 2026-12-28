@@ -2645,6 +2645,53 @@ describe("EventsService", () => {
       expect(photoPurgeService.purgeObjects).not.toHaveBeenCalled();
     });
 
+    describe("an event that was ended, before its gallery closes", () => {
+      const endedEvent: Event = { ...deactivatedEvent, galleryClosesAt: new Date(Date.now() + DAY_MS) };
+
+      beforeEach(() => {
+        prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(endedEvent, [organizerAccess]));
+        prisma.event.delete.mockResolvedValue(endedEvent);
+      });
+
+      it("deletes it when no photo is left, reading them under the row lock", async () => {
+        prisma.photo.findMany.mockResolvedValue([]);
+
+        await service.delete(eventId, callerId);
+
+        expect(prisma.photo.findMany).toHaveBeenCalledWith({ where: { eventId }, select: { s3Key: true } });
+        expect(prisma.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+          prisma.photo.findMany.mock.invocationCallOrder[0],
+        );
+        expect(prisma.event.delete).toHaveBeenCalledWith({ where: { id: eventId } });
+      });
+
+      it.each<[string, () => void]>([
+        ["nothing else", () => undefined],
+        ["an open report", () => prisma.report.count.mockResolvedValue(1)],
+        ["a review", () => prisma.$queryRaw.mockResolvedValue([{ underReviewAt: new Date() }])],
+      ])("answers 403 EVENT_STILL_ACTIVE while a photo is left, with %s", async (_, arrange) => {
+        prisma.photo.findMany.mockResolvedValue([{ s3Key: "photos/x" }] as never);
+        arrange();
+
+        await expect(service.delete(eventId, callerId)).rejects.toMatchObject({
+          response: { code: "EVENT_STILL_ACTIVE" },
+        });
+        expect(prisma.event.delete).not.toHaveBeenCalled();
+        expect(photoPurgeService.purgeObjects).not.toHaveBeenCalled();
+      });
+
+      it.each<[string, () => void]>([
+        ["EVENT_HAS_OPEN_REPORTS", () => prisma.report.count.mockResolvedValue(1)],
+        ["EVENT_UNDER_REVIEW", () => prisma.$queryRaw.mockResolvedValue([{ underReviewAt: new Date() }])],
+      ])("still answers 403 %s without photos", async (code, arrange) => {
+        prisma.photo.findMany.mockResolvedValue([]);
+        arrange();
+
+        await expect(service.delete(eventId, callerId)).rejects.toMatchObject({ response: { code } });
+        expect(prisma.event.delete).not.toHaveBeenCalled();
+      });
+    });
+
     it("locks the event and checks its moderation inside the transaction, before deleting", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(deactivatedEvent, [organizerAccess]));
       prisma.event.delete.mockResolvedValue(eventCreatedByUser);
