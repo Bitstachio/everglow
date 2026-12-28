@@ -303,11 +303,11 @@ test("People that fail to load say so in place and retry", async () => {
   expect(screen.queryByTestId("screen-state-error")).not.toBeOnTheScreen();
 });
 
-test("People offline say you're offline, and Back leaves", async () => {
+test("People that can't reach Everglow say so, and Back leaves", async () => {
   mockFindOne.mockRejectedValue(createConnectionError(new Error("Network request failed")));
   await renderScreen();
 
-  expect(await screen.findByRole("header", { name: "You’re offline" })).toBeOnTheScreen();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Can’t reach Everglow. Try again in a moment.");
   await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
   expect(mockBack).toHaveBeenCalledTimes(1);
 });

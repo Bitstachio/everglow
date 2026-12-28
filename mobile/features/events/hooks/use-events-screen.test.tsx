@@ -25,13 +25,13 @@ jest.mock("expo-router", () => ({
 }));
 
 const Probe = () => {
-  const { groups, now, isLoading, isOffline, loadFailure, onNewEvent, onOpenEvent, onScan, onRefresh } =
+  const { groups, now, isLoading, isOffline, isUnreachable, loadFailure, onNewEvent, onOpenEvent, onScan, onRefresh } =
     useEventsScreen();
   const firstLive = groups.live[0];
   return (
     <View>
       <Text>{isLoading ? "Loading" : "Loaded"}</Text>
-      <Text testID="offline">{isOffline ? "offline" : "online"}</Text>
+      <Text testID="offline">{isOffline ? "offline" : isUnreachable ? "unreachable" : "online"}</Text>
       <Text testID="load-failed">{loadFailure ? (loadFailure.offline ? "offline" : "failed") : "ok"}</Text>
       <Text testID="live">{groups.live.length}</Text>
       <Text testID="last-day">{firstLive && isLastDay(firstLive, now) ? "last day" : "later"}</Text>
@@ -94,12 +94,12 @@ test("routes to create, to the scanner and to a roll's page", async () => {
   expect(mockNavigate).toHaveBeenCalledWith("/events/roll-7");
 });
 
-test("a connection failure shows the offline state without alerting", async () => {
+test("a gateway error says Everglow can't be reached, without alerting or calling the phone offline", async () => {
   mockFindAll.mockRejectedValue(createApiError("gateway", { status: 503 }));
   await renderHome();
-  await waitFor(() => expect(screen.getByTestId("offline")).toHaveTextContent("offline"));
-  // Nothing saved to show, so it is Home's offline state.
-  expect(screen.getByTestId("load-failed")).toHaveTextContent("offline");
+  await waitFor(() => expect(screen.getByTestId("offline")).toHaveTextContent("unreachable"));
+  // Nothing saved to show, so it is Home's failed load.
+  expect(screen.getByTestId("load-failed")).toHaveTextContent("failed");
   expect(Alert.alert).not.toHaveBeenCalled();
 });
 

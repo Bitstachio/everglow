@@ -1,5 +1,6 @@
 import i18n from "@/i18n/instance";
 import { messageForApiErrorCode } from "@/lib/api/error-messages";
+import { onlineManager } from "@tanstack/react-query";
 
 type ApiErrorShape = {
   response?: {
@@ -33,7 +34,9 @@ const parseRetryAfterSeconds = (headers: Record<string, unknown> | undefined): n
 };
 
 const clientSafeError = (): string => i18n.t("error.generic", { ns: "common" });
-const networkError = (): string => i18n.t("error.network", { ns: "common" });
+/** No answer: "you're offline" only when the phone has no network, else Everglow can't be reached. */
+const connectionError = (): string =>
+  i18n.t(onlineManager.isOnline() ? "error.unreachable" : "error.offline", { ns: "common" });
 const unexpectedError = (): string => i18n.t("error.unexpected", { ns: "common" });
 
 const messageForHttpFailure = (status: number, code: string | undefined): string =>
@@ -58,7 +61,7 @@ export const createApiError = (
  * `isConnectionError` reads it the same way.
  */
 export const createConnectionError = (cause: unknown): ApiError =>
-  createApiError(networkError(), { cause: { request: true, reason: cause } });
+  createApiError(connectionError(), { cause: { request: true, reason: cause } });
 
 /**
  * A request that never left the phone because the login couldn't be renewed: the
@@ -93,8 +96,8 @@ export const isConnectionError = (error: unknown): boolean => {
   return Boolean(cause?.request) && !cause?.response;
 };
 
-/** `isConnectionError`, without the ones the network isn't to blame for. Picks the words, not what to do. */
-export const isOfflineError = (error: unknown): boolean => isConnectionError(error) && !isSignInCheckError(error);
+/** `isConnectionError`, without a login that can't be checked, which has its own words. Picks the words, not what to do. */
+export const isUnreachableError = (error: unknown): boolean => isConnectionError(error) && !isSignInCheckError(error);
 
 /** True when the API gave no answer within the client's time limit (`lib/api/axios-instance.ts`). */
 export const isTimeoutError = (error: unknown): boolean =>
@@ -118,7 +121,7 @@ export const toApiError = (error: unknown): ApiError => {
   }
 
   if (err.request) {
-    return createApiError(networkError(), { cause: error });
+    return createApiError(connectionError(), { cause: error });
   }
 
   if (isApiError(error)) {
@@ -134,12 +137,14 @@ export const toApiError = (error: unknown): ApiError => {
 
 /**
  * Display string for an error. Known 4xx codes resolve through i18n at read
- * time so a locale change is reflected without recreating the error. 5xx stays
- * on the generic string even when the body includes a catalog code.
+ * time so a locale change is reflected without recreating the error, and so is
+ * whether the phone has a network. Any other 5xx stays on the generic string
+ * even when the body includes a catalog code.
  */
 export const getErrorMessage = (error: unknown, fallback?: string): string => {
   const resolvedFallback = fallback ?? unexpectedError();
   if (!isApiError(error)) return resolvedFallback;
+  if (isUnreachableError(error)) return connectionError();
   if (error.status != null && error.status >= 500) return clientSafeError();
 
   const fromCode = messageForApiErrorCode(error.code);

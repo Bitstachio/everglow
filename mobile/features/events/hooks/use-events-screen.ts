@@ -1,6 +1,6 @@
 import { askAgainForBlankImages } from "@/components/ui/retrying-photo";
 import { useAuth } from "@/context/auth-context";
-import { getErrorMessage, isOfflineError } from "@/lib/api/errors";
+import { getErrorMessage, isUnreachableError } from "@/lib/api/errors";
 import { formatSavedAt } from "@/lib/format-date";
 import { usePullRefresh } from "@/hooks/use-pull-refresh";
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
@@ -36,17 +36,17 @@ export const useEventsScreen = () => {
     refetch,
   } = eventsQuery;
 
-  // No network, or a connection error, keeps the last-loaded events on screen,
-  // from memory or from the phone at launch. Offline the query
+  // No network, or an Everglow that can't be reached, keeps the last-loaded events
+  // on screen, from memory or from the phone at launch. Offline the query
   // pauses rather than fails, so the network state counts on its own.
-  const isOnline = useIsOnline();
-  const isOffline = !isOnline || (isError && isOfflineError(error));
+  const isOffline = !useIsOnline();
+  const isUnreachable = !isOffline && isError && isUnreachableError(error);
   // With no list to show, a failed or offline load is Home's error state,
-  // never "No events yet". Behind a saved list, offline keeps the list with
-  // its banner, and any other failure is unexpected, so it is an alert.
+  // never "No events yet". Behind a saved list, both of the above keep the list
+  // with a banner, and any other failure is unexpected, so it is an alert.
   const hasSavedList = events.length > 0;
   const loadFailure = useLoadFailure(eventsQuery, hasSavedList);
-  const failed = isError && !isOfflineError(error);
+  const failed = isError && !isUnreachableError(error);
   useEffect(() => {
     if (failed && hasSavedList) {
       Alert.alert(t("failedTitle"), getErrorMessage(error, t("common:actions.tryAgain")));
@@ -136,6 +136,8 @@ export const useEventsScreen = () => {
     /** Only while a pull is being answered; the list also refetches quietly on every return to Home. */
     isRefreshing,
     isOffline,
+    /** The phone has a network, but Everglow doesn't answer. */
+    isUnreachable,
     savedAtLabel,
     now,
     profileAvatar: { userId: user?.id ?? "", name: user?.details?.name, uri: user?.details?.avatarUrl },

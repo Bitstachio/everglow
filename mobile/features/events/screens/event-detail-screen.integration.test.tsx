@@ -16,7 +16,7 @@ import { buildEvent, buildParticipant, buildPhoto, deferred } from "../testing/f
 import { eventsKeys } from "../api/keys";
 import { moderationKeys } from "@/features/moderation/api/keys";
 import { takeLeftEvent } from "../lib/left-event";
-import { createApiError, createConnectionError, createSignInCheckError } from "@/lib/api/errors";
+import { createApiError, createConnectionError, createSignInCheckError, toApiError } from "@/lib/api/errors";
 import { pressTwice } from "@/testing/press-twice";
 import UploadsScreen from "./uploads-screen";
 import { addToQueue, activateUploadQueues, getQueue, OFFLINE_QUEUE_LIMIT } from "../lib/upload-queue";
@@ -3232,7 +3232,7 @@ test("Back leaves a roll that failed to load", async () => {
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
-test("a roll that can't reach Everglow says you're offline, with Try again and Back", async () => {
+test("an event that can't reach Everglow says so, with Try again and Back", async () => {
   mockFindOne.mockRejectedValue(createConnectionError(new Error("Network request failed")));
   mockGetParticipants.mockResolvedValue({ data: { data: [] } });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
@@ -3243,7 +3243,7 @@ test("a roll that can't reach Everglow says you're offline, with Try again and B
     </QueryClientProvider>,
   );
 
-  expect(await screen.findByRole("header", { name: "You’re offline" })).toBeOnTheScreen();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Can’t reach Everglow. Try again in a moment.");
   expect(screen.getByRole("button", { name: "Back" })).toBeOnTheScreen();
   mockFindOne.mockResolvedValue({ data: { data: openEvent() } });
   await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
@@ -3300,7 +3300,7 @@ describe("opening an event Home already lists", () => {
     mockGetParticipants.mockRejectedValue(failure);
     await openFromHome();
 
-    expect(await screen.findByText("No connection")).toBeOnTheScreen();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Can’t reach Everglow. Try again in a moment.");
     expect(screen.getByText("Weekend meetup")).toBeOnTheScreen();
 
     mockDetailResponses({ event: openEvent({ photoCount: 1, title: "Renamed meetup" }), photos: oneFrame });
@@ -3353,14 +3353,13 @@ test("photos that fail to load say so in the gallery's place and try again", asy
   expect(screen.queryByText("Didn’t load")).not.toBeOnTheScreen();
 });
 
-test("photos that can't reach Everglow say you're offline in the gallery's place", async () => {
+test("photos that can't reach Everglow say so in the gallery's place", async () => {
   await renderScreen({
     event: openEvent({ photoCount: 1 }),
     photosError: createConnectionError(new Error("Network request failed")),
   });
 
-  expect(await screen.findByText("No connection")).toBeOnTheScreen();
-  expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Can’t reach Everglow. Try again in a moment.");
 });
 
 test.each([403, 404])("an event that answers %i says so after one request", async (status) => {
@@ -3402,6 +3401,7 @@ test.each([403, 404])("a refresh the server answers with %i takes the event off 
 test.each([
   ["a server error", createApiError("Server error", { status: 500 })],
   ["a login that can't be checked", createSignInCheckError(new Error("Auth0 is busy"))],
+  ["no answer though the phone has a network", createConnectionError(new Error("Network request failed"))],
 ])("a refresh that fails with %s keeps the roll on screen and says so", async (_what, error) => {
   await renderScreen();
   await screen.findByText("Weekend meetup");
@@ -3416,10 +3416,29 @@ test.each([
 test("a refresh offline keeps the roll on screen and says you're offline", async () => {
   await renderScreen();
   await screen.findByText("Weekend meetup");
-  mockFindOne.mockRejectedValue(createConnectionError(new Error("Network request failed")));
+  await act(async () => onlineManager.setOnline(false));
+  try {
+    await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
+    expect(await screen.findByText("You’re offline. Pull to refresh when you’re back.")).toBeOnTheScreen();
+    expect(screen.getByText("Weekend meetup")).toBeOnTheScreen();
+  } finally {
+    await act(async () => onlineManager.setOnline(true));
+  }
+});
+
+test("a refresh nothing answers in time isn't asked again, and the photos stay", async () => {
+  // The app's own client: which failures it asks again about is what this is about.
+  await renderScreen({ client: makeQueryClient(), event: openEvent({ photoCount: 1 }), photos: oneFrame });
+  await screen.findByLabelText(/^Photo 1/);
+  const timedOut = toApiError({ request: {}, code: "ECONNABORTED", message: "timeout of 10000ms exceeded" });
+  for (const read of [mockFindOne, mockListPhotos, mockGetParticipants]) read.mockClear().mockRejectedValue(timedOut);
   await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
-  expect(await screen.findByText("You’re offline. Pull to refresh when you’re back.")).toBeOnTheScreen();
+
+  expect(await screen.findByText("Couldn’t refresh. Pull to try again.")).toBeOnTheScreen();
+  expect(screen.getByLabelText(/^Photo 1/)).toBeOnTheScreen();
   expect(screen.getByText("Weekend meetup")).toBeOnTheScreen();
+  expect(mockFindOne).toHaveBeenCalledTimes(1);
+  expect(mockListPhotos).toHaveBeenCalledTimes(1);
 });
 
 test("the refresh spinner shows for a pull, not for a reload nobody asked for", async () => {

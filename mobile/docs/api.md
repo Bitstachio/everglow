@@ -23,9 +23,9 @@ Prefer wrapping generated helpers in feature `api/` hooks rather than calling th
 ## React Query (`lib/query/`, `providers/query-provider.tsx`)
 
 - `QueryProvider` wraps the app in `app/_layout.tsx`, above `AuthProvider`, which clears the cache on sign-out and when a 401 ends the session
-- Default query options: 60s stale time, 2 retries, refetch on focus
+- Default query options: 60s stale time, 2 retries (none after a timeout, see [Reads that are tried again](./exception-handling.md#reads-that-are-tried-again)), refetch on focus
 - Feature mutations should update or invalidate keys from the feature's `keys.ts`
-- `onlineManager` follows NetInfo. Offline, queries pause instead of failing, so a screen that must say it is offline reads `useIsOnline()` (`hooks/use-is-online.ts`) as well as connection errors
+- `onlineManager` follows NetInfo. Offline, queries pause instead of failing, so a screen that must say it is offline reads `useIsOnline()` (`hooks/use-is-online.ts`). A connection error with a network isn't "offline": Everglow can't be reached
 - Offline, mutations fail at once with a connection error (`networkMode: "always"`), so the screen can say so. They are not sent later
 
 ### Saved for the next launch

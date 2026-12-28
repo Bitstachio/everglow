@@ -4,7 +4,7 @@ import { useGalleryQuery, type GalleryPage, type SignedPhoto } from "../api/gall
 import { useDeletingPhotos } from "../api/photo-deletes";
 import { uploadingPhotos, summarizeQueue } from "../lib/upload-queue-view";
 import { useAuth } from "@/context/auth-context";
-import { getErrorMessage, isApiError, isOfflineError } from "@/lib/api/errors";
+import { getErrorMessage, isApiError } from "@/lib/api/errors";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { NOTICE_MS, useNotice } from "@/hooks/use-notice";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
@@ -13,6 +13,7 @@ import { useWhenInFront } from "@/hooks/use-when-in-front";
 import { openLegalPage } from "@/lib/website";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { onlineManager } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useLeaveEventMutation } from "../api/mutations";
 import { useDeleteEvent } from "./use-delete-event";
@@ -261,6 +262,11 @@ export const useEventDetailScreen = () => {
 
   const { refreshing, onRefresh } = usePullRefresh(async () => {
     setNow(new Date());
+    // React Query would hold the reads until the network is back, without a word.
+    if (!onlineManager.isOnline()) {
+      showNotice(t("refresh.offline"));
+      return;
+    }
     const [refreshed] = await Promise.all([
       eventQuery.refetch(),
       participantsQuery.refetch(),
@@ -269,9 +275,7 @@ export const useEventDetailScreen = () => {
     ]);
     askAgainForBlankImages();
     // The roll stays on screen; say the refresh failed instead of leaving.
-    if (refreshed.isError) {
-      showNotice(isOfflineError(refreshed.error) ? t("refresh.offline") : t("refresh.failed"));
-    }
+    if (refreshed.isError) showNotice(t("refresh.failed"));
   });
 
   const loadMore = async () => {

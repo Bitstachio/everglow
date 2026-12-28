@@ -168,7 +168,7 @@ test("says when the invite couldn't load, and tries again", async () => {
   expect(await screen.findByLabelText("Participant invite for Nadia turns 30")).toBeOnTheScreen();
 });
 
-test("offline, the invite says you're offline, and Back closes it", async () => {
+test("an invite that can't reach Everglow says so, and Back closes it", async () => {
   mockFindOne.mockRejectedValueOnce(createConnectionError(new Error("Network request failed")));
   mockGetParticipants.mockResolvedValue({ data: { data: [buildParticipant()] } });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
@@ -178,7 +178,7 @@ test("offline, the invite says you're offline, and Back closes it", async () => 
     </QueryClientProvider>,
   );
 
-  expect(await screen.findByRole("header", { name: "You’re offline" })).toBeOnTheScreen();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Can’t reach Everglow. Try again in a moment.");
   await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
   expect(mockBack).toHaveBeenCalledTimes(1);
 });

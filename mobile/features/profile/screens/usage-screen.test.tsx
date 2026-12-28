@@ -59,7 +59,7 @@ test("limits that fail to load say so in place, with Try again", async () => {
 });
 
 test("offline, the limits say so", async () => {
-  mockScreen.loadFailure = { offline: true, message: "Network error. Please check your connection." };
+  mockScreen.loadFailure = { offline: true, message: "You’re offline." };
   await renderScreen();
   expect(screen.getByText("No connection")).toBeOnTheScreen();
   expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");

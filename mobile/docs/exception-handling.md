@@ -50,7 +50,7 @@ On every failed response:
    A login that can't be renewed never gets this far unless Auth0 refused it: the
    request interceptor fails the request first, with `createConnectionError`
    offline or `createSignInCheckError` online. Both are `isConnectionError`
-   (nothing was refused, try again); use `isOfflineError` to pick the words. See
+   (nothing was refused, try again); use `isUnreachableError` to pick the words. See
    [Opening the app](../../docs/authentication.md#12-opening-the-app).
 3. Reject with **`toApiError(error)`** so callers always see an `ApiError`
    (or a safe wrapper), never a raw Axios error.
@@ -70,7 +70,7 @@ Source: [`lib/api/errors.ts`](../lib/api/errors.ts),
 | ------------------------------------ | -------------------------------------------------------------------------------------------------------- |
 | HTTP response with `data.code` (4xx) | `messageForApiErrorCode(code)` via i18n `errors:<code>`, or a generic safe string if the code is unknown |
 | HTTP 5xx                             | Generic safe string from i18n (`common:error.generic`) — never the server body                           |
-| Request made, no response            | `common:error.network`                                                                                   |
+| No response, or a 502, 503 or 504    | `common:error.unreachable` when the phone has a network, `common:error.offline` when it has none         |
 | Already an `ApiError`                | Unchanged                                                                                                |
 | Other `Error` / unknown              | Wrapped; UI should prefer `getErrorMessage`’s fallback                                                   |
 
