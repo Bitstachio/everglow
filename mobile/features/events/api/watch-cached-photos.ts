@@ -29,9 +29,17 @@ const PHOTOS_ID = idOf(eventsKeys.photos(""));
 /** An event ended early keeps its photos until it closes, and one under review keeps them too. */
 const keepsPhotos = (event: EventResponseDto) => event.galleryState === "OPEN" && event.status !== "SUSPENDED";
 
-const eventAnswered = (event: EventResponseDto, readFrom: number) => {
-  if (keepsPhotos(event)) eventOpen(event.id, event.galleryClosesAt, readFrom);
-  else eventGone(event.id);
+/** Its photo list goes too: a page that opened with it would download the pictures again. */
+const photosOver = (queryClient: QueryClient, eventId: string) => {
+  eventGone(eventId);
+  queryClient.removeQueries({ queryKey: eventsKeys.photos(eventId), type: "inactive" });
+};
+
+const eventAnswered = (queryClient: QueryClient, event: EventResponseDto, readFrom: number) => {
+  if (keepsPhotos(event)) return eventOpen(event.id, event.galleryClosesAt, readFrom);
+  photosOver(queryClient, event.id);
+  // The event's page may still know it as open, from before.
+  queryClient.setQueryData<EventResponseDto>(eventsKeys.detail(event.id), (known) => known && event);
 };
 
 const closesAtOf = (queryClient: QueryClient, eventId: string) =>
@@ -77,18 +85,21 @@ const watchAnswers = (queryClient: QueryClient) => {
     const eventId = (query.queryKey[0] as ApiKey)?.path?.eventId;
 
     if (action.type === "fetch") readsFrom.set(query, nextStep());
-    if (action.type === "error" && eventId && NO_ACCESS_CODES.has(getErrorCode(action.error) ?? "")) eventGone(eventId);
+    if (action.type === "error" && eventId && NO_ACCESS_CODES.has(getErrorCode(action.error) ?? ""))
+      photosOver(queryClient, eventId);
     if (action.type !== "success" || action.manual || !query.state.data) return;
     const readFrom = readsFrom.get(query) ?? 0;
 
     if (id === PHOTOS_ID) {
       if (eventId) photosAnswered(queryClient, eventId, query, readFrom);
     } else if (id === DETAIL_ID) {
-      eventAnswered(query.state.data as EventResponseDto, readFrom);
+      eventAnswered(queryClient, query.state.data as EventResponseDto, readFrom);
     } else {
       const events = query.state.data as EventResponseDto[];
-      events.forEach((event) => eventAnswered(event, readFrom));
-      eventsMissingFrom(new Set(events.map((event) => event.id)), readFrom).forEach((missing) => eventGone(missing));
+      events.forEach((event) => eventAnswered(queryClient, event, readFrom));
+      eventsMissingFrom(new Set(events.map((event) => event.id)), readFrom).forEach((missing) =>
+        photosOver(queryClient, missing),
+      );
     }
   });
 };

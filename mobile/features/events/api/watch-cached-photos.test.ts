@@ -171,6 +171,18 @@ test("the event's own page can be the first to learn that it closed", async () =
   expectOnlyLakeGone();
 });
 
+test("the page of an event that closed doesn't open with its photos again", async () => {
+  await answer(eventsKeys.detail("lake"), open("lake"));
+  await answer(eventsKeys.detail("party"), open("party"));
+
+  await events(open("lake", { galleryState: "CLOSED" }), open("party"));
+
+  expect(client.getQueryData(eventsKeys.photos("lake"))).toBeUndefined();
+  expect(client.getQueryData(eventsKeys.detail("lake"))).toMatchObject({ galleryState: "CLOSED" });
+  expect(client.getQueryData(eventsKeys.photos("party"))).toHaveLength(3);
+  expect(client.getQueryData(eventsKeys.detail("party"))).toMatchObject({ galleryState: "OPEN" });
+});
+
 test("a suspended event's pictures go: the app hides them", async () => {
   await events(open("lake", { status: "SUSPENDED" }), open("party"));
   await settle();
