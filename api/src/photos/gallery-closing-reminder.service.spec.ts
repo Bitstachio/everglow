@@ -129,12 +129,14 @@ describe("GalleryClosingReminderService", () => {
       NotificationType.GALLERY_CLOSING,
       ["u1", "u2"],
       { eventId: "e-1d", window: "1d", until: tonight },
+      { againIfNeverSent: true },
     );
     expect(notifications.notify).toHaveBeenCalledWith(
       expect.anything(),
       NotificationType.GALLERY_CLOSING,
       ["u1", "u2"],
       { eventId: "e-7d", window: "7d", until: tonight },
+      { againIfNeverSent: true },
     );
     expect(notifications.kick).toHaveBeenCalledTimes(1);
   });
@@ -200,6 +202,7 @@ describe("GalleryClosingReminderService", () => {
       NotificationType.GALLERY_CLOSING,
       ["u1", "u2"],
       { eventId: "e-tomorrow", window: "1d", until: tonight },
+      { againIfNeverSent: true },
     );
     expect(notifications.notify).toHaveBeenCalledTimes(1);
   });
@@ -236,6 +239,7 @@ describe("GalleryClosingReminderService", () => {
       NotificationType.GALLERY_CLOSING,
       ["u1", "u2"],
       { eventId: "e-1d", window: "1d", until: tonight },
+      { againIfNeverSent: true },
     );
     expect(notifications.kick).toHaveBeenCalledTimes(1);
     expect(logger.error).toHaveBeenCalledWith(
