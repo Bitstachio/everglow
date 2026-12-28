@@ -211,6 +211,10 @@ const holdAndSelect = async (user: ReturnType<typeof userEvent.setup>, photo: Re
   await waitFor(() => expect(screen.queryByTestId("hold-preview")).not.toBeOnTheScreen());
 };
 
+/** The API's answer to someone who isn't in the event (403), or about one that's gone (404). */
+const refusalOf = (status: number) =>
+  createApiError("Refused", { status, code: status === 403 ? "FORBIDDEN" : "NOT_FOUND" });
+
 const clients: QueryClient[] = [];
 
 type DetailSeed = {
@@ -1379,7 +1383,7 @@ describe("closed (07.9)", () => {
     await user.press(await screen.findByTestId("delete-event-confirm"));
 
     // The event is asked for again on the way back, and is already gone.
-    mockFindOne.mockRejectedValue(createApiError("Event not found", { status: 404 }));
+    mockFindOne.mockRejectedValue(createApiError("Event not found", { status: 404, code: "NOT_FOUND" }));
     await act(() => client.refetchQueries({ queryKey: eventsKeys.detail("event-1") }));
     expect(screen.getByRole("header", { name: "Lake weekend", includeHiddenElements: true })).toBeOnTheScreen();
 
@@ -3260,7 +3264,7 @@ describe("opening an event Home already lists", () => {
   });
 
   test.each([403, 404])("doesn't keep showing it once the server answers %i", async (status) => {
-    const refused = createApiError("Event not found", { status });
+    const refused = refusalOf(status);
     mockFindOne.mockRejectedValue(refused);
     mockListPhotos.mockRejectedValue(refused);
     mockGetParticipants.mockRejectedValue(refused);
@@ -3314,7 +3318,7 @@ test("photos that can't reach Everglow say you're offline in the gallery's place
 });
 
 test.each([403, 404])("an event that answers %i says so after one request", async (status) => {
-  const refused = createApiError("Event not found", { status });
+  const refused = refusalOf(status);
   mockFindOne.mockRejectedValue(refused);
   mockListPhotos.mockRejectedValue(refused);
   mockGetParticipants.mockRejectedValue(refused);
@@ -3339,7 +3343,7 @@ test.each([403, 404])("an event that answers %i says so after one request", asyn
 test.each([403, 404])("a refresh the server answers with %i takes the event off the page", async (status) => {
   await renderScreen();
   await screen.findByText("Weekend meetup");
-  const refused = createApiError("Event not found", { status });
+  const refused = refusalOf(status);
   mockFindOne.mockRejectedValue(refused);
   mockListPhotos.mockRejectedValue(refused);
   mockGetParticipants.mockRejectedValue(refused);
@@ -3435,9 +3439,56 @@ describe("a reload behind the photos, with nobody asking for it", () => {
     const client = await renderScreen({ photos: two });
     await userEvent.setup().press(await screen.findByLabelText("Photo 2, by You"));
 
-    await reloadFailing(client, createApiError("Refused", { status }), refused);
+    await reloadFailing(client, refusalOf(status), refused);
     await waitFor(() => expect(screen.queryByTestId("photo-viewer-dialog")).not.toBeOnTheScreen());
     expect(screen.queryByLabelText("Photo 2, by You")).not.toBeOnTheScreen();
+  });
+
+  const noAnswer = createConnectionError(new Error("Network request failed"));
+  const serverError = createApiError("Server error", { status: 500 });
+  const both = [mockFindOne, mockListPhotos];
+  const refusals: [string, unknown, number, typeof both][] = [
+    ["the event, then no answer", noAnswer, 403, [mockFindOne]],
+    ["the event, then a server error", serverError, 404, [mockFindOne]],
+    ["the event and its photos, then no answer", noAnswer, 403, both],
+    ["its photos, then no answer", noAnswer, 404, [mockListPhotos]],
+    ["its photos, then a server error", serverError, 403, [mockListPhotos]],
+  ];
+  test.each(refusals)(
+    "a refusal of %s: the photos stay away until the server answers with them",
+    async (_what, next, status, what) => {
+      const client = await renderScreen({ photos: two });
+      await screen.findByLabelText("Photo 2, by You");
+
+      await reloadFailing(client, refusalOf(status), what);
+      expect(screen.queryByLabelText(/^Photo \d/)).not.toBeOnTheScreen();
+      await reloadFailing(client, next, what);
+      expect(screen.queryByLabelText(/^Photo \d/)).not.toBeOnTheScreen();
+      // It says what is wrong, with a way to ask again.
+      expect(screen.getByRole("button", { name: "Try again" })).toBeOnTheScreen();
+
+      mockDetailResponses({ photos: two });
+      await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
+      expect(await screen.findByLabelText("Photo 2, by You")).toBeOnTheScreen();
+    },
+  );
+
+  test("a refused event stays away when its page is opened again without an answer, and is off Home's list", async () => {
+    const client = await renderScreen({ photos: two });
+    await screen.findByLabelText("Photo 2, by You");
+    await reloadFailing(client, createApiError("Refused", { status: 403, code: "FORBIDDEN" }), [mockFindOne]);
+    expect(client.getQueryData(eventsKeys.list("user-1"))).toEqual([]);
+
+    await screen.unmount();
+    mockFindOne.mockRejectedValue(noAnswer);
+    await render(
+      <QueryClientProvider client={client}>
+        <EventDetailScreen />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeOnTheScreen();
+    expect(screen.queryByText("Weekend meetup")).not.toBeOnTheScreen();
+    expect(screen.queryByLabelText(/^Photo \d/)).not.toBeOnTheScreen();
   });
 });
 
@@ -4166,7 +4217,7 @@ describe("holding a photo", () => {
 
     test("removed from the event: the preview goes", async () => {
       const { client } = await holdFirst();
-      const refusal = createApiError("Forbidden", { status: 403 });
+      const refusal = createApiError("Forbidden", { status: 403, code: "FORBIDDEN" });
       mockFindOne.mockRejectedValue(refusal);
       mockListPhotos.mockRejectedValue(refusal);
       mockGetParticipants.mockRejectedValue(refusal);
