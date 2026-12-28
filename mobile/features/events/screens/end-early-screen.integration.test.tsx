@@ -67,19 +67,40 @@ afterEach(() => {
   clients.splice(0).forEach((client) => client.clear());
 });
 
-test("says what goes now and what stays", async () => {
-  await renderScreen();
+describe("what it says", () => {
+  // Fri, 3 Jul in the afternoon at the event.
+  beforeEach(() => jest.useFakeTimers({ now: new Date("2026-07-03T15:00:00.000Z"), advanceTimers: true }));
+  afterEach(() => jest.useRealTimers());
+  const stays = (day: string) => `The photos stay until ${day} so everyone can save them, then they’re removed.`;
 
-  expect(await screen.findByText("Organizers only")).toBeOnTheScreen();
-  expect(screen.getByRole("header", { name: "End event now?" })).toBeOnTheScreen();
-  expect(
-    screen.getByText(
-      "Ending closes the gallery now. Nobody can add photos or join. All 148 photos are removed. The event and its 24 people stay.",
-    ),
-  ).toBeOnTheScreen();
-  expect(screen.getByText("Can’t be undone. To keep photos, save them on the event’s page first.")).toBeOnTheScreen();
-  expect(screen.getByRole("button", { name: "End and remove 148 photos" })).toBeOnTheScreen();
-  expect(screen.getByRole("button", { name: "Keep open" })).toBeOnTheScreen();
+  test("nobody can add or join from now, the photos stay until tomorrow, and the others are told", async () => {
+    await renderScreen({ event: openEvent({ galleryClosesAt: "2026-07-14T23:59:59.999Z" }) });
+
+    expect(await screen.findByText("Organizers only")).toBeOnTheScreen();
+    expect(screen.getByRole("header", { name: "End event now?" })).toBeOnTheScreen();
+    expect(
+      screen.getByText(
+        `Nobody can add photos or join from now. ${stays("Sat, 4 Jul")} We tell everyone who allows notifications. The event and its 24 people stay.`,
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.getByText("Can’t be undone.")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "End now" })).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Keep open" })).toBeOnTheScreen();
+  });
+
+  test("on the event's own last day, the photos stay only that day", async () => {
+    await renderScreen({ event: openEvent({ galleryClosesAt: "2026-07-03T23:59:59.999Z" }) });
+    expect(await screen.findByText(new RegExp(stays("Fri, 3 Jul")))).toBeOnTheScreen();
+  });
+
+  test.each<[string, Parameters<typeof openEvent>[0]]>([
+    ["when nobody else is in it", { usage: { members: 1, storageBytes: "0" } }],
+    ["while Everglow reviews it", { status: "UNDER_REVIEW" }],
+  ])("promises no message %s", async (_, overrides) => {
+    await renderScreen({ event: openEvent({ galleryClosesAt: "2026-07-14T23:59:59.999Z", ...overrides }) });
+    expect(await screen.findByText(new RegExp(stays("Sat, 4 Jul")))).toBeOnTheScreen();
+    expect(screen.queryByText(/We tell everyone/)).toBeNull();
+  });
 });
 
 test("while it loads it can be closed, with the X it has afterwards", async () => {
@@ -102,7 +123,7 @@ test("cuts through the deactivate call, refreshes the roll and goes back to it",
   const client = await renderScreen();
   mockDeactivate.mockResolvedValue({ data: { data: openEvent({ galleryState: "CLOSED" }) } });
   const invalidate = jest.spyOn(client, "invalidateQueries");
-  await userEvent.setup().press(await screen.findByRole("button", { name: "End and remove 148 photos" }));
+  await userEvent.setup().press(await screen.findByRole("button", { name: "End now" }));
 
   await waitFor(() => expect(mockBack).toHaveBeenCalled());
   expect(mockDeactivate).toHaveBeenCalledWith({ path: { eventId: "event-1" }, throwOnError: true });
@@ -119,7 +140,7 @@ test("while the cut is on its way it can't be dismissed", async () => {
   const pending = deferred<unknown>();
   mockDeactivate.mockReturnValue(pending.promise);
   const user = userEvent.setup();
-  await user.press(await screen.findByRole("button", { name: "End and remove 148 photos" }));
+  await user.press(await screen.findByRole("button", { name: "End now" }));
 
   await waitFor(() => expect(screen.getByRole("button", { name: "Keep open" })).toBeDisabled());
   expect(screen.getByRole("button", { name: "Close" })).toBeDisabled();
@@ -131,7 +152,7 @@ test("while the cut is on its way it can't be dismissed", async () => {
 test("a refused cut says why and stays", async () => {
   await renderScreen();
   mockDeactivate.mockRejectedValue(createApiError("Only organizers can do that.", { status: 403 }));
-  await userEvent.setup().press(await screen.findByRole("button", { name: "End and remove 148 photos" }));
+  await userEvent.setup().press(await screen.findByRole("button", { name: "End now" }));
 
   expect(await screen.findByText("Only organizers can do that.")).toBeOnTheScreen();
   expect(mockBack).not.toHaveBeenCalled();
@@ -152,7 +173,7 @@ test("an upcoming roll has no photos to remove or save", async () => {
       "Ending closes the gallery now. Nobody can add photos or join. The event and its 24 people stay.",
     ),
   ).toBeOnTheScreen();
-  expect(screen.queryByText(/photos are removed/)).toBeNull();
+  expect(screen.queryByText(/photos stay until|We tell everyone/)).toBeNull();
   expect(screen.getByText("Can’t be undone.")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "End now" })).toBeOnTheScreen();
 });
@@ -177,12 +198,15 @@ test("sends anyone but an organizer back", async () => {
 test("opens on the event alone, without loading its people", async () => {
   mockGetParticipants.mockReturnValue(new Promise(() => {}));
   await renderScreen();
-  expect(await screen.findByRole("button", { name: /148/ })).toBeOnTheScreen();
+  expect(await screen.findByRole("button", { name: "End now" })).toBeOnTheScreen();
   expect(mockGetParticipants).not.toHaveBeenCalled();
 });
 
-test("a roll that has already closed goes back", async () => {
-  await renderScreen({ event: openEvent({ galleryState: "CLOSED" }) });
+test.each<[string, Parameters<typeof openEvent>[0]]>([
+  ["closed", { galleryState: "CLOSED" }],
+  ["been ended", { deactivatedAt: "2026-07-03T15:00:00.000Z" }],
+])("a roll that has already %s goes back", async (_, overrides) => {
+  await renderScreen({ event: openEvent(overrides) });
   await waitFor(() => expect(mockBack).toHaveBeenCalled());
 });
 
@@ -222,7 +246,7 @@ test("offline, it says you're offline, and the X leaves", async () => {
 test("two quick taps end the event once", async () => {
   mockDeactivate.mockReturnValue(new Promise(() => {}));
   await renderScreen();
-  await pressTwice(await screen.findByRole("button", { name: "End and remove 148 photos" }));
+  await pressTwice(await screen.findByRole("button", { name: "End now" }));
   await waitFor(() => expect(mockDeactivate).toHaveBeenCalled());
   expect(mockDeactivate).toHaveBeenCalledTimes(1);
 });
@@ -240,7 +264,7 @@ describe("ending that fails", () => {
     const answer = deferred<never>();
     mockDeactivate.mockReturnValue(answer.promise);
     const client = await renderScreen({ event: openEvent({ title: "Lake weekend" }) });
-    await userEvent.setup().press(await screen.findByRole("button", { name: "End and remove 148 photos" }));
+    await userEvent.setup().press(await screen.findByRole("button", { name: "End now" }));
     await waitFor(() => expect(mockDeactivate).toHaveBeenCalledTimes(1));
     return { answer, client };
   };

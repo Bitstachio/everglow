@@ -3,17 +3,19 @@ import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useTellIfLeft } from "@/hooks/use-tell-if-left";
 import { useWhenInFront } from "@/hooks/use-when-in-front";
 import { getErrorMessage, isConnectionError } from "@/lib/api/errors";
+import { formatDate } from "@/lib/format-date";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDeactivateEventMutation } from "../api/mutations";
 import { useCantOpenEvent, useEventQuery } from "../api/queries";
-import { memberRole } from "../lib/event-page";
+import { lastDayIfEnded, memberRole } from "../lib/event-page";
+import { hasEnded } from "../lib/invite-status";
 
 /**
- * End early: what goes now and what stays, before an organizer closes it for
- * everyone. Ends in the same deactivate call and refreshes the event; the
- * event then shows it closed just now.
+ * End early: what stops now and until when the photos stay, before an organizer
+ * ends it for everyone. Ends in the same deactivate call and refreshes the
+ * event, which then says that it ended, or closed just now without photos.
  */
 export const useEndEarlyScreen = () => {
   const { t } = useTranslation(["event", "common"]);
@@ -28,21 +30,22 @@ export const useEndEarlyScreen = () => {
   const tellIfLeft = useTellIfLeft();
   const cantOpenEvent = useCantOpenEvent();
   const [error, setError] = useState<string | null>(null);
+  const [now] = useState(() => new Date());
 
   const event = eventQuery.data ?? null;
   const isLoading = eventQuery.isLoading;
   const isOrganizer = event ? memberRole(event) === "organizer" : false;
   // A suspended event's photos are hidden from everyone and kept while it is suspended, so ending it
-  // removes none yet. Only an open event has any.
+  // removes none yet. Only an open event has any, and it keeps them for a last day.
   const hidden = event?.status === "SUSPENDED";
   const hasPhotos = event !== null && !hidden && event.galleryState === "OPEN";
   const photoCount = hasPhotos ? (event?.photoCount ?? 0) : 0;
   const members = event?.usage.members ?? 0;
 
-  // Only an organizer can end early, and only an event that hasn't closed. The
-  // event closes once the cut lands, so don't send the organizer back while it does.
+  // Only an organizer can end early, and only an event that hasn't ended or closed. It
+  // has once the cut lands, so don't send the organizer back while it does.
   const cutting = deactivate.isPending || deactivate.isSuccess;
-  const cannotCut = event !== null && !cutting && (!isOrganizer || event.galleryState === "CLOSED");
+  const cannotCut = event !== null && !cutting && (!isOrganizer || event.galleryState === "CLOSED" || hasEnded(event));
   useEffect(() => {
     if (!isLoading && cannotCut) router.back();
   }, [isLoading, cannotCut, router]);
@@ -50,11 +53,17 @@ export const useEndEarlyScreen = () => {
   // A failed load stays here with Try again; once the cut lands the event closes, so ignore a refetch then.
   const loadFailure = useLoadFailure(eventQuery, event !== null || cutting);
 
-  const photosLine =
-    photoCount > 0 ? t("cut.bodyPhotos", { count: photoCount }) : hidden ? t("cut.bodyPhotosHidden") : null;
-  const body = [t("cut.bodyLead"), photosLine, t("cut.bodyStays", { count: members })].filter(Boolean).join(" ");
-  const footnote = photoCount > 0 ? t("cut.undoneSave") : t("cut.undone");
-  const confirmLabel = photoCount > 0 ? t("cut.confirm", { count: photoCount }) : t("cut.confirmNone");
+  const stays = t("cut.bodyStays", { count: members });
+  const photosLine = photoCount > 0 && event && t("cut.bodyPhotos", { day: formatDate(lastDayIfEnded(event, now)) });
+  // Everglow is looking at one on hold, so nobody gets a message about it.
+  const toldLine = photosLine && members > 1 && event?.status === "ACTIVE" && t("cut.bodyTold");
+  const body = (
+    photosLine
+      ? [t("cut.bodyLeadPhotos"), photosLine, toldLine, stays]
+      : [t("cut.bodyLead"), hidden && t("cut.bodyPhotosHidden"), stays]
+  )
+    .filter(Boolean)
+    .join(" ");
 
   /** For someone who swiped back while it ran. Without an answer, it may have ended. */
   const awayMessage = (failure: unknown) => {
@@ -70,7 +79,7 @@ export const useEndEarlyScreen = () => {
     setError(null);
     try {
       const ended = await tellIfLeft(deactivate.mutateAsync(eventId), awayMessage);
-      // Back to the event, which shows it closed just now.
+      // Back to the event, which shows that it ended.
       if (ended) whenInFront(() => router.back());
     } catch (failure) {
       finish();
@@ -87,8 +96,8 @@ export const useEndEarlyScreen = () => {
     edge: t("cut.edge"),
     title: t("cut.title"),
     body,
-    footnote,
-    confirmLabel,
+    footnote: t("cut.undone"),
+    confirmLabel: t("cut.confirm"),
     cancelLabel: t("cut.cancel"),
     closeLabel: t("common:actions.close"),
     error,
