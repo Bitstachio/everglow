@@ -223,6 +223,36 @@ resource "auth0_connection" "database" {
     brute_force_protection = true
     disable_signup         = false
     requires_username      = false
+
+    # Auth0 makes the account only after the right code. The same setting turns the
+    # "Forgot password" link into a code.
+    dynamic "attributes" {
+      for_each = var.signup_email_code ? [1] : []
+
+      content {
+        email {
+          profile_required    = true
+          verification_method = "otp"
+
+          identifier {
+            active = true
+          }
+
+          signup {
+            status = "required"
+
+            verification {
+              active = true
+            }
+          }
+        }
+      }
+    }
+  }
+
+  lifecycle {
+    # Auth0 deletes a connection's users with it: every account with a password.
+    prevent_destroy = true
   }
 }
 

@@ -21,4 +21,6 @@ module "tenant" {
   resend_api_key     = var.resend_api_key
   email_from_address = var.email_from_address
   email_from_name    = var.email_from_name
+
+  signup_email_code = var.signup_email_code
 }
