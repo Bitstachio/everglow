@@ -8,6 +8,7 @@ import {
   PrismaClient,
 } from "generated/prisma/client";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
+import { DateTime } from "luxon";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
 import { PrismaService } from "src/prisma/prisma.service";
@@ -47,12 +48,20 @@ describe("NotificationSenderService", () => {
   const withUser = (devices: object[] = [phoneA], deletionStartedAt: Date | null = null) =>
     prisma.user.findMany.mockResolvedValue([{ id: userId, deletionStartedAt, devices }] as never);
 
-  /** An event whose gallery opened an hour ago and closes in an hour. */
+  /** A time zone where it is `hour` o'clock now, whenever the tests run. */
+  const zoneAt = (hour: number) => {
+    const west = ((new Date().getUTCHours() - hour + 36) % 24) - 12;
+    return `Etc/GMT${west < 0 ? west : `+${west}`}`;
+  };
+
+  /** An event whose gallery opened an hour ago and closes in an hour, where it is noon. */
   const liveEvent = {
+    timezone: zoneAt(12),
     suspendedAt: null as Date | null,
     galleryOpensAt: new Date(Date.now() - 3_600_000),
     galleryClosesAt: new Date(Date.now() + 3_600_000) as Date | null,
     galleryClosedAt: null as Date | null,
+    deactivatedAt: null as Date | null,
   };
 
   /** One person with one phone, in these events, which are all live unless `event` says otherwise. */
@@ -257,6 +266,46 @@ describe("NotificationSenderService", () => {
 
         expect(expo.send).not.toHaveBeenCalled();
         expect(settledAs()).toMatchObject({ status: NotificationStatus.SKIPPED, lastError: "expired" });
+      });
+    });
+
+    describe("at night where the recipient is", () => {
+      const eventId = "22222222-2222-4222-8222-222222222222";
+      const member = { eventId, accessLevel: AccessLevel.PARTICIPANT };
+      const at3 = { ...liveEvent, timezone: zoneAt(3), galleryClosesAt: new Date(Date.now() + 5 * 86_400_000) };
+
+      it("puts a push about the event's schedule back until 09:00, with all its attempts", async () => {
+        claimOnce(claim({ type: NotificationType.GALLERY_OPENED, data: { eventId }, attempts: 3 }));
+        withMember([member], at3);
+
+        const result = await service.sendPending();
+
+        expect(expo.send).not.toHaveBeenCalled();
+        expect(result).toMatchObject({ claimed: 1, deferred: 1, skipped: 0 });
+        const { nextAttemptAt, ...rest } = settledAs() as { nextAttemptAt: Date };
+        expect(rest).toEqual({ claimedUntil: null, lastError: null, attempts: 0 });
+        const morning = DateTime.fromJSDate(nextAttemptAt, { zone: at3.timezone });
+        expect(morning.toFormat("HH:mm")).toBe("09:00");
+        expect(nextAttemptAt.getTime() - Date.now()).toBeLessThanOrEqual(6 * 3_600_000);
+      });
+
+      it("skips one that says something no longer true in the morning", async () => {
+        const until = new Date(Date.now() + 3_600_000).toISOString();
+        claimOnce(claim({ type: NotificationType.GALLERY_CLOSING, data: { eventId, window: "1d", until } }));
+        withMember([member], at3);
+
+        await service.sendPending();
+
+        expect(expo.send).not.toHaveBeenCalled();
+        expect(settledAs()).toMatchObject({ status: NotificationStatus.SKIPPED, lastError: "expired" });
+      });
+
+      it("sends a notice about the person themselves at once", async () => {
+        claimOnce(claim({ type: NotificationType.MEMBER_REMOVED, data: { eventId, reportId: "r1" } }));
+        withMember([member], at3);
+        expo.send.mockResolvedValue([{ status: "ok", id: "ticket-a" }]);
+
+        expect(await service.sendPending()).toMatchObject({ sent: 1, deferred: 0 });
       });
     });
 
@@ -866,6 +915,19 @@ describe("NotificationSenderService", () => {
       expect(expo.send).not.toHaveBeenCalled();
       expect(settledAs()).toMatchObject({ status: NotificationStatus.SKIPPED, lastError: reason });
       expect(result).toMatchObject({ skipped: 1, sent: 0 });
+    });
+
+    it.each([
+      [NotificationType.GALLERY_OPENED, {}, { skipped: 1, sent: 0 }],
+      [NotificationType.GALLERY_CLOSING, { window: "1d" }, { skipped: 0, sent: 1 }],
+    ])("asks for no photos in an event that was ended: a queued %s", async (type, data, expected) => {
+      const eventId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+      claimOnce(claim({ type, data: { eventId, ...data } }));
+      withMember([{ eventId, accessLevel: AccessLevel.ORGANIZER }], { ...liveEvent, deactivatedAt: new Date() });
+      expo.send.mockResolvedValue([{ status: "ok", id: "ticket-a" }]);
+
+      expect(await service.sendPending()).toMatchObject(expected);
+      if (expected.skipped) expect(settledAs()).toMatchObject({ lastError: "event_ended" });
     });
 
     it.each([

@@ -5,6 +5,7 @@ import {
   gallerySchedule,
   isIanaTimeZone,
   parseCalendarDate,
+  galleryClosesAtOnceEnded,
 } from "./gallery-schedule";
 
 describe("gallery-schedule", () => {
@@ -98,6 +99,23 @@ describe("gallery-schedule", () => {
       expect(() => gallerySchedule("2026-11-14", "Mars/Olympus_Mons", 7, now)).toThrow(
         "Invalid event date or timezone: 2026-11-14 / Mars/Olympus_Mons",
       );
+    });
+  });
+
+  describe("galleryClosesAtOnceEnded", () => {
+    const at = (local: string) => new Date(`${local}-04:00`);
+    const now = at("2026-07-03T23:30:00");
+    const closesAt = (galleryClosesAt: Date | null) =>
+      galleryClosesAtOnceEnded({ timezone: "America/Toronto", galleryClosesAt }, now);
+
+    it("keeps the photos until the end of the next day where the event is", () => {
+      expect(closesAt(at("2026-07-14T23:59:59.999"))).toEqual(at("2026-07-04T23:59:59.999"));
+      expect(closesAt(null)).toEqual(at("2026-07-04T23:59:59.999"));
+    });
+
+    it("never keeps them longer than the gallery's own date", () => {
+      const tonight = at("2026-07-03T23:59:59.999");
+      expect(closesAt(tonight)).toEqual(tonight);
     });
   });
 

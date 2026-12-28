@@ -486,6 +486,7 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
         {} as never,
         {} as never,
         { kick: jest.fn() } as never,
+        { kick: jest.fn() } as never,
         quietLogger() as never,
       );
 
@@ -701,6 +702,7 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       new EventPlanService(b as never),
       {} as never,
       {} as never,
+      { kick: jest.fn() } as never,
       quietLogger() as never,
     );
     let joined: Promise<unknown> = Promise.resolve();

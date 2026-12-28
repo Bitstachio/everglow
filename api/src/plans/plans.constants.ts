@@ -44,3 +44,13 @@ export const galleryStateOf = (
   if (event.galleryOpensAt.getTime() > now.getTime()) return GALLERY_STATES.UPCOMING;
   return GALLERY_STATES.OPEN;
 };
+
+/**
+ * Whether nothing can be added any more, no photo and no person: the gallery
+ * has closed, or an organizer ended the event. The photos of one that was
+ * ended can still be open until its close time (galleryClosesAtOnceEnded).
+ */
+export const isEventOver = (
+  event: { deactivatedAt: Date | null } & Parameters<typeof galleryStateOf>[0],
+  now: Date = new Date(),
+): boolean => event.deactivatedAt !== null || galleryStateOf(event, now) === GALLERY_STATES.CLOSED;

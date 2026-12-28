@@ -43,6 +43,8 @@ describeDb("gallery notices against Postgres", () => {
   const join = async (eventId: string, createdAt: Date): Promise<string> => {
     const userId = await createUser(client, SUB_PREFIX);
     await client.eventAccess.create({ data: { eventId, userId, accessLevel: AccessLevel.PARTICIPANT, createdAt } });
+    // A phone that doesn't say where it is: they are taken to be where the event is.
+    await phoneIn(userId, null, "2025-12-01T12:00:00.000Z");
     return userId;
   };
 

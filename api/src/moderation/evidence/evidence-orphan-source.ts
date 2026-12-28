@@ -12,6 +12,7 @@ import { EVIDENCE_S3_KEY_PREFIX, isEvidenceS3Key } from "./evidence.constants";
 @Injectable()
 export class EvidenceOrphanSource implements OrphanSource, OnModuleInit {
   readonly prefix = EVIDENCE_S3_KEY_PREFIX;
+  readonly kind = "evidence";
   // A copy exists a moment before its row is updated; give it a day.
   readonly minObjectAgeMs = 24 * 60 * 60 * 1000;
 
