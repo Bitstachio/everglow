@@ -758,7 +758,8 @@ model ReportEvidence {
   contentType        String?
   sizeBytes          Int?
   // The quarantined copy under evidence/, made before the original is
-  // deleted. Null while the original still exists, or while the copy failed.
+  // deleted. Null while the original still exists, while the copy failed, or
+  // for good when the original was gone from storage before it was copied.
   evidenceS3Key      String?   @unique
   // Hex SHA-256 of the copy, computed by S3 while copying.
   sha256             String?   @db.Char(64)

@@ -54,7 +54,7 @@ The reason is `sessionExpired`, not `signedOut`, so the person's unfinished uplo
 
 Forgot password is Auth0 Universal Login’s own link. Log In opens that hosted page; the app does not add a second forgot-password form on the home screen.
 
-The hosted link emails a reset URL that opens the same password page as the signed-in ticket. The API is not on this path.
+The hosted link emails a reset URL that opens the same password page as the signed-in ticket. On a tenant with `signup_email_code`, it emails a code to type on Auth0's page instead ([Email code at sign-up](../infra/auth0/README.md#email-code-at-sign-up)). The API is not on this path.
 
 ### 2.3 Do not build an in-app password form
 
@@ -74,7 +74,7 @@ The app cannot do this with Auth0 directly. Auth0's client-facing My Account API
 
 1. The app shows a native form: one email field. Style it with the app's form system ([Forms](../mobile/docs/forms.md), [UI scale](../mobile/docs/ui-scale.md)). This form is native because it collects an address, not a password, and Auth0 will not accept the address from the app.
 2. The app `POST`s the address to the API with the bearer token.
-3. The API confirms the caller is `auth0|…`, then tells Auth0 to set `email`, set `email_verified` to `false`, and set `verify_email` to `true`. Auth0 updates the profile and sends its own verification mail. The API writes nothing locally and does not send mail.
+3. The API confirms the caller is `auth0|…`, then tells Auth0 to set `email`, set `email_verified` to `false`, and set `verify_email` to `true`. Auth0 updates the profile and sends its own verification mail. The API writes nothing locally and does not send mail. On a tenant with `signup_email_code`, check first what Auth0 sends here: its guide doesn't say whether it is a link or a code, and a code would need a place to type it.
 4. The app refreshes the Auth0 profile and shows `user.email` from that profile.
 
 Social identities, including Sign in with Apple, are rejected. Hide My Email and any other provider address stay in Auth0. The app displays them and does not copy them into profile data.
