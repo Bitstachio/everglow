@@ -2,6 +2,10 @@
 name: "Phone test: Android"
 
 on:
+  # Nightly on main, two hours after the iPhone test (08:00 UTC, up to 90 minutes),
+  # because both sign in as the same user. If they still meet, the later one waits.
+  schedule:
+    - cron: "0 10 * * *"
   workflow_dispatch:
   # Pull requests only run the smoke while they carry the `android-smoke` label
   # (see the job's `if`). This is `pull_request`, never `pull_request_target`:
@@ -263,10 +267,14 @@ jobs:
     steps:
       - name: Open or close the issue
         run: |
+          # By label, not by title: only people with access can set one.
           issue="$(gh issue list --label android-smoke --state open --limit 1 --json number --jq '.[0].number // empty')"
           if [ "$RESULT" = "success" ]; then
             [ -z "$issue" ] || gh issue close "$issue" --comment "The nightly run passed again: $RUN_URL"
-          elif [ "$RESULT" != "skipped" ] && [ -z "$issue" ]; then
+          # A run over its time limit counts as cancelled, not failed.
+          elif [ "$RESULT" != "skipped" ] && [ -n "$issue" ]; then
+            gh issue comment "$issue" --body "The nightly run failed again: $RUN_URL"
+          elif [ "$RESULT" != "skipped" ]; then
             gh issue create --label android-smoke --title "Android phone test fails at night" \
               --body "The nightly test of the Android app failed: $RUN_URL. The guide is mobile/docs/android-smoke.md. This issue closes by itself when a nightly run passes."
           fi
