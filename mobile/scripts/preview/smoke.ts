@@ -217,6 +217,9 @@ const smokeApi = (hasProfile: boolean) => {
         return { data: null };
     }
     if (method === "DELETE" && kind === "photos") {
+      const of = data.photos.find((photo) => photo.id === id)?.eventId;
+      const its = data.events.find((item) => item.id === of);
+      if (its) its.photoCount -= 1;
       data.photos = data.photos.filter((photo) => photo.id !== id);
       return { data: null };
     }
