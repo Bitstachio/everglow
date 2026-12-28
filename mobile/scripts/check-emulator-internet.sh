@@ -20,9 +20,10 @@ wait_for() {
   return 1
 }
 
-# The host is the one Android itself asks whether there is internet.
-online() { adb shell "nc -w 5 connectivitycheck.gstatic.com 443 < /dev/null" > /dev/null 2>&1; }
-stopped() { ! adb get-state > /dev/null 2>&1; }
+# The host is the one Android itself asks whether there is internet. -w limits
+# the connecting, -q how long the other side may keep the connection open.
+online() { adb shell "nc -w 5 -q 5 connectivitycheck.gstatic.com 443 < /dev/null" > /dev/null 2>&1; }
+stopped() { ! pgrep -f -- "-port $EMULATOR_PORT -avd test" > /dev/null; }
 booted() { [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; }
 has_internet() { wait_for 12 online; }
 
@@ -32,7 +33,8 @@ boot_again() {
   # The options are separate words.
   # shellcheck disable=SC2086
   nohup "$ANDROID_HOME/emulator/emulator" -port "$EMULATOR_PORT" -avd test $EMULATOR_OPTIONS > /dev/null 2>&1 &
-  wait_for 60 booted
+  # Android-emulator-runner presses this key too: it unlocks the screen.
+  wait_for 60 booted && adb shell input keyevent 82
 }
 
 if has_internet; then
