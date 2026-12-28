@@ -1,5 +1,5 @@
 appId: ${APP_ID}
-name: Account settings opens Usage, Blocked people and Delete account
+name: Account pages
 tags:
   - smoke
   - account

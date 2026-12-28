@@ -1,5 +1,5 @@
 appId: ${APP_ID}
-name: Events avatar opens the lab card and Back returns home
+name: Profile
 tags:
   - smoke
   - profile

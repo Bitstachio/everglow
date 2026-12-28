@@ -1,0 +1,20 @@
+# On an event's page: picks .maestro/fixtures/smoke-photo.jpg in the phone's photo picker.
+# The caller waits for the photo. Not discovered as a standalone test.
+appId: ${APP_ID}
+---
+- tapOn:
+    id: "event-add-photos"
+
+# The system photo picker labels each photo with its date: "Photo, January 01, 2001, …"
+# on iOS, "Photo taken on Jan 1, 2001, …" on Android. The fixture is the only one from
+# that day; the simulator's sample photos are later. On a fresh simulator the picker
+# shows "Loading..." for a while before the photos.
+- extendedWaitUntil:
+    visible:
+      text: "Photo(,| taken on) Jan(uary)? 0?1, 2001.*"
+    timeout: 120000
+- tapOn:
+    text: "Photo(,| taken on) Jan(uary)? 0?1, 2001.*"
+# Done, or Add on older iOS. Android counts: "Add (1)".
+- tapOn:
+    text: "(Add|Done)( \\(1\\))?"

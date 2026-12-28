@@ -1,0 +1,35 @@
+# From Home: starts an event for today, named Smoke-<timestamp> (output.rollName), and
+# lands on its page. Not discovered as a standalone test.
+appId: ${APP_ID}
+---
+- evalScript: ${output.rollName = 'Smoke-' + Date.now()}
+
+- tapOn:
+    id: "home-new-event"
+# The account's plan runs a limited number of events at a time. When every one
+# is in use, New event says so instead of showing the label.
+- extendedWaitUntil:
+    visible:
+      id: "new-event-name|new-event-full-back"
+    timeout: 30000
+- assertNotVisible:
+    id: "new-event-full-back"
+- tapOn:
+    id: "new-event-name"
+- inputText: ${output.rollName}
+
+# A new event is for today, so it opens at once and photos can be added.
+- tapOn:
+    id: "new-event-load"
+
+# A new event opens on its envelope; closing it shows the event.
+- extendedWaitUntil:
+    visible:
+      id: "invite-close"
+    timeout: 30000
+- tapOn:
+    id: "invite-close"
+- extendedWaitUntil:
+    visible:
+      id: "event-add-photos"
+    timeout: 30000
