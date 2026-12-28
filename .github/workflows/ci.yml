@@ -326,6 +326,8 @@ jobs:
         working-directory: infra
       - run: terraform fmt -check && terraform init -backend=false && terraform validate
         working-directory: infra/auth0
+      - run: terraform fmt -check -recursive && terraform init -backend=false && terraform validate && terraform test
+        working-directory: infra/new-relic
 
   landing:
     name: "Website: code and tests"
