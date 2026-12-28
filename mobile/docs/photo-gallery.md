@@ -308,3 +308,42 @@ On iOS, ordinary viewer dismissal keeps the selected photo, attribution and
 filmstrip intact until the native fade finishes. Revoked access still clears
 the viewer immediately. Changing photos or closing the viewer clears its menu
 and any deferred menu action, so the next photo starts with fresh controls.
+
+### When an event's photos are gone
+
+When an event closes, its pictures leave the phone too, a few seconds after the
+app learns it: thumbnails, screen-sized copies and originals. The same goes for
+a suspended event, and for one the API refuses with a 403 or 404. An event that
+ended early keeps its photos until its closing time, and one under review keeps
+them. Covers, profile pictures and other events' pictures stay.
+
+- **How it knows.** `expo-image` can't say which event a picture belongs to, so
+  `api/watch-cached-photos.ts` keeps a record in the app's cache folder: per
+  event, the closing time and the photo ids. It fills from the answers the app
+  gets anyway, and the last answer wins. It goes with the pictures at sign-out
+  and when the app starts with nobody signed in (`clearImageCaches`).
+- **Without an answer**, the phone's clock says when an event is past its closing
+  time: a few seconds after the app starts, and when someone comes back to it.
+  It is the rule of the event's page (`clockSays`): a phone's clock may be ahead,
+  so an answer from after that time that the event is still open counts for five
+  minutes. Such an answer also stops a deletion that hasn't run yet.
+- **Its page doesn't bring them back.** The photo list leaves the app's memory,
+  and the page takes "closed" over from Home's list. The page also asks once
+  more, because the list may be the older answer.
+- **How it deletes.** `expo-image` can find a cached file but not delete it, so
+  the file is deleted directly. Both phones' image libraries treat a missing
+  file as not cached. Neither can drop one picture from memory, so the memory
+  cache is emptied once afterwards; what is on screen stays.
+- **A picture kept under another cache key** has to be added to `keysOf`. An
+  iPhone keeps a blurred picture under a key of its own (`blurredCacheKey`); its
+  radius belongs in `REPORT_BLUR`.
+
+Not covered on purpose. The image cache's normal limits remove these files:
+
+- A single photo that was deleted or hidden goes with its event, not before.
+- An event someone left goes at its closing time, unless the API refuses it
+  first. A list without it may be an older one, from before they joined.
+- An app that stays open offline past the closing time cleans up when someone
+  next comes back to it.
+- Photos listed in the last second before the app is killed aren't in the record.
+- A download that ends after the clean-up leaves its file.
