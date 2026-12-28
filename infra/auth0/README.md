@@ -228,8 +228,10 @@ old one in Resend.
 
 Terraform deletes an email text by turning that email off in Auth0, so a plan
 without the key stops with "Instance cannot be destroyed". If you didn't mean
-to remove the key, your tfvars file is missing it. If you did, let Terraform
-forget the texts first, which changes nothing in Auth0:
+to remove the key, your tfvars file is missing it. If you did, first
+[turn off the code at sign-up](#turn-it-off) in an apply of its own: in one
+apply, Terraform removes the email service before it turns the code off. Then
+let Terraform forget the texts, which changes nothing in Auth0:
 
 ```sh
 terraform state rm 'module.tenant.auth0_email_template.this'
