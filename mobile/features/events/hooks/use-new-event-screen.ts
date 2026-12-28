@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useTellIfLeft } from "@/hooks/use-tell-if-left";
 import i18n from "@/i18n/instance";
-import { isConnectionError } from "@/lib/api/errors";
+import { mayHaveReachedApi } from "@/lib/api/errors";
 import { Alert, Keyboard, type TextInput } from "react-native";
 import { useSetNewEventCoverMutation } from "../api/mutations";
 import { useCantOpenEvent } from "../api/queries";
@@ -49,7 +49,7 @@ export const useNewEventScreen = () => {
       leave.allowLeave();
       if (cover) {
         const failure = (error: unknown) =>
-          isConnectionError(error)
+          mayHaveReachedApi(error)
             ? {
                 title: t("cover.unconfirmedTitle"),
                 away: t("cover.unconfirmedAway", { title: event.title }),

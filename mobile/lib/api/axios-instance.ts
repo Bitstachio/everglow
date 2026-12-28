@@ -1,6 +1,7 @@
+import { onlineManager } from "@tanstack/react-query";
 import { create, type AxiosInstance } from "axios";
 import { getAccessToken, isTokenRenewalOffline } from "@/lib/auth0";
-import { createConnectionError, createSignInCheckError, toApiError } from "@/lib/api/errors";
+import { createConnectionError, createSignInCheckError, toApiError, type StartedOffline } from "@/lib/api/errors";
 import { env } from "@/lib/env";
 
 const RAW_BASE_URL = env.EXPO_PUBLIC_API_URL;
@@ -42,6 +43,7 @@ export const createAxiosInstance = (): AxiosInstance => {
       if (accessToken) {
         config.headers.Authorization = `Bearer ${accessToken}`;
       }
+      (config as StartedOffline).startedOffline = !onlineManager.isOnline();
       return config;
     },
     (error) => Promise.reject(error),

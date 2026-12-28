@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react-native";
 import type { PropsWithChildren } from "react";
-import { createApiError, createConnectionError, isConnectionError } from "@/lib/api/errors";
+import { createApiError, isConnectionError, toApiError } from "@/lib/api/errors";
 import { buildEvent } from "../testing/fixtures";
 import { eventsKeys } from "./keys";
 import { useCantOpenEvent } from "./queries";
@@ -128,7 +128,7 @@ test.each([
 });
 
 describe("without an answer", () => {
-  const noAnswer = createConnectionError(new Error("timeout"));
+  const noAnswer = toApiError({ request: {} });
   const isOld = (client: QueryClient) =>
     [eventsKeys.detail("event-1"), eventsKeys.list("user-1")].map((key) => client.getQueryState(key)?.isInvalidated);
 
@@ -264,7 +264,7 @@ describe("whether someone can't open an event any more", () => {
     expect(result.current("event-1", down)).toBe(true);
     // As right after a cover change that got no answer.
     await client.invalidateQueries({ queryKey: eventsKeys.all });
-    expect(result.current("event-1", createConnectionError(new Error("timeout")))).toBe(true);
+    expect(result.current("event-1", toApiError({ request: {} }))).toBe(true);
     client.removeQueries({ queryKey: eventsKeys.list("user-1") });
     expect(result.current("event-1", down)).toBe(false);
   });

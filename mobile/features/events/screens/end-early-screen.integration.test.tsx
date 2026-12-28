@@ -10,7 +10,7 @@ import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
 // eslint-disable-next-line no-restricted-imports
 import { eventsKeys } from "../api/keys";
 import { pressTwice } from "@/testing/press-twice";
-import { createApiError, createConnectionError } from "@/lib/api/errors";
+import { createApiError, createConnectionError, toApiError } from "@/lib/api/errors";
 
 const mockFindOne = jest.fn();
 const mockGetParticipants = jest.fn();
@@ -290,7 +290,7 @@ describe("ending that fails", () => {
     await waitFor(() => expect(mockDeactivate).toHaveBeenCalledTimes(1));
     return { answer, client };
   };
-  const noAnswer = createConnectionError(new Error("timeout"));
+  const noAnswer = toApiError({ request: {} });
 
   test.each([
     [
@@ -312,6 +312,12 @@ describe("ending that fails", () => {
     await act(async () => answer.reject(error));
     expect(alert.mock.calls).toEqual(messages);
     alert.mockRestore();
+  });
+
+  test("a request that never left the phone gives the reason, not a maybe", async () => {
+    const { answer } = await confirm();
+    await act(async () => answer.reject(createConnectionError(new Error("offline"))));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Network error. Please check your connection.");
   });
 
   test("no answer is said on the page, and the event is loaded again", async () => {

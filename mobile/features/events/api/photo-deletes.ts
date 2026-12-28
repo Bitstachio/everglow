@@ -1,7 +1,7 @@
 import { notifyManager, skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { photosControllerRemove } from "@/lib/api/generated";
 import { onAccountCleared } from "@/lib/account-cleared";
-import { isApiError, isConnectionError } from "@/lib/api/errors";
+import { isApiError, mayHaveReachedApi } from "@/lib/api/errors";
 import { moderationKeys } from "@/features/moderation/api/keys";
 import { runPooled } from "@/lib/run-pooled";
 import { eventWithoutPhotos, participantsWithoutPhotos, without } from "../lib/photo-deletes";
@@ -47,7 +47,7 @@ const deletePhotos = async (
         // Another device may already have removed it. That is the requested outcome.
         if (!isApiError(error) || error.status !== 404) {
           refused.push(photo);
-          unconfirmed ||= isConnectionError(error);
+          unconfirmed ||= mayHaveReachedApi(error);
           return;
         }
       }

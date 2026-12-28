@@ -2,7 +2,7 @@ import "../testing/native-mocks";
 // The integration harness supplies the real data provider.
 // eslint-disable-next-line no-restricted-imports
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createApiError, createConnectionError } from "@/lib/api/errors";
+import { createApiError, createConnectionError, toApiError } from "@/lib/api/errors";
 import { renderWithI18n } from "@/testing/render";
 import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
 // Observe the native alert boundary without replacing screen hooks.
@@ -343,8 +343,13 @@ test.each([
     ["Couldn’t add a cover to Nadia turns 30", "The event is ready. Add the cover from its settings."],
   ],
   [
+    "a cover whose last step never left the phone",
+    createConnectionError(new Error("offline")),
+    ["Couldn’t add a cover to Nadia turns 30", "The event is ready. Add the cover from its settings."],
+  ],
+  [
     "a cover without an answer",
-    createConnectionError(new Error("timeout")),
+    toApiError({ request: {} }),
     ["We couldn’t confirm the cover of Nadia turns 30 was added", "The event is ready. Check its cover in settings."],
   ],
 ])("%s after the form was left is said by name, and nothing opens", async (_case, error, words) => {
@@ -372,7 +377,7 @@ test.each([
 });
 
 test("a cover without an answer isn't said to have failed, and the event is loaded again", async () => {
-  mockConfirmCover.mockRejectedValue(createConnectionError(new Error("timeout")));
+  mockConfirmCover.mockRejectedValue(toApiError({ request: {} }));
   await renderScreen();
   await chooseCover();
   await screen.findByRole("button", { name: "Change the cover" });

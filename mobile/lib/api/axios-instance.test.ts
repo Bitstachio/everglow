@@ -1,4 +1,6 @@
-import { isConnectionError, isOfflineError } from "@/lib/api/errors";
+import { AxiosError, type InternalAxiosRequestConfig } from "axios";
+import { onlineManager } from "@tanstack/react-query";
+import { isConnectionError, isOfflineError, mayHaveReachedApi } from "@/lib/api/errors";
 import { createAxiosInstance, setSuspendedHandler, setUnauthorizedHandler } from "./axios-instance";
 
 const mockGetAccessToken = jest.fn();
@@ -82,4 +84,26 @@ test("a token that can't be renewed while online fails the same way, without bla
   expect(isOfflineError(error)).toBe(false);
   expect(error).toMatchObject({ message: expect.stringMatching(/^Everglow can’t check your sign-in right now\./) });
   expect(onUnauthorized).not.toHaveBeenCalled();
+});
+
+test.each([
+  ["online", true],
+  ["offline", false],
+])("a request without an answer that started %s may have reached the API: %s", async (_, online) => {
+  onlineManager.setOnline(online);
+  try {
+    const instance = createAxiosInstance();
+    const noAnswer = async (config: InternalAxiosRequestConfig) => {
+      // Whatever the network does meanwhile, how it started counts.
+      onlineManager.setOnline(!online);
+      throw new AxiosError("Network Error", AxiosError.ERR_NETWORK, config, {});
+    };
+
+    const error = await instance.post("/", {}, { adapter: noAnswer }).catch((caught: unknown) => caught);
+
+    expect(isConnectionError(error)).toBe(true);
+    expect(mayHaveReachedApi(error)).toBe(online);
+  } finally {
+    onlineManager.setOnline(true);
+  }
 });

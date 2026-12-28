@@ -1,6 +1,6 @@
 import { useNotice } from "@/hooks/use-notice";
 import { useAuth } from "@/context/auth-context";
-import { getErrorMessage, isApiError, isConnectionError } from "@/lib/api/errors";
+import { getErrorMessage, isApiError, mayHaveReachedApi } from "@/lib/api/errors";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useBlockMutation } from "@/features/moderation/api/mutations";
@@ -76,7 +76,7 @@ export const useEventPeopleScreen = () => {
 
   /** Without an answer it may have worked: the list is loaded again, and says. */
   const sayFailed = (error: unknown, unconfirmed: string) => {
-    if (isConnectionError(error)) Alert.alert(unconfirmed, t("event:people.unconfirmedBody"));
+    if (mayHaveReachedApi(error)) Alert.alert(unconfirmed, t("event:people.unconfirmedBody"));
     else Alert.alert(getErrorMessage(error));
   };
 
@@ -88,7 +88,7 @@ export const useEventPeopleScreen = () => {
         onSuccess: () => closeSheet(),
         onError: (error) => {
           // Not theirs to change any more, so trying again can't work; or it may have changed, and the list says.
-          if (isConnectionError(error) || (isApiError(error) && error.status === 403)) closeSheet();
+          if (mayHaveReachedApi(error) || (isApiError(error) && error.status === 403)) closeSheet();
           sayFailed(error, t("event:role.unconfirmed"));
         },
         onSettled: roleSave.finish,

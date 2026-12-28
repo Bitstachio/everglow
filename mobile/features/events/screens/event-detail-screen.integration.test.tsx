@@ -19,7 +19,7 @@ import { eventsKeys } from "../api/keys";
 import { useJoinEventMutation } from "../api/mutations";
 import { moderationKeys } from "@/features/moderation/api/keys";
 import { takeLeftEvent } from "../lib/left-event";
-import { createApiError, createConnectionError, createSignInCheckError } from "@/lib/api/errors";
+import { createApiError, createConnectionError, createSignInCheckError, toApiError } from "@/lib/api/errors";
 import { pressTwice } from "@/testing/press-twice";
 import UploadsScreen from "./uploads-screen";
 import { addToQueue, activateUploadQueues, getQueue, OFFLINE_QUEUE_LIMIT } from "../lib/upload-queue";
@@ -4612,7 +4612,7 @@ describe("chapter 09 gallery", () => {
     await renderScreen({ photos: mixed, participants: [organizer, participant] });
     const user = userEvent.setup();
     await holdAndSelect(user, await screen.findByLabelText("Photo 1, by You"));
-    mockRemovePhoto.mockRejectedValueOnce(createConnectionError(new Error("timeout")));
+    mockRemovePhoto.mockRejectedValueOnce(toApiError({ request: {} }));
     await user.press(screen.getByRole("button", { name: "Delete 1" }));
     await user.press(screen.getByRole("button", { name: "Delete it" }));
 
@@ -4662,7 +4662,7 @@ describe("chapter 09 gallery", () => {
     test("says the next time that it may be gone when there was no answer", async () => {
       const answer = await leaveWhileDeleting();
 
-      await act(async () => answer.reject(createConnectionError(new Error("timeout"))));
+      await act(async () => answer.reject(toApiError({ request: {} })));
       await render(
         <QueryClientProvider client={clients.at(-1)!}>
           <EventDetailScreen />

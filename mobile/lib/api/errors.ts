@@ -11,6 +11,9 @@ type ApiErrorShape = {
   message?: string;
 };
 
+/** Set on a request that started while the phone was offline (`axios-instance.ts`). */
+export type StartedOffline = { startedOffline?: boolean };
+
 export type ApiError = Error & {
   status?: number;
   code?: string;
@@ -58,7 +61,7 @@ export const createApiError = (
  * `isConnectionError` reads it the same way.
  */
 export const createConnectionError = (cause: unknown): ApiError =>
-  createApiError(networkError(), { cause: { request: true, reason: cause } });
+  createApiError(networkError(), { cause: { request: true, neverSent: true, reason: cause } });
 
 /**
  * A request that never left the phone because the login couldn't be renewed: the
@@ -67,7 +70,7 @@ export const createConnectionError = (cause: unknown): ApiError =>
  */
 export const createSignInCheckError = (cause: unknown): ApiError =>
   createApiError(i18n.t("error.signInCheck", { ns: "common" }), {
-    cause: { request: true, signInCheck: true, reason: cause },
+    cause: { request: true, neverSent: true, signInCheck: true, reason: cause },
   });
 
 /** True for `createSignInCheckError`: say so instead of "you're offline". */
@@ -91,6 +94,17 @@ export const isConnectionError = (error: unknown): boolean => {
   if (error.status != null) return UNREACHABLE_STATUSES.has(error.status);
   const cause = error.cause as { request?: unknown; response?: unknown } | undefined;
   return Boolean(cause?.request) && !cause?.response;
+};
+
+/**
+ * Whether a change that failed may have been made all the same: nobody
+ * answered, and the request may have left the phone. It can't have when the
+ * login couldn't be renewed, or when the phone was offline as it started.
+ */
+export const mayHaveReachedApi = (error: unknown): boolean => {
+  if (!isConnectionError(error)) return false;
+  const { status, cause } = error as ApiError & { cause?: { neverSent?: boolean; config?: StartedOffline } };
+  return status != null || !(cause?.neverSent || cause?.config?.startedOffline);
 };
 
 /** `isConnectionError`, without the ones the network isn't to blame for. Picks the words, not what to do. */

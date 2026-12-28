@@ -2,7 +2,7 @@ import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react
 import { act, renderHook } from "@testing-library/react-native";
 import type { PropsWithChildren } from "react";
 import { runAccountCleared } from "@/lib/account-cleared";
-import { createApiError, createConnectionError } from "@/lib/api/errors";
+import { createApiError, createConnectionError, toApiError } from "@/lib/api/errors";
 import { buildEvent, buildParticipant, buildPhoto, deferred } from "../testing/fixtures";
 import type { EventParticipantResponseDto, EventResponseDto } from "../types";
 import type { Gallery } from "./gallery";
@@ -137,6 +137,17 @@ test("an event read again during a delete isn't counted down for the photos alre
   expect(shown()).toBe(28);
 });
 
+test("photos whose delete got no answer come back as unconfirmed", async () => {
+  mockRemove.mockRejectedValue(toApiError({ request: {} }));
+  const result = await renderDeletes();
+  let refused: unknown;
+  await act(async () => {
+    refused = await result.current.mutation.mutateAsync(photos.slice(0, 2));
+    await told();
+  });
+  expect(refused).toEqual({ refused: photos.slice(0, 2), unconfirmed: true });
+});
+
 test("offline, every photo comes back instead of waiting out of sight", async () => {
   onlineManager.setOnline(false);
   mockRemove.mockRejectedValue(createConnectionError(new TypeError("Network request failed")));
@@ -146,7 +157,7 @@ test("offline, every photo comes back instead of waiting out of sight", async ()
     refused = await result.current.mutation.mutateAsync(photos.slice(0, 2));
     await told();
   });
-  expect(refused).toEqual({ refused: photos.slice(0, 2), unconfirmed: true });
+  expect(refused).toEqual({ refused: photos.slice(0, 2), unconfirmed: false });
   expect(listed()).toHaveLength(10);
 });
 

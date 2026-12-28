@@ -146,7 +146,7 @@ describe("no answer: the change may have been made", () => {
   const body = "Check your connection, then look at the cover again.";
 
   test.each([
-    ["no answer", createConnectionError(new Error("timeout"))],
+    ["no answer", toApiError({ request: {} })],
     ["a gateway timeout", createApiError("gateway", { status: 504 })],
   ])("%s says so in settings, for a change and a removal", async (_case, error) => {
     mockSetCover.mockRejectedValue(error);
@@ -159,6 +159,15 @@ describe("no answer: the change may have been made", () => {
     expect(alert.mock.calls).toEqual([["We couldn’t confirm the cover was removed", body]]);
   });
 
+  test("not when it never left the phone", async () => {
+    mockRemoveCover.mockRejectedValue(createConnectionError(new Error("offline")));
+    const { result } = await renderCover("event-1", true);
+    await choose(result, "Remove the cover");
+    expect(alert.mock.calls).toEqual([
+      [expect.stringMatching(/^Couldn’t/), "Network error. Please check your connection."],
+    ]);
+  });
+
   test("after settings were left it names the event", async () => {
     let fail!: (reason: Error) => void;
     mockSetCover.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
@@ -166,7 +175,7 @@ describe("no answer: the change may have been made", () => {
     await choose(result, "Choose from Photos");
     await useFrame(result);
     await unmount();
-    await act(async () => fail(createConnectionError(new Error("timeout"))));
+    await act(async () => fail(toApiError({ request: {} })));
     expect(alert.mock.calls).toEqual([["We couldn’t confirm the cover of Lake weekend was changed", body]]);
   });
 });
