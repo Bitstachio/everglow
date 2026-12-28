@@ -26,6 +26,7 @@ import { extractInvitationToken } from "../lib/invite";
 import { forgetQueue } from "../lib/upload-queue";
 import { eventsKeys } from "./keys";
 import { fetchRemovedPeople } from "./queries";
+import { forgetRefusal } from "./refusals";
 import type { AccessLevel, InviteAccessLevel, MemberPhotos } from "@/lib/api/generated";
 import type {
   CreateEventDto,
@@ -101,6 +102,7 @@ export const useJoinEventMutation = () => {
       // The event opens from this answer at once and loads again behind it. It also replaces the
       // event's refusal, if they were removed from it before.
       await showSaved<EventResponseDto>(queryClient, eventsKeys.detail(event.id), () => event);
+      forgetRefusal(queryClient, "event", event.id);
       void queryClient.invalidateQueries({ queryKey: eventsKeys.detail(event.id) });
       void queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
