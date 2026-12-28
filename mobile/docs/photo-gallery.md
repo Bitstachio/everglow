@@ -111,7 +111,8 @@ is for zooming, saving and sharing:
   carries the zoom, in exactly the copy's place, and the copy stays mounted
   under it, so nothing moves, blinks or loses its place. It goes when another
   frame becomes current; its download stays in the cache. If it can't be had,
-  its link is renewed once, and after that the copy simply stays.
+  its link is renewed once, and after that the copy simply stays; only zooming
+  out and in again tries once more.
 - **Its size on screen.** `expo-image` shrinks a picture to the size of its
   view, so an original drawn at the screen's size is no sharper than its copy
   when zoomed. The zoomed original is laid out two or three times larger and
