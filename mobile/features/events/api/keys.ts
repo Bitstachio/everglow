@@ -8,6 +8,9 @@ import {
   publicInvitesControllerFindOneQueryKey,
 } from "@/lib/api/generated/@tanstack/react-query.gen";
 
+/** What the API can refuse on its own: an event, or only its photos. */
+export type Refusable = "event" | "photos";
+
 export const eventsKeys = {
   all: eventsControllerFindAllQueryKey(),
   list: (userId: string | undefined) => [...eventsKeys.all, { userId }] as const,
@@ -41,6 +44,8 @@ export const eventsKeys = {
   deletingPhotos: (eventId: string) => ["deletingPhotos", eventId] as const,
   /** How many photos were refused after the page that deleted them closed (`photo-deletes.ts`). */
   refusedWhileAway: (eventId: string) => ["refusedWhileAway", eventId] as const,
+  /** Whether the API refused the event or its photos (`refusals.ts`). */
+  refused: (what: Refusable, eventId: string) => ["refused", what, eventId] as const,
   /** The invite behind an invite token (06.4–06.13). */
   invitePreview: (token: string) => eventsControllerPreviewInviteQueryKey({ path: { token } }),
   /** What an invite says to someone signed out. */

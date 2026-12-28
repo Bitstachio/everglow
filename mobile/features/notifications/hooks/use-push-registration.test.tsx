@@ -1,6 +1,7 @@
+import { onlineManager } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react-native";
 import { AppState, type AppStateStatus } from "react-native";
-import { resetDeviceRegistration } from "../lib/device-registration";
+import { resetDeviceRegistration, unregisterThisDevice } from "../lib/device-registration";
 import { requestNotificationPermission } from "../lib/notification-permission";
 import { usePushRegistration } from "./use-push-registration";
 
@@ -11,9 +12,22 @@ let mockDeviceToken: DeviceToken = { type: "ios", data: "apns-1" };
 let mockPermission = { granted: true, status: "granted" };
 let mockAuth: { user: { id: string } | null; isOnboarded: boolean } = { user: { id: "ada" }, isOnboarded: true };
 
+/** What this phone and Expo do with a push: both must be on for one to arrive. */
+const mockPhone = { takesPushes: false, expoKnowsIt: false, network: true };
+
+/** Expo's own registration, as the iPhone keeps it: text only. It refuses null, which Android takes. */
+const mockSetRegistrationInfo = async (info: unknown) => {
+  if (typeof info !== "string") throw new Error("ERR_ARGUMENT_CAST");
+  mockPhone.expoKnowsIt = JSON.parse(info).isEnabled === true;
+};
+jest.mock("expo", () => ({
+  requireNativeModule: () => ({ setRegistrationInfoAsync: mockSetRegistrationInfo }),
+}));
+
 /** Like the native module: every device-token fetch also reports the token to the listeners, a moment later. */
 const mockFetchDeviceToken = jest.fn(() => {
   const token = mockDeviceToken;
+  mockPhone.takesPushes = true;
   setTimeout(() => mockTokenListeners.forEach((listener) => listener(token)), 0);
   return Promise.resolve(token);
 });
@@ -27,7 +41,16 @@ jest.mock("expo-notifications", () => ({
   // Without a device token, Expo fetches one itself, which reports it again.
   getExpoPushTokenAsync: async ({ devicePushToken }: { devicePushToken?: DeviceToken }) => {
     const device = devicePushToken ?? (await mockFetchDeviceToken());
+    await mockSetRegistrationInfo(JSON.stringify({ isEnabled: true }));
     return { type: "expo", data: `ExponentPushToken[${device.data}]` };
+  },
+  // As in the installed version: off is null.
+  setAutoServerRegistrationEnabledAsync: (enabled: boolean) =>
+    mockSetRegistrationInfo(enabled ? JSON.stringify({ isEnabled: true }) : null),
+  // As on Android: Google has to hear it.
+  unregisterForNotificationsAsync: async () => {
+    if (!mockPhone.network) throw new Error("SERVICE_NOT_AVAILABLE");
+    mockPhone.takesPushes = false;
   },
   getPermissionsAsync: () => Promise.resolve(mockPermission),
   requestPermissionsAsync: () => {
@@ -45,10 +68,11 @@ jest.mock("expo-constants", () => ({
   __esModule: true,
   default: { expoConfig: { extra: { eas: { projectId: "project-1" } } } },
 }));
+const mockStore = new Map<string, string>();
 jest.mock("expo-secure-store", () => ({
-  getItem: () => null,
-  setItem: jest.fn(),
-  deleteItemAsync: () => Promise.resolve(),
+  getItem: (key: string) => mockStore.get(key) ?? null,
+  setItem: (key: string, value: string) => mockStore.set(key, value),
+  deleteItemAsync: (key: string) => Promise.resolve(void mockStore.delete(key)),
 }));
 let mockTimeZone = "America/Halifax";
 jest.mock("expo-localization", () => ({
@@ -62,11 +86,14 @@ jest.mock("@/lib/api/generated", () => ({
 jest.mock("@/context/auth-context", () => ({ useAuth: () => mockAuth }));
 
 // Required rather than imported: only the real lib may import the generated client.
-const register = jest.requireMock<{ devicesControllerRegister: jest.Mock }>(
-  "@/lib/api/generated",
-).devicesControllerRegister;
+const { devicesControllerRegister: register, devicesControllerUnregister: unregister } = jest.requireMock<{
+  devicesControllerRegister: jest.Mock;
+  devicesControllerUnregister: jest.Mock;
+}>("@/lib/api/generated");
 const device = jest.requireMock<{ isDevice: boolean }>("expo-device");
 const tokensSent = () => register.mock.calls.map(([options]) => options.body.token);
+
+const constants = jest.requireMock<{ default: { expoConfig: { extra: object } } }>("expo-constants").default;
 
 let appStateListener: ((state: AppStateStatus) => void) | null = null;
 let appStateSpy: jest.SpyInstance;
@@ -79,8 +106,10 @@ const flush = async (ticks = 50) => {
 };
 
 beforeEach(() => {
+  mockStore.clear();
   resetDeviceRegistration("signedOut");
   jest.clearAllMocks();
+  Object.assign(mockPhone, { takesPushes: false, expoKnowsIt: false, network: true });
   mockTokenListeners.clear();
   mockDeviceToken = { type: "ios", data: "apns-1" };
   mockPermission = { granted: true, status: "granted" };
@@ -235,6 +264,98 @@ test("registers as soon as the person allows notifications in the app", async ()
   await flush();
 
   expect(register).toHaveBeenCalledTimes(1);
+});
+
+describe("an account that leaves without the API hearing of it", () => {
+  const SIGNED_OUT = { user: null, isOnboarded: false };
+  const getsPushes = () => mockPhone.takesPushes && mockPhone.expoKnowsIt;
+  const setNetwork = (online: boolean) => {
+    mockPhone.network = online;
+    return act(async () => onlineManager.setOnline(online));
+  };
+  afterEach(() => onlineManager.setOnline(true));
+
+  const leave = async (how: "signs out" | "session ends", rerender: (props: object) => Promise<void>) => {
+    if (how === "signs out") {
+      unregister.mockRejectedValueOnce(new Error("offline"));
+      await unregisterThisDevice().catch(() => undefined);
+    }
+    resetDeviceRegistration(how === "signs out" ? "signedOut" : "sessionExpired");
+    mockAuth = SIGNED_OUT;
+    await rerender({});
+    await flush(5);
+  };
+
+  test.each([
+    ["signs out", "ada"],
+    ["signs out", "ben"],
+    ["session ends", "ada"],
+    ["session ends", "ben"],
+  ] as const)("%s: no pushes, until %s signs in and gets them without doing anything", async (how, next) => {
+    const { rerender } = await renderRegistration();
+    await flush(5);
+    expect(getsPushes()).toBe(true);
+
+    await leave(how, rerender);
+    expect(getsPushes()).toBe(false);
+    expect(mockPhone).toMatchObject({ takesPushes: false, expoKnowsIt: false });
+
+    mockAuth = { user: { id: next }, isOnboarded: true };
+    await rerender({});
+    await flush();
+    expect(getsPushes()).toBe(true);
+    expect(register).toHaveBeenCalledTimes(2);
+  });
+
+  test("a phone that can't do it offline does it when the network is back", async () => {
+    const { rerender } = await renderRegistration();
+    await flush(5);
+    await setNetwork(false);
+    await leave("signs out", rerender);
+    expect(mockPhone.takesPushes).toBe(true);
+
+    await setNetwork(true);
+    await flush(5);
+    expect(mockPhone.takesPushes).toBe(false);
+  });
+
+  test.each([
+    ["the next launch", async () => void (await renderRegistration())],
+    ["coming back to the app", () => act(async () => appStateListener?.("active"))],
+  ])("or at %s", async (when, happens) => {
+    const { rerender, unmount } = await renderRegistration();
+    await flush(5);
+    mockPhone.network = false;
+    await leave("signs out", rerender);
+    if (when === "the next launch") await unmount();
+
+    mockPhone.network = true;
+    await happens();
+    await flush(5);
+    expect(mockPhone.takesPushes).toBe(false);
+  });
+
+  test("an app without an Expo project does nothing and says nothing", async () => {
+    const { extra } = constants.expoConfig;
+    constants.expoConfig.extra = {};
+    const logs = (["log", "warn", "error"] as const).map((level) => jest.spyOn(console, level).mockImplementation());
+    Object.assign(mockPhone, { takesPushes: true, expoKnowsIt: true });
+
+    const { rerender } = await renderRegistration();
+    await flush(5);
+    await leave("signs out", rerender);
+    await leave("session ends", rerender);
+
+    expect(register).not.toHaveBeenCalled();
+    expect(unregister).not.toHaveBeenCalled();
+    expect(mockStore.size).toBe(0);
+    // Untouched: neither of the two calls that switch push off was made.
+    expect(mockPhone).toMatchObject({ takesPushes: true, expoKnowsIt: true });
+    logs.forEach((log) => expect(log).not.toHaveBeenCalled());
+    logs.forEach((log) => log.mockRestore());
+    constants.expoConfig.extra = extra;
+    unregister.mockReset();
+  });
 });
 
 test("stops listening once the account leaves", async () => {

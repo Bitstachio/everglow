@@ -4,6 +4,7 @@ import { summarizeQueue } from "../lib/upload-queue-view";
 import { useCallback, useEffect } from "react";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useEventPhotosQuery, useEventQuery } from "../api/queries";
+import { useMayShowPhotos } from "../api/refusals";
 import {
   cancelQueue,
   localFileFor,
@@ -23,7 +24,8 @@ export const useUploadsScreen = () => {
 
   const eventQuery = useEventQuery(eventId);
   const event = eventQuery.data ?? null;
-  const visible = event?.galleryState === "OPEN" && event.status !== "SUSPENDED";
+  const mayShowPhotos = useMayShowPhotos(eventId, event);
+  const visible = mayShowPhotos && event?.galleryState === "OPEN";
   const photosQuery = useEventPhotosQuery(eventId, visible);
   const photos = visible ? (photosQuery.data ?? []) : [];
   const uploaded = new Map(photos.map((photo) => [photo.id, photo]));

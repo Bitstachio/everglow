@@ -2,6 +2,7 @@ import { hashKey, useInfiniteQuery, type InfiniteData } from "@tanstack/react-qu
 import { photosControllerListPhotos } from "@/lib/api/generated";
 import { unwrapEnvelope } from "@/lib/api/envelope";
 import { eventsKeys } from "./keys";
+import { readRemembering } from "./refusals";
 import {
   DEFAULT_GALLERY_FILTERS,
   galleryUploadedAfterIso,
@@ -130,7 +131,13 @@ export const useGalleryQuery = (
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam, signal, client, queryKey }) =>
       keepHeldPhotos(
-        await readPage({ eventId, filters, timeZone }, pageParam, signal),
+        await readRemembering(
+          client,
+          "photos",
+          eventId,
+          signal,
+          readPage({ eventId, filters, timeZone }, pageParam, signal),
+        ),
         client.getQueryData<Gallery>(queryKey),
       ),
     structuralSharing: keepUnchanged,

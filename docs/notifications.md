@@ -30,7 +30,7 @@ The app registers the phone it runs on, and the API keeps one `UserDevice` row p
   `locale` and `timezone`.
 - **A token moves between accounts.** If a phone signs in to another account, its row moves to that account, so
   the previous account's pushes stop reaching it. This also covers a sign-out whose `DELETE` never arrived
-  (offline): the next sign-in on that phone takes the token over.
+  (offline) on a phone that could not switch its own push off yet (§7).
 - **At most 10 phones per account.** Registering an eleventh drops the one seen least recently. One account's
   registrations take a transaction-scoped advisory lock on the account first, so concurrent registrations trim one
   after the other and the cap is exact.
@@ -337,6 +337,24 @@ while the gallery is still in the job's window.
 
   It sends a `TEST` notification to every phone the account has registered and prints what Expo answered.
 
+- **Signing out on a real phone.** Do this on an iPhone and on an Android phone before push is switched on. Tests
+  cannot show what Apple and Google do.
+  1. Use a build with an Expo project id: without one the app never registers for push. Sign in, allow
+     notifications, and check that a test push arrives.
+  2. Turn on flight mode and sign out. Wait for the welcome screen, which can take about 3 seconds: closed before
+     that, the app is still signed in. Then close the app completely and turn flight mode off.
+  3. On the iPhone, send a test push to that account before opening the app again: nothing arrives. Android may
+     still show one here, because it needs a network to switch push off.
+  4. Open the app with a network, then send another: nothing arrives on either phone. Close and open the app, and
+     send one more: still nothing.
+  5. Sign in again, to the same account and then to another. A test push arrives each time, without touching any
+     setting.
+  6. Do the same with a session that ended by itself. Use an account with an email and password: Google and Apple
+     sign-ins have no Change Password. Change the password in the app on this phone, so that the app signs you out.
+     Changing it on another phone does not work for this test: the sign-in here can keep working for up to 24 hours
+     ([Credential changes](./credential-changes.md), section 2.1). Send a test push: nothing arrives. Then repeat
+     step 5.
+
 - **Against a real Postgres.** The unit and integration suites mock Prisma, so the claim, `SKIP LOCKED`, the lease
   match on `timestamp(3)`, the single-replica locks and the device cap under concurrency are tested by an opt-in
   suite, `api/test/db/notifications.db.spec.ts`: two senders on separate pools never claim the same row, a pass
@@ -376,8 +394,12 @@ The mobile side lives in `mobile/features/notifications/`.
 - **Signing out.** The app unregisters the phone before it clears the session (`lib/before-sign-out.ts`), giving
   up after 3 seconds. It first waits for a registration in flight, so a quick sign-out still removes it, and a
   registration that lands after the account left keeps no id. After deleting the account it skips this: the API
-  removed the phones with the account. If the request never arrives, the phone keeps that account's pushes until
-  someone signs in on it, which moves the token, or until Expo reports it gone. A failing handler never stops the
+  removed the phones with the account. When the API does not confirm in time, the phone switches its own push
+  off. An iPhone should need no network for that. Android does, so what is left is noted on the phone and tried again when
+  the network is back, when the app comes to the front and at launch. The note goes once push is off or the next
+  account has registered, so it never switches off that account's push. A session that ended by itself does the
+  same; one that only could not be checked (`sessionLeft`) does not. Signing in turns push on again by registering
+  the phone. A failing handler never stops the
   Auth0 sign-out. After a sign-out or a deleted account, its messages leave the phone's list too. After an expired
   session they stay for the same person to come back to, and go when someone else signs in.
 - **Tapping.** Opens the notification's `url` once an account is signed in and onboarded and the app is past the
