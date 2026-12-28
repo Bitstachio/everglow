@@ -4,6 +4,7 @@ import { onBeforeSignOut } from "@/lib/before-sign-out";
 import { resetDeviceRegistration, unregisterThisDevice } from "./device-registration";
 import { foregroundBehavior } from "./foreground";
 import { forgetTaps } from "./notification-taps";
+import { forgetShown } from "./shown-notifications";
 
 /**
  * Wires push into the app, once, from the notifications provider: how a
@@ -22,6 +23,9 @@ export const setUpNotifications = (): (() => void) => {
   const offAccountCleared = onAccountCleared((reason) => {
     resetDeviceRegistration(reason);
     forgetTaps();
+    // After an expired session the same person can come back to theirs; keepShownOnlyFor
+    // clears them when someone else signs in.
+    if (reason === "signedOut") forgetShown();
   });
   return () => {
     Notifications.setNotificationHandler(null);
