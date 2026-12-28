@@ -14,6 +14,9 @@ appId: ${APP_ID}
 - retry:
     maxRetries: 3
     commands:
+      # A sign-in error in the app is not a stuck page. It stays on screen, so every further
+      # try stops here too and the test fails. "." matches either apostrophe.
+      - assertNotVisible: "Couldn.t sign in"
       # On a second try the browser page is still open over the app.
       - runFlow:
           when:
@@ -42,7 +45,7 @@ appId: ${APP_ID}
           commands:
             - tapOn: "Continue"
       # Say so when the app shows its sign-in error (for example a Keychain OSStatus)
-      # instead of opening Auth0. "." matches either apostrophe.
+      # instead of opening Auth0.
       - assertNotVisible: "Couldn.t sign in"
       # Auth0 shows one of two pages. A fresh simulator gets the login form. A retry on
       # the same simulator gets the "Authorize App" consent page instead: the Auth0 web
