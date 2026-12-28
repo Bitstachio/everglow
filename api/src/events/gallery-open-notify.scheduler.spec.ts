@@ -1,3 +1,4 @@
+import { SCHEDULE_CRON_OPTIONS } from "@nestjs/schedule/dist/schedule.constants";
 import { Test, TestingModule } from "@nestjs/testing";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
@@ -43,5 +44,13 @@ describe("GalleryOpenNotifyScheduler", () => {
       expect.objectContaining({ event: ALERT_EVENTS.GALLERY_OPEN_NOTIFY_RUN_FAILED }),
       "Gallery open notify run failed",
     );
+  });
+
+  it("runs on the quarter hours, 09:00 in every time zone among them, and not in between", () => {
+    const cron = Reflect.getMetadata(SCHEDULE_CRON_OPTIONS, GalleryOpenNotifyScheduler.prototype.handleOpened) as {
+      cronTime: string;
+    };
+
+    expect(cron.cronTime).toBe("*/15 * * * *");
   });
 });

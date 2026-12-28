@@ -11,6 +11,13 @@ export const eventWithCallerAccessInclude = (userId: string) =>
 
 export type EventWithCallerAccessInclude = ReturnType<typeof eventWithCallerAccessInclude>;
 
+/**
+ * A member the roster lists. One whose account is being deleted is already
+ * gone from it, so nobody reports them or gives them another role either
+ * (docs/account-deletion.md §4).
+ */
+export const LISTED_MEMBER = { user: { deletionStartedAt: null } } as const satisfies Prisma.EventAccessWhereInput;
+
 export type EventParticipant = {
   userId: string;
   username: string;
@@ -56,4 +63,10 @@ export type InvitePreview = {
   memberLimit: number | null;
   /** The organizer the caller blocked when that is what stops them; otherwise the creator, or the longest-standing organizer. */
   host: InviteHost | null;
+};
+
+/** What anyone holding an invite link may know about its event. */
+export type PublicInvite = {
+  event: Event;
+  hostName: string | null;
 };

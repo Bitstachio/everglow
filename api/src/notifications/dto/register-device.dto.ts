@@ -1,6 +1,7 @@
 import { ApiProperty } from "@nestjs/swagger";
 import { DevicePlatform } from "generated/prisma/client";
 import { IsEnum, IsOptional, IsString, Matches, MaxLength } from "class-validator";
+import { STRING_LIMITS } from "src/common/constants/schema.constants";
 import { EXPO_PUSH_TOKEN_PATTERN } from "../notifications.constants";
 
 export class RegisterDeviceDto {
@@ -31,4 +32,17 @@ export class RegisterDeviceDto {
   @MaxLength(35)
   @Matches(/^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$/, { message: "locale must be a BCP 47 language tag" })
   locale?: string;
+
+  @ApiProperty({
+    required: false,
+    description:
+      "The phone's IANA time zone, e.g. America/Halifax. Decides when its owner's morning notifications go out. " +
+      "One the API does not know counts as none. Never returned.",
+    example: "America/Halifax",
+    maxLength: STRING_LIMITS.TIMEZONE,
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(STRING_LIMITS.TIMEZONE)
+  timezone?: string;
 }

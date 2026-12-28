@@ -3,7 +3,7 @@ import { ConfigService } from "@nestjs/config";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
-import { runScheduledJob } from "src/common/scheduling/run-scheduled-job";
+import { jobKey, runScheduledJob } from "src/common/scheduling/run-scheduled-job";
 import { JobLockService } from "src/prisma/job-lock.service";
 import { EvidenceService } from "./evidence.service";
 import { MemberlessEventPurgeService } from "./memberless-event-purge.service";
@@ -39,7 +39,7 @@ export class EvidenceScheduler implements OnApplicationBootstrap {
     );
   }
 
-  @Cron(CronExpression.EVERY_DAY_AT_4AM)
+  @Cron(CronExpression.EVERY_DAY_AT_4AM, { name: jobKey(ALERT_EVENTS.REPORT_EVIDENCE_RUN_COMPLETED) })
   async handleRun(): Promise<void> {
     await runScheduledJob(this.logger, {
       name: "Evidence job",

@@ -3,13 +3,14 @@ import {
   isForeignKeyViolation,
   isRecordNotFound,
   isRequiredRelationViolation,
-  isSerializationFailure,
+  isTransactionTimeout,
   isUniqueConstraintViolation,
+  isWriteConflict,
 } from "./prisma.errors";
 
-describe("isSerializationFailure", () => {
+describe("isTransactionTimeout", () => {
   const knownRequestError = (code: string) =>
-    new Prisma.PrismaClientKnownRequestError("Transaction failed", { code, clientVersion: "7.8.0" });
+    new Prisma.PrismaClientKnownRequestError("Transaction API error", { code, clientVersion: "7.8.0" });
 
   // Wraps `leaf` in `depth` layers of cause, so the marker sits `depth` links down.
   const nest = (depth: number, leaf: unknown): unknown => {
@@ -18,61 +19,28 @@ describe("isSerializationFailure", () => {
     return current;
   };
 
-  describe("recognises every shape the same failure arrives in", () => {
-    it("matches the code Prisma maps a failed statement to", () => {
-      expect(isSerializationFailure(knownRequestError("P2034"))).toBe(true);
-    });
-
-    it("matches a raw Postgres SQLSTATE on the error itself", () => {
-      expect(isSerializationFailure(Object.assign(new Error("could not serialize access"), { code: "40001" }))).toBe(
-        true,
-      );
-    });
-
-    it("matches the driver adapter error rethrown unmapped when COMMIT fails", () => {
-      const failure = Object.assign(new Error("TransactionWriteConflict"), {
-        name: "DriverAdapterError",
-        cause: {
-          kind: "TransactionWriteConflict",
-          originalCode: "40001",
-          originalMessage: "could not serialize access due to read/write dependencies among transactions",
-        },
-      });
-
-      expect(isSerializationFailure(failure)).toBe(true);
-    });
-
-    it("matches a SQLSTATE carried as originalCode without the adapter's kind", () => {
-      expect(isSerializationFailure({ cause: { originalCode: "40001" } })).toBe(true);
-    });
+  it("matches the code Prisma raises when a transaction can't start or end in time", () => {
+    expect(isTransactionTimeout(knownRequestError("P2028"))).toBe(true);
   });
 
-  describe("leaves unrelated failures alone", () => {
-    it.each([
-      ["a unique constraint violation", knownRequestError("P2002")],
-      ["a missing record", knownRequestError("P2025")],
-      ["a plain error", new Error("connection reset")],
-    ])("returns false for %s", (_label, error) => {
-      expect(isSerializationFailure(error)).toBe(false);
-    });
-
-    it.each([
-      ["null", null],
-      ["undefined", undefined],
-      ["a string", "40001"],
-      ["a number", 40001],
-    ])("returns false for %s rather than throwing", (_label, value) => {
-      expect(isSerializationFailure(value)).toBe(false);
-    });
+  it.each([
+    ["a unique constraint violation", knownRequestError("P2002")],
+    ["a plain error", new Error("connection reset")],
+    ["null", null],
+    ["undefined", undefined],
+    ["a string", "P2028"],
+    ["a number", 2028],
+  ])("returns false for %s", (_label, error) => {
+    expect(isTransactionTimeout(error)).toBe(false);
   });
 
   describe("bounds how far it walks", () => {
     it("finds a failure at the deepest link it inspects", () => {
-      expect(isSerializationFailure(nest(4, knownRequestError("P2034")))).toBe(true);
+      expect(isTransactionTimeout(nest(4, knownRequestError("P2028")))).toBe(true);
     });
 
     it("gives up on a failure buried past that depth", () => {
-      expect(isSerializationFailure(nest(5, knownRequestError("P2034")))).toBe(false);
+      expect(isTransactionTimeout(nest(5, knownRequestError("P2028")))).toBe(false);
     });
 
     it("terminates on a cause chain that loops back on itself", () => {
@@ -80,7 +48,7 @@ describe("isSerializationFailure", () => {
       const inner = { cause: outer };
       outer.cause = inner;
 
-      expect(isSerializationFailure(outer)).toBe(false);
+      expect(isTransactionTimeout(outer)).toBe(false);
     });
   });
 });
@@ -164,5 +132,35 @@ describe("isForeignKeyViolation", () => {
     ["null", null],
   ])("returns false for %s", (_label, error) => {
     expect(isForeignKeyViolation(error)).toBe(false);
+  });
+});
+
+describe("isWriteConflict", () => {
+  const knownRequestError = (code: string) =>
+    new Prisma.PrismaClientKnownRequestError("Write conflict or deadlock", { code, clientVersion: "7.8.0" });
+
+  it("matches the code Prisma raises for a deadlock", () => {
+    expect(isWriteConflict(knownRequestError("P2034"))).toBe(true);
+  });
+
+  const rawQueryError = (kind: string) =>
+    new Prisma.PrismaClientKnownRequestError("Raw query failed", {
+      code: "P2010",
+      clientVersion: "7.8.0",
+      meta: { driverAdapterError: Object.assign(new Error(kind), { cause: { kind } }) },
+    });
+
+  it("matches a deadlock in a raw query, and no other raw query that failed", () => {
+    expect(isWriteConflict(rawQueryError("TransactionWriteConflict"))).toBe(true);
+    expect(isWriteConflict(rawQueryError("TableDoesNotExist"))).toBe(false);
+  });
+
+  it.each([
+    ["a transaction that ran out of time", knownRequestError("P2028")],
+    ["a unique constraint violation", knownRequestError("P2002")],
+    ["a plain error", new Error("connection reset")],
+    ["null", null],
+  ])("returns false for %s", (_label, error) => {
+    expect(isWriteConflict(error)).toBe(false);
   });
 });

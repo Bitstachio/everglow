@@ -1,22 +1,25 @@
 import { I18nProvider } from "@/providers/i18n-provider";
 import { act, renderHook } from "@testing-library/react-native";
+import { Linking } from "react-native";
 import { useProfileScreen } from "./use-profile-screen";
 
-const mockPush = jest.fn();
+const mockNavigate = jest.fn();
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
 let mockCanGoBack = true;
 jest.mock("expo-router", () => ({
   router: {
-    push: (path: string) => mockPush(path),
+    navigate: (path: string) => mockNavigate(path),
     back: () => mockBack(),
     replace: (path: string) => mockReplace(path),
     canGoBack: () => mockCanGoBack,
   },
 }));
+let mockUnsentCount = 0;
+jest.mock("@/features/events/lib/upload-queue", () => ({ useUnsentPhotoCount: () => mockUnsentCount }));
 let mockSub = "auth0|user-1";
 const mockUseProfileCard = jest.fn((_options?: unknown) => ({
-  card: { title: "Profile · joined Oct 2026", fields: [], accessibilityLabel: "" },
+  card: { title: "Joined Oct 2026", fields: [], accessibilityLabel: "" },
 }));
 const mockStartName = jest.fn();
 const mockStartUsername = jest.fn();
@@ -41,10 +44,12 @@ jest.mock("@/context/auth-context", () => ({
     isSuspended: false,
   }),
 }));
+let mockLimit: number | null = 2;
+let mockActive = 1;
 jest.mock("../api/queries", () => ({
   useBlocksQuery: () => ({ data: [{ userId: "u2" }, { userId: "u3" }] }),
   useMyLimitsQuery: () => ({
-    data: { plan: "FREE", limits: { activeEvents: 2 }, usage: { activeEvents: 1 } },
+    data: { plan: "FREE", limits: { activeEvents: mockLimit }, usage: { activeEvents: mockActive } },
   }),
 }));
 const mockChangePassword = jest.fn();
@@ -63,7 +68,10 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockLogout.mockResolvedValue(undefined);
   mockSub = "auth0|user-1";
+  mockUnsentCount = 0;
   mockCanGoBack = true;
+  mockLimit = 2;
+  mockActive = 1;
 });
 
 test.each([
@@ -73,7 +81,7 @@ test.each([
 ] as const)("%s opens %s", async (handler, path) => {
   const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
   result.current[handler]();
-  expect(mockPush).toHaveBeenCalledWith(path);
+  expect(mockNavigate).toHaveBeenCalledWith(path);
 });
 
 test.each([
@@ -84,14 +92,21 @@ test.each([
   const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
   result.current[handler]();
   expect(mockOpenBrowser).toHaveBeenCalledWith(url);
-  expect(mockPush).not.toHaveBeenCalled();
+  expect(mockNavigate).not.toHaveBeenCalled();
+});
+
+test("Contact us starts an email to the website's address", async () => {
+  const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
+  const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
+  result.current.onContactUs();
+  expect(openURL).toHaveBeenCalledWith("mailto:hello@everglow.social");
 });
 
 test("an email and password account opens Auth0's page for Password", async () => {
   const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
   result.current.onOpenPassword?.();
   expect(mockChangePassword).toHaveBeenCalledTimes(1);
-  expect(mockPush).not.toHaveBeenCalled();
+  expect(mockNavigate).not.toHaveBeenCalled();
 });
 
 test("an Apple or Google account's Password names the provider and opens nothing", async () => {
@@ -104,7 +119,7 @@ test("an Apple or Google account's Password names the provider and opens nothing
   await rerender({});
   expect(result.current.passwordProvider).toBe("Managed by Google");
   expect(result.current.onOpenPassword).toBeUndefined();
-  expect(mockPush).not.toHaveBeenCalled();
+  expect(mockNavigate).not.toHaveBeenCalled();
 });
 
 test("an email and password account's Password row has no provider value", async () => {
@@ -121,6 +136,22 @@ test("Sign out asks on a slip first, then signs out", async () => {
   await act(() => result.current.onConfirmSignOut());
   expect(result.current.signOutVisible).toBe(false);
   expect(mockLogout).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  [0, "Your events and photos stay. Sign in again any time."],
+  [
+    1,
+    "1 photo is still waiting to be added, and won’t be if you sign out. Everything else stays. Sign in again any time.",
+  ],
+  [
+    3,
+    "3 photos are still waiting to be added, and won’t be if you sign out. Everything else stays. Sign in again any time.",
+  ],
+])("the sign-out slip says what is lost with %i photos waiting", async (count, body) => {
+  mockUnsentCount = count;
+  const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
+  expect(result.current.signOutBody).toBe(body);
 });
 
 test("Back returns Home when there is nothing to go back to", async () => {
@@ -144,4 +175,14 @@ test("shows the sign-in email, usage and blocked count", async () => {
   expect(result.current.usageLabel).toBe("Usage");
   expect(result.current.usageValue).toBe("1 / 2 events");
   expect(result.current.blockedCount).toBe(2);
+});
+
+test.each([
+  [1, "1 event"],
+  [4, "4 events"],
+])("shows how many events run when the account has no cap: %i", async (active, value) => {
+  mockLimit = null;
+  mockActive = active;
+  const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
+  expect(result.current.usageValue).toBe(value);
 });

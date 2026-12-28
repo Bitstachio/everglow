@@ -1,32 +1,49 @@
 import { Injectable } from "@nestjs/common";
-import { NotificationType, PhotoStatus, Prisma } from "generated/prisma/client";
+import { Event, NotificationType, PhotoStatus, Prisma } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
+import { GalleryClosingWindow } from "src/notifications/notification-catalogue";
 import { NotificationsService } from "src/notifications/notifications.service";
+import {
+  daysUntilLastGalleryDay,
+  endOfLocalDay,
+  membersToNotify,
+  noticeMemberSelect,
+} from "src/plans/gallery-notice-hours";
 import { PrismaService } from "src/prisma/prisma.service";
 
 /** What one reminder pass queued. Counts are new outbox rows, not events. */
 export interface GalleryClosingReminderResult {
-  /** New `GALLERY_CLOSING` rows for the 1-day window. */
+  /** New `GALLERY_CLOSING` rows for "closes today" and "closes tomorrow". */
   reminded1d: number;
   /** New `GALLERY_CLOSING` rows for the 7-day window (14+ day galleries only). */
   reminded7d: number;
-  /** Galleries considered for the 1-day window. */
+  /** Galleries considered for "closes today" and "closes tomorrow". */
   events1d: number;
   /** Galleries considered for the 7-day window. */
   events7d: number;
 }
 
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_HOURS = 24;
+
+/** Galleries shorter than this get no 7-day reminder. */
+const MIN_WINDOW_DAYS_FOR_7D = 14;
+
+type ClosingGallery = Pick<Event, "id" | "timezone" | "galleryWindowDays"> & { galleryClosesAt: Date };
 
 /**
  * Queues the closing reminders from docs/event-quotas.md and EV-72: every
- * member of a roll that has confirmed photos gets one push a day before
- * `galleryClosesAt`, and another seven days before when the host picked a
- * 14-day or longer window. The seven-day push goes out in the day before the
- * seven days are up (6 to 7 days left), so it never overlaps the one-day
- * push. Dedupe keys make hourly reruns and date moves safe; a deactivated
- * gallery closes at once and is skipped. A gallery whose notify throws is
- * logged and the pass carries on with the rest.
+ * member of a roll that has confirmed photos gets one push at 09:00 where they
+ * are, on the day before its last day ("closes tomorrow"), and another seven
+ * days before its last day when the host picked a 14-day or longer window. A gallery closes at the end of its last day, so days are
+ * counted on the event's calendar, not in hours.
+ *
+ * Later passes that day reach people who joined since, and galleries that had
+ * no photos at 09:00. Whoever was still missed, and everyone in a one-day
+ * gallery, hears on the last day itself that it "closes today". The two share
+ * a dedupe key, so nobody gets both, and reruns are safe. A
+ * deactivated gallery closes at once and is skipped. A gallery whose notify
+ * throws is logged and the pass carries on with the rest.
  */
 @Injectable()
 export class GalleryClosingReminderService {
@@ -39,19 +56,28 @@ export class GalleryClosingReminderService {
   }
 
   async remindClosingGalleries(now: Date = new Date()): Promise<GalleryClosingReminderResult> {
-    const events1d = await this.findClosing(now, 0, 1);
-    const events7d = (await this.findClosing(now, 6, 7)).filter(
-      (event) => event.galleryWindowDays != null && event.galleryWindowDays >= 14,
+    // Hours bound the query; the days on the event's own calendar decide. During
+    // the day before its last day a gallery has 24 to 48 hours left, and seven
+    // days before it 7 to 8 days, an hour either way when clocks change.
+    const closingSoon = (await this.findClosing(now, 0, 2 * DAY_HOURS + 1)).filter(
+      (event) => daysUntilLastGalleryDay(event, now) <= 1,
+    );
+    const closingIn7d = (await this.findClosing(now, 7 * DAY_HOURS - 1, 8 * DAY_HOURS + 1)).filter(
+      (event) =>
+        event.galleryWindowDays !== null &&
+        event.galleryWindowDays >= MIN_WINDOW_DAYS_FOR_7D &&
+        daysUntilLastGalleryDay(event, now) === 7,
     );
 
     let reminded1d = 0;
     let reminded7d = 0;
 
-    for (const event of events1d) {
-      reminded1d += await this.notifyMembersOrLog(event.id, "1d");
+    for (const event of closingSoon) {
+      const window = daysUntilLastGalleryDay(event, now) === 1 ? "1d" : "today";
+      reminded1d += await this.notifyMembersOrLog(event, window, now);
     }
-    for (const event of events7d) {
-      reminded7d += await this.notifyMembersOrLog(event.id, "7d");
+    for (const event of closingIn7d) {
+      reminded7d += await this.notifyMembersOrLog(event, "7d", now);
     }
 
     if (reminded1d + reminded7d > 0) this.notifications.kick();
@@ -59,20 +85,19 @@ export class GalleryClosingReminderService {
     return {
       reminded1d,
       reminded7d,
-      events1d: events1d.length,
-      events7d: events7d.length,
+      events1d: closingSoon.length,
+      events7d: closingIn7d.length,
     };
   }
 
-  /** Open galleries with confirmed photos that close after `fromDays` and at most `toDays` from now. */
-  private async findClosing(
-    now: Date,
-    fromDays: number,
-    toDays: number,
-  ): Promise<Array<{ id: string; galleryWindowDays: number | null }>> {
-    const from = new Date(now.getTime() + fromDays * MS_PER_DAY);
-    const until = new Date(now.getTime() + toDays * MS_PER_DAY);
-    return this.prisma.event.findMany({
+  /**
+   * Open galleries with confirmed photos that close after `fromHours` and at
+   * most `toHours` from now.
+   */
+  private async findClosing(now: Date, fromHours: number, toHours: number): Promise<ClosingGallery[]> {
+    const from = new Date(now.getTime() + fromHours * HOUR_MS);
+    const until = new Date(now.getTime() + toHours * HOUR_MS);
+    const events = await this.prisma.event.findMany({
       where: {
         galleryClosedAt: null,
         deactivatedAt: null,
@@ -81,37 +106,41 @@ export class GalleryClosingReminderService {
         galleryClosesAt: { gt: from, lte: until },
         photos: { some: { status: PhotoStatus.READY } },
       },
-      select: { id: true, galleryWindowDays: true },
+      select: { id: true, timezone: true, galleryWindowDays: true, galleryClosesAt: true },
     });
+    return events.filter((event): event is ClosingGallery => event.galleryClosesAt !== null);
   }
 
   /** One gallery's reminder. A failure is logged, counts as 0 and does not stop the pass. */
-  private async notifyMembersOrLog(eventId: string, window: "1d" | "7d"): Promise<number> {
+  private async notifyMembersOrLog(gallery: ClosingGallery, window: GalleryClosingWindow, now: Date): Promise<number> {
     try {
-      return await this.notifyMembers(eventId, window);
+      return await this.notifyMembers(gallery, window, now);
     } catch (error) {
       this.logger.error(
-        { err: error as Error, event: "event.gallery_closing_reminder.failed", eventId, window },
+        { err: error as Error, event: "event.gallery_closing_reminder.failed", eventId: gallery.id, window },
         "Closing reminder failed for a gallery; the next run retries it",
       );
       return 0;
     }
   }
 
-  private async notifyMembers(eventId: string, window: "1d" | "7d"): Promise<number> {
+  private async notifyMembers(gallery: ClosingGallery, window: GalleryClosingWindow, now: Date): Promise<number> {
+    const { id: eventId, timezone, galleryClosesAt } = gallery;
     const members = await this.prisma.eventAccess.findMany({
       where: { eventId },
-      select: { userId: true },
+      select: noticeMemberSelect,
     });
-    if (members.length === 0) return 0;
+    const userIds = membersToNotify(members, gallery, now, now);
+    if (userIds.length === 0) return 0;
 
+    // "Tomorrow" is no longer true once the day ends, and nothing is once the gallery has closed.
+    const until = new Date(Math.min(endOfLocalDay(timezone, now).getTime(), galleryClosesAt.getTime()));
     return this.prisma.$transaction((tx: Prisma.TransactionClient) =>
-      this.notifications.notify(
-        tx,
-        NotificationType.GALLERY_CLOSING,
-        members.map((m) => m.userId),
-        { eventId, window },
-      ),
+      this.notifications.notify(tx, NotificationType.GALLERY_CLOSING, userIds, {
+        eventId,
+        window,
+        until: until.toISOString(),
+      }),
     );
   }
 }

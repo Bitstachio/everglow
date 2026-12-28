@@ -1,12 +1,14 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import { colorTokens } from "@/theme/tokens";
-import { useState, type ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
-import Svg, { Line, Polygon } from "react-native-svg";
+import Svg, { Path } from "react-native-svg";
 import { GreasePencil } from "./grease-pencil";
 import { PaperBox, PaperField } from "./lab-paper";
 import { PencilNote } from "./pencil-note";
 
-type InviteField = { label: string; value?: ReactNode };
+type InviteField = ComponentProps<typeof PaperField>;
+
 /** A printed box. With `onPress` it's a radio button: tapping it ticks that box. */
 type InviteOption = { label: string; checked: boolean; onPress?: () => void };
 
@@ -58,11 +60,12 @@ export const InviteCard = ({
   const tickedX = boxX[options?.find((option) => option.checked)?.label ?? ""] ?? 0;
 
   return (
-    <View className="flex-1 bg-paper">
+    // Grows to fill the screen, and is as tall as its own content on a small one, so it can scroll.
+    <View className="grow bg-paper">
       <View
         className={[
           // In the middle, the stamp takes the room the paper's printing leaves.
-          stampInMiddle ? "px-5 pb-2 pt-2" : "flex-1 px-5 pb-8 pt-2",
+          stampInMiddle ? "px-5 pb-2 pt-2" : "grow px-5 pb-8 pt-2",
           dimmed ? "opacity-50" : "",
         ]
           .filter(Boolean)
@@ -71,7 +74,7 @@ export const InviteCard = ({
         {/* One summary for what's written in; the boxes stay separate so they can be tapped. */}
         <View accessible accessibilityLabel={accessibilityLabel} className="pt-1">
           {fields.map((field) => (
-            <PaperField key={field.label} label={field.label} value={field.value} />
+            <PaperField key={field.label} {...field} />
           ))}
         </View>
         {options?.length ? (
@@ -92,10 +95,17 @@ export const InviteCard = ({
                 accessibilityRole={option.onPress ? "radio" : undefined}
                 accessibilityState={option.onPress ? { checked: option.checked } : undefined}
                 accessibilityLabel={option.label}
+                hitSlop={{ top: 3, bottom: 3 }}
                 className="min-h-11 flex-row items-center gap-1.5 active:opacity-60"
               >
                 <PaperBox checked={option.checked} />
-                <Text className="font-mono text-edge-print uppercase text-paper-ink">{option.label}</Text>
+                {/* Both boxes stay on one line, so that the note's arrow can point at either. */}
+                <Text
+                  maxFontSizeMultiplier={MaxTextScale.bar}
+                  className="font-mono text-edge-print uppercase text-paper-ink"
+                >
+                  {option.label}
+                </Text>
               </Pressable>
             ))}
           </View>
@@ -117,11 +127,11 @@ export const InviteCard = ({
             </PencilNote>
           </View>
         ) : null}
-        {code ? <View className="items-center pb-2 pt-6">{code}</View> : null}
+        {code ? <View className="items-center pb-2 pt-2">{code}</View> : null}
         {action ? <View className="items-center pt-5">{action}</View> : null}
       </View>
       {stampInMiddle ? (
-        <View testID="invite-stamp-middle" className="flex-1 items-center justify-center pb-4">
+        <View testID="invite-stamp-middle" className="grow items-center justify-center pb-4">
           {stamp}
         </View>
       ) : stamp ? (
@@ -132,22 +142,43 @@ export const InviteCard = ({
   );
 };
 
+// The flap in the back's 160 x 100 box, stretched to the paper; its point is rounded.
+const FLAP = "M0 0 H160 L83.5 53.6 Q80 56 76.5 53.6 Z";
+// A soft shade along the flap's edge: strokes laid over each other, widest first. An SVG blur isn't drawn the same on every phone.
+const FLAP_SHADE = [12, 9, 6, 3];
+
 /**
  * The back of a sealed invite: the flap folded down to a point with the
- * stamp sealing it, and nothing written on it. For an invite that opens only
+ * seal across it, and no event details on it. For an invite that opens only
  * once you sign in (06.3); the filled-in `InviteCard` is its front.
  */
 export const InviteCardBack = ({ stamp, accessibilityLabel }: { stamp?: ReactNode; accessibilityLabel: string }) => (
-  <View accessible accessibilityLabel={accessibilityLabel} className="flex-1 overflow-hidden bg-paper">
+  <View accessible accessibilityLabel={accessibilityLabel} className="min-h-52 grow overflow-hidden bg-paper">
     <View className="absolute inset-0">
       <Svg width="100%" height="100%" viewBox="0 0 160 100" preserveAspectRatio="none">
-        {/* The side folds under the flap, meeting where the flap's point lands. */}
-        <Line x1="0" y1="100" x2="80" y2="52" stroke={colorTokens.paperRule} strokeWidth="0.6" />
-        <Line x1="160" y1="100" x2="80" y2="52" stroke={colorTokens.paperRule} strokeWidth="0.6" />
-        <Polygon points="0,0 160,0 80,58" fill={colorTokens.paperFlap} />
+        {/* The side folds, meeting under the flap's point. */}
+        <Path
+          d="M0 100 L80 50 L160 100"
+          fill="none"
+          stroke={colorTokens.paperRule}
+          strokeWidth="1.5"
+          vectorEffect="non-scaling-stroke"
+        />
+        {FLAP_SHADE.map((width) => (
+          <Path
+            key={width}
+            d={FLAP}
+            fill="none"
+            stroke={colorTokens.paperInk}
+            strokeOpacity="0.03"
+            strokeWidth={width}
+            vectorEffect="non-scaling-stroke"
+          />
+        ))}
+        <Path d={FLAP} fill={colorTokens.paperFlap} />
       </Svg>
     </View>
-    {/* The stamp seals the flap's point, like wax. */}
+    {/* The seal sits across the flap's point. */}
     {stamp ? <View className="absolute inset-0 items-center justify-center pt-6">{stamp}</View> : null}
   </View>
 );

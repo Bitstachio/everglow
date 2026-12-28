@@ -16,7 +16,14 @@ export const PencilUnderline = ({ children, className }: PencilUnderlineProps) =
       aria-hidden
       className="pointer-events-none absolute -bottom-1.5 left-[-2%] h-3.5 w-[104%] overflow-visible sm:h-3.5"
     >
-      <path d="M4 12 Q150 20 296 8" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" className="text-pencil" />
+      <path
+        d="M4 12 Q150 20 296 8"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="3"
+        strokeLinecap="round"
+        className="text-pencil"
+      />
     </svg>
   </span>
 );

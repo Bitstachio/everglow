@@ -1,5 +1,6 @@
+import { MaxTextScale } from "@/constants/text-scale";
 import { type ReactNode } from "react";
-import { Pressable, Text, View, type PressableProps } from "react-native";
+import { Pressable, Text, useWindowDimensions, View, type PressableProps } from "react-native";
 import { EdgePrint } from "./edge-print";
 
 type PersonRowProps = Omit<PressableProps, "children"> & {
@@ -19,7 +20,10 @@ type PersonRowProps = Omit<PressableProps, "children"> & {
   gone?: boolean;
 };
 
-/** One person in the people list: photo, name, role. */
+/** The least width, counted in normal-size text, that fits a name beside the longest role. */
+const SIDE_BY_SIDE_MIN = 270;
+
+/** One person in the people list: photo, name, role. With large text the role goes under the name. */
 export const PersonRow = ({
   number,
   avatar,
@@ -32,29 +36,42 @@ export const PersonRow = ({
   onPress,
   ...props
 }: PersonRowProps) => {
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width / fontScale < SIDE_BY_SIDE_MIN;
   const named = youMark ? `${name}, ${youMark}` : name;
   const label = roleLabel ? `${named}, ${roleLabel}` : named;
   const rowClass = `min-h-14 flex-row items-center gap-3 border-b border-line py-2.5 ${className}`.trim();
+  const role = roleLabel ? (
+    <EdgePrint maxFontSizeMultiplier={MaxTextScale.titleRow} className="shrink-0">
+      {roleLabel}
+    </EdgePrint>
+  ) : null;
   const body = (
     <>
       {number !== undefined ? <EdgePrint className="w-6">{String(number).padStart(2, "0")}</EdgePrint> : null}
       <View className={gone ? "opacity-35" : ""}>{avatar}</View>
-      <View className="min-w-0 flex-1 flex-row items-center gap-1.5">
-        <Text className={`shrink font-sans-medium text-name ${gone ? "text-edge" : "text-text"}`} numberOfLines={1}>
-          {name}
-        </Text>
-        {youMark ? (
-          <>
-            <EdgePrint className="shrink-0">·</EdgePrint>
-            <EdgePrint className="shrink-0">{youMark}</EdgePrint>
-          </>
-        ) : null}
+      <View className="min-w-0 flex-1">
+        <View className={`flex-row items-center gap-x-1.5 ${stacked ? "flex-wrap" : ""}`.trim()}>
+          <Text
+            className={`shrink font-sans-medium text-name ${gone ? "text-edge" : "text-text"}`}
+            numberOfLines={stacked ? 2 : 1}
+          >
+            {name}
+          </Text>
+          {youMark ? (
+            <View className="shrink-0 flex-row gap-1.5">
+              <EdgePrint>·</EdgePrint>
+              <EdgePrint>{youMark}</EdgePrint>
+            </View>
+          ) : null}
+        </View>
+        {stacked ? role : null}
       </View>
-      {roleLabel ? <EdgePrint className="shrink-0">{roleLabel}</EdgePrint> : null}
+      {stacked ? null : role}
     </>
   );
 
-  // You (or any inert row): not a button, no press wash — contrast with people you can open.
+  // You (or any inert row): not a button, so it never dims — contrast with people you can open.
   if (disabled || onPress == null) {
     return (
       <View accessibilityLabel={label} className={rowClass}>
@@ -67,7 +84,7 @@ export const PersonRow = ({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      className={`${rowClass} active:bg-sheet`}
+      className={`${rowClass} active:opacity-60`}
       onPress={onPress}
       {...props}
     >

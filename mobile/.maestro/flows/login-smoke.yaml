@@ -1,5 +1,5 @@
 appId: ${APP_ID}
-name: Log in reaches Events home
+name: Sign in
 tags:
   - smoke
   - login

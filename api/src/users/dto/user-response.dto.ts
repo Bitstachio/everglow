@@ -14,13 +14,6 @@ export class UserResponseDto {
   @ApiProperty({
     type: Date,
     nullable: true,
-    description: "When the user accepted the terms of use; null if they have not been asked yet.",
-  })
-  termsAcceptedAt: Date | null;
-
-  @ApiProperty({
-    type: Date,
-    nullable: true,
     description:
       "When the platform suspended the account, or null. A suspended account can read and delete itself; every " +
       "other request answers 403 ACCOUNT_SUSPENDED.",

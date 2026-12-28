@@ -7,8 +7,8 @@ import sharp from "sharp";
 import { createDerivatives, MAX_DECODED_BYTES, MAX_INPUT_PIXELS } from "./derivatives.js";
 import { UndecodablePhotoError, type UndecodableReason } from "./errors.js";
 
-/** A 16×16 HEVC HEIC made with `sips -s format heic`; Sharp's prebuilt libvips cannot decode HEVC. */
-const hevcHeic = readFileSync(path.join(__dirname, "fixtures", "hevc-16x16.heic"));
+/** HEIC files written by macOS, which uses the same encoder and layout as an iPhone (README, "Local checks"). */
+const heic = (name: string): Buffer => readFileSync(path.join(__dirname, "fixtures", `${name}.heic`));
 
 /**
  * A valid PNG whose header claims width × height, so a size limit trips before
@@ -91,8 +91,45 @@ void test("keeps transparency in the thumb and flattens it in the JPEG", async (
   assert.equal((await sharp(output.largeJpeg).metadata()).hasAlpha, false);
 });
 
-void test("HEVC HEIC is a permanent unsupported format", async () => {
-  await assertUndecodable(hevcHeic, "unsupported_format");
+void test("renders an iPhone's HEIC upright, in sRGB and without its metadata", async () => {
+  // 12 MP in 48 tiles, turned a quarter by the file itself, in Display P3, with a place in its EXIF.
+  const output = await createDerivatives(heic("iphone-portrait"));
+  assert.deepEqual({ width: output.width, height: output.height }, { width: 1536, height: 2048 });
+  for (const [bytes, width, height, format] of [
+    [output.thumbWebp, 384, 512, "webp"],
+    [output.largeJpeg, 1536, 2048, "jpeg"],
+  ] as const) {
+    const metadata = await sharp(bytes).metadata();
+    assert.deepEqual([metadata.width, metadata.height, metadata.format], [width, height, format]);
+    assert.equal(metadata.exif, undefined);
+    assert.equal(metadata.icc, undefined);
+    // What macOS shows for the same file in sRGB. In its own P3 numbers the first is 40, 60, 200 and the last 60, 200, 60.
+    for (const [x, y, expected] of [
+      [0.25, 0.25, [34, 61, 206]],
+      [0.75, 0.25, [216, 44, 25]],
+      [0.25, 0.75, [229, 229, 229]],
+      [0.75, 0.75, [0, 202, 13]],
+    ] as const) {
+      assertColour(await pixelAt(bytes, width * x, height * y), [...expected], `${format} at ${x}, ${y}`, 5);
+    }
+  }
+});
+
+void test("renders a 10-bit HEIC", async () => {
+  const output = await createDerivatives(heic("ten-bit"));
+  assert.deepEqual({ width: output.width, height: output.height }, { width: 600, height: 400 });
+  assertColour(await pixelAt(output.largeJpeg, 150, 100), [216, 44, 25], "top left", 5);
+});
+
+void test("renders a black-and-white HEIC, whose profile doesn't describe RGB pixels", async () => {
+  const output = await createDerivatives(heic("gray"));
+  assertColour(await pixelAt(output.largeJpeg, 150, 100), [60, 60, 60], "top left", 5);
+  assertColour(await pixelAt(output.largeJpeg, 450, 100), [200, 200, 200], "top right", 5);
+});
+
+void test("a HEIC that was cut off is permanently corrupt, not a picture with a black part", async () => {
+  const file = heic("iphone-portrait");
+  for (const part of [0.9, 0.5]) await assertUndecodable(file.subarray(0, file.length * part), "corrupt");
 });
 
 void test("bytes that are not an image are a permanent unsupported format", async () => {
@@ -137,9 +174,9 @@ const pixelAt = async (image: Buffer, x: number, y: number): Promise<number[]> =
 };
 
 /** Within JPEG and WebP rounding of the expected colour. */
-const assertColour = (actual: number[], expected: number[], label: string) => {
+const assertColour = (actual: number[], expected: number[], label: string, tolerance = 40) => {
   assert.ok(
-    actual.every((value, index) => Math.abs(value - expected[index]!) <= 40),
+    actual.every((value, index) => Math.abs(value - expected[index]!) <= tolerance),
     `${label}: expected about [${expected.join(", ")}], got [${actual.join(", ")}]`,
   );
 };

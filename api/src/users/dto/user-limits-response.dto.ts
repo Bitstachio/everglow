@@ -25,8 +25,8 @@ export class UserLimitsResponseDto {
     type: () => ClosingEventResponseDto,
     nullable: true,
     description:
-      "The caller's active event whose gallery closes first, which frees a place for a new one; " +
-      "null when none of their active events is set to close.",
+      "The caller's active event whose gallery closes first, which frees a place for a new one. Only an event " +
+      "they are still in; null when none of those is set to close.",
   })
   nextClosingEvent: ClosingEventResponseDto | null;
 

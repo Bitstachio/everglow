@@ -1,9 +1,16 @@
-import { ExecutionContext, Injectable, ServiceUnavailableException, UnauthorizedException } from "@nestjs/common";
+import {
+  CanActivate,
+  ExecutionContext,
+  Injectable,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { AuthGuard } from "@nestjs/passport";
 import { ApiException } from "src/common/errors/api.exception";
 import { ALLOW_DELETION_IN_PROGRESS_KEY, ALLOW_SUSPENDED_KEY } from "./allow-suspended.decorator";
-import { AuthenticatedUser } from "./auth.types";
+import { AuthenticatedUser, RequestToAuthenticate } from "./auth.types";
+import { DASHBOARD_ONLY_KEY } from "./dashboard-only.decorator";
 import { Request } from "express";
 import { ExtractJwt } from "passport-jwt";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
@@ -46,11 +53,20 @@ const claimedOriginOf = (token: string): string | undefined => {
  * 401. The reason only reaches the request's log line: the client gets
  * `UNAUTHORIZED` and signs in again. A token we couldn't check at all is a 503
  * instead, so an Auth0 outage doesn't sign everyone out.
+ *
+ * It takes only the phone app's tokens, unless the controller is marked
+ * `@DashboardOnly()`. JwtStrategy does the refusing, before it looks anyone up.
  */
 @Injectable()
 export class JwtAuthGuard extends AuthGuard("jwt") {
   constructor(private readonly reflector: Reflector) {
     super();
+  }
+
+  canActivate(context: ExecutionContext): ReturnType<CanActivate["canActivate"]> {
+    // Always assigned, so a route that says nothing is the phone app's.
+    context.switchToHttp().getRequest<RequestToAuthenticate>().dashboardOnly = this.allows(context, DASHBOARD_ONLY_KEY);
+    return super.canActivate(context);
   }
 
   handleRequest<TUser>(err: Error | null, user: TUser | false, info: unknown, context: ExecutionContext): TUser {

@@ -2,7 +2,6 @@ import {
   formatDate,
   formatDateRange,
   formatDateTime,
-  formatMinutes,
   formatMonth,
   formatMonthYear,
   formatSavedAt,
@@ -33,8 +32,6 @@ test("prints the same date with a 24-hour time", () => {
 test("prints a clock on its own, with midnight as 00", () => {
   expect(formatTime(at(2026, 11, 7, 19, 5))).toBe("19:05");
   expect(formatTime(at(2026, 10, 31, 0, 5))).toBe("00:05");
-  expect(formatMinutes(9 * 60 + 30)).toBe("09:30");
-  expect(formatMinutes(0)).toBe("00:00");
 });
 
 test("prints a range, and adds years when the ends are not both in the current year", () => {

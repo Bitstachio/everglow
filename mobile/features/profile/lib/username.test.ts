@@ -2,6 +2,7 @@ import {
   isUsernameFormatValid,
   normalizeUsername,
   usernameAvailabilityMessage,
+  usernameFromName,
   usernameRuleBreak,
   usernameSchema,
 } from "./username";
@@ -9,6 +10,19 @@ import {
 describe("normalizeUsername", () => {
   it("trims and lowercases", () => {
     expect(normalizeUsername("  Jane.Doe  ")).toBe("jane.doe");
+  });
+});
+
+describe("usernameFromName", () => {
+  it.each([
+    ["Maya Chen", "mayachen"],
+    ["José Núñez-O’Neil 2", "josenunezoneil2"],
+    ["Al", ""],
+    ["Анна", ""],
+    ["", ""],
+    ["Maximiliana Featherstonehaugh-Cholmondeley", "maximilianafeatherstonehaughch"],
+  ])("makes %j into %j", (name, username) => {
+    expect(usernameFromName(name)).toBe(username);
   });
 });
 

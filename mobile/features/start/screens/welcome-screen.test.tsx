@@ -1,3 +1,4 @@
+import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
@@ -37,9 +38,14 @@ beforeEach(() => {
   mockSignup.mockReset().mockResolvedValue(undefined);
 });
 
+test("the header is the shared bar", async () => {
+  await renderWelcome();
+  expect(screen.getByTestId("top-bar-start")).toHaveTextContent("Everglow");
+});
+
 test("pitches the app and creates an account through sign-up", async () => {
   await renderWelcome();
-  expect(screen.getByRole("header", { name: "Everyone’s photos.\nOne event for the night." })).toBeOnTheScreen();
+  expect(screen.getByRole("header", { name: "Everyone’s photos.\nAll in one place." })).toBeOnTheScreen();
   fireEvent.press(screen.getByRole("button", { name: "Create an account" }));
   await waitFor(() => expect(mockSignup).toHaveBeenCalledTimes(1));
   expect(mockLogin).not.toHaveBeenCalled();
@@ -81,6 +87,15 @@ test("after a 401 the welcome opens with the signed-out slip", async () => {
   await waitFor(() => expect(mockLogin).toHaveBeenCalledTimes(1));
 });
 
+test.each([
+  ["1", /^For your safety, Everglow can sign you out after a while or after a password change\./],
+  ["password", /^Changing your password signs you out\. Use the new one to sign in\./],
+])("the signed-out slip gives the right reason (signedOut=%s)", async (signedOut, body) => {
+  mockParams = { signedOut };
+  await renderWelcome();
+  expect(screen.getByText(body)).toBeOnTheScreen();
+});
+
 test("an account being deleted opens the welcome with a slip that says so, and no sign-in offer", async () => {
   mockParams = { deleting: "1" };
   await renderWelcome();
@@ -93,4 +108,21 @@ test("an account being deleted opens the welcome with a slip that says so, and n
 test("a normal visit has no slip", async () => {
   await renderWelcome();
   expect(screen.queryByText("Sign in again\nto see your events.")).not.toBeOnTheScreen();
+});
+
+test("two quick taps open one sign-in", async () => {
+  mockSignup.mockReturnValue(new Promise(() => {}));
+  await renderWelcome();
+  await pressTwice(screen.getByRole("button", { name: "Create an account" }));
+  expect(mockSignup).toHaveBeenCalledTimes(1);
+});
+
+test("the spinner sits on the button that was tapped", async () => {
+  mockLogin.mockReturnValue(new Promise(() => {}));
+  await renderWelcome();
+  fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
+  mockIsLoading = true;
+  await waitFor(() => expect(screen.getByRole("button", { name: "Sign in" })).toBeBusy());
+  expect(screen.getByRole("button", { name: "Create an account" })).not.toBeBusy();
+  expect(screen.getByRole("button", { name: "Create an account" })).toBeDisabled();
 });

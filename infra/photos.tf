@@ -20,7 +20,7 @@ module "photos_dev" {
   source = "./modules/photo-storage"
 
   environment             = "dev"
-  api_users               = [{ arn = aws_iam_user.api.arn, unique_id = aws_iam_user.api.unique_id }]
+  api_users               = [{ arn = aws_iam_user.api.arn, name = aws_iam_user.api.name, unique_id = aws_iam_user.api.unique_id }]
   allow_human_photo_reads = var.allow_human_photo_reads
   image_processor_zip     = local.image_processor_zip
   alert_topic_arn         = aws_sns_topic.security_alerts.arn
@@ -57,37 +57,62 @@ resource "aws_iam_user_policy" "api_s3" {
   })
 }
 
-# --- Staging: its own bucket, read only by the Copilot service's task role ---
+# --- The hosted API's identities, one IAM user per environment ---------------
 #
-# The staging API runs on Copilot (api/copilot) in this account, with no access
-# key: the ECS task role is its identity, and the addon in
-# api/copilot/api/addons/ gives that role S3 rights on this bucket. Copilot
-# creates the role and names it <app>-<env>-<svc>-TaskRole-<random>, so it is
-# looked up here. Deploy the service before the first apply. If the service is
-# ever recreated, its new role is not trusted until the next apply.
-data "aws_iam_roles" "staging_api_task" {
-  name_regex = "^everglow-staging-api-TaskRole-"
+# Render's Hobby plan can't give a service an AWS role, so the API there signs
+# in with an access key (docs/photo-privacy.md). Each user reaches only its own
+# environment's bucket, so a leaked staging key can't open production photos.
+# As for dev, the keys are not managed here: create them by hand after the
+# apply and store them only in Render.
+resource "aws_iam_user" "hosted_api" {
+  for_each = toset(["staging", "production"])
+  name     = "everglow-api-${each.key}"
 
+  # IAM keeps an access key's description as a tag on the user. The keys are
+  # made by hand, so what is written there stays.
   lifecycle {
-    postcondition {
-      condition     = length(self.names) == 1
-      error_message = "Expected exactly one everglow-staging-api-TaskRole-* role. Deploy the Copilot api service to staging first (copilot svc deploy --name api --env staging)."
-    }
+    ignore_changes = [tags, tags_all]
   }
 }
 
-data "aws_iam_role" "staging_api_task" {
-  name = one(data.aws_iam_roles.staging_api_task.names)
+# The same rights as the dev user above, on the environment's own bucket.
+resource "aws_iam_user_policy" "hosted_api_s3" {
+  for_each = {
+    staging    = module.photos_staging.bucket_arn
+    production = module.photos_production.bucket_arn
+  }
+
+  name = "everglow-api-s3"
+  user = aws_iam_user.hosted_api[each.key].name
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"]
+        Resource = "${each.value}/*"
+      },
+      {
+        Effect   = "Allow"
+        Action   = "s3:ListBucket"
+        Resource = each.value
+      },
+    ]
+  })
 }
 
+# --- Staging: its own bucket, read by the staging API only --------------------
+#
+# Read only by the staging API's IAM user, above.
 module "photos_staging" {
   source = "./modules/photo-storage"
 
   environment = "staging"
-  api_roles = [{
-    arn       = data.aws_iam_role.staging_api_task.arn
-    name      = data.aws_iam_role.staging_api_task.name
-    unique_id = data.aws_iam_role.staging_api_task.unique_id
+  api_users = [{
+    arn       = aws_iam_user.hosted_api["staging"].arn
+    name      = aws_iam_user.hosted_api["staging"].name
+    unique_id = aws_iam_user.hosted_api["staging"].unique_id
   }]
   image_processor_zip = local.image_processor_zip
   alert_topic_arn     = aws_sns_topic.security_alerts.arn
@@ -95,4 +120,21 @@ module "photos_staging" {
   # Staging holds test data only. Its database keeps the photo rows, so a
   # photo older than this shows as missing in the app.
   expire_objects_after_days = 30
+}
+
+# --- Production: its own bucket, kept until the API deletes the objects ------
+#
+# Read only by the production API's IAM user. Objects are not expired; the
+# database is the record.
+module "photos_production" {
+  source = "./modules/photo-storage"
+
+  environment = "production"
+  api_users = [{
+    arn       = aws_iam_user.hosted_api["production"].arn
+    name      = aws_iam_user.hosted_api["production"].name
+    unique_id = aws_iam_user.hosted_api["production"].unique_id
+  }]
+  image_processor_zip = local.image_processor_zip
+  alert_topic_arn     = aws_sns_topic.security_alerts.arn
 }

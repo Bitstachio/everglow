@@ -1,4 +1,5 @@
 import { AppIcon } from "@/components/ui/app-icon";
+import { ArrowMark } from "@/components/ui/arrow-mark";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { Photo } from "@/components/ui/photo";
 import { Spinner } from "@/components/ui/spinner";
@@ -22,7 +23,7 @@ type CoverPickerProps = {
   testID?: string;
 };
 
-/** Cover row height: taller than When (56) so a picked photo can read as a strip. */
+/** Cover row height: taller than When (56) so a picked photo can read as a strip. Grows with large text. */
 const COVER_HEIGHT = 88;
 
 /**
@@ -54,9 +55,9 @@ export const CoverPicker = ({
         onPress={onPress}
         className={[
           "overflow-hidden rounded-paper border border-sprocket active:opacity-80",
-          filled ? "bg-frame-empty" : "flex-row items-center justify-between gap-3 bg-frame-empty px-4",
+          filled ? "bg-frame-empty" : "flex-row items-center justify-between gap-3 bg-frame-empty px-4 py-2",
         ].join(" ")}
-        style={{ height: COVER_HEIGHT }}
+        style={filled ? { height: COVER_HEIGHT } : { minHeight: COVER_HEIGHT }}
       >
         {isPreparing ? (
           <View className="flex-1 items-center justify-center">
@@ -66,18 +67,16 @@ export const CoverPicker = ({
           <>
             <Photo source={{ uri }} contentFit="cover" className="absolute inset-0 h-full w-full" />
             <View className="absolute inset-y-0 right-0 justify-center bg-scrim px-4">
-              <Text className="font-mono-semibold text-text-button text-text">›</Text>
+              <ArrowMark shape="open" textClass="text-text-button" color={colorTokens.text} />
             </View>
           </>
         ) : (
           <>
             <View className="min-w-0 flex-1 flex-row items-center gap-2.5">
               <AppIcon icon={Image} size="sm" color={colorTokens.edge} />
-              <Text className="font-display text-input-line text-text-2" numberOfLines={1}>
-                {emptyLabel}
-              </Text>
+              <Text className="shrink font-display text-input-line text-text-2">{emptyLabel}</Text>
             </View>
-            <Text className="font-mono-semibold text-text-button text-text">›</Text>
+            <ArrowMark shape="open" textClass="text-text-button" color={colorTokens.text} />
           </>
         )}
       </Pressable>

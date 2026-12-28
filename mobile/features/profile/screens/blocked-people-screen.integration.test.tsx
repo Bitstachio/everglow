@@ -1,13 +1,15 @@
 // Integration tests compose the real screen with its data hooks.
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
-import { screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
 // Observe the native alert boundary without replacing screen hooks.
 // eslint-disable-next-line no-restricted-imports
 import { Alert } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import BlockedPeopleScreen from "./blocked-people-screen";
+import { runAccountCleared } from "@/lib/account-cleared";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
 
 const mockList = jest.fn();
@@ -28,8 +30,8 @@ const initialMetrics = {
 };
 
 const blocks = [
-  { userId: "u-leila", name: "Leila Haddad", username: "leila.h", blockedAt: "2026-10-10T00:00:00.000Z" },
-  { userId: "u-gone", name: null, username: null, blockedAt: "2026-10-09T00:00:00.000Z" },
+  { userId: "u-leila", name: "Leila Haddad", username: "leila.h" },
+  { userId: "u-gone", name: null, username: null },
 ];
 const listed = (items: unknown[]) => Promise.resolve({ data: { data: { items }, meta: {} } });
 
@@ -46,6 +48,9 @@ const renderScreen = () => {
   );
 };
 
+/** Long enough for the next tap to be meant for the next person. */
+const pause = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 600)));
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockList.mockImplementation(() => listed(blocks));
@@ -59,6 +64,9 @@ test("lists the people you blocked, with a stand-in for one with no profile", as
   expect(screen.getByText("@leila.h")).toBeOnTheScreen();
   expect(screen.getByText("No profile")).toBeOnTheScreen();
   expect(screen.getByRole("header", { name: "Blocked · 2" })).toBeOnTheScreen();
+  expect(
+    screen.getByText(/In an event one of you organizes, the organizer still sees the other’s\.$/),
+  ).toBeOnTheScreen();
 });
 
 test("unblocking takes the row away at once and asks the API", async () => {
@@ -95,6 +103,7 @@ test("a failed unblock puts back only that row when another went through", async
   const user = userEvent.setup();
 
   await user.press(screen.getByRole("button", { name: "Unblock Leila Haddad" }));
+  await pause();
   await user.press(screen.getByRole("button", { name: "Unblock No profile" }));
   rejectLeila.reject(new Error("Offline"));
 
@@ -102,6 +111,58 @@ test("a failed unblock puts back only that row when another went through", async
   expect(screen.queryByText("No profile")).not.toBeOnTheScreen();
   // One refetch, after both have settled.
   await waitFor(() => expect(mockList).toHaveBeenCalledTimes(2));
+});
+
+test("a first unblock that fails after the second has started puts its row back and says so", async () => {
+  const leila = Promise.withResolvers<never>();
+  const gone = Promise.withResolvers<object>();
+  mockUnblock.mockImplementation(({ path }: { path: { userId: string } }) =>
+    path.userId === "u-leila" ? leila.promise : gone.promise,
+  );
+  await renderScreen();
+  await screen.findByText("Leila Haddad");
+  const user = userEvent.setup();
+
+  await user.press(screen.getByRole("button", { name: "Unblock Leila Haddad" }));
+  await pause();
+  await user.press(screen.getByRole("button", { name: "Unblock No profile" }));
+  expect(mockUnblock).toHaveBeenCalledTimes(2);
+  leila.reject(new Error("Offline"));
+
+  expect(await screen.findByText("Leila Haddad")).toBeOnTheScreen();
+  await waitFor(() => expect(alert.mock.calls).toEqual([["Couldn’t unblock", expect.any(String)]]));
+});
+
+describe("after leaving the page before the answers", () => {
+  /** Unblocks both people, leaves, and hands back what makes both fail. */
+  const leaveWhileUnblocking = async () => {
+    const answers = [Promise.withResolvers<never>(), Promise.withResolvers<never>()];
+    for (const { promise } of answers) mockUnblock.mockReturnValueOnce(promise);
+    const { unmount } = await renderScreen();
+    await screen.findByText("Leila Haddad");
+    const user = userEvent.setup();
+    await user.press(screen.getByRole("button", { name: "Unblock Leila Haddad" }));
+    await pause();
+    await user.press(screen.getByRole("button", { name: "Unblock No profile" }));
+    expect(mockUnblock).toHaveBeenCalledTimes(2);
+    await unmount();
+    return async () => {
+      for (const { reject } of answers) await act(async () => reject(new Error("Offline")));
+    };
+  };
+
+  test("one message is enough when both fail", async () => {
+    const fail = await leaveWhileUnblocking();
+    await fail();
+    expect(alert.mock.calls).toEqual([["Couldn’t unblock", expect.any(String)]]);
+  });
+
+  test("nothing is said once they have signed out", async () => {
+    const fail = await leaveWhileUnblocking();
+    runAccountCleared("signedOut");
+    await fail();
+    expect(alert).not.toHaveBeenCalled();
+  });
 });
 
 test("nobody blocked", async () => {
@@ -128,4 +189,24 @@ test("offline, it says so", async () => {
 
   expect(await screen.findByText("No connection")).toBeOnTheScreen();
   expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
+});
+
+test("a second quick tap doesn't unblock the person who moves up", async () => {
+  await renderScreen();
+  const unblockLeila = await screen.findByRole("button", { name: "Unblock Leila Haddad" });
+  mockList.mockImplementation(() => listed(blocks.slice(1)));
+  await fireEvent.press(unblockLeila);
+  await waitFor(() => expect(screen.queryByText("Leila Haddad")).not.toBeOnTheScreen());
+  await fireEvent.press(screen.getByRole("button", { name: "Unblock No profile" }));
+
+  expect(screen.getByText("No profile")).toBeOnTheScreen();
+  expect(mockUnblock).toHaveBeenCalledTimes(1);
+});
+
+test("two quick taps unblock once", async () => {
+  mockUnblock.mockReturnValue(new Promise(() => {}));
+  await renderScreen();
+  await pressTwice(await screen.findByRole("button", { name: "Unblock Leila Haddad" }));
+  await waitFor(() => expect(mockUnblock).toHaveBeenCalled());
+  expect(mockUnblock).toHaveBeenCalledTimes(1);
 });

@@ -10,6 +10,10 @@ export const PHOTO_API_ERRORS = {
     status: HttpStatus.CONFLICT,
     message: "Storage reservation conflicted with a concurrent upload",
   },
+  UPLOAD_REQUEST_KEY_USED: {
+    status: HttpStatus.CONFLICT,
+    message: "Request key already names another file, or a photo that is already in an event",
+  },
   // Refused at confirm: the bytes are those of an intimate image the platform
   // removed (docs/moderation.md §7). Says nothing more, on purpose.
   PHOTO_REJECTED_MATCHES_REMOVED_IMAGE: {

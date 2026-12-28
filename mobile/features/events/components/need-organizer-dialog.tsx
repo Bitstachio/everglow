@@ -12,9 +12,15 @@ export const NeedOrganizerDialog = ({ onOpenPeople, onStay }: NeedOrganizerDialo
   const { t } = useTranslation("event");
 
   return (
-    <DialogCard title={t("leave.needOrganizer.title")} body={t("leave.needOrganizer.body")}>
-      <Button title={t("leave.needOrganizer.openPeople")} forward onPress={onOpenPeople} />
-      <Button title={t("leave.needOrganizer.stay")} variant="secondary" onPress={onStay} />
-    </DialogCard>
+    <DialogCard
+      title={t("leave.needOrganizer.title")}
+      body={t("leave.needOrganizer.body")}
+      actions={
+        <>
+          <Button title={t("leave.needOrganizer.openPeople")} forward onPress={onOpenPeople} />
+          <Button title={t("leave.needOrganizer.stay")} variant="secondary" onPress={onStay} />
+        </>
+      }
+    />
   );
 };

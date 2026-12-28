@@ -13,7 +13,4 @@ export class BlockedUserResponseDto {
     description: "Public handle; null when the blocked account has no profile.",
   })
   username: string | null;
-
-  @ApiProperty()
-  blockedAt: Date;
 }

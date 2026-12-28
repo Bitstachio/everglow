@@ -2,7 +2,7 @@ import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { OptionRow } from "@/components/ui/option-row";
 import { PaperButton } from "@/components/ui/lab-paper";
-import { SafeAreaView } from "@/components/ui/safe-area-view";
+import { PaperScreen } from "@/components/ui/paper-screen";
 import { ScreenState } from "@/components/ui/screen-state";
 import { DialogCard } from "@/components/ui/dialog-card";
 import { Stamp } from "@/components/ui/stamp";
@@ -12,16 +12,17 @@ import { Trans, useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import QRCode from "react-native-qrcode-svg";
 import { EventInvite } from "../components/event-invite";
+import { eventLoadFailed } from "../lib/event-load-failed";
 import { useInviteScreen } from "../hooks/use-invite-screen";
 
 /** 05.1–05.7 The invite: what an organizer sends so people can join the roll. */
 const InviteScreen = () => {
   const { t } = useTranslation(["invite", "common"]);
   const {
-    edge,
     invite,
     invitationUrl,
     shut,
+    full,
     isLoading,
     loadFailure,
     retryingLoad,
@@ -40,22 +41,22 @@ const InviteScreen = () => {
   if (loadFailure) {
     return (
       <ScreenState
-        state="error"
-        title={t("loadFailed")}
-        message={loadFailure.message}
-        offline={loadFailure.offline}
-        onRetry={onRetry}
-        retrying={retryingLoad}
-        onBack={onClose}
+        {...eventLoadFailed({
+          failure: loadFailure,
+          title: t("loadFailed"),
+          onRetry,
+          retrying: retryingLoad,
+          onBack: onClose,
+        })}
       />
     );
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-paper">
+    <PaperScreen>
       <TopBar
         tone="paper"
-        title={edge ?? undefined}
+        title={t("edge")}
         left={<CloseButton testID="invite-close" accessibilityLabel={t("close")} onPress={onClose} tone="paper" />}
       />
       {isLoading || !invite ? (
@@ -72,25 +73,20 @@ const InviteScreen = () => {
           <Text className="mt-8 px-5 font-sans text-body text-paper-ink-2">
             <Trans
               t={t}
-              i18nKey={`${shut.state}.body`}
+              i18nKey={shut.body}
               values={{ date: shut.date }}
               components={{ value: <Text className="font-sans-semibold text-paper-ink" /> }}
             />
           </Text>
         </ScrollView>
       ) : (
-        <View className="flex-1">
+        <ScrollView testID="invite-scroll" className="flex-1" contentContainerClassName="grow">
           <EventInvite
             {...invite}
             onSelect={onSelectKind}
             action={
-              invitationUrl ? (
-                // Reset stops the current QR and link working, so it sits quietly under Share, not in the top bar.
-                <View className="items-center">
-                  <PaperButton title={t("share.cta")} onPress={() => void onShare()} />
-                  <PaperButton quiet title={t("reset.cta")} onPress={onReset} />
-                </View>
-              ) : undefined
+              // Reset stops the current QR and link working, so it sits quietly under the code, away from Share.
+              invitationUrl ? <PaperButton quiet title={t("reset.cta")} onPress={onReset} /> : undefined
             }
             code={
               invitationUrl ? (
@@ -103,8 +99,14 @@ const InviteScreen = () => {
               ) : undefined
             }
           />
-        </View>
+        </ScrollView>
       )}
+      {invite && invitationUrl ? (
+        <View className="gap-3 px-5 pb-footer pt-2">
+          {full ? <Text className="font-sans text-body text-paper-ink">{full}</Text> : null}
+          <Button tone="paper" title={t("share.cta")} onPress={() => void onShare()} />
+        </View>
+      ) : null}
 
       <BottomSheet
         visible={reset.visible}
@@ -113,24 +115,39 @@ const InviteScreen = () => {
         accessibilityLabel={t("reset.title")}
         dismissible={!reset.isResetting}
       >
-        <DialogCard title={t("reset.title")} body={reset.body}>
-          <View accessibilityRole="radiogroup">
-            {reset.choices.map((choice) => (
-              <OptionRow
-                key={choice.key}
-                title={choice.title}
-                description={choice.description}
-                selected={reset.choice === choice.key}
+        <DialogCard
+          title={t("reset.title")}
+          actions={
+            <>
+              <Button title={t("reset.confirm")} isLoading={reset.isResetting} onPress={onConfirmReset} />
+              <Button
+                title={t("reset.cancel")}
+                variant="secondary"
                 disabled={reset.isResetting}
-                onPress={() => onSelectResetKind(choice.key)}
+                onPress={onCloseReset}
               />
-            ))}
+            </>
+          }
+        >
+          {/* Choices first: with large text the words alone fill a small phone, and this can't be undone. */}
+          <View className="-mt-2">
+            <View accessibilityRole="radiogroup">
+              {reset.choices.map((choice) => (
+                <OptionRow
+                  key={choice.key}
+                  title={choice.title}
+                  description={choice.description}
+                  selected={reset.choice === choice.key}
+                  disabled={reset.isResetting}
+                  onPress={() => onSelectResetKind(choice.key)}
+                />
+              ))}
+            </View>
+            <Text className="mt-3 font-sans text-body text-text-2">{reset.body}</Text>
           </View>
-          <Button title={t("reset.confirm")} isLoading={reset.isResetting} onPress={onConfirmReset} />
-          <Button title={t("reset.cancel")} variant="secondary" disabled={reset.isResetting} onPress={onCloseReset} />
         </DialogCard>
       </BottomSheet>
-    </SafeAreaView>
+    </PaperScreen>
   );
 };
 

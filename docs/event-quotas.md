@@ -23,13 +23,18 @@ It replaces the personal 5 GB storage limit with limits per event; [photos-archi
 - **Gallery storage** is the one limit on what a gallery holds: everything uploaded to the event, by everyone, counts toward its 3 GB. There's no limit on the number of photos. The app shows storage as it is, "1.2 GB of 3 GB", and never turns it into an estimated number of photos.
 - Photos upload as they are. Whether to compress some of them before upload is undecided ([EV-94](https://linear.app/mehrshadfb/issue/EV-94)).
 - **The gallery length** is picked when the event is created: 3 days, 1 week, 2 weeks or 30 days, 2 weeks by default. The event has a **calendar date** (no time of day) and an **IANA timezone** from the host's device. The gallery opens at the start of that local day, or as soon as the event is created if that day has already started, and stays open for N local days with the open day as day 1 (a 7-day gallery starting 10 April closes at the end of 16 April in that zone). Creating an event a month ahead doesn't lengthen its gallery, and a past date doesn't shorten it: the N days start on the local day it opens. The date can be at most 12 months ahead.
-- **An upcoming event** is one whose gallery hasn't opened yet. People can join it and see its details, invites and cover, but nobody can upload (`EVENT_GALLERY_NOT_OPEN`). Its date, timezone and gallery length can still change; the gallery then opens on the new local day, or right away if that day has started. Once the gallery opens, those are locked (`EVENT_SCHEDULE_LOCKED`). A longer gallery will be a paid upgrade.
-- **When the gallery closes**, uploads stop and the photos are removed, by an hourly job ([photos-architecture.md](./photos-architecture.md) §12). A photo with an open report is kept, hidden, until the report is resolved. The event stays, doesn't count toward the 2 anymore, and can't be reopened.
-- **Deactivating** an event (`POST /events/:eventId/deactivate`) closes its gallery now: for a host who is done early, or who needs the place for a new event. Only organizers can do it, upcoming events included. Uploads, joins and invite links stop, the photos are hidden at once and removed within the hour (those with open reports are kept, as on any close), and the event stops counting toward the 2 straight away. It can't be undone, and the event shows who deactivated it. Deactivating an event that has already closed changes nothing.
+- **An upcoming event** is one whose gallery hasn't opened yet. People can join it and see its details, invites and cover, but nobody can upload (`EVENT_GALLERY_NOT_OPEN`). Its date, timezone and gallery length can still change, and moving the date keeps the timezone, wherever the organizer is at that moment; the gallery then opens on the new local day, or right away if that day has started. Once the gallery opens, those are locked (`EVENT_SCHEDULE_LOCKED`). A longer gallery will be a paid upgrade.
+- **When the gallery closes**, uploads stop and the photos are removed, by an hourly job ([photos-architecture.md](./photos-architecture.md) §12). A photo with an open report is kept, hidden, until the report is resolved, and so are all photos of an event that is under review or suspended, until the platform has decided or restored it. The event stays, doesn't count toward the 2 anymore, and nobody in it can reopen it.
+- **A suspension stops the clock.** When the platform restores a suspended event, its gallery gets back the days it should have been open, so a suspension that was wrong costs nobody their photos. A gallery that closed meanwhile is open again, with its photos.
+  - The time lost runs from the suspension, or from the opening if that came later, until the restore. It is rounded up to whole days on the event's calendar, so the gallery still closes at the end of a day.
+  - The date stays as it is for a gallery that lost nothing: one that hasn't opened yet, one that had closed before the suspension, and one an organizer deactivated, before the suspension or during it.
+  - The event counts toward the 2 again. If its creator has started others since, they can have 3 open for a while: the restore goes ahead, and they can't create another until they are below the limit.
+  - A review doesn't stop the clock. Members can still see and save the photos during one, and it can start from members' reports alone, so it must not be a way to a longer gallery.
+- **Deactivating** an event (`POST /events/:eventId/deactivate`) closes its gallery now: for a host who is done early, or who needs the place for a new event. Only organizers can do it, upcoming events included. Uploads, joins and invite links stop, the photos are hidden at once and removed within the hour (those moderation still needs are kept, as on any close), and the event stops counting toward the 2 straight away. It can't be undone, and the event records who deactivated it, though no response says so. Deactivating an event that has already closed changes nothing.
 - **Deleting** an event removes it for everyone. It's possible only once the event is deactivated or its gallery has closed (`EVENT_STILL_ACTIVE`), the way WhatsApp asks you to exit a group before deleting it. Moderation has to finish first: an event under review (`EVENT_UNDER_REVIEW`) or with any open report (`EVENT_HAS_OPEN_REPORTS`) can't be deleted ([moderation.md §7](./moderation.md#7-evidence-deletes-and-retention)), and neither can a suspended one, closed or not (`EVENT_SUSPENDED`): it is the platform's to restore or delete ([moderation.md §8](./moderation.md#8-platform-tools)). Deactivating stays allowed, so the event still stops counting toward the 2.
 - **A closed event**, whether it closed on schedule or was deactivated, stays in its members' lists, marked closed, with its details and members. Members can remove it from their list (leaving it), and organizers can delete it for everyone. What it no longer allows:
   - **seeing photos**: from the close time on, its photos aren't listed or opened for anyone, organizers included, even before the close job removes them;
-  - **joining**: the invite links stop working (`EVENT_GALLERY_CLOSED`), and event responses list no invites;
+  - **joining**: the invite links stop working (`EVENT_GALLERY_CLOSED`), and event responses carry no invite link (`invites` is empty and `invitationUrl` is null);
   - **new invite links**: regenerating one is refused;
   - **a new date or gallery length**: both are locked once the gallery opens. The title, description and cover can still change;
   - **deleting photos on leave**: `?photos=DELETE` is ignored, so photos kept as evidence (open reports) can't be removed by a member.
@@ -40,7 +45,7 @@ It replaces the personal 5 GB storage limit with limits per event; [photos-archi
 The API refuses with a 403 and a `code`, and the error carries nothing else. The app takes the numbers for its copy from two places, which share one shape: a `plan`, its `limits` (null for no limit), and the `usage` counted the same way.
 
 - **An event** carries its own: `limits.members` and `limits.storageBytes`, with `usage` for both (storage in bytes, as a decimal string).
-- **`GET /users/me/limits`** has the account's: `limits.activeEvents` and `usage.activeEvents`, plus `nextClosingEvent` (`id`, `title`, `galleryClosesAt`), the active event whose gallery closes first and frees a place, or null. Its `newEvent` lists what the create form offers: the plan a new event gets, its gallery lengths, the default, and the latest date it can have.
+- **`GET /users/me/limits`** has the account's: `limits.activeEvents` and `usage.activeEvents`, plus `nextClosingEvent` (`id`, `title`, `galleryClosesAt`), the active event they are still in whose gallery closes first and frees a place, or null. An event its creator left still counts until it closes, but is never named: they can no longer read it. The app says so on the Leave sheet, and says how many of them count on the limit page. Its `newEvent` lists what the create form offers: the plan a new event gets, its gallery lengths, the default, and the latest date it can have.
 
 | Code                          | When                                                                                  |
 | ----------------------------- | ------------------------------------------------------------------------------------- |
@@ -50,10 +55,58 @@ The API refuses with a 403 and a `code`, and the error carries nothing else. The
 | `EVENT_GALLERY_CLOSED`        | Uploading to a gallery whose close time has passed                                    |
 | `EVENT_GALLERY_NOT_OPEN`      | Uploading to an upcoming event, before its gallery opens                              |
 | `EVENT_SCHEDULE_LOCKED`       | Changing the date or the gallery length after the gallery has opened                  |
+| `EVENT_REQUEST_KEY_USED`      | Creating with a `requestKey` that already made an event (a 409, see below)            |
 | `EVENT_STILL_ACTIVE`          | Deleting an event that isn't deactivated and whose gallery hasn't closed              |
 | `EVENT_HAS_OPEN_REPORTS`      | Deleting an event while any report about it, its photos or its members is open        |
 
-Concurrent requests can't slip past a limit. Creates by the same person, and joins to the same event, take a Postgres advisory lock for their count and insert. Upload batches share the reservation's Serializable transaction.
+### Counting refusals
+
+How often people run into the plan's limits is what paid plans will be built on, so every refusal is counted in `LimitRefusalDay`: one row per day, limit, event, plan version and limit value, with a `count`.
+
+| `limit`         | Counts                        | `eventId`                           | `planId`                 | `limitValue`                                       |
+| --------------- | ----------------------------- | ----------------------------------- | ------------------------ | -------------------------------------------------- |
+| `ACTIVE_EVENTS` | `ACTIVE_EVENT_LIMIT_REACHED`  | null: the limit is about an account | null                     | the active events the account could have           |
+| `EVENT_MEMBERS` | `EVENT_MEMBER_LIMIT_REACHED`  | the event that was full             | the event's plan version | its member limit                                   |
+| `EVENT_STORAGE` | `EVENT_STORAGE_LIMIT_REACHED` | the event whose gallery had no room | the event's plan version | its storage limit in bytes, bonus storage included |
+
+- **Per event**, so one event refused 50 times (the sum of `count`) reads differently from 50 events refused once (the number of different `eventId`s, not of rows: an event has several on a day its limit changes). For `ACTIVE_EVENTS` only the total is known: nothing says who was refused, on purpose.
+- **Under the terms of that moment.** An event can be upgraded, get bonus storage or be deleted later, so the plan version and the limit are saved with the refusal, as the check that refused read them (`PlanLimitException`). They never reach the person who was refused beyond what the error already says. A plan version named here can't be deleted, as with `GallerySummary`.
+- **An account's plan isn't named.** Its limits are a constant (`ACCOUNT_PLAN_LIMITS`), not a row of the catalog, and every account is on the same one. A second account plan must add its name here before it is offered; until then every row can still be filled in truthfully.
+- **Null means not recorded**, never "no limit", which refuses nobody. Rows from before these two columns were filled in where that was certain. The value is missing for storage refusals of events that had a bonus by then, and both are missing for events already deleted.
+- **A refusal is one refused request.** Someone who tries five times counts five times, and an upload the app sends in several batches can count more than once. An invite page or a form that only shows a limit as reached counts nothing.
+- **The day** is a calendar day in `REPORTING_TIME_ZONE` (America/Toronto, `src/common/utils/reporting-day.ts`), not in the event's zone, so days can be added up across events.
+- **The count never touches the answer.** The refusal rolls its transaction back, so `countRefusal` (`src/plans/limit-refusals.ts`) runs where the error leaves that transaction, after its last retry and once its connection is free. The request doesn't wait for the write, and a stopping API does. A write that fails is logged as `plan.limit_refusal.count_failed` and not tried again, since it may have been saved without an answer.
+- **The rows are kept.** There is one per event and day for each limit, or a few when the limit changes that day; they hold no personal data, and the trend over years is the point. `eventId` has no foreign key: the counts stay when the event is deleted.
+
+A new kind of limit needs a `PlanLimit` value and its error code in `LIMIT_BY_CODE` (`src/plans/plan-limit.exception.ts`). Its check throws a `PlanLimitException`, and the transaction that enforces it calls `countRefusal` where its error leaves.
+
+### Sending a create again
+
+A phone that sends `POST /events` and never gets the answer can't tell whether the event was made. So the body takes an optional `requestKey`, a UUID the app makes for that one event and repeats when it tries again:
+
+- **The same key and the same details** answer 201 with the event already created, as it is now. Nothing is created or logged as created again, and the limit of 2 doesn't refuse it, even when that event took the last place. Two such requests at once make one event.
+- **The same key with other details** (title, description, date, timezone or gallery length) is refused with `EVENT_REQUEST_KEY_USED` (409). The details are compared with what was first asked for, so renaming the event in between changes nothing.
+- **The event was deleted, or its creator left it or was removed:** the same refusal. A late repeat must not bring back an event someone deleted. A new key creates a new event.
+- **The event is on hold or suspended:** it is returned, as `GET /events/:eventId` would. A suspended account is refused before any of this, as on every request.
+- **A refused create keeps no key**, so it can be sent again once the reason is gone, for example when another event closes.
+- **Keys belong to the person who sent them.** Someone else's equal key makes their own event. Without a key, every request creates an event.
+
+The app makes one key for each set of details it sends and keeps them while the form is open, so trying again repeats the key, and changing the details uses another. A key whose answer never came is kept until the app is closed, so typing the same event again in a new form repeats it too. Closing the form after such a try says the event may have been created. Home reloads its list whenever it is shown, so the event is there if it was.
+
+The keys are in the shared `RequestKey` table, under the scope `EVENT_CREATE` ([request-keys.md](./request-keys.md)). The key is taken in the transaction that creates the event, which is what makes two requests one event. The row keeps a SHA-256 of the details, not the details, and goes with the account. A key is deleted after 90 days, long after the app has forgotten it ([request-keys.md](./request-keys.md#how-long-a-key-is-kept)).
+
+### Two requests at once
+
+Concurrent requests can't slip past a limit. Creates by the same person, joins to the same event, and upload batches for the same gallery each take a Postgres advisory lock for their count and insert, so they run one after the other.
+
+### Time zones
+
+An event has one time zone, the one it was created in, and everything about it follows that zone's clock and calendar.
+
+- **Days are the event's days, for everyone.** An event in Vancouver that is open until 7 July says 7 July in Halifax too, where its last minute is already 8 July. The app formats them with `mobile/features/events/lib/event-clock.ts`, never in the phone's zone.
+- **The time zone is never named.** It is set once from the creator's phone and kept when the date moves. Under the event's name the app shows the last day only, "Photos kept until Tue, 7 Jul"; the time a photo was added is on the event's clock too.
+- **A photo** was added on the day and at the time it was at the event. "Photos from 1 July" in the filter is the same set for everyone. The moment is the upload; the app does not read when or where a photo was taken.
+- **How long something takes** ("5h 42m left", "Opens in 4 days") needs no zone and is the same everywhere.
 
 ## Paid (proposed, later)
 
@@ -78,8 +131,8 @@ Why per event first: the whole category charges this way (POV, Kululu, GuestPix,
 ## What the first build includes
 
 1. **Limits stored per event, as its plan**, not as constants in code. A paid tier then means a different plan on the event, and the numbers can change without a release.
-2. **A warning before the gallery closes**, 1 day before, and 7 days before for galleries open 14 days or more, with "download all".
-3. **Usage tracking:** storage used, members and downloads per event. These set the paid prices.
+2. **A warning before the gallery closes**, at 09:00 where each member is the day before its last day, and 7 days before its last day for galleries open 14 days or more, with "download all" ([notifications.md](./notifications.md#when-the-gallery-pushes-go-out)).
+3. **Usage tracking:** storage used, members and downloads per event. These set the paid prices. What each gallery held when it closed is kept ([usage-numbers.md](./usage-numbers.md)); downloads are not counted yet.
 4. **Reported photos are kept when a gallery closes**, for the retention window in [EV-61](https://linear.app/mehrshadfb/issue/EV-61), so closing a gallery never destroys evidence.
 
 ## How it's built

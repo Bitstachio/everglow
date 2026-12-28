@@ -21,7 +21,7 @@ esac
 
 case "$file" in
   */pnpm-lock.yaml | */package-lock.json | */yarn.lock) exit 0 ;;
-  */mobile/lib/api/generated/* | */api/openapi/openapi.json) exit 0 ;;
+  */mobile/lib/api/generated/* | */admin/lib/api/generated/* | */api/openapi/openapi.json) exit 0 ;;
 esac
 
 prettier=""
@@ -30,6 +30,7 @@ case "$file" in
   "$repo_root"/mobile/*) prettier="$repo_root/mobile/node_modules/.bin/prettier" ;;
   "$repo_root"/api/*) prettier="$repo_root/api/node_modules/.bin/prettier" ;;
   "$repo_root"/landing/*) prettier="$repo_root/landing/node_modules/.bin/prettier" ;;
+  "$repo_root"/admin/*) prettier="$repo_root/admin/node_modules/.bin/prettier" ;;
   "$repo_root"/functions/image-processor/*)
     prettier="$repo_root/functions/image-processor/node_modules/.bin/prettier"
     ;;

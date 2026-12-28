@@ -1,5 +1,6 @@
 import { Directory, File, Paths } from "expo-file-system";
 import { z } from "zod";
+import { photoLocationEdits } from "./photo-location";
 import type { UploadQueue, UploadItem } from "./upload-queue";
 
 const status = z.discriminatedUnion("kind", [
@@ -20,6 +21,7 @@ const item = z.object({
   sizeBytes: z.number().nonnegative(),
   contentType: z.enum(["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"]),
   status,
+  requestKey: z.string().optional(),
   minted: z.object({ photoId: z.string(), seq: z.number() }).optional(),
   pickedAt: z.number().optional(),
 });
@@ -43,6 +45,9 @@ const snapshots = (directory: Directory) =>
     .list()
     .filter((entry): entry is File => entry instanceof File && /^jobs-\d+\.json$/.test(entry.name))
     .sort((a, b) => b.name.localeCompare(a.name));
+/** A picked photo's copy, by its name in the account's folder. */
+const copyName = (uri: string) => /[^/]*$/.exec(uri)![0];
+const isCopy = (name: string) => name.startsWith("picked-");
 let revision = Date.now();
 const lastSnapshot = new Map<string, string>();
 
@@ -108,7 +113,12 @@ export const restoreUploadQueues = (userId: string): Map<string, UploadQueue> =>
                 (entry) =>
                   entry.status.kind === "rejected" ||
                   (entry.status.kind === "failed" && entry.status.reason === "missing") ||
-                  entry.uri.startsWith(`${directory.uri.replace(/\/+$/, "")}/`),
+                  isCopy(copyName(entry.uri)),
+              )
+              // iOS can move the app's folder with an update, so the saved path may
+              // be the old one: the copy is in the folder as it is now.
+              .map((entry) =>
+                isCopy(copyName(entry.uri)) ? { ...entry, uri: new File(directory, copyName(entry.uri)).uri } : entry,
               )
               // A file that never got a reservation never started a PUT: it is
               // still queued and goes by itself. One that did may still be
@@ -122,9 +132,12 @@ export const restoreUploadQueues = (userId: string): Map<string, UploadQueue> =>
         ]),
       );
       // Reclaim copies no longer referenced after successful uploads or cancellation.
-      const retained = new Set([...restored.values()].flatMap((queue) => queue.items.map((entry) => entry.uri)));
+      // By name: the same file's path can be written in more than one way.
+      const retained = new Set(
+        [...restored.values()].flatMap((queue) => queue.items.map((entry) => copyName(entry.uri))),
+      );
       for (const entry of directory.list()) {
-        if (entry instanceof File && entry.name.startsWith("picked-") && !retained.has(entry.uri)) entry.delete();
+        if (entry instanceof File && isCopy(entry.name) && !retained.has(entry.name)) entry.delete();
       }
       return restored;
     } catch {
@@ -134,7 +147,30 @@ export const restoreUploadQueues = (userId: string): Map<string, UploadQueue> =>
   return new Map();
 };
 
-/** Picker cache files may disappear after termination; retain exact bytes in private app storage. */
+/** Takes where it was taken out of the app's copy of a photo. The one in the person's library keeps it. */
+const removeLocation = (file: File) => {
+  const handle = file.open();
+  try {
+    const size = handle.size ?? 0;
+    const edits = photoLocationEdits((at, length) => {
+      // A damaged file can ask for any place and any length, and iOS crashes on numbers too large.
+      if (at >= size) return new Uint8Array();
+      handle.offset = at;
+      return handle.readBytes(Math.max(0, Math.min(length, size - at)));
+    });
+    for (const { at, bytes } of edits) {
+      handle.offset = at;
+      handle.writeBytes(bytes);
+    }
+  } finally {
+    handle.close();
+  }
+};
+
+/**
+ * Picker cache files may disappear after termination; retain a copy in private
+ * app storage, as picked but for the location.
+ */
 export const retainUploadFiles = async (userId: string, items: UploadItem[]): Promise<UploadItem[]> => {
   const directory = folder(userId);
   directory.create({ intermediates: true, idempotent: true });
@@ -153,6 +189,7 @@ export const retainUploadFiles = async (userId: string, items: UploadItem[]): Pr
       const file = new File(directory, `${entry.key}.upload`);
       created.push(file);
       await new File(entry.uri).copy(file);
+      removeLocation(file);
       retained.push({ ...entry, uri: file.uri });
     }
     return retained;

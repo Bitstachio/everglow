@@ -29,7 +29,7 @@ jest.mock("../lib/notification-permission", () => ({ requestNotificationPermissi
 const readPermission = jest.mocked(readPushPermission);
 const requestPermission = jest.mocked(requestNotificationPermission);
 const NOT_NOW = "file://documents/notes-not-now.json";
-const EDGE = "You’re in the event · 25th";
+const EDGE = "You’re in the event";
 
 beforeEach(() => {
   mockFiles.clear();
@@ -41,7 +41,7 @@ beforeEach(() => {
 const renderAsk = (props: Partial<React.ComponentProps<typeof NotesAsk>> = {}) =>
   renderWithI18n(<NotesAsk justJoined edge={EDGE} {...props} />);
 
-const question = () => screen.queryByText("Want a note when photos land?");
+const question = () => screen.queryByText("Want a reminder before photos are removed?");
 
 /** Let the permission check settle before looking for nothing. */
 const settle = async () => {
@@ -56,7 +56,7 @@ describe("NotesAsk (06.6)", () => {
 
     await waitFor(() => expect(question()).toBeTruthy());
     expect(screen.getByText(EDGE)).toBeTruthy();
-    expect(screen.getByText("A note when the event opens, and the day before photos are removed.")).toBeTruthy();
+    expect(screen.getByText("We also tell you when an event opens.")).toBeTruthy();
     expect(onVisibleChange).toHaveBeenLastCalledWith(true);
   });
 
@@ -75,7 +75,7 @@ describe("NotesAsk (06.6)", () => {
     await renderAsk({ onVisibleChange });
     await waitFor(() => expect(question()).toBeTruthy());
 
-    await fireEvent.press(screen.getByText("Turn on notes"));
+    await fireEvent.press(screen.getByText("Turn on notifications"));
 
     expect(requestPermission).toHaveBeenCalled();
     await waitFor(() => expect(question()).toBeNull());
@@ -83,12 +83,28 @@ describe("NotesAsk (06.6)", () => {
     expect(mockFiles.has(NOT_NOW)).toBe(false);
   });
 
+  it("never asks again once the system has, even when it still could", async () => {
+    requestPermission.mockResolvedValue(false);
+    const { unmount } = await renderAsk();
+    await waitFor(() => expect(question()).toBeTruthy());
+    await fireEvent.press(screen.getByText("Turn on notifications"));
+    await waitFor(() => expect(question()).toBeNull());
+    await unmount();
+    readPermission.mockClear();
+
+    await renderAsk();
+
+    await Promise.resolve();
+    expect(readPermission).not.toHaveBeenCalled();
+    expect(question()).toBeNull();
+  });
+
   it("closes when the system prompt can't be shown", async () => {
     requestPermission.mockRejectedValue(new Error("unavailable"));
     await renderAsk();
     await waitFor(() => expect(question()).toBeTruthy());
 
-    await fireEvent.press(screen.getByText("Turn on notes"));
+    await fireEvent.press(screen.getByText("Turn on notifications"));
 
     await waitFor(() => expect(question()).toBeNull());
   });

@@ -2,6 +2,7 @@ import { ApiPropertyOptional } from "@nestjs/swagger";
 import { Transform } from "class-transformer";
 import { IsNotEmpty, IsString, Matches, MaxLength, MinLength, ValidateIf } from "class-validator";
 import { STRING_LIMITS } from "src/common/constants/schema.constants";
+import { IsReadableLine } from "src/common/validation/is-readable-text.decorator";
 import { USERNAME_PATTERN } from "../users.constants";
 import { trimName, trimLowercaseUsername } from "./create-user-details.dto";
 
@@ -19,6 +20,7 @@ export class UpdateUserDto {
   @IsOmittable()
   @IsString()
   @IsNotEmpty()
+  @IsReadableLine()
   @MaxLength(STRING_LIMITS.STANDARD)
   name?: string;
 

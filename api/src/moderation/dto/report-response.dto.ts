@@ -1,18 +1,14 @@
 import { ApiProperty } from "@nestjs/swagger";
-import {
-  ReportActorRole,
-  ReportClosedReason,
-  ReportQueue,
-  ReportReason,
-  ReportStatus,
-  ReportTargetType,
-} from "generated/prisma/client";
+import { ReportQueue, ReportReason, ReportStatus, ReportTargetType } from "generated/prisma/client";
 import { REPORT_NOTE_MAX_LENGTH } from "../moderation.constants";
 
 /**
  * A report as the event's organizers see it, never one about themselves.
  * Deliberately without the reporter: organizers act on a report without
- * learning who filed it. The reporter gets ReportReceiptResponseDto instead.
+ * learning who filed it. Nor does it say why or by whom a report was closed:
+ * some of those reasons are about the reporter or a person's account, and only
+ * the platform reads them (PlatformReportListItemDto). The reporter gets
+ * ReportReceiptResponseDto instead.
  */
 export class ReportResponseDto {
   @ApiProperty({ format: "uuid" })
@@ -25,9 +21,6 @@ export class ReportResponseDto {
     description: "Null once the event has been deleted; only closed reports outlive their event.",
   })
   eventId: string | null;
-
-  @ApiProperty({ description: "The event's title when the report was filed." })
-  eventTitle: string;
 
   @ApiProperty({ enum: ReportTargetType, enumName: "ReportTargetType" })
   targetType: ReportTargetType;
@@ -74,34 +67,6 @@ export class ReportResponseDto {
       "PLATFORM reports (403 REPORT_ESCALATED).",
   })
   queue: ReportQueue;
-
-  @ApiProperty({
-    enum: ReportClosedReason,
-    enumName: "ReportClosedReason",
-    nullable: true,
-    description: "Why the report closed. Null while OPEN, and on reports closed before it was recorded.",
-  })
-  closedReason: ReportClosedReason | null;
-
-  @ApiProperty({
-    enum: ReportActorRole,
-    enumName: "ReportActorRole",
-    nullable: true,
-    description:
-      "In which capacity it was closed: ORGANIZER, PLATFORM, SUBJECT (the person it is about, e.g. deleting " +
-      "their own photo) or SYSTEM. Null while OPEN, and on reports closed before it was recorded.",
-  })
-  closedByRole: ReportActorRole | null;
-
-  @ApiProperty({
-    format: "uuid",
-    nullable: true,
-    type: String,
-    description:
-      "Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), " +
-      "when the platform closed it, and once that account has been deleted.",
-  })
-  resolvedById: string | null;
 
   @ApiProperty({ type: Date, nullable: true })
   resolvedAt: Date | null;

@@ -2,6 +2,8 @@ import { Avatar } from "@/components/ui/avatar";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { Monochrome } from "@/components/ui/monochrome";
 import { RetryingPhoto } from "@/components/ui/retrying-photo";
+import { photoPreview } from "@/features/events/lib/photo-preview";
+import type { PhotoResponseDto } from "@/features/events/types";
 import { Pressable, Text, View } from "react-native";
 import type { EventParticipantResponseDto } from "../types";
 
@@ -9,8 +11,8 @@ type ReportRowProps = {
   title: string;
   /** "3 reports · nudity · hidden". */
   edge: string;
-  /** The frame's thumbnail, or null for a person. */
-  photo: { id: string; thumbnailUrl: string | null } | null;
+  /** The frame, or null for a person. */
+  photo: Pick<PhotoResponseDto, "id" | "url" | "thumbnailUrl" | "displayUrl" | "createdAt"> | null;
   person: EventParticipantResponseDto | null;
   /** A hidden frame stays blurred in the list, so nobody sees it by scrolling past. */
   blurred: boolean;
@@ -25,13 +27,13 @@ export const ReportRow = ({ title, edge, photo, person, blurred, onPress }: Repo
     accessibilityRole="button"
     accessibilityLabel={`${title}, ${edge}`}
     onPress={onPress}
-    className="min-h-23 flex-row items-center gap-3.5 border-b border-line py-3.5 active:bg-sheet"
+    className="min-h-23 flex-row items-center gap-3.5 border-b border-line py-3.5 active:opacity-60"
   >
     <View style={{ width: THUMB, height: THUMB }} className="overflow-hidden rounded-xs bg-frame-empty">
       {photo ? (
         <RetryingPhoto
-          uri={photo.thumbnailUrl ?? undefined}
-          cacheKey={`photo:${photo.id}:thumbnail`}
+          {...photoPreview(photo)}
+          testID="report-row-photo"
           className="h-full w-full"
           contentFit="cover"
           blurRadius={blurred ? 24 : 0}

@@ -28,6 +28,8 @@ The issue is the record of why the work happened. The PR is how a reviewable sli
 
 Before filing, search Linear for an existing issue on the same topic. Update or link it instead of creating a duplicate.
 
+If Linear is not connected, say so and draft the issue to the template so a person can paste it. If Linear refuses a new issue, link the PR to the closest open issue and tell the requester.
+
 # Labels (required)
 
 Every issue gets **exactly one Type** and **exactly one Area**.
@@ -43,7 +45,7 @@ Every issue gets **exactly one Type** and **exactly one Area**.
 | Area  | API + Mobile | Both sides change. Split into sub-issues (see below)           |
 | Area  | Infra        | Hosting, CI, AWS, Auth0 or Apple tenant, monitoring            |
 
-Add **Contract change** whenever the work changes `api/openapi/openapi.json`. That work must ship with a regenerated `mobile/lib/api/generated` client, and the mobile team must be told.
+Add **Contract change** whenever the work changes `api/openapi/openapi.json`. That work must ship with regenerated clients (`mobile/lib/api/generated`, and `admin/lib/api/generated` if it changes too), and the mobile team must be told.
 
 # Priority
 

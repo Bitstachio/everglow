@@ -67,5 +67,11 @@ export const createTestApp = async (
   // them in the middle of a test: they share its mocks and its call counts.
   for (const job of app.get(SchedulerRegistry).getCronJobs().values()) await job.stop();
 
+  // Supertest starts a server that is not listening yet itself, for every
+  // request, on all interfaces, and then calls 127.0.0.1. macOS may give it a
+  // port that another program already holds on 127.0.0.1, and that program then
+  // answers the test's request. Holding the port on 127.0.0.1 rules that out.
+  await app.listen(0, "127.0.0.1");
+
   return { app, prisma, evidence };
 };

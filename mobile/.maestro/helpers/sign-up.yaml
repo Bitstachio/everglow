@@ -1,0 +1,29 @@
+# Fills in sign-up for a test account that has no profile yet, and skips the photo.
+# Run by helpers/login.yaml, not on its own.
+appId: ${APP_ID}
+env:
+  NAME: ${NAME || "Smoke Test"}
+---
+# The name can come filled in from Auth0. Erasing goes back from the cursor, so tap behind the last letter.
+- tapOn:
+    id: "onboarding-name"
+    point: "95%,50%"
+- eraseText
+- inputText: ${NAME}
+- tapOn:
+    id: "onboarding-username"
+# A new one each time: an older account may still hold the last.
+- evalScript: ${output.username = 'smoke.' + Date.now().toString(36)}
+- inputText: ${output.username}
+# Closes the keyboard, which covers the terms.
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Available"
+    timeout: 30000
+- tapOn:
+    id: "onboarding-terms"
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "Skip"
+    timeout: 60000
+- tapOn: "Skip"

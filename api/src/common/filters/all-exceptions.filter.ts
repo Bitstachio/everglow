@@ -3,6 +3,8 @@ import { HttpAdapterHost } from "@nestjs/core";
 import { Request } from "express";
 import { ApiErrorDto } from "src/common/errors/api-error.dto";
 import { API_ERROR_REGISTRY, resolveApiErrorMessage, type ApiErrorCode } from "src/common/errors/api-error-codes";
+import type { ApiErrorDefinition } from "src/common/errors/api-error.types";
+import { ChangedSinceShownException } from "src/common/errors/changed-since-shown.exception";
 import {
   BAD_REQUEST_CODE,
   HTTP_API_ERRORS,
@@ -34,15 +36,24 @@ const MAX_REASON_LENGTH = 500;
 /**
  * Why the request failed, in words for our logs and never for the client: a
  * validation failure's field errors, or the exception's own message (the
- * catalogue message of an `ApiException`, a `RESPONSE_TEMPLATES` message, or a
- * bare exception's status text). One line, kept short.
+ * catalogue message of an `ApiException`, or its `logMessage` when the message
+ * names a person; a `RESPONSE_TEMPLATES` message; or a bare exception's status
+ * text). One line, kept short.
  */
 const reasonOf = (exception: unknown): string => {
   let reason: string;
   if (exception instanceof HttpException) {
     const response = exception.getResponse();
     const fieldErrors = typeof response === "object" ? (response as { message?: unknown }).message : undefined;
-    reason = Array.isArray(fieldErrors) ? fieldErrors.map(String).join("; ") : exception.message;
+    const code = errorCodeOf(exception);
+    const { logMessage }: Partial<ApiErrorDefinition> = code ? API_ERROR_REGISTRY[code] : {};
+    reason = Array.isArray(fieldErrors) ? fieldErrors.map(String).join("; ") : (logMessage ?? exception.message);
+    if (exception.getStatus() === Number(HttpStatus.NOT_FOUND)) {
+      reason = reason.replace(
+        /^(Cannot \S+ )([\s\S]+)$/,
+        (_match, prefix: string, url: string) => `${prefix}${redactUrl(url)}`,
+      );
+    }
   } else if (exception instanceof Error) {
     reason = `${exception.name}: ${exception.message}`;
   } else {
@@ -162,6 +173,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         timestamp: new Date().toISOString(),
         path,
       },
+      ...(exception instanceof ChangedSinceShownException && { lastChange: exception.lastChange }),
     };
 
     httpAdapter.reply(ctx.getResponse(), responseBody, statusCode);

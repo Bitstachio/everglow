@@ -1,4 +1,6 @@
+import { useIsMounted } from "@/hooks/use-is-mounted";
 import { usePickPhoto, type PhotoSource } from "@/hooks/use-pick-photo";
+import { getErrorMessage } from "@/lib/api/errors";
 import type { CropRect, PickedImage } from "@/lib/prepare-image";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,19 +12,20 @@ import { prepareCoverImage, type CoverImage } from "../lib/cover-image";
  * and re-encoded on the device, and uploaded once the event has been created.
  */
 export const useNewEventCover = () => {
-  const { t } = useTranslation("create");
+  const { t } = useTranslation(["create", "common"]);
   const [cover, setCover] = useState<CoverImage | null>(null);
   // The photo being framed in the cover crop.
   const [picked, setPicked] = useState<PickedImage | null>(null);
   const [isPreparing, setIsPreparing] = useState(false);
   const picker = usePickPhoto();
+  const isMounted = useIsMounted();
 
   const pick = async (source: PhotoSource) => {
     try {
       const photo = await picker.pick(source);
       if (photo) setPicked(photo);
-    } catch {
-      Alert.alert(t("cover.failed"));
+    } catch (error) {
+      Alert.alert(t("cover.didntTakeTitle"), getErrorMessage(error, t("common:actions.tryAgain")));
     }
   };
 
@@ -32,7 +35,7 @@ export const useNewEventCover = () => {
     try {
       setCover(await prepareCoverImage(photo, crop));
     } catch {
-      Alert.alert(t("cover.failed"));
+      if (isMounted()) Alert.alert(t("cover.failed"));
     } finally {
       setIsPreparing(false);
     }

@@ -50,10 +50,12 @@ export const useProfileCardEdit = () => {
     setEditing("username");
   }, [initialUsername, username.form]);
 
+  const usernameSubmitting = username.form.formState.isSubmitting;
   const cancel = useCallback(() => {
+    if (usernameSubmitting) return;
     username.form.reset({ username: initialUsername });
     setEditing(null);
-  }, [initialUsername, username.form]);
+  }, [initialUsername, username.form, usernameSubmitting]);
 
   return {
     editing,
@@ -64,6 +66,10 @@ export const useProfileCardEdit = () => {
     onSaveName: name.onSubmit,
     cancelName,
     usernameForm: username.form,
+    username: username.username,
+    usernameView: username.view,
+    onLeaveUsername: username.onLeaveField,
+    usernameSaveError: username.saveError,
     onSaveUsername: username.onSubmit,
     availability: username.availability,
     hasAvatar: avatar.hasAvatar,

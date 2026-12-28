@@ -10,11 +10,18 @@ import type { Event, UserLimitsResponseDto } from "../types";
  *
  * `hitLimit` is set when a create was refused with `ACTIVE_EVENT_LIMIT_REACHED`,
  * in case the limits were read before another event was created elsewhere.
+ *
+ * An event you created still counts after you left it, and the API never names
+ * it (docs/event-quotas.md), so those are only counted: what the limits count
+ * and the list doesn't have. While `isReading` either may be out of date.
  */
-export const useEventLimit = (limits: UserLimitsResponseDto | undefined, hitLimit: boolean) => {
+export const useEventLimit = (
+  limits: UserLimitsResponseDto | undefined,
+  { hitLimit, isReading }: { hitLimit: boolean; isReading: boolean },
+) => {
   const { t } = useTranslation("create");
   const { user } = useAuth();
-  const { data: events = [] } = useEventsQuery(user?.id);
+  const { data: events, isFetching } = useEventsQuery(user?.id);
 
   const limit = limits?.limits.activeEvents ?? null;
   if (!limits || limit === null) return null;
@@ -23,17 +30,19 @@ export const useEventLimit = (limits: UserLimitsResponseDto | undefined, hitLimi
 
   // Events you started that still count; the one that frees a spot comes first.
   const next = limits.nextClosingEvent;
-  const { live, upcoming } = groupEvents(events.filter((event) => event.creatorId === user?.id));
+  const { live, upcoming } = groupEvents((events ?? []).filter((event) => event.creatorId === user?.id));
   const running = [...live, ...upcoming];
   const rolls: Event[] = next
     ? [...running.filter((event) => event.id === next.id), ...running.filter((event) => event.id !== next.id)]
     : running;
+  const notInList = events && !isFetching && !isReading ? Math.max(used - running.length, 0) : 0;
 
   return {
     edge: t("full.edge", { plan: t(`full.plans.${limits.plan}`), used, limit }),
     title: t("full.title"),
     runs: t(`full.runs.${limits.plan}`, { count: limit }),
     frees: t("full.frees"),
+    left: notInList > 0 ? t("full.left", { count: notInList }) : null,
     events: rolls,
   };
 };

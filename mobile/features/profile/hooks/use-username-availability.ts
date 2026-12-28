@@ -71,6 +71,7 @@ const deriveLocalState = (rawUsername: string, currentUsername?: string): Userna
 /**
  * Debounced username availability for typing UIs. Skips the network when the
  * format is invalid client-side or the value is the caller's current username.
+ * A check that fails stays failed until `retry` or another name.
  * On 429 RATE_LIMIT_EXCEEDED, pauses until Retry-After elapses.
  */
 export const useUsernameAvailability = (
@@ -82,10 +83,13 @@ export const useUsernameAvailability = (
   const [remote, setRemote] = useState<RemoteResult | null>(null);
   const [pausedUntil, setPausedUntil] = useState(0);
   const [clock, setClock] = useState(() => Date.now());
+  const [attempt, setAttempt] = useState(0);
   const requestIdRef = useRef(0);
+  // Known to be free. The name only matters for suggestions, so typing it doesn't ask again.
+  const isFree = remote !== null && remote.available && remote.username === normalized;
 
   useEffect(() => {
-    if (localState) return;
+    if (localState || isFree) return;
 
     const now = Date.now();
     if (now < pausedUntil) {
@@ -130,7 +134,7 @@ export const useUsernameAvailability = (
       clearTimeout(timer);
       controller.abort();
     };
-  }, [localState, normalized, name, debounceMs, pausedUntil, clock]);
+  }, [localState, isFree, normalized, name, debounceMs, pausedUntil, clock, attempt]);
 
   if (localState) return localState;
 
@@ -173,6 +177,10 @@ export const useUsernameAvailability = (
       message: "Could not check availability. Please try again.",
       canSubmit: false,
       suggestions: [],
+      retry: () => {
+        setRemote(null);
+        setAttempt((last) => last + 1);
+      },
     };
   }
 

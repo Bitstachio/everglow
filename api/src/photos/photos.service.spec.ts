@@ -16,6 +16,7 @@ import { UserWithDetails } from "src/users/users.types";
 import { UploadFileDto } from "./dto/create-upload-urls.dto";
 import { buildPhotoS3Key, PHOTO_HASH_TIMEOUT_MS, UPLOAD_URL_TTL_SECONDS } from "./photos.constants";
 import { PhotoStorageService } from "./photo-storage.service";
+import { UploadReservationRow } from "./photo-request-key";
 import { PhotosService } from "./photos.service";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { buildEvidenceServiceMock, EvidenceServiceMock } from "src/moderation/evidence/testing/evidence-service.mock";
@@ -91,6 +92,7 @@ describe("PhotosService", () => {
     galleryOpensAt: new Date("2026-08-15T18:00:00.000Z"),
     galleryClosesAt: null,
     galleryClosedAt: null,
+    galleryEmptiedAt: null,
     deactivatedAt: null,
     deactivatedById: null,
     createdAt: now,
@@ -135,6 +137,7 @@ describe("PhotosService", () => {
     sizeBytes: 1024,
     status: "PENDING",
     sha256: null,
+    foundInS3At: null,
     createdAt: now,
     updatedAt: now,
     ...overrides,
@@ -142,6 +145,8 @@ describe("PhotosService", () => {
 
   beforeEach(async () => {
     prisma = mockDeep<PrismaClient>();
+    // Nobody is a moderator, so no report is kept for a verdict of its own.
+    prisma.user.findMany.mockResolvedValue([]);
     s3Service = {
       getPresignedUploadUrl: jest.fn().mockResolvedValue("https://signed-put"),
       getPresignedDownloadUrl: jest
@@ -165,7 +170,11 @@ describe("PhotosService", () => {
       removeCopies: jest.fn().mockResolvedValue([]),
     };
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
-    photoStorageService = { reserveUploadBytes: jest.fn().mockResolvedValue(undefined) };
+    photoStorageService = {
+      reserveUploadBytes: jest.fn((_event: unknown, rows: UploadReservationRow[]) =>
+        Promise.resolve(rows.map((row) => ({ ...row, urlSecondsLeft: UPLOAD_URL_TTL_SECONDS }))),
+      ),
+    };
     photoVisibilityService = {
       whereVisibleTo: jest.fn().mockResolvedValue(visibilityWhere),
       isVisibleTo: jest.fn().mockResolvedValue(true),
@@ -249,7 +258,7 @@ describe("PhotosService", () => {
     });
 
     it("denies access when the caller has not completed onboarding", async () => {
-      prisma.user.findUnique.mockResolvedValue(callerWithoutDetails);
+      prisma.user.findUnique.mockResolvedValue(null);
       prisma.event.findUnique.mockResolvedValue(eventWithAccess([callerAccess("ORGANIZER")]) as never);
 
       await expect(service.createUploadSlots(eventId, callerId, files)).rejects.toThrow(ForbiddenException);
@@ -335,6 +344,34 @@ describe("PhotosService", () => {
         );
       },
     );
+
+    it("signs an earlier photo's own key for a file asked for again, for what is left of its hour", async () => {
+      prisma.user.findUnique.mockResolvedValue(callerWithDetails);
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([callerAccess("ORGANIZER")]) as never);
+      const requestKey = "0b0a4a3e-5f0c-4c57-9a35-6f1d1a5e9c11";
+      const photoId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+      const earlier = { id: photoId, s3Key: "photos/event/earlier", contentType: "image/jpeg", sizeBytes: 1024 };
+      photoStorageService.reserveUploadBytes.mockResolvedValue([{ ...earlier, urlSecondsLeft: 600 }]);
+
+      const before = Date.now();
+      const [slot] = await service.createUploadSlots(eventId, callerId, [{ ...files[0], requestKey }]);
+
+      const [, rows] = photoStorageService.reserveUploadBytes.mock.calls[0] as [unknown, UploadReservationRow[]];
+      expect(rows[0].requestKey).toBe(requestKey);
+      expect(slot.photoId).toBe(photoId);
+      expect(slot.expiresAt.getTime() - before).toBeGreaterThanOrEqual(600_000);
+      expect(slot.expiresAt.getTime() - before).toBeLessThan(605_000);
+      expect(s3Service.getPresignedUploadUrl).toHaveBeenCalledWith({
+        key: earlier.s3Key,
+        contentType: earlier.contentType,
+        contentLength: earlier.sizeBytes,
+        expiresInSeconds: 600,
+      });
+      expect(logger.info).toHaveBeenCalledWith(
+        { event: "photo.upload_slots.repeated", eventId, callerId, repeated: 1, requested: 1 },
+        expect.any(String),
+      );
+    });
 
     it("answers EVENT_SUSPENDED, not EVENT_UNDER_REVIEW, when the event is both suspended and under review", async () => {
       prisma.user.findUnique.mockResolvedValue(callerWithDetails);
@@ -512,6 +549,7 @@ describe("PhotosService", () => {
     it.each([
       ["contentType", { contentType: "image/png", sizeBytes: 1024 }],
       ["sizeBytes", { contentType: "image/jpeg", sizeBytes: 999 }],
+      ["how it was stored", { contentType: "image/jpeg", sizeBytes: 1024, contentEncoding: "gzip" }],
     ])("reports MISMATCHED and removes the object and the slot when the upload differs in %s", async (_field, head) => {
       prisma.user.findUnique.mockResolvedValue(callerWithDetails);
       prisma.event.findUnique.mockResolvedValue(eventWithAccess([callerAccess("PARTICIPANT")]) as never);
@@ -1071,7 +1109,7 @@ describe("PhotosService", () => {
     });
 
     it("refuses a member who has not completed onboarding with the bare 403, not VIEWER_CANNOT_UPLOAD", async () => {
-      prisma.user.findUnique.mockResolvedValue(callerWithoutDetails);
+      prisma.user.findUnique.mockResolvedValue(null);
       prisma.event.findUnique.mockResolvedValue(eventWithAccess([callerAccess("PARTICIPANT")]) as never);
 
       const error: unknown = await service
@@ -1403,7 +1441,7 @@ describe("PhotosService", () => {
     });
 
     it("denies access when the caller has not completed onboarding", async () => {
-      prisma.user.findUnique.mockResolvedValue(callerWithoutDetails);
+      prisma.user.findUnique.mockResolvedValue(null);
       prisma.event.findUnique.mockResolvedValue(eventWithAccess([callerAccess("VIEWER")]) as never);
 
       await expect(service.listPhotos(eventId, callerId, {})).rejects.toThrow(ForbiddenException);
@@ -1421,6 +1459,13 @@ describe("PhotosService", () => {
     it("throws NotFoundException when the photo does not exist", async () => {
       prisma.user.findUnique.mockResolvedValue(callerWithDetails);
       prisma.photo.findUnique.mockResolvedValue(null);
+
+      await expect(service.findOne(photoId, callerId)).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it("throws NotFoundException when the event was deleted before it was read with its photo", async () => {
+      prisma.user.findUnique.mockResolvedValue(callerWithDetails);
+      prisma.photo.findUnique.mockResolvedValue({ ...photoWithEvent([]), event: null } as never);
 
       await expect(service.findOne(photoId, callerId)).rejects.toBeInstanceOf(NotFoundException);
     });
@@ -1467,7 +1512,7 @@ describe("PhotosService", () => {
     });
 
     it("refuses a member who has not completed onboarding with the bare 403", async () => {
-      prisma.user.findUnique.mockResolvedValue(callerWithoutDetails);
+      prisma.user.findUnique.mockResolvedValue(null);
       prisma.photo.findUnique.mockResolvedValue(photoWithEvent([callerAccess("VIEWER")]) as never);
 
       const error: unknown = await service.findOne(photoId, callerId).catch((caught: unknown) => caught);
@@ -1539,6 +1584,13 @@ describe("PhotosService", () => {
       expect(s3Service.deleteObjects).not.toHaveBeenCalled();
     });
 
+    it("throws NotFoundException when the event was deleted before it was read with its photo", async () => {
+      prisma.user.findUnique.mockResolvedValue(callerWithDetails);
+      prisma.photo.findUnique.mockResolvedValue({ ...photoWithEvent([]), event: null } as never);
+
+      await expect(service.deletePhoto(photoId, callerId)).rejects.toBeInstanceOf(NotFoundException);
+    });
+
     it("throws ForbiddenException when a participant deletes someone else's photo", async () => {
       prisma.user.findUnique.mockResolvedValue(callerWithDetails);
       prisma.photo.findUnique.mockResolvedValue(
@@ -1569,6 +1621,47 @@ describe("PhotosService", () => {
       expect(s3Service.deleteObjects.mock.invocationCallOrder[0]).toBeLessThan(
         prisma.photo.delete.mock.invocationCallOrder[0],
       );
+    });
+
+    describe("a photo the caller can't see", () => {
+      const othersPhoto = (level: "PARTICIPANT" | "ORGANIZER", overrides: Partial<Photo> = {}) =>
+        photoWithEvent([callerAccess(level)], {
+          addedById: "22222222-2222-2222-2222-222222222222",
+          ...overrides,
+        });
+
+      beforeEach(() => prisma.user.findUnique.mockResolvedValue(callerWithDetails));
+
+      it.each(["PARTICIPANT", "ORGANIZER"] as const)(
+        "reads as unknown to a member (%s) when it is hidden from them, and stays",
+        async (level) => {
+          const photo = othersPhoto(level);
+          prisma.photo.findUnique.mockResolvedValue(photo as never);
+          photoVisibilityService.isVisibleTo.mockResolvedValue(false);
+
+          await expect(service.deletePhoto(photoId, callerId)).rejects.toBeInstanceOf(NotFoundException);
+
+          expect(photoVisibilityService.isVisibleTo).toHaveBeenCalledWith(photoId, callerId, photo.event);
+          expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+          expect(prisma.photo.delete).not.toHaveBeenCalled();
+        },
+      );
+
+      it("reads as unknown to an organizer until its upload is confirmed", async () => {
+        prisma.photo.findUnique.mockResolvedValue(othersPhoto("ORGANIZER", { status: "PENDING" }) as never);
+
+        await expect(service.deletePhoto(photoId, callerId)).rejects.toBeInstanceOf(NotFoundException);
+        expect(prisma.photo.delete).not.toHaveBeenCalled();
+      });
+
+      it("can still be deleted by whoever uploaded it", async () => {
+        prisma.photo.findUnique.mockResolvedValue(photoWithEvent([callerAccess("PARTICIPANT")]) as never);
+        photoVisibilityService.isVisibleTo.mockResolvedValue(false);
+
+        await service.deletePhoto(photoId, callerId);
+
+        expect(prisma.photo.delete).toHaveBeenCalledWith({ where: { id: photoId } });
+      });
     });
 
     it("refuses an organizer when the event was suspended since it was read, deleting nothing", async () => {
@@ -1774,7 +1867,7 @@ describe("PhotosService", () => {
     });
 
     it("refuses a not-onboarded member deleting someone else's photo with the bare 403, not ORGANIZER_ONLY", async () => {
-      prisma.user.findUnique.mockResolvedValue(callerWithoutDetails);
+      prisma.user.findUnique.mockResolvedValue(null);
       prisma.photo.findUnique.mockResolvedValue(
         photoWithEvent([callerAccess("PARTICIPANT")], { addedById: "22222222-2222-2222-2222-222222222222" }) as never,
       );

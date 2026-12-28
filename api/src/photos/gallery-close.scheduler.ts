@@ -3,7 +3,7 @@ import { ConfigService } from "@nestjs/config";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
-import { runScheduledJob } from "src/common/scheduling/run-scheduled-job";
+import { jobKey, runScheduledJob } from "src/common/scheduling/run-scheduled-job";
 import { JobLockService } from "src/prisma/job-lock.service";
 import { GalleryCloseService } from "./gallery-close.service";
 
@@ -36,7 +36,7 @@ export class GalleryCloseScheduler implements OnApplicationBootstrap {
     );
   }
 
-  @Cron(CronExpression.EVERY_HOUR)
+  @Cron(CronExpression.EVERY_HOUR, { name: jobKey(ALERT_EVENTS.GALLERY_CLOSE_RUN_COMPLETED) })
   async handleClose(): Promise<void> {
     await runScheduledJob(this.logger, {
       name: "Gallery close",

@@ -4,7 +4,6 @@ import {
   calendarMonth,
   defaultEventDate,
   galleryWindow,
-  onDay,
   parseEventDate,
   eventDay,
   startOfMonth,
@@ -44,12 +43,12 @@ test("names the day the way the label says it", () => {
   expect(eventDay(at(2026, 11, 9), now)).toBe("date");
 });
 
-test("lays a month out from Sunday, shading the days the roll is open", () => {
+test("lays a month out from Sunday, shading the days of a range", () => {
   // 1 November 2026 is a Sunday. Seven local days: 7 through 13.
   const days = calendarMonth(at(2026, 11, 1), {
     selected: at(2026, 11, 7),
     window: { opensAt: at(2026, 11, 7), closesAt: at(2026, 11, 13, 23, 59, 59) },
-    today: at(2026, 11, 3, 10),
+    earliest: at(2026, 11, 3, 10),
     latest: at(2026, 11, 28, 10),
   });
   const state = (day: number) => days.find((cell) => cell.date?.getDate() === day)?.state;
@@ -65,8 +64,7 @@ test("lays a month out from Sunday, shading the days the roll is open", () => {
 
   const december = calendarMonth(at(2026, 12, 1), {
     selected: at(2026, 12, 25),
-    window: { opensAt: at(2026, 12, 25), closesAt: null },
-    today: at(2026, 12, 1),
+    earliest: at(2026, 12, 1),
     latest: at(2027, 12, 1),
   });
   // 1 December 2026 is a Tuesday: two blank cells first.
@@ -74,8 +72,7 @@ test("lays a month out from Sunday, shading the days the roll is open", () => {
   expect(december.filter((cell) => cell.state === "window")).toHaveLength(0);
 });
 
-test("moves a selection onto another day", () => {
-  expect(onDay(at(2026, 11, 7, 19, 30), at(2026, 12, 24))).toEqual(at(2026, 12, 24));
+test("steps from month to month", () => {
   expect(startOfMonth(at(2026, 11, 7))).toEqual(at(2026, 11, 1));
   expect(addMonths(at(2026, 12, 1), 1)).toEqual(at(2027, 1, 1));
 });

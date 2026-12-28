@@ -2,6 +2,7 @@
   "error": {
     "generic": "Something went wrong. Try again.",
     "network": "Network error. Please check your connection.",
+    "signInCheck": "Everglow can’t check your sign-in right now. Try again in a moment.",
     "unexpected": "An unexpected error occurred"
   },
   "actions": {
@@ -27,9 +28,13 @@
     "screenTitle": "This screen stopped",
     "rootTitle": "Everglow stopped"
   },
+  "notFound": {
+    "edge": "Not found",
+    "title": "This page doesn’t exist",
+    "message": "The link may be old, or part of it is missing.",
+    "home": "Back to Everglow"
+  },
   "a11y": {
-    "showPassword": "Show password",
-    "hidePassword": "Hide password",
     "characterCount": "{{count}} of {{max}} characters"
   },
   "auth": {
@@ -56,13 +61,17 @@
     "minutes_one": "Try again in {{count}} minute.",
     "minutes_other": "Try again in {{count}} minutes."
   },
+  "access": {
+    "cameraTitle": "No access to the camera",
+    "camera": "Allow camera access in Settings to take a photo.",
+    "savePhotosTitle": "No access to Photos",
+    "savePhotos": "Allow photo access in Settings to save photos."
+  },
   "picker": {
     "take": "Take a photo",
     "choose": "Choose from Photos",
-    "cameraDeniedTitle": "No access to the camera",
-    "cameraDenied": "Allow camera access in Settings to take a photo.",
-    "libraryDeniedTitle": "No access to Photos",
-    "libraryDenied": "Allow access to Photos in Settings to choose a photo.",
+    "failed": "Couldn’t open what you picked. Try again.",
+    "failedIos": "Couldn’t open what you picked. If it’s only in iCloud, check your connection and try again.",
     "cropTitle": "Move and scale",
     "cropUse": "Use",
     "cropHint": "Pinch to zoom · drag to move"

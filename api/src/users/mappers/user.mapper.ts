@@ -22,7 +22,6 @@ export class UserMapper {
             updatedAt: user.details.updatedAt,
           }
         : null,
-      termsAcceptedAt: user.termsAcceptedAt,
       suspendedAt: user.suspendedAt,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,

@@ -16,7 +16,7 @@ See also:
 - [Bottom sheets](./bottom-sheets.md): action, confirm, and task kinds
 - [Testing](./testing.md): Jest + React Native Testing Library
 - [E2E](./e2e.md): Maestro setup and flows under `.maestro/`
-- [Mac smoke](./mac-smoke.md): the iOS CI job that runs the smoke flows against staging
+- [Smoke tests](./smoke-tests.md): the CI jobs that run the smoke flows against staging on iOS and Android
 - `mobile/eslint.config.js`: what lint enforces automatically
 
 ## Codebase conventions
@@ -31,6 +31,14 @@ ESLint enforces these globally. Still verify in review:
 - [ ] Conditional / composed `className` lists use `cn` from `@/lib/cn` — no new array + `.filter(Boolean).join(" ")` ([Theme](./theme.md#conditional-classname))
 - [ ] Spacing, type, radius, and tap targets follow [UI scale](./ui-scale.md) (16px gutters, `h-12` controls, pinned page-level actions, no arbitrary px)
 - [ ] Comments, JSDoc, and test titles describe behavior — no contact-sheet chapter/frame numbers (`12.2`, `07.1`, …); see [Comments](./code-conventions.md#comments)
+
+## Simplicity and smoothness
+
+- [ ] A tap renders only what it changes and answers at once, nothing off screen is built, and animations run on the UI thread; an optimization comes with its render counts ([Simplicity and smoothness](./code-conventions.md#simplicity-and-smoothness))
+
+## Design
+
+- [ ] A new or restyled screen was put side by side with its drawing, and the PR names each difference that is on purpose
 
 ## Feature structure
 
@@ -144,7 +152,7 @@ ESLint enforces relative imports inside a feature and blocks some cross-layer im
 See [API](./api.md). Spot-check:
 
 - [ ] `keys.ts` defines an `all` root key; mutations update or invalidate through that factory
-- [ ] Do not override default `staleTime` / refetch behavior without a reason
+- [ ] Do not override default `staleTime` / refetch / [retry](./exception-handling.md#reads-that-are-tried-again) behavior without a reason
 
 ## Shared infrastructure
 
@@ -158,7 +166,6 @@ Legacy areas are exempt from some ESLint rules so existing code keeps passing. T
 
 - [ ] New features match `features/profile/`, not older `features/events/` screen/component patterns
 - [ ] New code does not introduce `component/` folders, screen logic, or SDK calls from UI layers
-- [ ] New code does not add paths to `legacyStyleSheetPaths`; migrate StyleSheet call sites toward NativeWind instead
 - [ ] Legacy refactors move toward the profile pattern and remove ESLint exemptions in the same PR
 
 ## Quick review flow

@@ -1,21 +1,26 @@
 import { useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { useState } from "react";
 import {
   eventsControllerFindAll,
   eventsControllerFindOne,
   eventsControllerGetParticipants,
+  eventsControllerListBans,
   eventsControllerPreviewInvite,
   photosControllerFindOne,
   photosControllerListPhotos,
+  publicInvitesControllerFindOne,
 } from "@/lib/api/generated";
 import { unwrapEnvelope } from "@/lib/api/envelope";
-import { isApiError } from "@/lib/api/errors";
+import { getErrorCode, isApiError } from "@/lib/api/errors";
 import type { GalleryPage } from "./gallery";
 import { eventsKeys } from "./keys";
 import type {
+  EventBanResponseDto,
   EventParticipantResponseDto,
   EventResponseDto,
   InvitePreviewResponseDto,
   PhotoResponseDto,
+  PublicInviteResponseDto,
 } from "../types";
 
 export const useEventsQuery = (userId: string | undefined) =>
@@ -45,6 +50,45 @@ export const useEventQuery = (eventId: string | undefined, enabled = true) =>
       return unwrapEnvelope(data);
     },
   });
+
+/** The API's refusals of someone who isn't in the event any more, or once it's gone. */
+const NO_ACCESS_CODES = new Set(["FORBIDDEN", "NOT_FOUND"]);
+
+/**
+ * Asked when a request about an event failed after its page was left: whether
+ * they can't open the event any more. Either the API said so, or they left or
+ * deleted it and Home's list doesn't have it. A list from before the event's own
+ * answer doesn't count: it may miss a new event. Leaving forgets that answer.
+ */
+export const useCantOpenEvent = () => {
+  const queryClient = useQueryClient();
+  return (eventId: string, error: unknown) => {
+    if (NO_ACCESS_CODES.has(getErrorCode(error) ?? "")) return true;
+    const answeredAt = queryClient.getQueryState(eventsKeys.detail(eventId))?.dataUpdatedAt ?? 0;
+    const lists = queryClient
+      .getQueryCache()
+      .findAll({ queryKey: eventsKeys.all })
+      .filter(({ state }) => state.data && state.dataUpdatedAt >= answeredAt)
+      .map(({ state }) => state.data as EventResponseDto[]);
+    return lists.length > 0 && !lists.some((events) => events.some(({ id }) => id === eventId));
+  };
+};
+
+/**
+ * The event as Home last listed it, read once as the page opens. The list
+ * answers with the event's own details, so the page draws from it at once
+ * while its own request is on the way. Null for an event Home doesn't have.
+ */
+export const useListedEvent = (eventId: string | undefined): EventResponseDto | null => {
+  const queryClient = useQueryClient();
+  const [listed] = useState(() =>
+    queryClient
+      .getQueriesData<EventResponseDto[]>({ queryKey: eventsKeys.all })
+      .flatMap(([, events]) => events ?? [])
+      .find((event) => event.id === eventId),
+  );
+  return listed ?? null;
+};
 
 /** The most the API returns in one page. */
 const PHOTO_PAGE_SIZE = 100;
@@ -126,19 +170,58 @@ export const useEventParticipantsQuery = (eventId: string | undefined, enabled =
     },
   });
 
+export const fetchRemovedPeople = async (eventId: string, signal?: AbortSignal): Promise<EventBanResponseDto[]> => {
+  const { data } = await eventsControllerListBans({ path: { eventId }, signal, throwOnError: true });
+  return unwrapEnvelope(data).items;
+};
+
+/** The people removed from an event, newest first. The API lists them for organizers only, so ask for no one else. */
+export const useRemovedPeopleQuery = (eventId: string | undefined, enabled: boolean) =>
+  useQuery({
+    queryKey: eventsKeys.removed(eventId ?? ""),
+    enabled: Boolean(eventId) && enabled,
+    queryFn: ({ signal }) => fetchRemovedPeople(eventId!, signal),
+  });
+
+/** Whether to ask about an invite again: after a dropped connection or a server error, never after a refusal (4xx). */
+const retryInvite = (failureCount: number, error: unknown) =>
+  failureCount < 2 && !(isApiError(error) && (error.status ?? 500) < 500);
+
 /**
  * The invite behind an invite token. Previews share join's rate limit
  * budget, so a refusal (4xx) is never retried and a return to the app doesn't
- * refetch; only a dropped connection or a server error is retried.
+ * refetch; only a dropped connection or a server error is retried. A closed
+ * invite is forgotten, so each opening asks again: the person may have left
+ * the event, or been removed from it, since the last one.
  */
 export const useInvitePreviewQuery = (token: string | undefined) =>
   useQuery({
     queryKey: eventsKeys.invitePreview(token ?? ""),
     enabled: Boolean(token),
+    gcTime: 0,
     refetchOnWindowFocus: false,
-    retry: (failureCount, error) => failureCount < 2 && !(isApiError(error) && (error.status ?? 500) < 500),
+    retry: retryInvite,
     queryFn: async ({ signal }): Promise<InvitePreviewResponseDto> => {
       const { data } = await eventsControllerPreviewInvite({ path: { token: token! }, signal, throwOnError: true });
+      return unwrapEnvelope(data);
+    },
+  });
+
+/**
+ * What an invite says to someone who isn't signed in: the event's name, day and
+ * host, and whether it has closed. It doesn't say whether the invite lets them
+ * add photos. Asked for like the preview: each opening asks again. Pass `asks`
+ * false once they have signed in: it asks nothing, but still has what it said.
+ */
+export const usePublicInviteQuery = (token: string | undefined, asks: boolean) =>
+  useQuery({
+    queryKey: eventsKeys.publicInvite(token ?? ""),
+    enabled: asks && Boolean(token),
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    retry: retryInvite,
+    queryFn: async ({ signal }): Promise<PublicInviteResponseDto> => {
+      const { data } = await publicInvitesControllerFindOne({ path: { token: token! }, signal, throwOnError: true });
       return unwrapEnvelope(data);
     },
   });

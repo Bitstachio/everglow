@@ -56,11 +56,11 @@ export type EventTime =
   | { kind: "closingSoon"; hours: number; minutes: number }
   | { kind: "closesOn"; iso: string }
   | { kind: "open" }
-  | { kind: "opensOn"; iso: string }
+  | { kind: "opensOn"; /** An upcoming event opens as its day begins. */ day: string }
   | { kind: "closedOn"; iso: string };
 
 export const eventTime = (event: EventResponseDto, now: Date = new Date()): EventTime => {
-  if (event.galleryState === "UPCOMING") return { kind: "opensOn", iso: event.galleryOpensAt };
+  if (event.galleryState === "UPCOMING") return { kind: "opensOn", day: event.date };
   if (event.galleryState === "CLOSED") {
     return { kind: "closedOn", iso: event.deactivatedAt ?? event.galleryClosesAt ?? event.updatedAt };
   }
@@ -70,7 +70,8 @@ export const eventTime = (event: EventResponseDto, now: Date = new Date()): Even
   const msLeft = new Date(event.galleryClosesAt).getTime() - now.getTime();
   // Closed since the list loaded; Home fetches it again.
   if (msLeft <= 0) return { kind: "closedOn", iso: event.galleryClosesAt };
-  if (msLeft <= DAY_MS) {
+  // An event on hold or suspended takes no photos, so there are no hours left to count.
+  if (msLeft <= DAY_MS && event.status === "ACTIVE") {
     return {
       kind: "closingSoon",
       hours: Math.floor(msLeft / (60 * 60 * 1000)),
@@ -87,6 +88,12 @@ export const hasClosed = (event: EventResponseDto, now: Date = new Date()): bool
 /** On its last day, an open roll's time is circled in pencil (03.3). */
 export const isLastDay = (event: EventResponseDto, now: Date = new Date()): boolean =>
   eventTime(event, now).kind === "closingSoon";
+
+/** Whether an event's timing line reads the same at both times. Only its last day is counted in minutes. */
+export const readsTheSame = (event: EventResponseDto, before: Date, now: Date): boolean => {
+  const { kind } = eventTime(event, now);
+  return kind !== "closingSoon" && kind === eventTime(event, before).kind;
+};
 
 /**
  * How many frames a roll holds: the roll's `photoCount`, or the frames loaded so far when more

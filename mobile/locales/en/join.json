@@ -8,18 +8,19 @@
     "cameraOff": "The camera is off",
     "allowCamera": "Allow the camera"
   },
+  "notAnInvite": "There’s no Everglow invite in that.",
   "paste": {
     "edge": "Paste a link",
     "title": "From a message?",
     "label": "Invite link",
-    "placeholder": "everglow.social/join/…",
+    "placeholder": "everglow.social/join?code=…",
     "fromClipboard": "Found on your clipboard",
     "open": "Open the invite"
   },
   "invite": {
     "label": "Invite for {{title}}",
     "labelLoading": "Opening the invite",
-    "pickUpNever": "It stays open"
+    "pickUpNever": "No end date"
   },
   "open": {
     "back": "Back",
@@ -33,22 +34,17 @@
     "backToEvents": "Back to your events"
   },
   "arrived": {
-    "joined": {
-      "one": "You’re in the event · {{place}}st",
-      "two": "You’re in the event · {{place}}nd",
-      "few": "You’re in the event · {{place}}rd",
-      "other": "You’re in the event · {{place}}th"
-    },
-    "joinedNoPlace": "You’re in the event",
-    "already": "You’re already in this event"
+    "joined": "You’re in the event",
+    "already": "You’re already in this event",
+    "alreadyViewer": "You’re in as a viewer. An organizer can let you add photos."
   },
   "notes": {
-    "title": "Want a note when photos land?",
-    "body": "A note when the event opens, and the day before photos are removed.",
-    "turnOn": "Turn on notes"
+    "title": "Want a reminder before photos are removed?",
+    "body": "We also tell you when an event opens.",
+    "turnOn": "Turn on notifications"
   },
   "refused": {
-    "edgeNotValid": "Invite",
+    "edgeUnnamed": "Invite",
     "scanAnother": "Scan another",
     "full": {
       "stamp": "Event full",
@@ -58,16 +54,17 @@
     },
     "notValid": {
       "stamp": "Not valid",
-      "body": "This invite doesn’t open. Ask whoever sent it for a new one."
+      "body": "This invite doesn’t open. Try again later, or ask whoever sent it for a new one."
     },
     "removed": {
       "stamp": "Removed",
-      "body": "An organizer removed you from this event. Only an organizer can let you back in."
+      "body": "You were removed from this event. Only an organizer can let you back in."
     },
     "closed": {
       "stamp": "Closed",
       "body": "This event closed on {{date}} and its photos were removed.",
-      "bodyNoDate": "This event has closed and its photos were removed."
+      "bodyNeverOpened": "This event ended on {{date}}, before it opened.",
+      "bodyNoDate": "This event has closed."
     },
     "onHold": {
       "stamp": "On hold",
@@ -80,17 +77,18 @@
     "blocked": {
       "stamp": "Blocked",
       "body": "You blocked {{organizer}}, who organizes this event. Unblock them to join; they won’t be told.",
-      "unblock": "Unblock {{organizer}} and join",
+      "unblock": "Unblock and join",
       "unblockFailed": "Couldn’t unblock"
     }
   },
   "sealed": {
     "title": "You’ve been invited",
     "dim": "to an event.",
-    "body": "Sign in to open the invite and see whose it is.",
-    "signIn": "Sign in to open it",
-    "stamp": "Sealed",
-    "stampSub": "For you",
+    "what": "Everyone’s photos from the event go in one gallery. Join to see them.",
+    "body": "Create an account or sign in to join.",
+    "createAccount": "Create an account",
+    "signIn": "Sign in",
+    "seal": "for you",
     "label": "A sealed invite",
     "signInFailed": "Couldn’t sign in"
   }

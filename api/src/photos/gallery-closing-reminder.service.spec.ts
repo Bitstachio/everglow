@@ -14,6 +14,8 @@ interface FakeGallery {
   photoStatuses: PhotoStatus[];
 }
 
+type EventRow = { id: string; timezone: string; galleryWindowDays: number | null; galleryClosesAt: Date };
+
 const OPEN_STATE_FIELDS = ["galleryClosedAt", "deactivatedAt", "suspendedAt", "underReviewAt"];
 
 const matchesDate = (value: Date, filter: Prisma.DateTimeFilter): boolean =>
@@ -45,7 +47,7 @@ const matchesPhoto = (status: PhotoStatus, where: Prisma.PhotoWhereInput): boole
  */
 const fakeEventTable =
   (galleries: FakeGallery[]) =>
-  ({ where }: { where: Prisma.EventWhereInput }): Promise<Array<{ id: string; galleryWindowDays: number | null }>> =>
+  ({ where }: { where: Prisma.EventWhereInput }): Promise<EventRow[]> =>
     Promise.resolve(
       galleries
         .filter((gallery) =>
@@ -63,14 +65,28 @@ const fakeEventTable =
             throw new Error(`fake event table: unsupported event filter ${field}`);
           }),
         )
-        .map(({ id, galleryWindowDays }) => ({ id, galleryWindowDays })),
+        .map(({ id, galleryWindowDays, galleryClosesAt }) => ({
+          id,
+          galleryWindowDays,
+          galleryClosesAt,
+          timezone: "UTC",
+        })),
     );
+
+/** A member as the query returns them, with the time zone of the phone they last used. */
+const member = (userId: string, timezone?: string) => ({
+  userId,
+  user: { devices: timezone ? [{ timezone }] : [] },
+});
 
 describe("GalleryClosingReminderService", () => {
   const now = new Date("2026-11-08T12:00:00.000Z");
-  const event1d = { id: "e-1d", galleryWindowDays: 7 };
-  const event7d = { id: "e-7d", galleryWindowDays: 14 };
-  const shortIn7d = { id: "e-short", galleryWindowDays: 7 };
+  /** The end of the day `days` after today: a gallery closes at the end of its last day. */
+  const lastDayIn = (days: number) => new Date(Date.UTC(2026, 10, 8 + days, 23, 59, 59, 999));
+  const event1d = { id: "e-1d", timezone: "UTC", galleryWindowDays: 7, galleryClosesAt: lastDayIn(1) };
+  const event7d = { id: "e-7d", timezone: "UTC", galleryWindowDays: 14, galleryClosesAt: lastDayIn(7) };
+  const shortIn7d = { ...event7d, id: "e-short", galleryWindowDays: 7 };
+  const tonight = lastDayIn(0).toISOString();
 
   let prisma: {
     event: { findMany: jest.Mock };
@@ -84,7 +100,7 @@ describe("GalleryClosingReminderService", () => {
   beforeEach(() => {
     prisma = {
       event: { findMany: jest.fn() },
-      eventAccess: { findMany: jest.fn().mockResolvedValue([{ userId: "u1" }, { userId: "u2" }]) },
+      eventAccess: { findMany: jest.fn().mockResolvedValue([member("u1"), member("u2")]) },
       $transaction: jest.fn(async (fn: (tx: unknown) => Promise<number>) => fn({})),
     };
     notifications = {
@@ -100,7 +116,9 @@ describe("GalleryClosingReminderService", () => {
   });
 
   it("notifies members for the 1-day window and the 7-day window on long rolls", async () => {
-    prisma.event.findMany.mockResolvedValueOnce([event1d, event7d]).mockResolvedValueOnce([event7d, shortIn7d]);
+    prisma.event.findMany
+      .mockResolvedValueOnce([event1d, { ...event7d, galleryClosesAt: lastDayIn(1) }])
+      .mockResolvedValueOnce([event7d, shortIn7d]);
 
     const result = await service.remindClosingGalleries(now);
 
@@ -110,13 +128,13 @@ describe("GalleryClosingReminderService", () => {
       expect.anything(),
       NotificationType.GALLERY_CLOSING,
       ["u1", "u2"],
-      { eventId: "e-1d", window: "1d" },
+      { eventId: "e-1d", window: "1d", until: tonight },
     );
     expect(notifications.notify).toHaveBeenCalledWith(
       expect.anything(),
       NotificationType.GALLERY_CLOSING,
       ["u1", "u2"],
-      { eventId: "e-7d", window: "7d" },
+      { eventId: "e-7d", window: "7d", until: tonight },
     );
     expect(notifications.kick).toHaveBeenCalledTimes(1);
   });
@@ -136,19 +154,18 @@ describe("GalleryClosingReminderService", () => {
 
     await service.remindClosingGalleries(now);
 
-    const oneDayUntil = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-    const sixDaysFrom = new Date(now.getTime() + 6 * 24 * 60 * 60 * 1000);
-    const sevenDayUntil = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+    // An hour either way: the day in between can be 23 or 25 hours long.
+    const inHours = (hours: number) => new Date(now.getTime() + hours * HOUR_MS);
     expect(prisma.event.findMany).toHaveBeenNthCalledWith(1, {
       where: {
         galleryClosedAt: null,
         deactivatedAt: null,
         suspendedAt: null,
         underReviewAt: null,
-        galleryClosesAt: { gt: now, lte: oneDayUntil },
+        galleryClosesAt: { gt: now, lte: inHours(49) },
         photos: { some: { status: PhotoStatus.READY } },
       },
-      select: { id: true, galleryWindowDays: true },
+      select: { id: true, timezone: true, galleryWindowDays: true, galleryClosesAt: true },
     });
     expect(prisma.event.findMany).toHaveBeenNthCalledWith(2, {
       where: {
@@ -156,20 +173,20 @@ describe("GalleryClosingReminderService", () => {
         deactivatedAt: null,
         suspendedAt: null,
         underReviewAt: null,
-        galleryClosesAt: { gt: sixDaysFrom, lte: sevenDayUntil },
+        galleryClosesAt: { gt: inHours(167), lte: inHours(193) },
         photos: { some: { status: PhotoStatus.READY } },
       },
-      select: { id: true, galleryWindowDays: true },
+      select: { id: true, timezone: true, galleryWindowDays: true, galleryClosesAt: true },
     });
   });
 
-  it("does not send the 7-day reminder to a gallery that closes within a day", async () => {
+  it("does not send the 7-day reminder to a gallery that closes tomorrow", async () => {
     prisma.event.findMany.mockImplementation(
       fakeEventTable([
         {
           id: "e-tomorrow",
           galleryWindowDays: 14,
-          galleryClosesAt: new Date(now.getTime() + 20 * HOUR_MS),
+          galleryClosesAt: lastDayIn(1),
           photoStatuses: [PhotoStatus.READY],
         },
       ]),
@@ -182,12 +199,9 @@ describe("GalleryClosingReminderService", () => {
       expect.anything(),
       NotificationType.GALLERY_CLOSING,
       ["u1", "u2"],
-      { eventId: "e-tomorrow", window: "1d" },
+      { eventId: "e-tomorrow", window: "1d", until: tonight },
     );
-    expect(notifications.notify).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.anything(), {
-      eventId: "e-tomorrow",
-      window: "7d",
-    });
+    expect(notifications.notify).toHaveBeenCalledTimes(1);
   });
 
   it("skips a gallery whose only photos are PENDING slots", async () => {
@@ -196,7 +210,7 @@ describe("GalleryClosingReminderService", () => {
         {
           id: "e-pending",
           galleryWindowDays: 7,
-          galleryClosesAt: new Date(now.getTime() + 20 * HOUR_MS),
+          galleryClosesAt: lastDayIn(1),
           photoStatuses: [PhotoStatus.PENDING, PhotoStatus.PENDING],
         },
       ]),
@@ -212,7 +226,7 @@ describe("GalleryClosingReminderService", () => {
   });
 
   it("keeps reminding the other galleries when notifying one fails", async () => {
-    prisma.event.findMany.mockResolvedValueOnce([{ id: "e-broken", galleryWindowDays: 7 }, event1d]);
+    prisma.event.findMany.mockResolvedValueOnce([{ ...event1d, id: "e-broken" }, event1d]);
     prisma.event.findMany.mockResolvedValueOnce([]);
     notifications.notify.mockRejectedValueOnce(new Error("bad push payload")).mockResolvedValue(2);
 
@@ -221,7 +235,7 @@ describe("GalleryClosingReminderService", () => {
       expect.anything(),
       NotificationType.GALLERY_CLOSING,
       ["u1", "u2"],
-      { eventId: "e-1d", window: "1d" },
+      { eventId: "e-1d", window: "1d", until: tonight },
     );
     expect(notifications.kick).toHaveBeenCalledTimes(1);
     expect(logger.error).toHaveBeenCalledWith(
@@ -230,26 +244,40 @@ describe("GalleryClosingReminderService", () => {
     );
   });
 
-  it("sends the 7-day reminder only while 6 to 7 days are left", async () => {
-    const longGallery = (id: string, hoursLeft: number): FakeGallery => ({
+  it("picks the reminder by the gallery's last day on the event's calendar", async () => {
+    const gallery = (id: string, galleryClosesAt: Date): FakeGallery => ({
       id,
       galleryWindowDays: 14,
-      galleryClosesAt: new Date(now.getTime() + hoursLeft * HOUR_MS),
+      galleryClosesAt,
       photoStatuses: [PhotoStatus.READY],
     });
     prisma.event.findMany.mockImplementation(
       fakeEventTable([
-        longGallery("e-7d-left", 7 * 24),
-        longGallery("e-6d-12h-left", 6 * 24 + 12),
-        longGallery("e-6d-left", 6 * 24),
-        longGallery("e-3d-left", 3 * 24),
+        ...[0, 1, 2, 6, 7, 8].map((days) => gallery(`last-day-in-${days}`, lastDayIn(days))),
+        // Closes at exactly midnight tonight: today is its last day.
+        gallery("midnight", new Date("2026-11-09T00:00:00.000Z")),
       ]),
     );
 
-    await expect(service.remindClosingGalleries(now)).resolves.toMatchObject({ events1d: 0, events7d: 2 });
+    await expect(service.remindClosingGalleries(now)).resolves.toMatchObject({ events1d: 3, events7d: 1 });
     expect(notifications.notify.mock.calls.map((call: unknown[]) => call[3])).toEqual([
-      { eventId: "e-7d-left", window: "7d" },
-      { eventId: "e-6d-12h-left", window: "7d" },
+      { eventId: "last-day-in-0", window: "today", until: tonight },
+      { eventId: "last-day-in-1", window: "1d", until: tonight },
+      { eventId: "midnight", window: "today", until: tonight },
+      { eventId: "last-day-in-7", window: "7d", until: tonight },
+    ]);
+  });
+
+  it("reminds each member from 09:00 on their own clock", async () => {
+    // Noon at the event, 04:00 in Vancouver.
+    prisma.event.findMany.mockResolvedValueOnce([event1d]).mockResolvedValueOnce([event7d]);
+    prisma.eventAccess.findMany.mockResolvedValue([member("asleep", "America/Vancouver"), member("unknown")]);
+
+    await service.remindClosingGalleries(now);
+
+    expect(notifications.notify.mock.calls.map(([, , userIds]) => userIds as string[])).toEqual([
+      ["unknown"],
+      ["unknown"],
     ]);
   });
 

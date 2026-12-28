@@ -26,6 +26,9 @@ describe("keyset cursor", () => {
     ["unparseable timestamp", Buffer.from(`yesterday|${id}`).toString("base64url")],
     ["lossy timestamp format", Buffer.from(`2026-06-10T12:00:00Z|${id}`).toString("base64url")],
     ["a bare uuid, the pre-opaque cursor shape", id],
+    ["a time before 1970", Buffer.from(`1969-12-31T23:59:59.999Z|${id}`).toString("base64url")],
+    ["the year 0", Buffer.from(`0000-01-01T00:00:00.000Z|${id}`).toString("base64url")],
+    ["the year 275760", Buffer.from(`+275760-09-13T00:00:00.000Z|${id}`).toString("base64url")],
     ["empty", ""],
   ])("rejects %s with 400", (_label, cursor) => {
     expect(() => decodeKeysetCursor(cursor)).toThrow(BadRequestException);

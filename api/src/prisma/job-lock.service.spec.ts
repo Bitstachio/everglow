@@ -27,7 +27,9 @@ describe("JobLockService", () => {
     await expect(service.run("photos:job", 60_000, work)).resolves.toEqual({ hashed: 3 });
 
     expect(exclusively).toHaveBeenCalledWith(ownClient, "photos:job", 60_000, work);
-    expect(PrismaPg).toHaveBeenCalledWith(expect.objectContaining({ connectionString: url }));
+    expect(PrismaPg).toHaveBeenCalledWith(
+      expect.objectContaining({ connectionString: url, connectionTimeoutMillis: 8_000, query_timeout: 30_000 }),
+    );
   });
 
   it("says the job ran elsewhere when another instance holds the lock", async () => {
@@ -37,7 +39,7 @@ describe("JobLockService", () => {
   });
 
   it("closes its connections with the app", async () => {
-    await service.onModuleDestroy();
+    await service.onApplicationShutdown();
 
     expect(ownClient.$disconnect).toHaveBeenCalledTimes(1);
   });

@@ -19,7 +19,7 @@ test("fills the card from the account", async () => {
 
   expect(result.current.firstName).toBe("Maya");
   expect(result.current.card).toMatchObject({
-    title: "Profile · joined Oct 2026",
+    title: "Joined Oct 2026",
     photoUri: "https://cdn.example/avatar.jpg",
     accessibilityLabel: "Your profile: Maya Chen, @maya.chen",
     fields: [
@@ -60,5 +60,5 @@ test("keeps the membership year on the head", async () => {
   mockUser.createdAt = "2024-10-15T12:00:00.000Z";
   const { result } = await render();
 
-  expect(result.current.card.title).toBe("Profile · joined Oct 2024");
+  expect(result.current.card.title).toBe("Joined Oct 2024");
 });

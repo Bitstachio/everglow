@@ -1,0 +1,69 @@
+appId: ${APP_ID}
+name: "Join: wrong links"
+tags:
+  - smoke
+  - join
+---
+# Needs a signed-in, onboarded session (the login flow runs first in the smoke suite).
+# Exercises the Join scanner, paste-link sheet validation, invite deep-link routing,
+# and the Not valid refusal state on both iOS and Android without mutating staging.
+- launchApp:
+    clearState: false
+    permissions:
+      camera: deny
+- extendedWaitUntil:
+    visible:
+      id: "events-profile-button"
+    timeout: 60000
+- extendedWaitUntil:
+    notVisible:
+      id: "home-loading"
+    timeout: 30000
+- tapOn: "(?i)^Join.*"
+
+# Dismiss any system camera permission dialog if the OS prompts anyway.
+- runFlow:
+    when:
+      visible: "(?i)Don.t Allow"
+    commands:
+      - tapOn: "(?i)Don.t Allow"
+
+- extendedWaitUntil:
+    visible: "(?i)Paste a link instead"
+    timeout: 30000
+- tapOn: "(?i)Paste a link instead"
+
+- extendedWaitUntil:
+    visible: "(?i)From a message.*"
+    timeout: 15000
+- tapOn: "(?i)Invite link"
+- runFlow:
+    when:
+      visible: "(?i)Found on your clipboard"
+    commands:
+      - eraseText: 40
+- inputText: "nope"
+- tapOn: "(?i)Open the invite"
+- extendedWaitUntil:
+    visible: "(?i)There.s no Everglow invite in that.*"
+    timeout: 15000
+
+# Open a non-existent invite UUID via the app's URL scheme to verify the Not valid screen.
+# The app is stopped first, as for someone who taps an invite in a message: the page before
+# the link can then not be read in place of the invite, which iOS once did.
+- stopApp
+- openLink: "everglowmobile://join/00000000-0000-0000-0000-000000000000"
+# iOS asks first, once per simulator, and on a busy one the question takes a while.
+- extendedWaitUntil:
+    visible: "(?i)Open in .*Everglow.*|This invite doesn.t open.*"
+    timeout: 60000
+- runFlow:
+    when:
+      visible: "(?i)Open in .*Everglow.*"
+    commands:
+      - tapOn: "(?i)^Open$"
+- extendedWaitUntil:
+    visible: "(?i)This invite doesn.t open.*"
+    timeout: 30000
+- assertVisible: "(?i)Scan another"
+- tapOn: "(?i)^(Back|Close)$"

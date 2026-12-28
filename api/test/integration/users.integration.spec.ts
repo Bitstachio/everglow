@@ -1,4 +1,4 @@
-import { INestApplication, InternalServerErrorException } from "@nestjs/common";
+import { INestApplication, InternalServerErrorException, ServiceUnavailableException } from "@nestjs/common";
 import { AccountDeletionPhotoPolicy, PhotoStatus, Prisma, PrismaClient } from "generated/prisma/client";
 import { Server } from "http";
 import { DeepMockProxy, mockDeep, mockReset } from "jest-mock-extended";
@@ -196,6 +196,8 @@ describe("UsersController (integration)", () => {
     // mockReset (unlike jest.clearAllMocks) also removes mockResolvedValue
     // implementations, preventing stubs from leaking between tests
     mockReset(prisma);
+    // Nobody is a moderator, so no report is kept for a verdict of its own.
+    prisma.user.findMany.mockResolvedValue([]);
     mockReset(auth0Management);
     mockReset(appleSiwa);
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
@@ -217,6 +219,7 @@ describe("UsersController (integration)", () => {
     // Account deletion scrubs the subject username off evidence about it.
     prisma.reportEvidence.updateMany.mockResolvedValue({ count: 0 });
     prisma.report.findMany.mockResolvedValue([]);
+    prisma.event.findMany.mockResolvedValue([]);
     prisma.photo.deleteMany.mockResolvedValue({ count: 0 });
     prisma.photo.updateMany.mockResolvedValue({ count: 0 });
     // No recent username changes: the username can be changed now.
@@ -334,14 +337,8 @@ describe("UsersController (integration)", () => {
       prisma.user.findUnique.mockResolvedValue(buildUserWithoutDetails());
       prisma.user.update.mockResolvedValue(buildUserWithDetails({ termsAcceptedAt: TEST_NOW }));
 
-      const response = await request(httpServer)
-        .post(path)
-        .set(authHeader())
-        .send(createUserDetailsPayload())
-        .expect(201);
+      await request(httpServer).post(path).set(authHeader()).send(createUserDetailsPayload()).expect(201);
 
-      const body = response.body as WrappedResponse<{ termsAcceptedAt: string | null }>;
-      expect(body.data.termsAcceptedAt).toBe(TEST_NOW.toISOString());
       const [args] = prisma.user.update.mock.calls[0];
       expect(args.data.termsAcceptedAt).toEqual(expect.any(Date));
     });
@@ -1742,6 +1739,7 @@ describe("UsersController (integration)", () => {
       prisma.plan.findUnique.mockResolvedValue(buildFreePlan());
       prisma.plan.findFirst.mockResolvedValue(buildFreePlan());
       prisma.report.groupBy.mockResolvedValue([]);
+      prisma.userBlock.findMany.mockResolvedValue([]);
       prisma.photo.count.mockResolvedValue(1);
       s3Service.getPresignedDownloadUrl.mockImplementation(({ key }: { key: string }) =>
         Promise.resolve(`https://s3.example/${key}?X-Amz-Signature=1`),
@@ -1871,13 +1869,18 @@ describe("UsersController (integration)", () => {
         prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
         prisma.user.delete.mockResolvedValue(buildUserWithDetails());
         let releaseAuth0!: () => void;
-        auth0Management.deleteUser.mockImplementation(() => new Promise<void>((resolve) => (releaseAuth0 = resolve)));
+        const auth0Reached = new Promise<void>((reached) => {
+          auth0Management.deleteUser.mockImplementation(() => {
+            reached();
+            return new Promise<void>((resolve) => (releaseAuth0 = resolve));
+          });
+        });
 
         const inFlight = request(httpServer)
           .delete(keepPath)
           .set(authHeader())
           .then((response) => response.status);
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        await auth0Reached;
 
         // The request's claim is live: the reconciler's SKIP LOCKED / lease check passes over the row.
         pendingStore = [{ ...pending(), held: true }];
@@ -2175,8 +2178,9 @@ describe("UsersController (integration)", () => {
     it("still resolves an active user after an unrelated providerSub was tombstoned", async () => {
       const active = buildUserWithDetails();
       prisma.user.findUnique.mockResolvedValue(active);
+      const issuedAfterCreate = Math.ceil(active.createdAt.getTime() / 1000) + 1;
 
-      const result = await usersService.resolveByProviderSub(TEST_PROVIDER_SUB);
+      const result = await usersService.resolveByProviderSub(TEST_PROVIDER_SUB, issuedAfterCreate);
 
       expect(result).toEqual(active);
       expect(prisma.deletedProviderSub.findUnique).not.toHaveBeenCalled();
@@ -2216,6 +2220,16 @@ describe("UsersController (integration)", () => {
       auth0Management.createPasswordChangeTicket.mockRejectedValue(new InternalServerErrorException("ticket failed"));
 
       await request(httpServer).post(path).set(authHeader()).expect(500);
+    });
+
+    it("returns 503 without naming Auth0 when Auth0 does not answer", async () => {
+      auth0Management.createPasswordChangeTicket.mockRejectedValue(
+        new ServiceUnavailableException("Auth0 did not answer"),
+      );
+
+      const response = await request(httpServer).post(path).set(authHeader()).expect(503);
+
+      expectApiError(response.body, "INTERNAL_ERROR");
     });
   });
 });

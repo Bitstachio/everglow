@@ -1,3 +1,4 @@
+import { Event } from "generated/prisma/client";
 import { DateTime } from "luxon";
 
 /** When an event's gallery opens and closes. */
@@ -9,15 +10,28 @@ export interface GallerySchedule {
 
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-/** True when `timeZone` is a real IANA id. */
-export const isIanaTimeZone = (timeZone: string): boolean => {
+// Intl also accepts fixed offsets such as "+05:00". Those have no daylight-saving
+// rules, so galleries would sit an hour off for half the year in real places.
+const UTC_OFFSET = /^[+-]\d{2}(?::\d{2})?$/;
+
+/**
+ * The canonical IANA id for `timeZone`, or null when it is missing, unknown, or
+ * a fixed UTC offset. Wrong case and zone aliases resolve to the spelling
+ * Intl stores (europe/berlin → Europe/Berlin).
+ */
+export const canonicalizeIanaTimeZone = (timeZone: string): string | null => {
+  if (!timeZone || UTC_OFFSET.test(timeZone)) return null;
   try {
-    Intl.DateTimeFormat(undefined, { timeZone });
-    return true;
+    const resolved = new Intl.DateTimeFormat(undefined, { timeZone }).resolvedOptions().timeZone;
+    if (UTC_OFFSET.test(resolved)) return null;
+    return resolved;
   } catch {
-    return false;
+    return null;
   }
 };
+
+/** True when `timeZone` is a real IANA id (not a UTC offset). */
+export const isIanaTimeZone = (timeZone: string): boolean => canonicalizeIanaTimeZone(timeZone) !== null;
 
 /** `YYYY-MM-DD`, or null when the string is not a calendar date. */
 export const parseCalendarDate = (value: string): string | null => {
@@ -63,4 +77,32 @@ export const gallerySchedule = (
     .endOf("day")
     .toJSDate();
   return { galleryOpensAt, galleryClosesAt };
+};
+
+/**
+ * When the gallery closes if the platform restores its event at `now`. A
+ * suspension stops the clock: the days the gallery should have been open but
+ * nobody could use it are added, rounded up to whole days on the event's
+ * calendar, so it still closes at the end of a day and nobody gets back less
+ * than they lost. The time since a closing date that passed meanwhile counts
+ * too, or the new one could be over already (docs/event-quotas.md).
+ *
+ * The date stays as it is for a gallery that lost nothing: one that hasn't
+ * opened yet, one that had closed before the suspension, and one an organizer
+ * closed on purpose, before it or during it.
+ */
+export const galleryClosesAtOnceRestored = (
+  event: Pick<Event, "suspendedAt" | "galleryOpensAt" | "galleryClosesAt" | "deactivatedAt" | "timezone">,
+  now: Date = new Date(),
+): Date | null => {
+  const { suspendedAt, galleryOpensAt, galleryClosesAt, deactivatedAt, timezone: zone } = event;
+  if (!galleryClosesAt || !suspendedAt || deactivatedAt || galleryClosesAt <= suspendedAt) return galleryClosesAt;
+
+  const stoppedAt = suspendedAt > galleryOpensAt ? suspendedAt : galleryOpensAt;
+  if (stoppedAt >= now) return galleryClosesAt;
+
+  const lost = DateTime.fromJSDate(now, { zone }).diff(DateTime.fromJSDate(stoppedAt, { zone }), "days").days;
+  return DateTime.fromJSDate(galleryClosesAt, { zone })
+    .plus({ days: Math.ceil(lost) })
+    .toJSDate();
 };

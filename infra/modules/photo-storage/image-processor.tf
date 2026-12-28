@@ -27,7 +27,7 @@ resource "aws_sqs_queue" "photo_uploads" {
 }
 
 # Anything in the DLQ is a photo that failed 5 times with an error that looked
-# temporary. Undecodable photos (HEIC until EV-5, corrupt, too large) are
+# temporary. Undecodable photos (corrupt, too large, too slow) are
 # acknowledged and logged as photo.derivatives.undecodable instead, so they do
 # not land here. The photo.derivatives.failed log names the bucket and key.
 #
@@ -189,7 +189,11 @@ resource "aws_lambda_function" "image_processor" {
   architectures = ["arm64"]
   handler       = "index.handler"
   timeout       = 60
-  memory_size   = 1536
+  # 1769 MB is one full vCPU. In the HEIC benchmark for #713 it made each photo
+  # 8-20% faster than 1536 MB (12 MP: 931 to 808 ms; 48 MP: 2726 to 2182 ms)
+  # for the same GB-seconds per photo (1.40), so about the same cost. More
+  # memory barely helps: the HEIC decoder uses one thread.
+  memory_size = 1769
 
   # The build is reproducible, so this only changes when the code or lockfile does.
   filename         = var.image_processor_zip

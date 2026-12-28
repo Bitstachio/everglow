@@ -14,7 +14,15 @@ export const AUTH0_MANAGEMENT_ERRORS = {
   GET_USER_FAILED: () => "Failed to read the Auth0 user",
   // Client-facing: do not include providerSub or Auth0 internals.
   PASSWORD_CHANGE_TICKET_FAILED: () => "Could not start a password change. Please try again.",
+  PASSWORD_CHANGE_TICKET_UNAVAILABLE: () => "Auth0 did not answer the password change request",
 };
+
+/**
+ * How long one Management API call may take. The SDK's own limit is 60
+ * seconds, and the app gives up on us after 10, so a silent Auth0 would hold
+ * requests nobody is waiting for any more.
+ */
+export const MANAGEMENT_REQUEST_TIMEOUT_SECONDS = 5;
 
 // How long a successful management access probe is trusted. Auth0's tokens
 // live a day by default; scopes removed in the dashboard should show within

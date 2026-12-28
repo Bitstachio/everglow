@@ -1,7 +1,10 @@
 import "@/testing/photo-cropper-mock";
+import { createApiError } from "@/lib/api/errors";
+import { KEYBOARD_HEIGHT, keyboardLift, openKeyboard } from "@/testing/keyboard";
 import { renderWithI18n } from "@/testing/render";
-import { screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
+import { BackHandler } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import AccountSettingsScreen from "./account-settings-screen";
 
@@ -20,6 +23,7 @@ const user = {
   },
 };
 
+jest.mock("@/features/events/lib/upload-queue", () => ({ useUnsentPhotoCount: () => 0 }));
 jest.mock("@/context/auth-context", () => ({
   useAuth: () => ({
     user,
@@ -30,8 +34,16 @@ jest.mock("@/context/auth-context", () => ({
     isSuspended: false,
   }),
 }));
+/** Whether You is in front, and how a test says another screen opened over it. */
+let mockSetFocused: (focused: boolean) => void = () => undefined;
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true },
+  useFocusEffect: (callback: () => void | (() => void)) => {
+    const { useEffect, useState } = jest.requireActual<typeof import("react")>("react");
+    const [focused, setFocused] = useState(true);
+    mockSetFocused = setFocused;
+    useEffect(() => (focused ? callback() : undefined), [callback, focused]);
+  },
 }));
 jest.mock("../api/queries", () => ({
   useBlocksQuery: () => ({ data: [] }),
@@ -65,6 +77,17 @@ jest.mock("../hooks/use-username-availability", () => ({
     };
   },
 }));
+
+// In the app React Compiler draws the panel again only when it is given something new, and a form is always
+// the same object. Tests run without the compiler, so here the form is left out of what counts as new.
+jest.mock("../components/profile-card-panel", () => {
+  const { memo } = jest.requireActual<typeof import("react")>("react");
+  const { ProfileCardPanel } = jest.requireActual<typeof import("../components/profile-card-panel")>(
+    "../components/profile-card-panel",
+  );
+  const given = ({ usernameForm: _form, ...props }: Parameters<typeof ProfileCardPanel>[0]) => JSON.stringify(props);
+  return { ProfileCardPanel: memo(ProfileCardPanel, (before, after) => given(before) === given(after)) };
+});
 
 const initialMetrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -151,6 +174,102 @@ test("username edits on the card and submits only that change", async () => {
   expect(await screen.findByRole("header", { name: "You" })).toBeOnTheScreen();
 });
 
+test.each([
+  ["taken meanwhile", { status: 409, code: "USERNAME_TAKEN" }, "Someone has @ada.l. Try another."],
+  ["the server failed", { status: 500 }, "Something went wrong. Try again."],
+])("a refused username change says why at once: %s", async (_why, answer, says) => {
+  mockSave.mockRejectedValue(createApiError("This username is taken", answer));
+  const actor = userEvent.setup();
+  await renderScreen();
+  await actor.press(screen.getByRole("button", { name: "Edit username" }));
+  await actor.type(screen.getByLabelText("Username"), ".l");
+  await actor.press(screen.getByRole("button", { name: "Change to @ada.l" }));
+
+  await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1));
+  expect(await screen.findByText(says)).toBeOnTheScreen();
+});
+
+test("the keyboard's Done doesn't send a username that breaks the rule or isn't free", async () => {
+  const actor = userEvent.setup();
+  await renderScreen();
+  await actor.press(screen.getByRole("button", { name: "Edit username" }));
+  const field = screen.getByLabelText("Username");
+  await fireEvent.changeText(field, "Ada Lovelace");
+  expect(screen.getByText("No spaces")).toBeOnTheScreen();
+  await fireEvent(field, "submitEditing");
+
+  // Too short to be checked, so never known to be free.
+  await fireEvent.changeText(field, "ad");
+  await fireEvent(field, "submitEditing");
+  expect(mockSave).not.toHaveBeenCalled();
+});
+
+test("while a username is saved the button waits and typing is ignored, with the keyboard still up", async () => {
+  let finish = () => {};
+  mockSave.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+  const actor = userEvent.setup();
+  await renderScreen();
+  await actor.press(screen.getByRole("button", { name: "Edit username" }));
+  const field = screen.getByLabelText("Username");
+  await actor.type(field, ".l");
+  await actor.press(screen.getByRole("button", { name: "Change to @ada.l" }));
+
+  expect(screen.getByRole("button", { name: "Change to @ada.l" })).toBeDisabled();
+  await fireEvent.changeText(field, "grace");
+  expect(field).toHaveDisplayValue("ada.l");
+  expect(field.props.editable).not.toBe(false);
+  await act(async () => finish());
+});
+
+test("a short username is a hint while typing and a mistake when the field is left", async () => {
+  const actor = userEvent.setup();
+  await renderScreen();
+  await actor.press(screen.getByRole("button", { name: "Edit username" }));
+  const field = screen.getByLabelText("Username");
+  // Nothing else says it in other words, so there is always just one.
+  const tooShort = () => screen.getByText(/at least 3/i);
+  await fireEvent.changeText(field, "ab");
+  expect(tooShort()).toHaveProp("className", expect.stringContaining("text-edge"));
+  expect(tooShort()).not.toHaveProp("className", expect.stringContaining("text-pencil"));
+
+  await fireEvent(field, "blur");
+  expect(tooShort()).toHaveProp("className", expect.stringContaining("text-pencil"));
+
+  await fireEvent.changeText(field, "a");
+  expect(tooShort()).not.toHaveProp("className", expect.stringContaining("text-pencil"));
+
+  await fireEvent.changeText(field, "abc");
+  expect(screen.queryByText(/at least 3/i)).not.toBeOnTheScreen();
+});
+
+test("Android's back closes the username editor, but not from under a screen opened over it", async () => {
+  type Handler = Parameters<typeof BackHandler.addEventListener>[1];
+  const handlers = new Set<Handler>();
+  jest.spyOn(BackHandler, "addEventListener").mockImplementation((_event, handler) => {
+    handlers.add(handler);
+    return { remove: () => handlers.delete(handler) };
+  });
+  const actor = userEvent.setup();
+  await renderScreen();
+  await actor.press(screen.getByRole("button", { name: "Edit username" }));
+  expect(await screen.findByRole("header", { name: "Username" })).toBeOnTheScreen();
+  expect(handlers.size).toBe(1);
+
+  await act(async () => mockSetFocused(false));
+  expect(handlers.size).toBe(0);
+
+  await act(async () => mockSetFocused(true));
+  await act(async () => handlers.forEach((handler) => handler({} as Parameters<Handler>[0])));
+  expect(screen.getByRole("header", { name: "You" })).toBeOnTheScreen();
+});
+
+test("the button that changes the username stays above the keyboard", async () => {
+  await renderScreen();
+  await userEvent.setup().press(screen.getByRole("button", { name: "Edit username" }));
+  await openKeyboard(screen.getByRole("button", { name: "Change to @ada" }));
+  expect(keyboardLift(screen.getByRole("button", { name: "Change to @ada" }))).toBe(KEYBOARD_HEIGHT);
+});
+
 test("a locked username stays on the card and explains when it opens", async () => {
   user.details.usernameChangeAvailableAt = new Date(2027, 5, 15, 12).toISOString();
   const actor = userEvent.setup();
@@ -162,4 +281,42 @@ test("a locked username stays on the card and explains when it opens", async () 
   expect(screen.queryByLabelText("Username")).not.toBeOnTheScreen();
   expect(screen.getByText(/again on Tue, 15 Jun 2027/)).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: /Change to/ })).not.toBeOnTheScreen();
+});
+
+test("back and Android back stay locked while a username change is saving, so a failure still shows", async () => {
+  type Handler = Parameters<typeof BackHandler.addEventListener>[1];
+  const handlers = new Set<Handler>();
+  jest.spyOn(BackHandler, "addEventListener").mockImplementation((_event, handler) => {
+    handlers.add(handler);
+    return { remove: () => handlers.delete(handler) };
+  });
+  let failSave: (error: unknown) => void = () => undefined;
+  mockSave.mockReturnValue(new Promise<void>((_resolve, reject) => (failSave = reject)));
+
+  const actor = userEvent.setup();
+  await renderScreen();
+  await actor.press(screen.getByRole("button", { name: "Edit username" }));
+  const field = screen.getByLabelText("Username");
+  await actor.type(field, ".l");
+  await actor.press(screen.getByRole("button", { name: "Change to @ada.l" }));
+
+  await waitFor(() => expect(screen.getByRole("button", { name: "Change to @ada.l" })).toBeDisabled());
+
+  await actor.press(screen.getByRole("button", { name: "Back" }));
+  expect(screen.getByRole("header", { name: "Username" })).toBeOnTheScreen();
+  expect(field).toHaveDisplayValue("ada.l");
+
+  const results: (boolean | null | undefined)[] = [];
+  await act(async () => {
+    handlers.forEach((handler) => results.push(handler({} as Parameters<Handler>[0])));
+  });
+  expect(results).toEqual([true]);
+  expect(screen.getByRole("header", { name: "Username" })).toBeOnTheScreen();
+  expect(field).toHaveDisplayValue("ada.l");
+
+  await act(async () => failSave(createApiError("Server error", { status: 500 })));
+  expect(await screen.findByText("Something went wrong. Try again.")).toBeOnTheScreen();
+
+  await actor.press(screen.getByRole("button", { name: "Back" }));
+  expect(screen.getByRole("header", { name: "You" })).toBeOnTheScreen();
 });

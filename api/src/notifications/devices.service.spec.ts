@@ -23,6 +23,7 @@ describe("DevicesService", () => {
     token,
     platform: DevicePlatform.IOS,
     locale: "en-CA",
+    timezone: null,
     createdAt: now,
     lastSeenAt: now,
     ...overrides,
@@ -56,8 +57,14 @@ describe("DevicesService", () => {
       expect(result).toEqual(device());
       expect(prisma.userDevice.upsert).toHaveBeenCalledWith({
         where: { token },
-        create: { userId, token, platform: DevicePlatform.IOS, locale: "en-CA" },
-        update: { userId, platform: DevicePlatform.IOS, locale: "en-CA", lastSeenAt: expect.any(Date) as Date },
+        create: { userId, token, platform: DevicePlatform.IOS, locale: "en-CA", timezone: null },
+        update: {
+          userId,
+          platform: DevicePlatform.IOS,
+          locale: "en-CA",
+          timezone: null,
+          lastSeenAt: expect.any(Date) as Date,
+        },
       });
       expect(logger.info).toHaveBeenCalledWith(
         expect.objectContaining({ event: "user.device.registered", userId, deviceId, movedFromOtherAccount: false }),
@@ -83,6 +90,24 @@ describe("DevicesService", () => {
       expect(prisma.userDevice.upsert).toHaveBeenCalledWith(
         expect.objectContaining({ update: expect.objectContaining({ locale: null }) as object }),
       );
+    });
+
+    it.each([
+      ["America/Halifax", "America/Halifax"],
+      ["America/St_Johns", "America/St_Johns"],
+      ["Mars/Olympus_Mons", null],
+      ["", null],
+      [undefined, null],
+    ])("stores the phone's time zone %p as %p, and registers it either way", async (timezone, stored) => {
+      await service.register(userId, { ...dto, timezone });
+
+      expect(prisma.userDevice.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({ timezone: stored }) as object,
+          update: expect.objectContaining({ timezone: stored }) as object,
+        }),
+      );
+      expect(JSON.stringify(logger.info.mock.calls)).not.toContain("America/");
     });
 
     it("moves a token registered to another account to the caller", async () => {

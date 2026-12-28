@@ -76,7 +76,9 @@ describe("PhotoPendingCleanupService", () => {
         select: { id: true, s3Key: true, eventId: true },
       });
       expect(s3Service.deleteObjects).toHaveBeenCalledWith(withDerivatives(s3Key));
-      expect(prisma.photo.deleteMany).toHaveBeenCalledWith({ where: { id: photoId, status: PhotoStatus.PENDING } });
+      expect(prisma.photo.deleteMany).toHaveBeenCalledWith({
+        where: { id: photoId, status: PhotoStatus.PENDING, createdAt: { lt: expect.any(Date) as Date } },
+      });
       expect(prisma.photo.deleteMany.mock.invocationCallOrder[0]).toBeLessThan(
         s3Service.deleteObjects.mock.invocationCallOrder[0],
       );
@@ -215,6 +217,7 @@ describe("PhotoPendingCleanupService", () => {
         expect(prisma.photo.findMany).toHaveBeenNthCalledWith(2, {
           where: {
             status: PhotoStatus.PENDING,
+            foundInS3At: null,
             createdAt: {
               // Lower bound is the stale tier's cutoff (24h); upper bound is URL TTL plus grace.
               gte: new Date(now.getTime() - 24 * 60 * 60 * 1000),
@@ -241,7 +244,7 @@ describe("PhotoPendingCleanupService", () => {
       expect(result.expired).toEqual({ scanned: 1, released: 1, retained: 0, failed: 0 });
       expect(s3Service.headObject).toHaveBeenCalledWith(s3Key);
       expect(prisma.photo.deleteMany).toHaveBeenCalledWith({
-        where: { id: photoId, status: PhotoStatus.PENDING },
+        where: { id: photoId, status: PhotoStatus.PENDING, createdAt: { lt: expect.any(Date) as Date } },
       });
       expect(s3Service.deleteObjects).not.toHaveBeenCalled();
       expect(prisma.photo.delete).not.toHaveBeenCalled();
@@ -254,7 +257,25 @@ describe("PhotoPendingCleanupService", () => {
       const result = await service.cleanupStalePendingPhotos();
 
       expect(result.expired).toEqual({ scanned: 1, released: 0, retained: 1, failed: 0 });
+      // Remembered, so the next run doesn't ask S3 again.
+      expect(prisma.photo.updateMany).toHaveBeenCalledWith({
+        where: { id: photoId, status: PhotoStatus.PENDING },
+        data: { foundInS3At: expect.any(Date) as Date },
+      });
       expect(prisma.photo.deleteMany).not.toHaveBeenCalled();
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+    });
+
+    it("leaves a slot whose URL a repeated request renewed after the scan", async () => {
+      stubTiers([{ id: photoId, s3Key, eventId }], [{ id: otherPhotoId, s3Key: otherS3Key, eventId }]);
+      s3Service.headObject.mockResolvedValue({ exists: false });
+      // The renewal moved createdAt past both cutoffs, so neither guarded delete matches.
+      prisma.photo.deleteMany.mockImplementation((({ where }: { where: { createdAt: { lt: Date } } }) =>
+        Promise.resolve({ count: where.createdAt.lt.getTime() > Date.now() - 60_000 ? 1 : 0 })) as never);
+
+      const result = await service.cleanupStalePendingPhotos();
+
+      expect(result).toMatchObject({ deleted: 0, failed: 0, expired: { released: 0, failed: 0 } });
       expect(s3Service.deleteObjects).not.toHaveBeenCalled();
     });
 
@@ -283,9 +304,10 @@ describe("PhotoPendingCleanupService", () => {
       const result = await service.cleanupStalePendingPhotos();
 
       expect(result.expired).toEqual({ scanned: 2, released: 1, retained: 0, failed: 1 });
+      expect(prisma.photo.updateMany).not.toHaveBeenCalled();
       expect(prisma.photo.deleteMany).toHaveBeenCalledTimes(1);
       expect(prisma.photo.deleteMany).toHaveBeenCalledWith({
-        where: { id: otherPhotoId, status: PhotoStatus.PENDING },
+        where: { id: otherPhotoId, status: PhotoStatus.PENDING, createdAt: { lt: expect.any(Date) as Date } },
       });
     });
 
@@ -303,10 +325,10 @@ describe("PhotoPendingCleanupService", () => {
       });
       // The stale slot's row goes first, then the expired one's HEAD and row.
       expect(prisma.photo.deleteMany).toHaveBeenNthCalledWith(1, {
-        where: { id: photoId, status: PhotoStatus.PENDING },
+        where: { id: photoId, status: PhotoStatus.PENDING, createdAt: { lt: expect.any(Date) as Date } },
       });
       expect(prisma.photo.deleteMany).toHaveBeenNthCalledWith(2, {
-        where: { id: otherPhotoId, status: PhotoStatus.PENDING },
+        where: { id: otherPhotoId, status: PhotoStatus.PENDING, createdAt: { lt: expect.any(Date) as Date } },
       });
     });
   });

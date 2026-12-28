@@ -43,6 +43,10 @@ export const decodeKeysetCursor = (cursor: string): KeysetCursor => {
     id !== undefined &&
     UUID_PATTERN.test(id) &&
     !Number.isNaN(createdAt.getTime()) &&
+    // Rows were all created in a year of four digits after 1970. JavaScript
+    // also reads dates far outside that, which the database can't look up.
+    createdAt.getTime() >= 0 &&
+    /^\d{4}-/.test(timestamp) &&
     // Strict: the timestamp must be exactly what we emit, so a hand-built
     // cursor with a lossy or differently formatted date is rejected rather
     // than silently landing on a slightly different page.

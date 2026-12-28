@@ -10,6 +10,7 @@ import {
 import { DeepMockProxy } from "jest-mock-extended";
 import { Readable } from "node:stream";
 import { BlockWithBlockedUser } from "src/moderation/moderation.types";
+import { coverVersionOf } from "src/moderation/platform/event-covers";
 import { TEST_OTHER_USER_ID, TEST_TARGET_USER_ID } from "./auth.fixtures";
 import { TEST_EVENT_ID, buildTargetUserWithDetails } from "./events.fixtures";
 import { TEST_PHOTO_ID } from "./photos.fixtures";
@@ -73,18 +74,26 @@ export const buildReportWithEvidence = (
   },
 });
 
-/** Makes the primary test user a platform moderator, for the routes behind PlatformModeratorGuard. */
-export const asModerator = (prisma: DeepMockProxy<PrismaClient>) =>
+/**
+ * Makes the primary test user a platform moderator, for the routes behind
+ * PlatformModeratorGuard, and a party to nothing: no report is theirs and they
+ * organize no event (assertNotOwnCase).
+ */
+export const asModerator = (prisma: DeepMockProxy<PrismaClient>) => {
   prisma.user.findUnique.mockResolvedValue({ ...buildUserWithDetails(), platformRole: "MODERATOR" } as never);
+  prisma.report.findMany.mockResolvedValue([]);
+  prisma.reportEvidence.findMany.mockResolvedValue([]);
+  prisma.eventAccess.findMany.mockResolvedValue([]);
+  prisma.reportFormerOrganizer.findMany.mockResolvedValue([]);
+};
 
 export const buildMemberReport = (overrides: Partial<Report> = {}): Report =>
   buildReport({ targetType: ReportTargetType.MEMBER, photoId: null, ...overrides });
 
-/** The response never carries `reporterId`. */
+/** What organizers get: never who filed the report, nor why or by whom it was closed. */
 export const expectedReportResponse = (report: Report) => ({
   id: report.id,
   eventId: report.eventId,
-  eventTitle: report.eventTitle,
   targetType: report.targetType,
   photoId: report.photoId,
   reportedUserId: report.reportedUserId,
@@ -92,9 +101,6 @@ export const expectedReportResponse = (report: Report) => ({
   note: report.note,
   status: report.status,
   queue: report.queue,
-  closedReason: report.closedReason,
-  closedByRole: report.closedByRole,
-  resolvedById: report.resolvedById,
   resolvedAt: report.resolvedAt?.toISOString() ?? null,
   createdAt: report.createdAt.toISOString(),
 });
@@ -121,6 +127,34 @@ export const buildBlock = (overrides: Partial<BlockWithBlockedUser> = {}): Block
 
 type AdminRoute = readonly [method: "get" | "post" | "put" | "patch" | "delete", path: string, body?: object];
 
+/** A held report as the page showed it, for its release. */
+export const SHOWN_HOLD = { status: "OPEN", holdUntil: "2027-01-01T00:00:00.000Z", holdReason: "LEGAL" };
+export const SHOWN_HOLD_QUERY = new URLSearchParams(SHOWN_HOLD).toString();
+
+/** What the page shows of an open report that isn't held. */
+export const NOT_HELD = { status: "OPEN", holdUntil: null, holdReason: null, authorityReportedAt: null };
+
+/** What the page shows of a report that never went to the authorities. */
+export const NEVER_REPORTED = { authorityReference: null, authorityReportedAt: null };
+
+/** An event under review as the page showed it, with nothing to lose. */
+export const SHOWN_EVENT = {
+  suspendedAt: null,
+  underReviewAt: "2026-10-30T12:00:00.000Z",
+  loss: { photos: 0, event: false },
+  newestEventReportAt: null,
+};
+export const SHOWN_REVIEW = { underReviewAt: SHOWN_EVENT.underReviewAt, loss: SHOWN_EVENT.loss };
+
+/** The cover "covers/e/c" as the page tells it from another one. */
+export const COVER_VERSION = coverVersionOf("covers/e/c")!;
+
+/** A dismissal of a report whose page warned of no loss, and showed this as its target's newest report. */
+export const DISMISS_AS_PLATFORM = {
+  action: "DISMISS",
+  shown: { loss: SHOWN_EVENT.loss, newestTargetReportAt: "2026-12-01T00:00:00.000Z" },
+};
+
 /**
  * Every route of PlatformModerationController, with the path as the controller
  * declares it (after `/admin`) and a body that passes validation. A test
@@ -131,22 +165,23 @@ export const ADMIN_ROUTES: readonly AdminRoute[] = [
   ["get", "reports"],
   ["get", "reports/:reportId"],
   ["get", "reports/:reportId/evidence"],
-  ["patch", "reports/:reportId", { action: "DISMISS" }],
+  ["patch", "reports/:reportId", DISMISS_AS_PLATFORM],
   [
     "put",
     "reports/:reportId/hold",
-    { until: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(), reason: "LEGAL" },
+    { until: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(), reason: "LEGAL", shown: NOT_HELD },
   ],
-  ["delete", "reports/:reportId/hold"],
-  ["put", "reports/:reportId/authority-report", { reference: "NCMEC-123" }],
-  ["post", "events/:eventId/lift-review"],
+  ["delete", `reports/:reportId/hold?${SHOWN_HOLD_QUERY}`],
+  ["put", "reports/:reportId/authority-report", { reference: "NCMEC-123", shown: NEVER_REPORTED }],
+  ["post", "events/:eventId/lift-review", { shown: SHOWN_REVIEW }],
   ["post", "events/:eventId/suspend"],
-  ["post", "events/:eventId/restore"],
-  ["patch", "events/:eventId", { title: "Renamed" }],
-  ["delete", "events/:eventId/cover"],
+  ["post", "events/:eventId/restore", { shown: SHOWN_EVENT }],
+  ["patch", "events/:eventId", { title: "Renamed", shown: { title: "Summer BBQ" } }],
+  ["delete", `events/:eventId/cover?coverVersion=${COVER_VERSION}`],
   ["delete", "events/:eventId"],
   ["post", "users/:userId/suspend"],
-  ["post", "users/:userId/unsuspend"],
+  ["post", "users/:userId/unsuspend", { shown: { suspendedAt: null } }],
+  ["delete", "users/:userId?photos=KEEP"],
 ];
 
 const ADMIN_PATH_IDS: Record<string, string> = {
@@ -171,4 +206,10 @@ export const buildFailingEvidenceStream = (chunk: Buffer): Readable => {
       setImmediate(() => this.destroy(new Error("socket reset")));
     },
   });
+};
+
+/** OPEN reports, none of them filed by the moderator who asks. */
+export const withOpenReports = (prisma: DeepMockProxy<PrismaClient>, count: number) => {
+  prisma.report.count.mockImplementation(((args: { where: object }) =>
+    Promise.resolve("AND" in args.where ? 0 : count)) as never);
 };

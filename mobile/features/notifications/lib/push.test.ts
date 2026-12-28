@@ -34,8 +34,8 @@ const request = jest.mocked(Notifications.requestPermissionsAsync);
 const setChannel = jest.mocked(Notifications.setNotificationChannelAsync);
 const deleteChannel = jest.mocked(Notifications.deleteNotificationChannelAsync);
 
-const status = (granted: boolean, value: string, ios?: { status: number }) =>
-  ({ granted, status: value, ios, canAskAgain: true, expires: "never" }) as never;
+const status = (granted: boolean, value: string, ios?: { status: number }, canAskAgain = true) =>
+  ({ granted, status: value, ios, canAskAgain, expires: "never" }) as never;
 
 const originalOS = Platform.OS;
 const setOS = (os: typeof Platform.OS) => Object.defineProperty(Platform, "OS", { value: os, configurable: true });
@@ -58,6 +58,16 @@ describe("readPushPermission", () => {
     ["denied", status(false, "denied", { status: 1 }), "denied"],
     ["never asked", status(false, "undetermined", { status: 0 }), "undetermined"],
   ])("reads %s", async (_label, response, permission) => {
+    permissions.mockResolvedValue(response);
+
+    await expect(readPushPermission()).resolves.toBe(permission);
+  });
+
+  it.each([
+    ["not asked yet, which Android 13+ calls denied", status(false, "denied", undefined, true), "undetermined"],
+    ["refused for good", status(false, "denied", undefined, false), "denied"],
+  ])("on Android, reads %s", async (_label, response, permission) => {
+    setOS("android");
     permissions.mockResolvedValue(response);
 
     await expect(readPushPermission()).resolves.toBe(permission);

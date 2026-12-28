@@ -10,13 +10,28 @@
  * It creates its own users and events and deletes them afterwards. S3 is a
  * stub: each original hashes to whatever the test says.
  */
-import { randomUUID } from "crypto";
-import { AccessLevel, PhotoStatus, PrismaClient, ReportReason, ReportTargetType } from "generated/prisma/client";
+import { createHash, randomUUID } from "crypto";
+import {
+  AccessLevel,
+  PhotoStatus,
+  Prisma,
+  PrismaClient,
+  ReportReason,
+  ReportTargetType,
+} from "generated/prisma/client";
 import { AbilityFactory } from "src/casl/ability.factory";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { buildPhotoS3Key } from "src/photos/photos.constants";
 import { PhotosService } from "src/photos/photos.service";
-import { describeDbSuite, newClient, quietLogger } from "./helpers";
+import {
+  changedAfter,
+  createEvent,
+  describeDbSuite,
+  newClient,
+  outcomeOf,
+  quietLogger,
+  untilOneWaits,
+} from "./helpers";
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
 const SUB_PREFIX = "dbtest|copies|";
@@ -69,8 +84,10 @@ describeDb("photo copies against Postgres", () => {
   const a = newClient();
   const b = newClient();
   const sameBytes = "c0".repeat(32);
+  const ownBytes = (key: string) => createHash("sha256").update(key).digest("hex");
   // Set before anything is created, so a failed setup can never leave the cleanup without a filter.
   const eventId = randomUUID();
+  const eventIds: string[] = [eventId];
   let userId: string;
   let otherUserId: string;
 
@@ -89,14 +106,14 @@ describeDb("photo copies against Postgres", () => {
     return id;
   };
 
-  const pendingPhoto = async (addedById: string) => {
+  const pendingPhoto = async (addedById: string, inEvent: string = eventId) => {
     const id = randomUUID();
     await a.photo.create({
       data: {
         id,
-        eventId,
+        eventId: inEvent,
         addedById,
-        s3Key: buildPhotoS3Key(eventId, id),
+        s3Key: buildPhotoS3Key(inEvent, id),
         contentType: "image/jpeg",
         sizeBytes: 1024,
         status: PhotoStatus.PENDING,
@@ -126,7 +143,7 @@ describeDb("photo copies against Postgres", () => {
   });
 
   afterAll(async () => {
-    await a.event.deleteMany({ where: { id: eventId } });
+    await a.event.deleteMany({ where: { id: { in: eventIds } } });
     await a.user.deleteMany({ where: { providerSub: { startsWith: SUB_PREFIX } } });
     await Promise.all([a.$disconnect(), b.$disconnect()]);
   });
@@ -134,6 +151,54 @@ describeDb("photo copies against Postgres", () => {
   afterEach(async () => {
     await a.report.deleteMany({ where: { eventId } });
     await a.photo.deleteMany({ where: { eventId } });
+  });
+
+  it("lets the event be deleted while a confirm is about to make its photos ready", async () => {
+    const doomed = await createEvent(a);
+    eventIds.push(doomed);
+    await a.eventAccess.create({ data: { userId, eventId: doomed, accessLevel: AccessLevel.PARTICIPANT } });
+    const photoId = await pendingPhoto(userId, doomed);
+    let confirmed: ReturnType<PhotosService["confirmUploads"]> = Promise.resolve([]);
+
+    await a.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "Event" WHERE "id" = ${doomed}::uuid FOR UPDATE`;
+      confirmed = serviceOn(b, fakeS3(ownBytes)).confirmUploads(doomed, userId, [photoId]);
+      await untilOneWaits(a);
+      await tx.event.delete({ where: { id: doomed } });
+    });
+
+    expect(await confirmed).toEqual([{ photoId, status: "NOT_FOUND" }]);
+  });
+
+  it("holds no photo that a job removing many comes to later", async () => {
+    const ids = (await Promise.all(Array.from({ length: 8 }, () => pendingPhoto(userId)))).sort();
+    /** Takes the photos for a write, and fails when another request has one. */
+    const take = (tx: Prisma.TransactionClient, some: string[]) =>
+      tx.$queryRaw`SELECT 1 FROM "Photo" WHERE "id" = ANY (${some}::uuid[]) FOR UPDATE NOWAIT`;
+    let job: Promise<unknown> = Promise.resolve();
+    const interrupted = changedAfter(b, "Photo", "findMany", async () => {
+      await new Promise<void>((begun, failed) => {
+        job = a.$transaction(
+          async (tx) => {
+            await take(tx, ids.slice(0, 1));
+            begun();
+            await untilOneWaits(a);
+            await take(tx, ids);
+          },
+          { timeout: 15_000 },
+        );
+        job.catch(failed);
+      });
+    });
+
+    const confirm = serviceOn(interrupted as PrismaClient, fakeS3(ownBytes)).confirmUploads(
+      eventId,
+      userId,
+      [...ids].reverse(),
+    );
+
+    expect(await outcomeOf(confirm)).toBe("succeeded");
+    expect(await outcomeOf(job)).toBe("succeeded");
   });
 
   it("leaves one photo when two confirms of the same bytes run at once", async () => {

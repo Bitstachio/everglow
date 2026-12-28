@@ -9,6 +9,7 @@ import {
 } from "./session-cache";
 
 const mockFiles = new Map<string, string>();
+let mockDeleteFails = false;
 jest.mock("expo-file-system", () => {
   const uri = (parts: ({ uri: string } | string)[]) =>
     parts.map((part) => (typeof part === "string" ? part : part.uri).replace(/\/+$/, "")).join("/");
@@ -27,6 +28,7 @@ jest.mock("expo-file-system", () => {
       return mockFiles.get(this.uri)!;
     }
     delete() {
+      if (mockDeleteFails) throw new Error("busy");
       mockFiles.delete(this.uri);
     }
   }
@@ -52,7 +54,10 @@ const snapshot = (overrides: Partial<SessionSnapshot> = {}): SessionSnapshot => 
   ...overrides,
 });
 
-beforeEach(() => mockFiles.clear());
+beforeEach(() => {
+  mockFiles.clear();
+  mockDeleteFails = false;
+});
 
 test("a saved session reads back for the person signed in", () => {
   saveSessionSnapshot(snapshot());
@@ -101,6 +106,16 @@ test("nothing saved reads as nothing, and removing it twice is harmless", () => 
   removeSessionSnapshot();
   removeSessionSnapshot();
   expect(mockFiles.size).toBe(0);
+});
+
+test("a session that can't be deleted is emptied, so it never opens for the next person", () => {
+  saveSessionSnapshot(snapshot());
+  mockDeleteFails = true;
+
+  removeSessionSnapshot();
+
+  expect(mockFiles.get(SNAPSHOT_FILE)).toBe("");
+  expect(readSessionSnapshot({ sub: undefined, now: NOW })).toBeNull();
 });
 
 const savedQuery = (key: string, dataUpdatedAt: number) => ({

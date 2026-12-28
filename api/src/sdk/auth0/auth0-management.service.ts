@@ -1,4 +1,4 @@
-import { Injectable, InternalServerErrorException } from "@nestjs/common";
+import { Injectable, InternalServerErrorException, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { AuthenticationClient, ManagementClient, ManagementError } from "auth0";
 import { PinoLogger } from "nestjs-pino";
@@ -8,6 +8,7 @@ import {
   AUTH0_MANAGEMENT_ERRORS,
   MANAGEMENT_ACCESS_CACHE_MAX_SECONDS,
   MANAGEMENT_ACCESS_PROBE_TIMEOUT_MS,
+  MANAGEMENT_REQUEST_TIMEOUT_SECONDS,
   PASSWORD_CHANGE_TICKET_TTL_SECONDS,
 } from "./auth0-management.constants";
 
@@ -75,7 +76,12 @@ export class Auth0ManagementService {
       throw new InternalServerErrorException(AUTH0_MANAGEMENT_ERRORS.CREDENTIALS_NOT_CONFIGURED());
     }
 
-    this.client = new ManagementClient({ domain, clientId, clientSecret });
+    this.client = new ManagementClient({
+      domain,
+      clientId,
+      clientSecret,
+      timeoutInSeconds: MANAGEMENT_REQUEST_TIMEOUT_SECONDS,
+    });
     return this.client;
   }
 
@@ -175,6 +181,9 @@ export class Auth0ManagementService {
    * New Universal Login rejects `result_url` when `client_id` is set. We pass
    * only `client_id` so Auth0 brands the page and can offer "Back to app" via
    * the application's Application Login URI. Do not add `result_url` here.
+   *
+   * 503 when Auth0 is down, so the app offers to try again later; 500 when it
+   * refuses, which takes someone to fix the tenant or our settings.
    */
   async createPasswordChangeTicket(providerSub: string): Promise<PasswordChangeTicket> {
     const nativeClientId = this.configService.get<string>("auth0.nativeClientId");
@@ -184,13 +193,18 @@ export class Auth0ManagementService {
 
     const client = this.getClient();
     try {
-      const response = await client.tickets.changePassword({
-        user_id: providerSub,
-        client_id: nativeClientId,
-        mark_email_as_verified: false,
-        // Auth0's default is five days: long enough to turn a stolen access token into a takeover.
-        ttl_sec: PASSWORD_CHANGE_TICKET_TTL_SECONDS,
-      });
+      const response = await withinRequestTimeout((abortSignal) =>
+        client.tickets.changePassword(
+          {
+            user_id: providerSub,
+            client_id: nativeClientId,
+            mark_email_as_verified: false,
+            // Auth0's default is five days: long enough to turn a stolen access token into a takeover.
+            ttl_sec: PASSWORD_CHANGE_TICKET_TTL_SECONDS,
+          },
+          { abortSignal },
+        ),
+      );
 
       if (!response.ticket) {
         throw new InternalServerErrorException(AUTH0_MANAGEMENT_ERRORS.PASSWORD_CHANGE_TICKET_FAILED());
@@ -204,9 +218,30 @@ export class Auth0ManagementService {
         { err: error as Error, providerSubHash: hashProviderSub(providerSub) },
         "auth0 createPasswordChangeTicket failed",
       );
+      if (isAuth0Unavailable(error)) {
+        throw new ServiceUnavailableException(AUTH0_MANAGEMENT_ERRORS.PASSWORD_CHANGE_TICKET_UNAVAILABLE());
+      }
       throw new InternalServerErrorException(AUTH0_MANAGEMENT_ERRORS.PASSWORD_CHANGE_TICKET_FAILED());
     }
   }
 }
+
+/**
+ * Gives a whole call MANAGEMENT_REQUEST_TIMEOUT_SECONDS: the SDK's limit starts
+ * again for each retry, and doesn't cover the token it may fetch first.
+ */
+const withinRequestTimeout = async <T>(call: (signal: AbortSignal) => PromiseLike<T>): Promise<T> => {
+  const signal = AbortSignal.timeout(MANAGEMENT_REQUEST_TIMEOUT_SECONDS * 1000);
+  const timedOut = new Promise<never>((_resolve, reject) =>
+    signal.addEventListener("abort", () => reject(signal.reason as Error), { once: true }),
+  );
+  return Promise.race([call(signal), timedOut]);
+};
+
+/** Auth0 gave no answer, is overloaded (429) or failed (5xx). Any other answer is a refusal. */
+const isAuth0Unavailable = (error: unknown): boolean => {
+  const { statusCode } = error as { statusCode?: unknown };
+  return typeof statusCode !== "number" || statusCode === 429 || statusCode >= 500;
+};
 
 const isAuth0NotFound = (error: unknown): boolean => error instanceof ManagementError && error.statusCode === 404;

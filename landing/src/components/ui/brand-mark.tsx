@@ -10,7 +10,7 @@ type BrandMarkProps = {
  * Animation tokens live in globals `@theme`; styling is Tailwind on this component.
  */
 export const BrandMark = ({ children, className }: BrandMarkProps) => (
-  <span className={cn("relative inline-block w-fit isolate px-[0.18em] -mx-[0.18em]", className)}>
+  <span className={cn("relative isolate -mx-[0.18em] inline-block w-fit px-[0.18em]", className)}>
     <span
       aria-hidden
       className={cn(

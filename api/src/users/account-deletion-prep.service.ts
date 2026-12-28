@@ -8,6 +8,7 @@ import {
   ReportEscalation,
 } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
+import { recordRoleChange } from "src/events/event-membership";
 import { WORKING_ORGANIZER } from "src/events/last-organizer";
 import { lockPendingModeration } from "src/moderation/pending-moderation";
 import { EscalatedReport, escalateToPlatform, logEscalations } from "src/moderation/report-escalation";
@@ -17,6 +18,7 @@ import {
   findReportedEventIds,
   lockEvents,
 } from "src/moderation/report-closure";
+import { saveGallerySummary } from "src/photos/gallery-summary";
 import { uploaderIdInPhotoS3Key } from "src/photos/photos.constants";
 import { PrismaService } from "src/prisma/prisma.service";
 import { AccountDeletionOutboxService } from "./account-deletion-outbox.service";
@@ -226,6 +228,7 @@ export class AccountDeletionPrepService {
           data: { accessLevel: AccessLevel.ORGANIZER },
           select: { userId: true },
         });
+        await recordRoleChange(tx, { eventId, userId: access.userId, accessLevel: AccessLevel.ORGANIZER });
         // As for any promotion: an organizer can't judge reports about
         // themselves, so theirs go to the platform (docs/moderation.md §3).
         const reports = await tx.report.findMany({
@@ -373,6 +376,8 @@ export class AccountDeletionPrepService {
    * the cover's for the purge. Returns how many rows went.
    */
   private async deleteAbandonedEvent(tx: Prisma.TransactionClient, eventId: string, s3Keys: string[]): Promise<number> {
+    // Its gallery ends here, open or not; a preview's rollback undoes this too.
+    await saveGallerySummary(tx, eventId);
     const photos = await tx.photo.findMany({ where: { eventId }, select: { s3Key: true } });
     s3Keys.push(...photos.map((photo) => photo.s3Key));
     // Its cover goes to the same purge; the column disappears with the row.

@@ -19,10 +19,33 @@ test("falls back to the initial when there is no avatar", async () => {
   expect(screen.getByText("A", hidden)).toBeOnTheScreen();
 });
 
+test.each(["caption", "face", "md", "header", "lg", "fill"] as const)(
+  "the initial stays inside a %s portrait with large text",
+  async (size) => {
+    await render(<Avatar userId="user-1" name="Ada" uri={null} size={size} />);
+    expect(screen.getByText("A", hidden)).toHaveProp("allowFontScaling", false);
+  },
+);
+
 test("falls back to the initial when the image fails to load", async () => {
   await render(<Avatar userId="user-1" name="Ada" uri={signedUrl("a")} />);
   await fireEvent(screen.getByTestId("avatar-image", hidden), "error", { nativeEvent: { error: "expired" } });
   expect(screen.getByText("A", hidden)).toBeOnTheScreen();
+});
+
+test("a new link to the same picture isn't loaded until the first one fails", async () => {
+  const shown = () => screen.getByTestId("avatar-image", hidden).props.source[0].uri;
+  const view = await render(<Avatar userId="user-1" name="Ada" uri={signedUrl("a")} />);
+  await view.rerender(<Avatar userId="user-1" name="Ada" uri={signedUrl("b")} />);
+  expect(shown()).toBe(signedUrl("a"));
+
+  await fireEvent(screen.getByTestId("avatar-image", hidden), "error", { nativeEvent: { error: "expired" } });
+  expect(shown()).toBe(signedUrl("b"));
+
+  // Another picture has another name, so it shows at once.
+  const another = signedUrl("c").replace("upload-1", "upload-2");
+  await view.rerender(<Avatar userId="user-1" name="Ada" uri={another} />);
+  expect(shown()).toBe(another);
 });
 
 test("a deleted account gets the one ghost portrait, never an image or an initial", async () => {

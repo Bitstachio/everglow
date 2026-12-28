@@ -3,9 +3,11 @@ import type { EventResponseDto, PhotoResponseDto } from "@/lib/api/generated";
 export type {
   AccessLevel,
   CreateEventDto,
+  EventBanResponseDto,
   EventParticipantResponseDto,
   EventResponseDto,
   InvitePreviewResponseDto,
+  PublicInviteResponseDto,
   InvitePreviewState,
   JoinEventDto,
   MemberPhotos,
@@ -14,8 +16,11 @@ export type {
   UpdateEventDto,
   UserLimitsResponseDto,
 } from "@/lib/api/generated";
-export type { EditEventTextValues } from "./hooks/use-edit-event-text-form";
-export type { NewEventValues } from "./hooks/use-new-event-form";
+
+/** The event's name or its description, while it is being edited. */
+export type EditEventTextValues = {
+  text: string;
+};
 
 export type Event = EventResponseDto & {
   isJoined?: boolean;

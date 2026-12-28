@@ -40,8 +40,8 @@ export const UploadRow = ({
       className="size-14 shrink-0 items-center justify-center overflow-hidden rounded-frame bg-frame-empty"
     >
       {uri || fallback ? (
-        // expo-image decodes at the thumb's size (allowDownscaling), not the
-        // original's, and a retry or recycled row never shows another file.
+        // A picked file is full size. iOS would decode all of it and shrink the
+        // result, so ask for the thumb's size up front; Android already does that.
         <RetryingPhoto
           testID="upload-row-photo"
           uri={uri}
@@ -50,6 +50,7 @@ export const UploadRow = ({
           mayBeLate={mayBeLate}
           contentFit="cover"
           allowDownscaling
+          enforceEarlyResizing={!cacheKey}
           className="h-full w-full"
         />
       ) : (
@@ -80,14 +81,15 @@ export const UploadRow = ({
         </View>
       ) : null}
       {actions?.length ? (
-        <View className="flex-row justify-end gap-1">
+        // Pulled out by the empty space around an icon, so the last one ends where the status above does.
+        <View className="-mr-4 flex-row justify-end gap-2">
           {actions.map((action) => (
             <Pressable
               key={action.accessibilityLabel}
               accessibilityRole="button"
               accessibilityLabel={action.accessibilityLabel}
               onPress={action.onPress}
-              className="size-11 items-center justify-center active:opacity-60"
+              className="size-[44px] items-center justify-center active:opacity-60"
             >
               <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                 <AppIcon icon={action.icon} size="sm" color={colorTokens.text} />

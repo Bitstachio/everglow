@@ -1,6 +1,6 @@
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
-import { runScheduledJob, ScheduledJob } from "./run-scheduled-job";
+import { JobRunObserver, observeJobRuns, runScheduledJob, ScheduledJob } from "./run-scheduled-job";
 
 describe("runScheduledJob", () => {
   let logger: { info: jest.Mock; error: jest.Mock };
@@ -85,4 +85,81 @@ describe("runScheduledJob", () => {
       expect.any(String),
     );
   });
+
+  describe("with someone keeping track of the jobs", () => {
+    const ended = jest.fn();
+    const observer = { switchedOff: jest.fn(), started: jest.fn() };
+    let stop: () => void;
+
+    beforeEach(() => {
+      jest.resetAllMocks();
+      observer.started.mockReturnValue(ended);
+      stop = observeJobRuns(observer as JobRunObserver);
+      run.mockResolvedValue({ scanned: 0 });
+      jest.spyOn(Date, "now").mockReturnValueOnce(1_000).mockReturnValueOnce(1_250);
+    });
+
+    afterEach(() => stop());
+
+    it("names the job by its heartbeat event and tells when and how the run went", async () => {
+      await execute();
+
+      expect(observer.started).toHaveBeenCalledWith("photo.pending_cleanup", new Date(1_000));
+      expect(ended.mock.calls).toEqual([["succeeded", 250]]);
+    });
+
+    it("tells a failed run and one that another instance did apart", async () => {
+      run.mockRejectedValueOnce(new Error("db down")).mockResolvedValueOnce({ ranElsewhere: true });
+
+      await execute();
+      await execute();
+
+      expect(ended.mock.calls).toEqual([
+        ["failed", 250],
+        ["elsewhere", expect.any(Number)],
+      ]);
+    });
+
+    it("tells that a job is switched off instead of saying nothing", async () => {
+      await execute({ enabled: false });
+
+      expect(observer.switchedOff).toHaveBeenCalledWith("photo.pending_cleanup");
+      expect(observer.started).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["a start", () => observer.started.mockImplementation(fail)],
+      ["an end", () => ended.mockImplementation(fail)],
+    ])("logs the same single heartbeat when keeping track of %s fails", async (_, breakIt) => {
+      breakIt();
+
+      await execute();
+
+      expect(logger.error).not.toHaveBeenCalled();
+      expect(logger.info.mock.calls).toEqual([
+        [
+          { event: "photo.pending_cleanup.run_completed", durationMs: 250, scanned: 0 },
+          "Pending photo cleanup run completed",
+        ],
+      ]);
+    });
+
+    it("does not throw for a switched-off job when keeping track of it fails", async () => {
+      observer.switchedOff.mockImplementation(fail);
+
+      await expect(execute({ enabled: false })).resolves.toBeUndefined();
+    });
+
+    it("tells nobody any more once stopped", async () => {
+      stop();
+
+      await execute();
+
+      expect(observer.started).not.toHaveBeenCalled();
+    });
+  });
 });
+
+const fail = () => {
+  throw new Error("no record");
+};

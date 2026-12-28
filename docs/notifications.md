@@ -26,7 +26,8 @@ The app registers the phone it runs on, and the API keeps one `UserDevice` row p
 | `PUT /users/me/devices`              | On every launch while signed in, and when the push token changes. Returns the device `id`. |
 | `DELETE /users/me/devices/:deviceId` | On sign-out, before the access token is cleared.                                           |
 
-- **Idempotent per token.** A phone that registers again only updates `lastSeenAt`, `platform` and `locale`.
+- **Idempotent per token.** A phone that registers again only updates `lastSeenAt`, `platform`,
+  `locale` and `timezone`.
 - **A token moves between accounts.** If a phone signs in to another account, its row moves to that account, so
   the previous account's pushes stop reaching it. This also covers a sign-out whose `DELETE` never arrived
   (offline): the next sign-in on that phone takes the token over.
@@ -37,6 +38,11 @@ The app registers the phone it runs on, and the API keeps one `UserDevice` row p
 - **Account deletion** removes the rows by cascade ([account-deletion.md](./account-deletion.md)).
 - `locale` is the phone's BCP 47 tag. Copy is English for now; the tag is kept so translated copy needs no contract
   change.
+- `timezone` is the phone's IANA zone (`America/Halifax`), so that a morning push can come in that person's morning.
+  It names a region, so it is personal data: it lives on the phone's row only, goes with it (sign-out, account
+  deletion, 270 days unseen), and is never returned, logged or shown to anyone. A phone that travelled sends its new
+  zone the next time the app comes to the front. A missing zone, or one the API does not know, is stored as null and
+  does not fail the registration.
 
 ## 3. Sending
 
@@ -81,7 +87,9 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
 4. Pick its channel (below). A new kind of notification gets a new channel id.
 5. Set `ttlSeconds` if the notice is pointless late ("closes tomorrow"). It counts from when the notification was
    queued: the sender skips it after that, and Expo gets what is left as `ttl`, so a phone that was off for days does
-   not get it then. Leave it unset for notices that stay true (`TEST`, account notices).
+   not get it then. Leave it unset for notices that stay true (`TEST`, account notices). When the copy stops being
+   true at a moment that depends on the event, put that moment in the data and return it from `validUntil`: it cuts
+   the ttl short.
 6. Set `replaceKey` if only the latest push of its kind matters, as for an event's reports. Add a sample to
    `notification-catalogue.spec.ts`.
 7. Write the copy to [voice.md](./voice.md): short, no exclamation marks, plain words for safety and deletion.
@@ -93,10 +101,10 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
 | `TEST`            | `pnpm run notifications:send-test` (§6). Never sent by the app.                                    | `/`                    | no       | `account`      | none   |
 | `REPORT_TO_CHECK` | A new report in the organizers' queue, grouped per organizer and event ([below](#report-pushes-are-grouped)). Says how many wait and how many photos they hide. EV-33 | `/events/<id>/reports` | no       | `reports`      | 7 days |
 | `PHOTO_HIDDEN`    | No longer queued: `REPORT_TO_CHECK` says it. Rows from before that share its rounds. | `/events/<id>/reports` | no       | `reports`      | 7 days |
-| `PHOTO_REMOVED`   | `REMOVE_PHOTO` (or member removal that deletes the photo). EV-33                                   | `/events/<id>`         | yes      | `account`      | none   |
-| `MEMBER_REMOVED`  | `REMOVE_MEMBER` on a report. EV-33                                                                 | `/events/<id>`         | yes      | `account`      | none   |
-| `GALLERY_OPENED`  | Every 5 minutes: `galleryOpensAt` in the last day; members who joined at or before then. EV-141. | `/events/<id>`         | no       | `event_opens`  | 1 day  |
-| `GALLERY_CLOSING` | Hourly job: gallery with confirmed photos closes within 1 day (and in 6 to 7 days when `galleryWindowDays` ≥ 14). EV-72. | `/events/<id>`         | no       | `event_closing` | 1 day |
+| `PHOTO_REMOVED`   | `REMOVE_PHOTO` (or member removal that deletes the photo). EV-33                                   | `/events/<id>`, or `/` when they are no longer in it | yes      | `account`      | none   |
+| `MEMBER_REMOVED`  | `REMOVE_MEMBER` on a report. EV-33                                                                 | `/events/<id>`, or `/` when they are no longer in it | yes      | `account`      | none   |
+| `GALLERY_OPENED`  | Once the gallery has opened, at 09:00 where the member is ([below](#when-the-gallery-pushes-go-out)); members who joined at or before `galleryOpensAt`. EV-141. | `/events/<id>`         | no       | `event_opens`  | 1 day, or until the gallery closes |
+| `GALLERY_CLOSING` | Gallery with confirmed photos, at 09:00 where the member is the day before its last day, and 7 days before it when `galleryWindowDays` ≥ 14 ([below](#when-the-gallery-pushes-go-out)). EV-72. | `/events/<id>`         | no       | `event_closing` | until the day ends |
 
 ### Report pushes are grouped
 
@@ -105,15 +113,15 @@ One member can report many photos, so report pushes are grouped, per organizer a
 
 - **The first report pushes at once.** The next push comes at least 5 minutes later, and each one after it doubles
   the wait: 5, 10, 20, 40, then every 60 minutes. A steady stream pushes after 0, 5, 15, 35 and 75 minutes, then
-  once an hour. The sender looks once a minute, so a push can be up to a minute later.
+  once an hour. The sender checks once a minute whether one is due, so a push can be up to a minute later.
 - **It starts over** (the next report pushes at once, then 5 minutes) when nothing else waits for that organizer, or
   when the last push was 60 minutes ago or more and none is due.
 - **Only for something new.** A push goes out only if a report filed since the last one still waits. Otherwise it is
   `SKIPPED`, as `nothing_waiting` or `nothing_new`; one whose reports another push counts is `superseded`.
 - **One notification on the phone.** Each push replaces the event's earlier one ("20 reports to check"), through the
   type's `replaceKey`.
-- **Counted when it is sent,** from what that organizer would find waiting: OPEN, in the organizers' queue, and
-  theirs to read ([moderation.md §3](./moderation.md#3-who-handles-a-report)). A photo the reports hide is said in
+- **Counted when it is sent,** from what that organizer would find waiting: OPEN, in the organizers' queue,
+  theirs to read, and not filed by them ([moderation.md §3](./moderation.md#3-who-handles-a-report)). A photo the reports hide is said in
   the same push, not in one of its own. A report that goes to the platform sends the organizers nothing.
 - **No table.** The outbox rows are the state: when the first report a push is for was filed (`since`), how many
   pushes came before it in the round (`step`), and the lease it is being sent under (`sendingUntil`). A report that
@@ -128,10 +136,52 @@ moves to an earlier time only when another report joins it.
 
 ### Languages
 
-`render(data, locale)` takes the language of the phone it is for. Each phone's `UserDevice.locale` (a BCP 47 tag)
+`render(data, locale, access)` also gets what the recipient may do in the event (`ORGANIZER`, `PARTICIPANT`, `VIEWER`, or
+null when they are not in it), read when the push is sent, so a role changed while it waited counts. Copy and link must
+not offer what that person can't do: `GALLERY_OPENED` asks only people who can add photos to add some, and the removal
+notices open the event only for someone still in it. `locale` is the language of the phone it is for. Each phone's `UserDevice.locale` (a BCP 47 tag)
 picks a language in `NOTIFICATION_LOCALES` by its first part, and anything not listed gets English. The sender
 renders once per language among the recipient's phones and sends each phone its own copy. Only English exists
 today; translating means adding the language to `NOTIFICATION_LOCALES` and its copy to each entry.
+
+### When the gallery pushes go out
+
+A gallery opens and closes at midnight in the event's time zone ([event-quotas.md](./event-quotas.md)), so its pushes
+wait for the morning. Two clocks take part, both in `api/src/plans/gallery-notice-hours.ts`:
+
+- **The event's calendar decides the day** a push is about. "Closes tomorrow" is about the same date for everyone.
+- **The receiver's clock decides the hour**: from 09:00 until 21:00 where they are (`GALLERY_NOTICE_FROM_HOUR`,
+  `GALLERY_NOTICE_UNTIL_HOUR`), starting with their first 09:00 in the event's day. Where they are is the `timezone`
+  of the phone they used last (§2); someone whose phone sent none (an older app) gets the event's clock.
+
+So for an event in Vancouver, everyone hears about the opening on 1 July at 09:00: a guest in Halifax four hours
+before one in Vancouver. Every pass asks again who is in their morning, so a guest who travels gets the next push on
+the clock of the place they went to, and the dedupe key keeps it to one. Clock changes move nothing. For an event on
+1 July, on each person's own clock:
+
+| Length  | `GALLERY_OPENED` | "closes in 7 days" | "closes tomorrow" | "closes today"                     | Closes at the end of |
+| ------- | ---------------- | ------------------ | ----------------- | ---------------------------------- | -------------------- |
+| 1 day   | 1 July, 09:00    | no                 | no                | 1 July, 09:00, or once it has photos | 1 July               |
+| 3 days  | 1 July, 09:00    | no                 | 2 July, 09:00     | only to people missed on 2 July    | 3 July               |
+| 7 days  | 1 July, 09:00    | no                 | 6 July, 09:00     | only to people missed on 6 July    | 7 July               |
+| 14 days | 1 July, 09:00    | 7 July, 09:00      | 13 July, 09:00    | only to people missed on 13 July   | 14 July              |
+| 30 days | 1 July, 09:00    | 23 July, 09:00     | 29 July, 09:00    | only to people missed on 29 July   | 30 July              |
+
+- **An event moved to today.** Its gallery opens at once, and the push goes out with it
+  (`GalleryOpenNotifyService.kick`). For people who are past 21:00 it waits for their next morning.
+- **No next morning.** A push that would wait until after the gallery closes goes out in the evening instead, but
+  never between midnight and 09:00: at 23:00 on a Vancouver event's last day, a guest in Halifax is left to sleep.
+- **People who join an open event** get no `GALLERY_OPENED`, also when they join before 09:00: they have seen it open.
+- **Late joiners and late photos.** Closing reminders run all day, so someone who joins after 09:00 the day before, or
+  a gallery that gets its first photo then, is still reminded that day. After 21:00 that becomes "closes today" the
+  next morning. The two share a dedupe key (`gallery_closing:1d:…`), so nobody gets both.
+- **A later closing date.** Restoring a suspended event gives its gallery back the days it lost, and the reminders go
+  out again for the new date: the keys of the ones already sent get the old date added, which frees them.
+- **Missed passes.** The opening push is sent up to 48 hours after the gallery opens, so a first day without jobs
+  still leaves the next morning. A reminder is never sent on a day its copy would be wrong.
+- **Expiry.** The data carries `until`, the moment the copy stops being true: the end of the day for a reminder, the
+  closing time for `GALLERY_OPENED`. After it the sender skips the push as `expired`, and phones that were off do not
+  get it.
 
 ### Android channels
 
@@ -157,6 +207,12 @@ falls back to Expo's default channel.
 
 `NotificationSenderService` sends the outbox through the [Expo Push API](https://docs.expo.dev/push-notifications/sending-notifications/).
 
+- **When it looks.** A notification goes out from the kick right after the transaction that queued it, so nothing waits
+  for a tick. A run ends by reading when the earliest unsent notification is due (a retry, or a report push whose turn
+  comes later), and until then the minute tick does not touch the database, so one that sleeps when idle (Neon does
+  after 5 minutes) can. It still looks every quarter of an hour (`NOTIFICATION_IDLE_LOOK_MS`), in the minutes the
+  gallery and receipt jobs wake the database anyway, for a kick that never came: the instance that queued the
+  notification stopped before sending it. After a run that failed, and after a start, the next tick looks.
 - **Claims.** A run claims due `PENDING` rows with `FOR UPDATE SKIP LOCKED` and a 5-minute lease, so several API
   instances never send the same row. Every write that settles a row matches on its lease, in one transaction
   that runs the status update first: a pass that overran its lease (another pass claimed the row since) writes
@@ -213,8 +269,11 @@ falls back to Expo's default channel.
 | Notification send         | every minute | on unless `NOTIFICATIONS_SENDER_ENABLED=false` | all; claims split work |
 | Notification receipts     | every 15 min | on unless `NOTIFICATIONS_SENDER_ENABLED=false` | one at a time          |
 | Notification retention    | daily, 05:00 | always                                         | one at a time          |
-| Gallery closing reminder  | every hour   | always                                         | one at a time          |
-| Gallery open notify       | every 5 minutes| always                                       | one at a time          |
+| Gallery closing reminder  | every 15 min | always                                         | one at a time          |
+| Gallery open notify       | every 15 min | always                                         | one at a time          |
+
+The jobs share the quarter hours on purpose: a job that runs in between keeps a sleeping database awake. A new one
+runs on them too, or only touches the database when it has something to do.
 
 Every replica schedules these jobs. Send runs everywhere, and the claims keep replicas off each other's rows.
 Receipts and retention would repeat the same work on every replica (N replicas, N times the receipt calls to
@@ -267,10 +326,11 @@ while the gallery is still in the job's window.
 
 The mobile side lives in `mobile/features/notifications/`.
 
-- **Asking.** When someone joins a roll (06.6, "Want a note when photos land?"), and only while the system has not
-  asked yet. Never at launch. The slip carries the arrival note ("You're on the roll · 25th") on its edge, and the
+- **Asking.** When someone joins a roll ("Want a reminder before photos are removed?"), and only while the system has not
+  asked yet. Never at launch. The slip carries the arrival note ("You’re in the event") on its edge, and the
   roll hides its own strip meanwhile. Once the system has asked, the slip never shows again: the person decides in
-  the system settings. "Not now" holds for 30 days, then a later join offers it again, because iOS shows no
+  the system settings. Android 13+ reads the same before the prompt and after one refusal, so the app keeps its own
+  note that it has asked. "Not now" holds for 30 days, then a later join offers it again, because iOS shows no
   Notifications row in Settings until the app has asked. The "Not now" time is kept in the app's documents, not
   the Keychain, so a reinstall (which resets the permission) resets it too. The copy drops the drawing's "when
   people add a batch": no such notification is planned yet.
@@ -278,11 +338,11 @@ The mobile side lives in `mobile/features/notifications/`.
   `requestNotificationPermission()` (`lib/notification-permission.ts`). When the person allows it, the phone
   registers on its own.
 - **Registering.** Each time an account is ready on the phone (launch, sign-in), when the push token changes, when
-  the person allows notifications in the app, and on coming back to the app (notifications turned on in Settings),
-  but only where notifications are allowed. A simulator, or an app without an EAS project id, has no token and
+  the person allows notifications in the app, and on coming back to the app (notifications turned on in Settings, or
+  the phone now in another time zone), but only where notifications are allowed. A simulator, or an app without an EAS project id, has no token and
   registers nothing. The token listener passes its device token to `getExpoPushTokenAsync`: fetching the token
   again fires the listener again, so calling it bare from there loops. Registrations run one at a time, and a
-  device token the API already accepted for the account is not sent again in the same session.
+  device token the API already accepted for the account and time zone is not sent again in the same session.
 - **Signing out.** The app unregisters the phone before it clears the session (`lib/before-sign-out.ts`), giving
   up after 3 seconds. It first waits for a registration in flight, so a quick sign-out still removes it, and a
   registration that lands after the account left keeps no id. After deleting the account it skips this: the API
@@ -301,6 +361,5 @@ The mobile side lives in `mobile/features/notifications/`.
   (host reports to check), `event_opens` (an event just opened), and `event_closing` (the day before an event closes),
   at high importance. A type's catalogue `channel` must be one of these ids. Android fixes a
   channel's importance once the phone has created it, so changing one needs a new id. The old `default` channel is
-  deleted. The small icon is tinted with the stamp colour (`app.json`). It has no `icon` of its own yet: the only
-  monochrome asset, `assets/images/android-icon-monochrome.png`, is the Expo template's stand-in, so add one with
-  the Everglow mark (96×96, white on transparent) when it exists.
+  deleted. The small icon is the Everglow mark in white on transparent (`assets/images/notification-icon.png`),
+  tinted with the stamp colour (`app.json`).

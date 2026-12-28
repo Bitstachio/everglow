@@ -24,27 +24,32 @@ const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 
-export const memberRole = (
-  event: Pick<EventResponseDto, "creatorId">,
-  participants: EventParticipantResponseDto[],
-  userId: string | undefined,
-): MemberRole => {
-  if (!userId) return "viewer";
-  const accessLevel = participants.find((participant) => participant.userId === userId)?.accessLevel;
-  if (accessLevel === "ORGANIZER" || (accessLevel === undefined && event.creatorId === userId)) return "organizer";
+/** The caller's role, as the event itself gives it: no need to wait for, or ask for, the people list. */
+export const memberRole = ({ accessLevel }: Pick<EventResponseDto, "accessLevel">): MemberRole => {
+  if (accessLevel === "ORGANIZER") return "organizer";
   return accessLevel === "VIEWER" ? "viewer" : "participant";
 };
 
-/** Moderation comes first: a held roll says so whatever its gallery is doing. */
+export type EventStatus = Exclude<EventStage, "empty">;
+
+/** What an event says it is, on Home, in settings and on its page. Moderation comes first. */
+export const eventStatus = (event: Pick<EventResponseDto, "status" | "galleryState">): EventStatus => {
+  if (event.status === "SUSPENDED") return "suspended";
+  if (event.galleryState === "CLOSED") return "closed";
+  if (event.status === "UNDER_REVIEW") return "underReview";
+  return event.galleryState === "UPCOMING" ? "upcoming" : "open";
+};
+
+/** Nobody sees the event's photos, organizers included. An upcoming event isn't gone: its photos are still to come. */
+export const photosGone = (event: Pick<EventResponseDto, "status" | "galleryState">): boolean =>
+  event.galleryState === "CLOSED" || event.status === "SUSPENDED";
+
 export const eventStage = (
   event: Pick<EventResponseDto, "status" | "galleryState">,
   frameCount: number,
 ): EventStage => {
-  if (event.status === "SUSPENDED") return "suspended";
-  if (event.galleryState === "CLOSED") return "closed";
-  if (event.status === "UNDER_REVIEW") return "underReview";
-  if (event.galleryState === "UPCOMING") return "upcoming";
-  return frameCount === 0 ? "empty" : "open";
+  const status = eventStatus(event);
+  return status === "open" && frameCount === 0 ? "empty" : status;
 };
 
 /** How long until something happens, in the largest unit that reads well. */
@@ -123,17 +128,44 @@ export type GalleryPhoto = {
    */
   deleted: boolean;
   /** Only current participants can supply an uploader portrait. */
-  uploader: Pick<EventParticipantResponseDto, "userId" | "name" | "avatarUrl" | "username"> | null;
+  uploader: Pick<
+    EventParticipantResponseDto,
+    "userId" | "name" | "avatarUrl" | "username" | "accessLevel" | "isBlockedByCaller"
+  > | null;
   /** Added by someone else since the caller last looked. */
   isNew: boolean;
 };
 
+/** What photo numbers count down from: the photos listed, and how many there are, loaded or not. */
+export type PhotoNumbering = { photos: PhotoResponseDto[]; total: number };
+
+/**
+ * The total that leaves the photos already on screen with the numbers they
+ * have. A reload's photos and the event's new count arrive apart; counting
+ * from either alone would number every photo again in between. It goes by the
+ * oldest photo in both, since a number changes only when an older photo goes.
+ */
+export const sameNumbersTotal = (before: PhotoNumbering, photos: PhotoResponseDto[]): number | null => {
+  if (before.photos === photos) return before.total;
+  const places = new Map(before.photos.map((photo, index) => [photo.id, index]));
+  for (let index = photos.length - 1; index >= 0; index -= 1) {
+    const place = places.get(photos[index]!.id);
+    if (place === undefined) continue;
+    const total = before.total - place + index;
+    // More have loaded than were ever counted: the count was out of date.
+    return total < photos.length ? null : total;
+  }
+  return null;
+};
+
+/** `total` is how many photos there are, loaded or not, so an older page loading changes no number. */
 export const galleryPhotos = (
   photos: PhotoResponseDto[],
   participants: EventParticipantResponseDto[],
   userId: string | undefined,
   lastVisit: string | null,
   you: string,
+  total: number = photos.length,
 ): GalleryPhoto[] => {
   const uploaders = new Map(participants.map((participant) => [participant.userId, participant]));
   const since = lastVisit ? new Date(lastVisit).getTime() : null;
@@ -142,7 +174,7 @@ export const galleryPhotos = (
     const uploader = photo.addedById ? uploaders.get(photo.addedById) : undefined;
     return {
       photo,
-      number: photos.length - index,
+      number: total - index,
       by: mine ? you : uploader?.name ? firstName(uploader.name) : null,
       uploader: uploader ?? null,
       deleted: photo.addedById === null,
@@ -177,3 +209,15 @@ export const pickFirstShotNote = (notes: readonly string[], eventId: string): st
   if (notes.length === 0) return undefined;
   return notes[photoSeed(eventId) % notes.length];
 };
+
+/** What the sheet over the event's page shows: its menu or a question. */
+export type EventSheet =
+  | "menu"
+  | "leave"
+  | "needOrganizer"
+  | "room"
+  | "freeUpSpace"
+  | "fullNotice"
+  | "onHoldNotice"
+  | "closedSending"
+  | "deleteEvent";

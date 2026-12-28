@@ -1,0 +1,9 @@
+# Terraform working files. The lock file (.terraform.lock.hcl) IS committed.
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+
+# Local variable values. Social-login secrets and the like stay out of git.
+*.tfvars
+!*.tfvars.example

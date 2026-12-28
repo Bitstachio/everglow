@@ -4,8 +4,13 @@ import { INVITE_PREVIEW_STATES, type InvitePreviewState } from "../events.consta
 import { INVITE_ACCESS_LEVELS, type EventInviteAccessLevel } from "../events.invitation";
 
 export class InviteHostResponseDto {
-  @ApiProperty({ format: "uuid" })
-  userId: string;
+  @ApiProperty({
+    format: "uuid",
+    nullable: true,
+    type: String,
+    description: "The account to unblock, only when the state is ORGANIZER_BLOCKED_BY_CALLER; null otherwise.",
+  })
+  userId: string | null;
 
   @ApiProperty({ nullable: true, type: String, description: "Null once their profile is gone." })
   name: string | null;
@@ -32,8 +37,13 @@ export class InvitePreviewResponseDto {
   })
   eventId: string | null;
 
-  @ApiProperty({ maxLength: 100 })
-  title: string;
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    maxLength: 100,
+    description: "Null while the event is suspended, for anyone who isn't a member.",
+  })
+  title: string | null;
 
   @ApiProperty({
     format: "date",
@@ -41,6 +51,13 @@ export class InvitePreviewResponseDto {
     description: "Calendar day of the event (YYYY-MM-DD), no time of day.",
   })
   date: string;
+
+  @ApiProperty({
+    description:
+      "IANA time zone of the event, e.g. America/Toronto. The days its gallery opens and closes are days in this zone.",
+    example: "America/Toronto",
+  })
+  timezone: string;
 
   @ApiProperty({
     description: "The invite's shareable link, as organizers share it: what the invite's QR code carries.",
@@ -83,7 +100,7 @@ export class InvitePreviewResponseDto {
     description:
       "Who hosts the event: the organizer the caller blocked when the state is ORGANIZER_BLOCKED_BY_CALLER, " +
       "so they can be unblocked; otherwise the creator while they organize it, or the longest-standing " +
-      "organizer. Null when no organizer is left.",
+      "organizer. Null when no organizer is left, and wherever the title is.",
   })
   host: InviteHostResponseDto | null;
 }

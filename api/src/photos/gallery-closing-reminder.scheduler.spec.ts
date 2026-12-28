@@ -1,3 +1,4 @@
+import { SCHEDULE_CRON_OPTIONS } from "@nestjs/schedule/dist/schedule.constants";
 import { Test, TestingModule } from "@nestjs/testing";
 import { PinoLogger } from "nestjs-pino";
 import { JobLockService } from "src/prisma/job-lock.service";
@@ -56,5 +57,16 @@ describe("GalleryClosingReminderScheduler", () => {
       expect.any(String),
     );
     expect(logger.info).not.toHaveBeenCalled();
+  });
+
+  it("runs on every quarter hour, so a pass falls on 09:00 in time zones that are not whole hours from UTC", () => {
+    const cron = Reflect.getMetadata(
+      SCHEDULE_CRON_OPTIONS,
+      GalleryClosingReminderScheduler.prototype.handleReminders,
+    ) as {
+      cronTime: string;
+    };
+
+    expect(cron.cronTime).toBe("*/15 * * * *");
   });
 });

@@ -12,10 +12,15 @@
  */
 import { PrismaPg } from "@prisma/adapter-pg";
 import { randomBytes, randomUUID } from "crypto";
-import { PhotoStatus, PrismaClient, ReportStatus } from "generated/prisma/client";
+import { AccessLevel, PhotoStatus, PrismaClient, ReportStatus } from "generated/prisma/client";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { IdenticalCopiesService } from "src/moderation/evidence/identical-copies.service";
+import { MemberlessEventPurgeService } from "src/moderation/evidence/memberless-event-purge.service";
 import { buildPhotoS3Key } from "src/photos/photos.constants";
+import { addMember, changedAfter, cleanUp, createEvent, createUser, untilOneWaits } from "./helpers";
+
+// Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
+const SUB_PREFIX = "dbtest|copies-removed|";
 
 const url = process.env.DB_TEST_DATABASE_URL;
 
@@ -80,6 +85,8 @@ describeDb("identical copies against Postgres", () => {
         galleryOpensAt: new Date(),
       },
     });
+    // The daily job deletes an event nobody is in.
+    await addMember(a, eventId, await createUser(a, SUB_PREFIX), AccessLevel.ORGANIZER);
   });
 
   // A removed intimate image, and copies of it that are still up.
@@ -118,16 +125,54 @@ describeDb("identical copies against Postgres", () => {
 
   afterEach(async () => {
     await a.photo.deleteMany({ where: { eventId } });
-    await a.report.deleteMany({ where: { eventId } });
+    // A deleted event leaves its reports behind without its id.
+    await a.report.deleteMany({ where: { OR: [{ eventId }, { evidence: { sha256 } }] } });
   });
 
   afterAll(async () => {
-    await a.event.deleteMany({ where: { id: eventId } });
+    await cleanUp(a, [eventId], SUB_PREFIX);
     await Promise.all([a.$disconnect(), b.$disconnect()]);
   });
 
   const copiesUp = () => a.photo.count({ where: { sha256 } });
   const copyReports = () => a.report.count({ where: { eventId, id: { not: removedReportId } } });
+
+  it("lets the daily job delete an event nobody is in while a copy is removed from it", async () => {
+    const config = { getOrThrow: () => 50 };
+    const purge = { purgeObjects: jest.fn() };
+    const emptyEventId = await createEvent(a);
+    const id = randomUUID();
+    await a.photo.createMany({
+      data: {
+        id,
+        eventId: emptyEventId,
+        s3Key: buildPhotoS3Key(emptyEventId, id),
+        contentType: "image/jpeg",
+        sizeBytes: 1024,
+        status: PhotoStatus.READY,
+        sha256,
+      },
+    });
+    const job = new MemberlessEventPurgeService(b as never, purge as never, config as never, quietLogger() as never);
+    let deleted: Promise<unknown> = Promise.resolve();
+    // The photos are locked, their reports aren't written yet.
+    const removing = changedAfter(
+      a,
+      undefined as never,
+      "$queryRaw",
+      async () => {
+        deleted = job.run().catch((error: unknown) => error);
+        await untilOneWaits(a);
+      },
+      (args) => /Photo[^]*FOR UPDATE/.test(JSON.stringify(args)),
+    );
+
+    const closed = await servicesOn(removing as PrismaClient).copies.removeCopies([removedReportId]);
+
+    expect(closed).toHaveLength(COPIES + 1);
+    expect(await deleted).toHaveProperty("memberlessEventsDeleted");
+    expect(await a.event.count({ where: { id: emptyEventId } })).toBe(0);
+  });
 
   it("lets two removals of the same image run at once: both finish, with one report per copy", async () => {
     const closed = await Promise.all([

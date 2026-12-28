@@ -35,6 +35,9 @@ them** in controllers or services:
   `nestjs-pino` stores the request logger in `AsyncLocalStorage`, **any log you emit during a request (even from
   a singleton service) automatically carries that `reqId`.** This is how one user's journey is reconstructed
   across layers. You never pass it manually.
+- **Which service and deployment.** Every line carries `service` and `env`. `env` is `APP_ENV` (`development`,
+  `staging` or `production`), not `NODE_ENV`, which is `production` on staging too. The API won't start with
+  `NODE_ENV=production` and no `APP_ENV`.
 - **Outcome-based severity for the auto log.** `customLogLevel` maps 5xx/throw → `error`, 4xx → `warn`, else
   `info`. A `404`/`409` from a service is already surfaced as a `warn` by ingress.
 - **Why a request failed.** A failed request's completion line also carries `errorCode`, the `code` the client
@@ -42,9 +45,10 @@ them** in controllers or services:
   `customProps` adds them to the line. The reason is the catalogue message of an `ApiException` (with its params),
   the `RESPONSE_TEMPLATES` message of a generic exception, a validation failure's field errors, or the error's
   message for a 5xx. Clients never see it. So give every generic throw a template message, and look for these two
-  fields first when tracing a reported failure by `reqId`. A 401's reason says why the token was refused, with the
+  fields first when tracing a reported failure by `reqId`. A catalogue message that names a person has a
+  `logMessage` beside it, and the line gets that instead. A 401's reason says why the token was refused, with the
   issuer and audience it claims: `Bearer token rejected: TokenExpiredError: jwt expired at 2026-10-03T18:00:00.000Z
-  (token claims issuer https://…/, audience …)`.
+(token claims issuer https://…/, audience …)`.
 - **Unhandled exceptions.** `AllExceptionsFilter` (`src/common/filters`) emits one authoritative `error` with the
   stack for anything non-HTTP that escapes, and for a 5xx `HttpException` without a catalogue code: an
   `InternalServerErrorException`, or `JwtAuthGuard`'s 503 when Auth0's signing keys have never loaded. A body the
@@ -67,13 +71,20 @@ Rules:
 - **Never log secrets or credentials**, not even masked/partial. If auth fails, log the principal id, not the
   submitted password or the bearer token. An invite token is a credential too: anyone holding it can join. Name
   an invite by `inviteTokenHash` (`src/common/logging/redact-url.ts`); the access log's URL already shows
-  `/events/invites/sha256:<hash>/preview`, and the invite 404's reason carries the same hash.
+  `/events/invites/sha256:<hash>/preview`. Unmatched invite paths use the same hash in the URL and 404 reason; neither includes query strings.
 - **Never log the Auth0 subject (`providerSub`)** where a hash will do. Deleted subjects are kept only as
   `hashProviderSub` (the tombstone), so the Management API's error lines log `providerSubHash`, the same SHA-256,
   and can still be matched to a deletion.
 - **Never log PII** (email, name, phone, address, government/health/financial data). Log the **opaque internal
   id** (`userId`) instead. "Which principal did this?" must be answerable without turning logs into a copy of the
   user directory.
+- **A catalogue message with a name or username in it needs a `logMessage`** (`ApiErrorDefinition`), because the
+  message is logged as `errorReason`. `api-error-codes.spec.ts` fails when one is missing.
+- **An error's message can hold data too.** Prisma writes the values of a query it refuses into the message, so
+  every `err` field goes through `sanitizeError`, which keeps the call and the reason and drops the query.
+  Auth0 Management errors keep only their type, status, message, error codes and stack frames. Without a body
+  message, use the status line; without a response, use timeout or the network code. Response payloads and cause
+  text never enter the log.
 - **Log keys, not values, when describing changes.** See `update()` in `UsersService`: it logs
   `fields: Object.keys(dto)` (e.g. `["username","name"]`), never the new values.
 - If you add a new sensitive field anywhere in the app, add it to `REDACT_PATHS`.
@@ -85,13 +96,13 @@ Rules:
 Pick the level by **operational consequence**, not by how you feel. Default level is `debug` outside production
 and `info` in production (override with `LOG_LEVEL`).
 
-| Level     | Use for                                                                            | Example in this app                                  |
-| --------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| **debug** | Fine-grained troubleshooting detail. Off by default in prod.                       | "checking username uniqueness", branch taken         |
-| **info**  | Healthy, expected business state transitions worth a permanent record.             | `user.onboarding.completed`, `user.provisioned`      |
-| **warn**  | Unexpected-but-handled: retry succeeded, deprecated path, degraded dependency.     | downstream slow but within threshold                 |
-| **error** | An operation failed and could not complete; invariant violated.                    | dependency unavailable with no fallback              |
-| **fatal** | Process cannot continue safely (rare; usually precedes exit).                      | missing required config at boot                      |
+| Level     | Use for                                                                        | Example in this app                             |
+| --------- | ------------------------------------------------------------------------------ | ----------------------------------------------- |
+| **debug** | Fine-grained troubleshooting detail. Off by default in prod.                   | "checking username uniqueness", branch taken    |
+| **info**  | Healthy, expected business state transitions worth a permanent record.         | `user.onboarding.completed`, `user.provisioned` |
+| **warn**  | Unexpected-but-handled: retry succeeded, deprecated path, degraded dependency. | downstream slow but within threshold            |
+| **error** | An operation failed and could not complete; invariant violated.                | dependency unavailable with no fallback         |
+| **fatal** | Process cannot continue safely (rare; usually precedes exit).                  | missing required config at boot                 |
 
 Critical: **expected client errors are NOT `error`.** A `404` (user not found), `409` (username taken / already
 onboarded), or `422` (onboarding incomplete) is a predictable outcome of normal client behaviour. We **throw the
@@ -131,13 +142,13 @@ this.logger.info({ event: "widget.published", widgetId: id }, "Widget published"
 
 Keep field names consistent so logs are queryable across domains:
 
-| Field     | Meaning                                                                                   |
-| --------- | ----------------------------------------------------------------------------------------- |
-| `event`   | Machine-stable dotted event name: `<domain>.<entity>.<action>` (e.g. `user.account.deleted`). Never reword it casually; dashboards key off it. |
-| `userId`  | Opaque internal id of the affected/acting principal.                                      |
-| `<x>Id`   | Opaque id of the entity acted on (`widgetId`, `orderId`, …).                              |
-| `fields`  | `Object.keys(dto)` when recording a partial update (keys only).                           |
-| `audit`   | `true` for high-value/destructive operations (deletes, permission changes).               |
+| Field    | Meaning                                                                                                                                        |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `event`  | Machine-stable dotted event name: `<domain>.<entity>.<action>` (e.g. `user.account.deleted`). Never reword it casually; dashboards key off it. |
+| `userId` | Opaque internal id of the affected/acting principal.                                                                                           |
+| `<x>Id`  | Opaque id of the entity acted on (`widgetId`, `orderId`, …).                                                                                   |
+| `fields` | `Object.keys(dto)` when recording a partial update (keys only).                                                                                |
+| `audit`  | `true` for high-value/destructive operations (deletes, permission changes).                                                                    |
 
 The human message (second arg) is for humans skimming; the structured fields are what machines query. Don't
 string-interpolate ids into the message when a field will do.
@@ -147,7 +158,7 @@ string-interpolate ids into the message when a field will do.
 Some events are what alert rules match on; [`alerting.md`](./alerting.md) lists them with their conditions. Those
 names live in [`src/common/logging/alert-events.constants.ts`](../src/common/logging/alert-events.constants.ts) and
 are logged through the constant (`event: ALERT_EVENTS.ACCOUNT_DELETION_ABANDONED`), with a test pinning the
-strings. Every other event stays a plain string literal. A new `@Cron` handler runs through
+strings and another checking that each has a rule in `infra/new-relic/`. Every other event stays a plain string literal. A new `@Cron` handler runs through
 [`runScheduledJob`](../src/common/scheduling/run-scheduled-job.ts), which logs its heartbeat and failure events.
 
 ---
@@ -204,27 +215,21 @@ import { PinoLogger } from "nestjs-pino";
       already do.
 - [ ] Don't log inside hot loops or per-row; aggregate or use metrics.
 - [ ] Provide a `PinoLogger` stub in the service's unit test.
-- [ ] If someone should be alerted on an event, register it in `ALERT_EVENTS` and add it to
-      [`alerting.md`](./alerting.md).
+- [ ] If someone should be alerted on an event, register it in `ALERT_EVENTS`, add it to
+      [`alerting.md`](./alerting.md), and add its rule in `infra/new-relic/`.
 
 ---
 
 ## 9. Searching production logs
 
-Production writes one JSON object per line to the CloudWatch log group Copilot creates for the service
-(`/copilot/<app>-<env>-<svc>`; the Terraform default is `/copilot/everglow-staging-api`). There is no log
-shipper in the API. Saved Logs Insights queries and a dashboard live in
-[`../../infra/api-logs.tf`](../../infra/api-logs.tf). They share `api_log_group_name` with the alarms in
-[`../../infra/moderation-alerts.tf`](../../infra/moderation-alerts.tf). Queries filter on fields, never on the
-message text.
+A deployed API writes one JSON object per line to its output, and there is no log shipper in it. The lines are kept in
+New Relic. Search on fields, never on the message text:
 
-| Saved query | Replace | What it returns |
-| --- | --- | --- |
-| Everglow/API/lines for one request | `REQUEST_ID` | Every line for that request, oldest first. The id is `req.id` (the serializer in `logging.config.ts`). |
-| Everglow/API/lines for one event | `EVENT_NAME` | The last 100 lines with that `event`. |
-| Everglow/API/errors | | The last 100 lines at `level >= 50` (pino's error). |
-| Everglow/API/scheduler heartbeats | | The last 50 `*.run_completed` lines. |
+| To find                    | Look for                                                                           |
+| -------------------------- | ---------------------------------------------------------------------------------- |
+| Every line for one request | `req.id` is the request's id (the serializer in `logging.config.ts`), oldest first |
+| Every line for one event   | `event` is its name                                                                |
+| Errors                     | `level` is 50 or more (pino writes it as a number)                                 |
+| Scheduler heartbeats       | `event` ends in `.run_completed`                                                   |
 
-The dashboard (`everglow-staging-api` for the default group; same short name as the alarm prefix) charts
-`request.unhandled_error` and request volume, and shows the same error and heartbeat tables. Which of those
-lines page someone is [`alerting.md`](./alerting.md) §6.
+`env` says which environment wrote a line. Which lines page someone is [`alerting.md`](./alerting.md) §3.

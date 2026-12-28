@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import {
   eventsControllerConfirmCoverUpload,
   eventsControllerCreate,
@@ -7,40 +7,63 @@ import {
   eventsControllerDeactivate,
   eventsControllerJoin,
   eventsControllerLeave,
+  eventsControllerLiftBan,
   eventsControllerRegenerateInvite,
   eventsControllerRemove,
   eventsControllerRemoveCover,
   eventsControllerRemoveParticipant,
   eventsControllerUpdate,
   eventsControllerUpdateParticipantAccess,
-  photosControllerRemove,
 } from "@/lib/api/generated";
 import { unwrapEnvelope } from "@/lib/api/envelope";
-import { isApiError } from "@/lib/api/errors";
+import { isApiError, isConnectionError } from "@/lib/api/errors";
 import { isConflict, retryOnceOnConflict, uploadImage } from "@/lib/api/upload-image";
-import type { CoverImage } from "../lib/cover-image";
+import type { CropRect, PickedImage } from "@/lib/prepare-image";
+import { prepareCoverImage, type CoverImage } from "../lib/cover-image";
+import { moderationKeys } from "@/features/moderation/api/keys";
 import { profileKeys } from "@/features/profile/api/keys";
 import { extractInvitationToken } from "../lib/invite";
 import { forgetQueue } from "../lib/upload-queue";
 import { eventsKeys } from "./keys";
+import { fetchRemovedPeople } from "./queries";
 import type { AccessLevel, InviteAccessLevel, MemberPhotos } from "@/lib/api/generated";
 import type {
   CreateEventDto,
+  EventBanResponseDto,
   EventParticipantResponseDto,
   EventResponseDto,
   JoinEventDto,
   UpdateEventDto,
 } from "../types";
 
-const invalidateEventCaches = async (queryClient: ReturnType<typeof useQueryClient>, eventId?: string) => {
-  await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
-  if (eventId) {
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: eventsKeys.detail(eventId) }),
-      queryClient.invalidateQueries({ queryKey: eventsKeys.photos(eventId) }),
-      queryClient.invalidateQueries({ queryKey: eventsKeys.participants(eventId) }),
-    ]);
-  }
+const invalidateEventCaches = (queryClient: QueryClient, eventId: string) =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: eventsKeys.all }),
+    queryClient.invalidateQueries({ queryKey: eventsKeys.detail(eventId) }),
+    queryClient.invalidateQueries({ queryKey: eventsKeys.photos(eventId) }),
+    queryClient.invalidateQueries({ queryKey: eventsKeys.participants(eventId) }),
+    queryClient.invalidateQueries({ queryKey: eventsKeys.removed(eventId) }),
+    // Ending the event or removing someone settles reports too, or hands them to Everglow.
+    queryClient.invalidateQueries({ queryKey: moderationKeys.reports(eventId) }),
+  ]);
+
+/** Refused because it's no longer theirs to do, or the person has left: what's on screen is old, so load it again. */
+const reloadIfRefused = (queryClient: QueryClient, eventId: string, error: Error) => {
+  if (isApiError(error) && [403, 404].includes(error.status ?? 0)) void invalidateEventCaches(queryClient, eventId);
+};
+
+/**
+ * Puts the API's answer to a save in the cache, so the change shows at once and
+ * the sheet can close. A fetch that began before the save would bring the old
+ * value back, so it is cancelled first.
+ */
+const showSaved = async <T>(
+  queryClient: QueryClient,
+  queryKey: QueryKey,
+  update: (known: T | undefined) => T | undefined,
+) => {
+  await queryClient.cancelQueries({ queryKey });
+  queryClient.setQueryData<T>(queryKey, update);
 };
 
 export const useCreateEventMutation = () => {
@@ -70,10 +93,16 @@ export const useJoinEventMutation = () => {
       const { data } = await eventsControllerJoin({ body, throwOnError: true });
       return unwrapEnvelope(data);
     },
-    onSuccess: async (_event, body) => {
-      // The invite's preview no longer holds: the caller is on the roll now.
-      queryClient.removeQueries({ queryKey: eventsKeys.invitePreview(extractInvitationToken(body.invitationUrl)) });
-      await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
+    onSuccess: async (event, body) => {
+      // The invite's preview no longer holds: the caller is in the event now.
+      queryClient.removeQueries({
+        queryKey: eventsKeys.invitePreview(extractInvitationToken(body.invitationUrl) ?? body.invitationUrl),
+      });
+      // The event opens from this answer at once and loads again behind it. It also replaces the
+      // event's refusal, if they were removed from it before.
+      await showSaved<EventResponseDto>(queryClient, eventsKeys.detail(event.id), () => event);
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.detail(event.id) });
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
   });
 };
@@ -86,8 +115,14 @@ export const useUpdateEventMutation = (eventId: string) => {
       const { data } = await eventsControllerUpdate({ path: { eventId }, body, throwOnError: true });
       return unwrapEnvelope(data);
     },
-    onSuccess: async () => {
-      await invalidateEventCaches(queryClient, eventId);
+    // People and photos don't change with the event's own details. Home is refetched
+    // behind the closed sheet: a new date can move the event in its list.
+    onSuccess: async (event) => {
+      await showSaved<EventResponseDto>(queryClient, eventsKeys.detail(eventId), () => event);
+      queryClient.setQueriesData<EventResponseDto[]>({ queryKey: eventsKeys.all }, (events) =>
+        events?.map((known) => (known.id === event.id ? event : known)),
+      );
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
   });
 };
@@ -118,6 +153,10 @@ export const useDeactivateEventMutation = () => {
     },
     onSuccess: async (_data, eventId) => {
       await invalidateEventCaches(queryClient, eventId);
+    },
+    // It may have ended without the answer.
+    onError: (error, eventId) => {
+      if (isConnectionError(error)) void invalidateEventCaches(queryClient, eventId);
     },
   });
 };
@@ -160,9 +199,42 @@ export const useRemoveEventParticipantMutation = (eventId: string) => {
         throwOnError: true,
       });
     },
-    onSuccess: async () => {
-      await invalidateEventCaches(queryClient, eventId);
+    // Their photos may go with them, so the rest is refetched too, in the background.
+    onSuccess: async (_data, { targetUserId }) => {
+      await showSaved<EventParticipantResponseDto[]>(queryClient, eventsKeys.participants(eventId), (people) =>
+        people?.filter((person) => person.userId !== targetUserId),
+      );
+      void invalidateEventCaches(queryClient, eventId);
     },
+    onError: (error) => reloadIfRefused(queryClient, eventId, error),
+  });
+};
+
+/**
+ * Lets someone who was removed join again with an invite. It doesn't put them
+ * back in the event, and nobody is told. Without an answer it may have worked
+ * all the same, so the list decides: if they aren't on it any more, it did.
+ */
+export const useLetBackInMutation = (eventId: string) => {
+  const queryClient = useQueryClient();
+
+  return useMutation<void, Error, string>({
+    mutationFn: async (userId) => {
+      try {
+        await eventsControllerLiftBan({ path: { eventId, userId }, throwOnError: true });
+      } catch (error) {
+        if (!isConnectionError(error)) throw error;
+        const removed = await fetchRemovedPeople(eventId).catch(() => null);
+        if (!removed || removed.some((person) => person.userId === userId)) throw error;
+      }
+    },
+    onSuccess: async (_data, userId) => {
+      await showSaved<EventBanResponseDto[]>(queryClient, eventsKeys.removed(eventId), (people) =>
+        people?.filter((person) => person.userId !== userId),
+      );
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.removed(eventId) });
+    },
+    onError: (error) => reloadIfRefused(queryClient, eventId, error),
   });
 };
 
@@ -179,9 +251,13 @@ export const useUpdateParticipantAccessMutation = (eventId: string) => {
       });
       return unwrapEnvelope(data);
     },
-    onSuccess: async () => {
-      await invalidateEventCaches(queryClient, eventId);
+    onSuccess: async (saved) => {
+      await showSaved<EventParticipantResponseDto[]>(queryClient, eventsKeys.participants(eventId), (people) =>
+        people?.map((person) => (person.userId === saved.userId ? saved : person)),
+      );
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.participants(eventId) });
     },
+    onError: (error) => reloadIfRefused(queryClient, eventId, error),
   });
 };
 
@@ -204,34 +280,6 @@ export const useRefreshEventAfterUpload = () => {
       ]),
     [queryClient],
   );
-};
-
-type DeleteEventPhotoInput = {
-  eventId: string;
-  photoId: string;
-};
-
-export const useDeleteEventPhotoMutation = () => {
-  const queryClient = useQueryClient();
-
-  return useMutation<void, Error, DeleteEventPhotoInput>({
-    mutationFn: async ({ photoId }) => {
-      try {
-        await photosControllerRemove({ path: { photoId }, throwOnError: true });
-      } catch (error) {
-        // Another device may already have removed it. That is the requested outcome.
-        if (!isApiError(error) || error.status !== 404) throw error;
-      }
-    },
-    // Refetch the event too: deleting a photo frees its storage, and the roll
-    // call's frame counts. In the background, so deleting several frames
-    // doesn't reload the roll between each.
-    onSuccess: (_data, { eventId }) => {
-      void queryClient.invalidateQueries({ queryKey: eventsKeys.photos(eventId) });
-      void queryClient.invalidateQueries({ queryKey: eventsKeys.detail(eventId) });
-      void queryClient.invalidateQueries({ queryKey: eventsKeys.participants(eventId) });
-    },
-  });
 };
 
 const uploadEventCover = (eventId: string, image: CoverImage): Promise<EventResponseDto> =>
@@ -261,23 +309,44 @@ const uploadEventCover = (eventId: string, image: CoverImage): Promise<EventResp
  * A 409 that survived the retry means another organizer keeps changing the
  * cover, and a 403 means the caller is no longer an organizer. Either way the
  * event on screen is stale: refetch it, and the members so the settings screen
- * notices a lost role.
+ * notices a lost role. Without an answer the change may have been made: it is
+ * loaded again behind the message, which doesn't wait for a slow connection.
  */
 const useRefreshEventAfterCoverError = (eventId: string) => {
   const queryClient = useQueryClient();
 
   return async (error: unknown) => {
+    if (isConnectionError(error)) void invalidateEventCaches(queryClient, eventId);
     if (!isConflict(error) && !(isApiError(error) && error.status === 403)) return;
     await invalidateEventCaches(queryClient, eventId);
   };
 };
 
+const setCoverKey = (eventId: string) => ["events", eventId, "setCover"];
+/** New event's cover is one hook for any event, so its event is in the variables. */
+const setNewCoverKey = ["events", "setNewCover"];
+type NewEventCover = { eventId: string; image: CoverImage };
+const removeCoverKey = (eventId: string) => ["events", eventId, "removeCover"];
+
+/** What is happening to an event's cover, also when it was started before the screen was left and opened again. */
+export const useEventCoverChange = (eventId: string): "uploading" | "removing" | null => {
+  const uploading = useIsMutating({ mutationKey: setCoverKey(eventId) });
+  const uploadingNew = useIsMutating({
+    mutationKey: setNewCoverKey,
+    predicate: ({ state }) => (state.variables as NewEventCover | undefined)?.eventId === eventId,
+  });
+  const removing = useIsMutating({ mutationKey: removeCoverKey(eventId) });
+  return uploading || uploadingNew ? "uploading" : removing ? "removing" : null;
+};
+
+/** Preparing the photo takes a moment for a large one, so it is part of the upload. */
 export const useSetEventCoverMutation = (eventId: string) => {
   const queryClient = useQueryClient();
   const refreshEventAfterCoverError = useRefreshEventAfterCoverError(eventId);
 
-  return useMutation<EventResponseDto, Error, CoverImage>({
-    mutationFn: (image) => uploadEventCover(eventId, image),
+  return useMutation<EventResponseDto, Error, { photo: PickedImage; crop: CropRect }>({
+    mutationKey: setCoverKey(eventId),
+    mutationFn: async ({ photo, crop }) => uploadEventCover(eventId, await prepareCoverImage(photo, crop)),
     onSuccess: async (event) => {
       queryClient.setQueryData(eventsKeys.detail(eventId), event);
       await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
@@ -291,6 +360,7 @@ export const useRemoveEventCoverMutation = (eventId: string) => {
   const refreshEventAfterCoverError = useRefreshEventAfterCoverError(eventId);
 
   return useMutation<void, Error, void>({
+    mutationKey: removeCoverKey(eventId),
     mutationFn: async () => {
       await retryOnceOnConflict(() => eventsControllerRemoveCover({ path: { eventId }, throwOnError: true }));
     },
@@ -327,11 +397,16 @@ export const useRegenerateInviteMutation = (eventId: string) => {
 export const useSetNewEventCoverMutation = () => {
   const queryClient = useQueryClient();
 
-  return useMutation<EventResponseDto, Error, { eventId: string; image: CoverImage }>({
+  return useMutation<EventResponseDto, Error, NewEventCover>({
+    mutationKey: setNewCoverKey,
     mutationFn: ({ eventId, image }) => uploadEventCover(eventId, image),
     onSuccess: async (event) => {
       queryClient.setQueryData(eventsKeys.detail(event.id), event);
       await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
+    },
+    // It may have been added without the answer.
+    onError: (error, { eventId }) => {
+      if (isConnectionError(error)) void invalidateEventCaches(queryClient, eventId);
     },
   });
 };

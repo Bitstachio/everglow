@@ -61,10 +61,14 @@ describe("AbilityFactory", () => {
       const ability = await factory.createForCaller(callerId);
 
       expect(ability.can(EVENT_ACTIONS.CREATE, EVENT_SUBJECT)).toBe(true);
+      expect(prisma.user.findUnique).toHaveBeenCalledWith({
+        where: { id: callerId, details: { isNot: null } },
+        select: { id: true },
+      });
     });
 
     it("grants no abilities when the caller has not completed onboarding", async () => {
-      prisma.user.findUnique.mockResolvedValue(callerWithoutDetails);
+      prisma.user.findUnique.mockResolvedValue(null);
 
       const ability = await factory.createForCaller(callerId);
 
@@ -75,7 +79,7 @@ describe("AbilityFactory", () => {
       /** Each rule as "action Subject", in the order the factory added them. */
       const rulesOf = (ability: Awaited<ReturnType<AbilityFactory["createForCaller"]>>) =>
         ability.rules.map(({ action, subject }) => `${String(action)} ${String(subject)}`);
-      prisma.user.findUnique.mockResolvedValueOnce(callerWithDetails).mockResolvedValueOnce(callerWithoutDetails);
+      prisma.user.findUnique.mockResolvedValueOnce(callerWithDetails).mockResolvedValueOnce(null);
 
       const onboarded = await factory.createForCaller(callerId);
       const notOnboarded = await factory.createForCaller(callerId);

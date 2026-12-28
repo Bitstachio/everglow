@@ -1,11 +1,13 @@
-import { Injectable, UnauthorizedException } from "@nestjs/common";
+import { Injectable, OnApplicationBootstrap, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { PassportStrategy } from "@nestjs/passport";
 import { Request } from "express";
+import { PinoLogger } from "nestjs-pino";
 import { ExtractJwt, Strategy } from "passport-jwt";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
+import { ApiException } from "src/common/errors/api.exception";
 import { UsersService } from "src/users/users.service";
-import { AuthenticatedUser } from "./auth.types";
+import { AuthenticatedUser, RequestToAuthenticate } from "./auth.types";
 import { JwtPayloadDto } from "./jwt-payload.dto";
 import { SigningKeySet } from "./signing-key-set";
 
@@ -25,26 +27,20 @@ const headerOf = (token: string): { kid?: unknown; alg?: unknown } | undefined =
  */
 const invalidAlgorithm = (): Error => Object.assign(new Error("invalid algorithm"), { name: "JsonWebTokenError" });
 
-/**
- * Why a verified token still isn't the app's: a machine-to-machine grant, or
- * a token issued to another application of the tenant. Undefined when it is.
- */
-const clientRefusalOf = (payload: JwtPayloadDto, nativeClientId: string): string | undefined => {
-  if (payload.gty === "client-credentials") return "a client-credentials (machine-to-machine) token";
-  if (payload.azp !== nativeClientId) {
-    return `issued to client ${typeof payload.azp === "string" ? payload.azp : "none"}, not the app`;
-  }
-  return undefined;
-};
+/** Who a token was issued to. Both are a person's session; the routes they open are different. */
+type TokenClient = "app" | "dashboard";
 
 @Injectable()
-export class JwtStrategy extends PassportStrategy(Strategy) {
+export class JwtStrategy extends PassportStrategy(Strategy) implements OnApplicationBootstrap {
   private readonly nativeClientId: string;
+  /** Undefined until the dashboard has its Auth0 application: then no token is the dashboard's. */
+  private readonly adminClientId: string | undefined;
 
   constructor(
     configService: ConfigService,
     private usersService: UsersService,
     signingKeys: SigningKeySet,
+    private readonly logger: PinoLogger,
   ) {
     const domain = configService.getOrThrow<string>("auth0.domain");
     const audience = configService.getOrThrow<string>("auth0.audience");
@@ -75,24 +71,73 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       issuer: `https://${domain}/`,
       algorithms: ["RS256"],
       ignoreExpiration: false,
+      // validate() needs what JwtAuthGuard left on the request about the route.
+      passReqToCallback: true,
     });
 
-    // The mobile app's Auth0 application: the only client whose tokens are a person's session.
+    this.logger.setContext(JwtStrategy.name);
     this.nativeClientId = configService.getOrThrow<string>("auth0.nativeClientId");
+    this.adminClientId = configService.get<string>("auth0.adminClientId");
   }
 
-  async validate(payload: JwtPayloadDto): Promise<AuthenticatedUser> {
-    // Refused before resolving, so another client's token never provisions a User row.
-    const refusal = clientRefusalOf(payload, this.nativeClientId);
-    if (refusal) throw new UnauthorizedException(RESPONSE_TEMPLATES.TOKEN_REJECTED(refusal));
+  /** Said once at boot, since /admin is then open to a kind of token it is not meant for. */
+  onApplicationBootstrap(): void {
+    if (this.adminClientId !== undefined) return;
+
+    this.logger.warn(
+      { event: "auth.dashboard_client.not_configured" },
+      "The admin dashboard's Auth0 client is not configured: /admin takes the phone app's tokens. " +
+        "Set AUTH0_ADMIN_CLIENT_ID to take only the dashboard's.",
+    );
+  }
+
+  async validate(request: RequestToAuthenticate, payload: JwtPayloadDto): Promise<AuthenticatedUser> {
+    // Both refusals come before anyone is looked up, so neither can create a User row.
+    const client = this.clientOf(payload);
+    this.assertOpenTo(client, request);
 
     // The issue time lets a tombstoned identity tell an old token from a new sign-in.
-    const user = await this.usersService.resolveByProviderSub(payload.sub, payload.iat);
+    const user =
+      client === "dashboard"
+        ? await this.usersService.findByProviderSub(payload.sub, payload.iat)
+        : await this.usersService.resolveByProviderSub(payload.sub, payload.iat);
+    // Signed in to the dashboard with no Everglow account: told the same as an account with no role.
+    if (!user) throw new ApiException("PLATFORM_MODERATOR_ONLY");
+
     return {
       id: user.id,
       sub: payload.sub,
       suspended: user.suspendedAt != null,
       deletionInProgress: user.deletionStartedAt != null,
     };
+  }
+
+  /**
+   * Refuses a verified token that is no person's session with us: a
+   * machine-to-machine grant, or one issued to another application of the tenant.
+   */
+  private clientOf(payload: JwtPayloadDto): TokenClient {
+    if (payload.gty === "client-credentials") {
+      throw new UnauthorizedException(
+        RESPONSE_TEMPLATES.TOKEN_REJECTED("a client-credentials (machine-to-machine) token"),
+      );
+    }
+    if (payload.azp === this.nativeClientId) return "app";
+    if (this.adminClientId !== undefined && payload.azp === this.adminClientId) return "dashboard";
+
+    const issuedTo = typeof payload.azp === "string" ? payload.azp : "none";
+    const ours = this.adminClientId === undefined ? "the app" : "the app or the dashboard";
+    throw new UnauthorizedException(RESPONSE_TEMPLATES.TOKEN_REJECTED(`issued to client ${issuedTo}, not ${ours}`));
+  }
+
+  /**
+   * Refuses the app's token on a dashboard route and the dashboard's on any
+   * other. 403 rather than 401: the token is good and signing in again would
+   * bring the same kind, and a 401 makes the phone app sign its user out.
+   */
+  private assertOpenTo(client: TokenClient, request: RequestToAuthenticate): void {
+    const expected: TokenClient =
+      request.dashboardOnly === true && this.adminClientId !== undefined ? "dashboard" : "app";
+    if (client !== expected) throw new ApiException("TOKEN_NOT_FOR_ROUTE", { issuedTo: client, takes: expected });
   }
 }

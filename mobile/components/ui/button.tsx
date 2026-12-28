@@ -1,10 +1,12 @@
 import { AppIcon } from "@/components/ui/app-icon";
+import { ArrowMark } from "@/components/ui/arrow-mark";
 import { Spinner } from "@/components/ui/spinner";
+import { MaxTextScale } from "@/constants/text-scale";
 import i18n from "@/i18n/instance";
 import { colorTokens, type ColorTokenName } from "@/theme/tokens";
 import { Warning } from "phosphor-react-native";
-import type { ComponentProps } from "react";
-import { Pressable, Text, View, type PressableProps } from "react-native";
+import { useState, type ComponentProps } from "react";
+import { Pressable, Text, View, type LayoutChangeEvent, type PressableProps } from "react-native";
 
 /**
  * - primary: the white leader, one per screen.
@@ -20,7 +22,7 @@ type ButtonVariant = "primary" | "secondary" | "danger" | "ghost";
 
 type ButtonTone = "ground" | "paper";
 
-type ButtonProps = Omit<PressableProps, "children"> & {
+type ButtonProps = Omit<PressableProps, "children" | "style"> & {
   title: string;
   variant?: ButtonVariant;
   isLoading?: boolean;
@@ -30,25 +32,27 @@ type ButtonProps = Omit<PressableProps, "children"> & {
   /**
    * The button goes somewhere (another screen, a sheet of options): draw "▸"
    * after the label. Buttons that act in place carry no mark. Decorative; the
-   * glyph is never part of the label.
+   * arrow is never part of the label.
    */
   forward?: boolean;
   /** Surface the button sits on. `paper` for the invite. Default: ground. */
   tone?: ButtonTone;
+  /** Only where the label has even less room, such as beside the round button: a value of `MaxTextScale`. */
+  maxFontSizeMultiplier?: number;
 };
 
 const VARIANT_CLASSES: Record<ButtonTone, Record<ButtonVariant, string>> = {
   ground: {
-    primary: "h-14.5 rounded-leader bg-leader px-5 active:bg-leader-pressed",
-    secondary: "h-14.5 rounded-leader border border-outline bg-transparent px-5 active:bg-sheet",
-    danger: "h-14.5 rounded-leader border-2 border-text bg-transparent px-5 active:bg-sheet",
-    ghost: "h-11 bg-transparent px-2 active:opacity-60",
+    primary: "min-h-14.5 rounded-leader bg-leader px-5 active:bg-leader-pressed",
+    secondary: "min-h-14.5 rounded-leader border border-outline bg-transparent px-5 active:bg-pressed",
+    danger: "min-h-14.5 rounded-leader border-2 border-text bg-transparent px-5 active:bg-pressed",
+    ghost: "min-h-11 bg-transparent px-2 active:opacity-60",
   },
   paper: {
-    primary: "h-14.5 rounded-leader bg-paper-ink px-5 active:opacity-80",
-    secondary: "h-14.5 rounded-leader border border-paper-ink-2 bg-transparent px-5 active:bg-paper-flap",
-    danger: "h-14.5 rounded-leader border-2 border-paper-ink bg-transparent px-5 active:bg-paper-flap",
-    ghost: "h-11 bg-transparent px-2 active:opacity-60",
+    primary: "min-h-14.5 rounded-leader bg-paper-ink px-5 active:opacity-80",
+    secondary: "min-h-14.5 rounded-leader border border-paper-ink-2 bg-transparent px-5 active:bg-paper-pressed",
+    danger: "min-h-14.5 rounded-leader border-2 border-paper-ink bg-transparent px-5 active:bg-paper-pressed",
+    ghost: "min-h-11 bg-transparent px-2 active:opacity-60",
   },
 };
 
@@ -72,16 +76,14 @@ const ICON_TOKEN: Record<ButtonTone, Record<ButtonVariant, ColorTokenName>> = {
   paper: { primary: "paper", secondary: "paperInk", danger: "paperInk", ghost: "paperInk" },
 };
 
-/** The one button glyph: "▸" for a button that goes somewhere. */
-export const FORWARD_MARK = "▸";
+const GHOST_HIT_SLOP = { top: 3, bottom: 3 };
 
-const ForwardMark = ({ labelClass }: { labelClass: string }) => (
-  <Text importantForAccessibility="no" accessibilityElementsHidden className={`font-mono-semibold ${labelClass}`}>
-    {FORWARD_MARK}
-  </Text>
-);
-
-/** Full-width action bar, 58pt tall, with a centered mono uppercase label. */
+/**
+ * Full-width action bar with a centered mono uppercase label. It never changes
+ * size while it works: loading replaces the label with the spinner and keeps
+ * the size the button had while idle. A long label (a name) or large system
+ * text takes more lines and is never cut, and the bar grows.
+ */
 export const Button = ({
   title,
   variant = "primary",
@@ -93,6 +95,8 @@ export const Button = ({
   disabled = false,
   className = "",
   accessibilityLabel,
+  maxFontSizeMultiplier = MaxTextScale.button,
+  onLayout,
   ...props
 }: ButtonProps) => {
   const isDisabled = disabled || isLoading;
@@ -101,6 +105,15 @@ export const Button = ({
   // The spinner is dark where the button is light: the white leader, or paper under an outline.
   const isLight = tone === "paper" ? variant !== "primary" : variant === "primary";
   const leadingIcon = variant === "danger" ? Warning : icon;
+  const [idleSize, setIdleSize] = useState<{ width: number; height: number }>();
+
+  const rememberIdleSize = (event: LayoutChangeEvent) => {
+    if (!isLoading) {
+      const { width, height } = event.nativeEvent.layout;
+      setIdleSize((current) => (current?.width === width && current?.height === height ? current : { width, height }));
+    }
+    onLayout?.(event);
+  };
 
   return (
     <Pressable
@@ -108,8 +121,11 @@ export const Button = ({
       accessibilityLabel={accessibilityLabel ?? title}
       accessibilityState={{ disabled: isDisabled, busy: isLoading }}
       disabled={isDisabled}
+      // A text button is drawn lower than the 44pt a finger needs.
+      hitSlop={variant === "ghost" ? GHOST_HIT_SLOP : undefined}
+      onLayout={rememberIdleSize}
       className={[
-        "flex-row items-center justify-center",
+        "flex-row items-center justify-center py-2",
         fullWidth ? "w-full" : "self-start",
         VARIANT_CLASSES[tone][variant],
         isDisabled ? "opacity-50" : "",
@@ -117,15 +133,29 @@ export const Button = ({
       ]
         .filter(Boolean)
         .join(" ")}
+      // Not a function: next to a className, that would be dropped.
+      style={isLoading && idleSize ? { minWidth: idleSize.width, minHeight: idleSize.height } : undefined}
       {...props}
     >
       {isLoading ? (
         <Spinner tone={isLight ? "accentForeground" : "accent"} label={i18n.t("actions.loading", { ns: "common" })} />
       ) : (
-        <View className="flex-row items-center gap-3">
+        <View className="shrink flex-row items-center gap-3">
           {leadingIcon ? <AppIcon icon={leadingIcon} size="sm" color={tint} /> : null}
-          <Text className={`font-mono-semibold uppercase ${labelClass}`}>{title}</Text>
-          {forward ? <ForwardMark labelClass={labelClass} /> : null}
+          <Text
+            maxFontSizeMultiplier={maxFontSizeMultiplier}
+            className={`shrink text-center font-mono-semibold uppercase ${labelClass}`}
+          >
+            {title}
+          </Text>
+          {forward ? (
+            <ArrowMark
+              shape="forward"
+              textClass={labelClass}
+              maxFontSizeMultiplier={maxFontSizeMultiplier}
+              color={tint}
+            />
+          ) : null}
         </View>
       )}
     </Pressable>

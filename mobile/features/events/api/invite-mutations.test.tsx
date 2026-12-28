@@ -24,8 +24,8 @@ test("rotates one invite and puts the new links on the cached roll", async () =>
   client.setQueryData(eventsKeys.detail("event-1"), buildEvent());
   const rotated = buildEvent({
     invites: [
-      { accessLevel: "PARTICIPANT", invitationUrl: "https://events.everglow.app/invite/weekend" },
-      { accessLevel: "VIEWER", invitationUrl: "https://events.everglow.app/invite/fresh" },
+      { accessLevel: "PARTICIPANT", invitationUrl: "https://everglow.social/join/weekend" },
+      { accessLevel: "VIEWER", invitationUrl: "https://everglow.social/join/fresh" },
     ],
   });
   mockRegenerate.mockResolvedValue({ data: { data: rotated } });

@@ -8,9 +8,6 @@ import { createHash } from "crypto";
  */
 export const inviteTokenHash = (token: string): string => createHash("sha256").update(token).digest("hex");
 
-// GET /events/invites/:token/preview, under any prefix, with or without a query string.
-const INVITE_PREVIEW_PATH = /(\/events\/invites\/)([^/?#]+)(?=\/preview(?:[/?#]|$))/;
-
 const decoded = (segment: string): string => {
   try {
     return decodeURIComponent(segment);
@@ -22,10 +19,16 @@ const decoded = (segment: string): string => {
 /**
  * A request URL fit for the logs: an invite token in the path becomes
  * `sha256:<hash>` (the same hash as `inviteTokenHash`, of the token as the
- * route receives it). Everything else is left as it is.
+ * route receives it). Query strings are omitted; other path segments stay as they are.
  */
-export const redactUrl = (url: string): string =>
-  url.replace(
-    INVITE_PREVIEW_PATH,
-    (_match, prefix: string, token: string) => `${prefix}sha256:${inviteTokenHash(decoded(token))}`,
-  );
+export const redactUrl = (url: string): string => {
+  let beforePrevious = "";
+  let previous = "";
+  return url.split("?", 1)[0].replace(/[^/]+/g, (segment) => {
+    const value = decoded(segment);
+    const result = beforePrevious === "events" && previous === "invites" ? `sha256:${inviteTokenHash(value)}` : segment;
+    beforePrevious = previous;
+    previous = value.toLowerCase();
+    return result;
+  });
+};

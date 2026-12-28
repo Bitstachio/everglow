@@ -1,0 +1,38 @@
+# Leaves the first test account signed in, whoever is signed in now, or nobody.
+# Not discovered as a standalone test.
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: "events-profile-button|onboarding-name|login-submit"
+    timeout: 60000
+# The second account stopped halfway its first sign-in: nobody signs out from there.
+- runFlow:
+    when:
+      visible:
+        id: "onboarding-name"
+    file: sign-up.yaml
+    env:
+      NAME: "Ben Smoke"
+- runFlow:
+    when:
+      visible:
+        id: "events-profile-button"
+    commands:
+      - tapOn:
+          id: "events-profile-button"
+      - extendedWaitUntil:
+          visible:
+            id: "account-settings-back"
+          timeout: 30000
+      - runFlow:
+          when:
+            visible: "Ben Smoke"
+          file: sign-out.yaml
+- runFlow:
+    when:
+      visible:
+        id: "login-submit"
+    file: login.yaml

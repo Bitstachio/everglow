@@ -9,13 +9,6 @@
  * learn it. Add new predicates to this file rather than to a service.
  */
 
-// Prisma's mapped code for a transaction that lost a write conflict or deadlock.
-const PRISMA_TRANSACTION_WRITE_CONFLICT = "P2034";
-// The driver adapter's own name for that failure when it surfaces at COMMIT.
-const DRIVER_TRANSACTION_WRITE_CONFLICT = "TransactionWriteConflict";
-// Postgres SQLSTATE 40001, the serialization failure behind both of the above.
-const POSTGRES_SERIALIZATION_FAILURE = "40001";
-
 // Prisma raises P2025 when a write targets a row that does not exist.
 const PRISMA_RECORD_NOT_FOUND = "P2025";
 
@@ -29,11 +22,23 @@ const PRISMA_FOREIGN_KEY_VIOLATION = "P2003";
 // second row, for example a create under a parent that already has its child.
 const PRISMA_REQUIRED_RELATION_VIOLATION = "P2014";
 
+// Prisma raises P2028 when a transaction got no connection in time (maxWait) or
+// ran longer than it may (timeout).
+const PRISMA_TRANSACTION_TIMEOUT = "P2028";
+
+// Prisma raises P2034 when Postgres ended a transaction to resolve a deadlock,
+// or because it conflicted with another write.
+const PRISMA_WRITE_CONFLICT = "P2034";
+
+// In a raw query ($queryRaw, $executeRaw) the same failure is a P2010, which any
+// refused raw query is. Only the driver adapter's error in its meta tells.
+const ADAPTER_WRITE_CONFLICT = "TransactionWriteConflict";
+
 // Wrapped errors nest a few levels deep. The bound also stops a cyclic cause
 // chain from spinning forever.
 const MAX_CAUSE_DEPTH = 5;
 
-type ErrorLike = { code?: unknown; kind?: unknown; originalCode?: unknown; cause?: unknown };
+type ErrorLike = { code?: unknown; kind?: unknown; originalCode?: unknown; cause?: unknown; meta?: unknown };
 
 /** Applies a predicate to the thrown error and each error in its cause chain. */
 const someCause = (error: unknown, predicate: (candidate: ErrorLike) => boolean): boolean => {
@@ -44,21 +49,6 @@ const someCause = (error: unknown, predicate: (candidate: ErrorLike) => boolean)
   }
   return false;
 };
-
-/**
- * True when a transaction was aborted because it could not be serialized against
- * a concurrent one. Retrying the whole transaction is the correct response; the
- * caller decides how many times and how long to wait.
- */
-export const isSerializationFailure = (error: unknown): boolean =>
-  someCause(
-    error,
-    ({ code, kind, originalCode }) =>
-      code === PRISMA_TRANSACTION_WRITE_CONFLICT ||
-      code === POSTGRES_SERIALIZATION_FAILURE ||
-      kind === DRIVER_TRANSACTION_WRITE_CONFLICT ||
-      originalCode === POSTGRES_SERIALIZATION_FAILURE,
-  );
 
 /**
  * True when a write targeted a row that does not exist. Callers translate this
@@ -89,3 +79,25 @@ export const isForeignKeyViolation = (error: unknown): boolean =>
  */
 export const isRequiredRelationViolation = (error: unknown): boolean =>
   someCause(error, ({ code }) => code === PRISMA_REQUIRED_RELATION_VIOLATION);
+
+/**
+ * True when a transaction got no connection in time, or took longer than it may
+ * and was rolled back. Nothing was saved, so the same request can be sent again.
+ */
+export const isTransactionTimeout = (error: unknown): boolean =>
+  someCause(error, ({ code }) => code === PRISMA_TRANSACTION_TIMEOUT);
+
+/**
+ * True when Postgres ended a transaction because of what another one was doing
+ * at the same time, such as a deadlock. Nothing was saved: run all of it again.
+ */
+export const isWriteConflict = (error: unknown): boolean =>
+  someCause(
+    error,
+    ({ code, meta }) =>
+      code === PRISMA_WRITE_CONFLICT ||
+      someCause(
+        (meta as { driverAdapterError?: unknown } | undefined)?.driverAdapterError,
+        ({ kind }) => kind === ADAPTER_WRITE_CONFLICT,
+      ),
+  );

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Picks the iOS simulator the Mac smoke runs on, so the device does not drift
+ * Picks the iOS simulator the iOS smoke test runs on, so the device does not drift
  * with the order `simctl list` happens to return.
  *
  * Usage: xcrun simctl list devices available -j | node scripts/pick-maestro-simulator.ts
@@ -16,7 +16,7 @@
  * On success it prints `udid=…`, `name=…` and `runtime=…` lines on stdout, in
  * the format `$GITHUB_OUTPUT` takes.
  *
- * The Mac smoke job runs this with `node` before `pnpm install`, so the
+ * The iOS smoke test runs this with `node` before `pnpm install`, so the
  * simulator can boot while dependencies install. It stays free of packages
  * for that reason.
  */

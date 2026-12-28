@@ -1,3 +1,4 @@
+import { RequestKeyRetentionScheduler } from "src/common/request-keys/request-key-retention.scheduler";
 import { GalleryOpenNotifyScheduler } from "src/events/gallery-open-notify.scheduler";
 import { EvidenceScheduler } from "src/moderation/evidence/evidence.scheduler";
 import { GalleryCloseScheduler } from "src/photos/gallery-close.scheduler";
@@ -5,6 +6,7 @@ import { GalleryClosingReminderScheduler } from "src/photos/gallery-closing-remi
 import { PhotoHashBackfillScheduler } from "src/photos/photo-hash-backfill.scheduler";
 import { PhotoPendingCleanupScheduler } from "src/photos/photo-pending-cleanup.scheduler";
 import { S3OrphanReconcilerScheduler } from "src/storage/s3-orphan-reconciler.scheduler";
+import { DailyTotalsScheduler } from "src/totals/daily-totals.scheduler";
 
 /**
  * Every instance fires every cron. These jobs neither claim their rows nor
@@ -44,8 +46,16 @@ describe("scheduled jobs that run on one instance at a time", () => {
       tick: () => new PhotoPendingCleanupScheduler(service, lock as never, config, logger as never).handleCleanup(),
     },
     {
+      key: "request-keys:retention",
+      tick: () => new RequestKeyRetentionScheduler(service, lock as never, logger as never).handleRetention(),
+    },
+    {
       key: "storage:orphan-reconcile",
       tick: () => new S3OrphanReconcilerScheduler(service, lock as never, config, logger as never).handleReconcile(),
+    },
+    {
+      key: "totals:daily",
+      tick: () => new DailyTotalsScheduler(service, lock as never, logger as never).handleNight(),
     },
   ];
 

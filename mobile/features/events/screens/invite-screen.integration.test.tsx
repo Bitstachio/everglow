@@ -1,14 +1,15 @@
 import "../testing/native-mocks";
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
-import { screen, userEvent, waitFor } from "@testing-library/react-native";
+import { screen, userEvent, waitFor, within } from "@testing-library/react-native";
 // The share sheet, clipboard and alerts are the native boundary.
 // eslint-disable-next-line no-restricted-imports
 import { Alert, Share } from "react-native";
 import InviteScreen from "./invite-screen";
 import { buildEvent, buildParticipant } from "../testing/fixtures";
-import { createConnectionError } from "@/lib/api/errors";
+import { createApiError, createConnectionError } from "@/lib/api/errors";
 
 // The pencil note's arrow renders already drawn, so no animation runs outside act().
 jest.mock("@/hooks/use-reduce-motion", () => ({ useReduceMotion: () => true }));
@@ -30,14 +31,16 @@ jest.mock("@/context/auth-context", () => ({
   useAuth: () => ({ user: { id: "user-1", details: { name: "Ada Lovelace" } } }),
 }));
 jest.mock("expo-router", () => ({
+  router: { dismissTo: jest.fn() },
   useRouter: () => ({ back: mockBack, replace: mockReplace, canGoBack: () => true }),
   useLocalSearchParams: () => mockParams,
+  useIsFocused: () => true,
 }));
 
 const nadia = buildEvent({
   title: "Nadia turns 30",
   date: "2026-11-07",
-  galleryClosesAt: new Date(2026, 10, 14, 19, 0).toISOString(),
+  galleryClosesAt: "2026-11-14T19:00:00.000Z",
   usage: { members: 18, storageBytes: "0" },
 });
 
@@ -67,12 +70,12 @@ test("05.1 shows the participant envelope with its code", async () => {
   await renderScreen();
 
   expect(await screen.findByLabelText("Participant invite for Nadia turns 30")).toBeOnTheScreen();
-  expect(screen.getByRole("header", { name: "Invite · Nadia turns 30" })).toBeOnTheScreen();
+  expect(screen.getByRole("header", { name: "Invite" })).toBeOnTheScreen();
   expect(screen.getByRole("radio", { name: "Participant", checked: true })).toBeOnTheScreen();
   expect(screen.getByText("Ada Lovelace")).toBeOnTheScreen();
   expect(screen.getByText("Sat, 7 Nov")).toBeOnTheScreen();
   expect(screen.getByText("Sat, 14 Nov")).toBeOnTheScreen();
-  expect(screen.getByLabelText("QR code: https://events.everglow.app/invite/weekend")).toBeOnTheScreen();
+  expect(screen.getByLabelText("QR code: https://everglow.social/join/weekend")).toBeOnTheScreen();
 });
 
 test("05.2 switches to the viewer envelope", async () => {
@@ -84,24 +87,39 @@ test("05.2 switches to the viewer envelope", async () => {
 
   expect(screen.getByLabelText("Viewer invite for Nadia turns 30")).toBeOnTheScreen();
   expect(screen.getByRole("radio", { name: "Viewer", checked: true })).toBeOnTheScreen();
-  expect(screen.getByLabelText("QR code: https://events.everglow.app/invite/weekend-viewer")).toBeOnTheScreen();
+  expect(screen.getByLabelText("QR code: https://everglow.social/join/weekend-viewer")).toBeOnTheScreen();
 });
 
-test("Close is on the top bar's left, and Reset sits quietly right under Share", async () => {
+test("Share stays under the page, and Reset scrolls with it, under the code", async () => {
   await renderScreen();
-  await screen.findByRole("button", { name: "Reset an invite" });
+
+  const invite = within(await screen.findByTestId("invite-scroll"));
+  expect(invite.getByRole("button", { name: "Reset an invite" })).toBeOnTheScreen();
+  expect(invite.queryByRole("button", { name: "Share link" })).not.toBeOnTheScreen();
 
   const labels = screen.getAllByRole("button").map((button) => button.props.accessibilityLabel);
-  expect(labels[0]).toBe("Close the invite");
-  const share = labels.indexOf("Share link");
-  expect(share).toBeGreaterThan(0);
-  expect(labels[share + 1]).toBe("Reset an invite");
+  expect(labels).toEqual(["Close the invite", "Reset an invite", "Share link"]);
+});
+
+test("a full event's invite says no one new can join, and can still be shared", async () => {
+  const full = "The event is full, with 30 people. No one new can join until someone leaves or is removed.";
+  const limits = { members: 30, storageBytes: "3221225472" };
+  await renderScreen({ ...nadia, limits, usage: { members: 30, storageBytes: "0" } });
+
+  expect(await screen.findByText(full)).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Share link" })).toBeEnabled();
+  expect(screen.getByLabelText(/QR code/)).toBeOnTheScreen();
+
+  await screen.unmount();
+  await renderScreen({ ...nadia, limits, usage: { members: 29, storageBytes: "0" } });
+  expect(await screen.findByRole("button", { name: "Share link" })).toBeOnTheScreen();
+  expect(screen.queryByText(/The event is full/)).toBeNull();
 });
 
 test("shows a blank envelope while the roll loads", async () => {
   mockFindOne.mockReturnValue(new Promise(() => {}));
   mockGetParticipants.mockReturnValue(new Promise(() => {}));
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   await renderWithI18n(
     <QueryClientProvider client={client}>
       <InviteScreen />
@@ -114,7 +132,7 @@ test("shows a blank envelope while the roll loads", async () => {
 test("says when the invite couldn't load, and tries again", async () => {
   mockFindOne.mockRejectedValueOnce(new Error("Offline"));
   mockGetParticipants.mockResolvedValue({ data: { data: [buildParticipant()] } });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   await renderWithI18n(
     <QueryClientProvider client={client}>
       <InviteScreen />
@@ -131,7 +149,7 @@ test("says when the invite couldn't load, and tries again", async () => {
 test("offline, the invite says you're offline, and Back closes it", async () => {
   mockFindOne.mockRejectedValueOnce(createConnectionError(new Error("Network request failed")));
   mockGetParticipants.mockResolvedValue({ data: { data: [buildParticipant()] } });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   await renderWithI18n(
     <QueryClientProvider client={client}>
       <InviteScreen />
@@ -144,12 +162,17 @@ test("offline, the invite says you're offline, and Back closes it", async () => 
 });
 
 test("a non-organizer is sent back to the roll", async () => {
-  await renderScreen(buildEvent({ invites: [] }), [buildParticipant({ accessLevel: "VIEWER" })]);
+  await renderScreen(buildEvent({ invites: [], accessLevel: "VIEWER" }));
 
   await screen.findByTestId("invite-loading");
-  await screen.findByRole("header", { name: "Invite · Weekend meetup" });
-  expect(mockReplace).toHaveBeenCalledWith("/events/event-1");
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events/event-1"));
   expect(screen.queryByRole("radio")).not.toBeOnTheScreen();
+});
+
+test("shows the invite on the event alone, without loading its people", async () => {
+  await renderScreen();
+  expect(await screen.findByLabelText("Participant invite for Nadia turns 30")).toBeOnTheScreen();
+  expect(mockGetParticipants).not.toHaveBeenCalled();
 });
 
 test("closing goes back", async () => {
@@ -181,12 +204,12 @@ test("05.3 shares the link of the envelope on the table", async () => {
   await user.press(screen.getByRole("button", { name: "Share link" }));
 
   expect(share).toHaveBeenCalledWith({
-    message: "Nadia turns 30 · join the event\nhttps://events.everglow.app/invite/weekend-viewer",
+    message: "Nadia turns 30 · join the event\nhttps://everglow.social/join/weekend-viewer",
   });
 });
 
 test("05.5 resets the envelope after the slip, and the new code replaces the old", async () => {
-  const fresh = "https://events.everglow.app/invite/fresh";
+  const fresh = "https://everglow.social/join/fresh";
   mockRegenerate.mockResolvedValue({
     data: {
       data: {
@@ -221,7 +244,7 @@ test("05.5 resets the envelope after the slip, and the new code replaces the old
 });
 
 test("05.5 the slip can reset the other envelope, which then shows its new code", async () => {
-  const fresh = "https://events.everglow.app/invite/fresh-viewer";
+  const fresh = "https://everglow.social/join/fresh-viewer";
   mockRegenerate.mockResolvedValue({
     data: { data: { ...nadia, invites: [nadia.invites[0], { ...nadia.invites[1], invitationUrl: fresh }] } },
   });
@@ -248,7 +271,7 @@ test("keeping the envelope leaves the link as it was", async () => {
   await user.press(screen.getByRole("button", { name: "Keep it" }));
 
   expect(mockRegenerate).not.toHaveBeenCalled();
-  expect(screen.getByLabelText("QR code: https://events.everglow.app/invite/weekend")).toBeOnTheScreen();
+  expect(screen.getByLabelText("QR code: https://everglow.social/join/weekend")).toBeOnTheScreen();
 });
 
 test("a reset that fails says so and keeps the old code", async () => {
@@ -260,7 +283,7 @@ test("a reset that fails says so and keeps the old code", async () => {
   await user.press(screen.getByRole("button", { name: "Reset it" }));
 
   await waitFor(() => expect(alert).toHaveBeenCalledWith("Couldn’t reset the invite", expect.any(String)));
-  expect(screen.getByLabelText("QR code: https://events.everglow.app/invite/weekend")).toBeOnTheScreen();
+  expect(screen.getByLabelText("QR code: https://everglow.social/join/weekend")).toBeOnTheScreen();
 });
 
 test("05.6 a closed roll says no one new can join, with nothing to share", async () => {
@@ -268,7 +291,7 @@ test("05.6 a closed roll says no one new can join, with nothing to share", async
     buildEvent({
       title: "Lake weekend",
       galleryState: "CLOSED",
-      galleryClosesAt: new Date(2026, 8, 21, 12, 0).toISOString(),
+      galleryClosesAt: new Date(Date.UTC(2026, 8, 21, 12, 0)).toISOString(),
       usage: { members: 11, storageBytes: "0" },
       invites: [],
     }),
@@ -308,4 +331,52 @@ test("a suspended roll says so plainly", async () => {
     await screen.findByText("This event was suspended for breaking our terms, so no one new can join."),
   ).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Share link" })).not.toBeOnTheScreen();
+});
+
+test("two quick taps open one share sheet", async () => {
+  share.mockReturnValue(new Promise(() => {}));
+  await renderScreen();
+  await pressTwice(await screen.findByRole("button", { name: "Share link" }));
+  expect(share).toHaveBeenCalledTimes(1);
+});
+
+test("two quick taps reset an invite once", async () => {
+  mockRegenerate.mockReturnValue(new Promise(() => {}));
+  await renderScreen();
+  await userEvent.setup().press(await screen.findByRole("button", { name: "Reset an invite" }));
+  await pressTwice(screen.getAllByRole("button", { name: /^Reset/ }).at(-1)!);
+  await waitFor(() => expect(mockRegenerate).toHaveBeenCalled());
+  expect(mockRegenerate).toHaveBeenCalledTimes(1);
+});
+
+test("an event they're not in any more says so, without a Try again that can't help", async () => {
+  mockFindOne.mockRejectedValue(createApiError("Forbidden", { status: 403 }));
+  mockGetParticipants.mockRejectedValue(createApiError("Forbidden", { status: 403 }));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  await renderWithI18n(
+    <QueryClientProvider client={client}>
+      <InviteScreen />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole("header", { name: "You can’t open this event" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Back to your events" })).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
+});
+
+test("the invite of an event ended before it opened has no end date, and speaks of no photos", async () => {
+  await renderScreen(
+    buildEvent({
+      galleryState: "CLOSED",
+      galleryOpensAt: "2026-10-10T12:00:00.000Z",
+      galleryClosesAt: "2026-09-21T12:00:00.000Z",
+      invites: [],
+    }),
+  );
+
+  expect(await screen.findByText(/The event ended on/)).toHaveTextContent(
+    "The event ended on Mon, 21 Sep, before it opened, so no one new can join.",
+  );
+  // Once, in that line: not as the end on the paper, which would come before its start.
+  expect(screen.getAllByText("Mon, 21 Sep")).toHaveLength(1);
 });

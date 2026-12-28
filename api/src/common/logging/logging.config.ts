@@ -4,6 +4,7 @@ import type { ConfigService } from "@nestjs/config";
 import type { Params } from "nestjs-pino";
 import { errorLogFieldsOf } from "./error-log-fields";
 import { redactUrl } from "./redact-url";
+import { sanitizeError } from "./sanitize-error";
 
 /**
  * Centralized nestjs-pino configuration: the single "shared logging facade"
@@ -18,10 +19,18 @@ const CORRELATION_ID_HEADER = "x-correlation-id";
 /**
  * Routes that are too chatty to log per-request. Health checks and metrics
  * scrapes run on a tight interval and add only noise to the ingress stream.
- * `/api/v2` is the load balancer's health check (AppController under the
- * global prefix; `healthcheck` in copilot/api/manifest.yml).
+ * `/api/v2` is Render's health check (AppController under the global prefix;
+ * `healthCheckPath` in render/), and `/api/v2/health/database` the uptime
+ * check's: DatabaseHealthService logs when its answer changes.
  */
-const SILENCED_ROUTES = new Set(["/api/v2", "/health", "/api/health", "/metrics", "/api/metrics"]);
+const SILENCED_ROUTES = new Set([
+  "/api/v2",
+  "/api/v2/health/database",
+  "/health",
+  "/api/health",
+  "/metrics",
+  "/api/metrics",
+]);
 
 /** The path without its query string: a query can carry a person's name (username availability). */
 const pathOf = (url: string): string => url.split("?", 1)[0];
@@ -60,9 +69,9 @@ const firstHeader = (value: string | string[] | undefined): string | undefined =
   Array.isArray(value) ? value[0] : value;
 
 export const buildLoggerConfig = (config: ConfigService): Params => {
-  const env = config.get<string>("NODE_ENV") ?? "development";
-  const isProduction = env === "production";
-  const isTest = env === "test";
+  const nodeEnv = config.get<string>("NODE_ENV") ?? "development";
+  const isProduction = nodeEnv === "production";
+  const isTest = nodeEnv === "test";
   const explicitLogLevel = config.get<string>("LOG_LEVEL");
   const level = explicitLogLevel ?? (isTest ? "silent" : isProduction ? "info" : "debug");
   const enableHttpAccessLogs = !(isTest && !explicitLogLevel);
@@ -71,8 +80,9 @@ export const buildLoggerConfig = (config: ConfigService): Params => {
     pinoHttp: {
       level,
       // Static context stamped on every line, so an operator can tell which
-      // service and environment emitted an event without guessing.
-      base: { service: "everglow-api", env },
+      // service and environment emitted an event without guessing. APP_ENV, not
+      // NODE_ENV: staging runs with NODE_ENV=production too.
+      base: { service: "everglow-api", env: config.get<string>("APP_ENV") ?? "development" },
       // Honour an upstream correlation id when present (so a request keeps the
       // same id across services); otherwise mint one. The id is reflected back
       // on the response and auto-attached to every log within the request.
@@ -93,9 +103,11 @@ export const buildLoggerConfig = (config: ConfigService): Params => {
         req: (req: { id: string; method: string; url: string }) => ({
           id: req.id,
           method: req.method,
-          url: redactUrl(pathOf(req.url)),
+          url: redactUrl(req.url),
         }),
         res: (res: { statusCode: number }) => ({ statusCode: res.statusCode }),
+        // Every `err` field, from any layer, goes through here.
+        err: sanitizeError,
       },
       // Severity is driven by outcome, not by where the log was written:
       // 5xx/throw => error, 4xx => warn (expected client errors), else info.

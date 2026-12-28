@@ -1,8 +1,8 @@
 import { Injectable } from "@nestjs/common";
-import { Cron, CronExpression } from "@nestjs/schedule";
+import { Cron } from "@nestjs/schedule";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
-import { runScheduledJob } from "src/common/scheduling/run-scheduled-job";
+import { jobKey, runScheduledJob } from "src/common/scheduling/run-scheduled-job";
 import { JobLockService } from "src/prisma/job-lock.service";
 import { GalleryClosingReminderService } from "./gallery-closing-reminder.service";
 
@@ -19,7 +19,8 @@ export class GalleryClosingReminderScheduler {
     this.logger.setContext(this.constructor.name);
   }
 
-  @Cron(CronExpression.EVERY_HOUR)
+  // Every time zone is a multiple of 15 minutes from UTC, so one pass falls on 09:00 in each of them.
+  @Cron("*/15 * * * *", { name: jobKey(ALERT_EVENTS.GALLERY_CLOSING_REMINDER_RUN_COMPLETED) })
   async handleReminders(): Promise<void> {
     await runScheduledJob(this.logger, {
       name: "Gallery closing reminder",

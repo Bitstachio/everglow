@@ -72,7 +72,7 @@ When an action started from the sheet is in progress (deleting, leaving, saving)
 ### Size and scrolling
 
 - A sheet is as tall as its content, up to about 90% of the screen height, so the screen behind stays visible at the top.
-- When the content is taller than that, the body scrolls. The header and the actions stay visible.
+- When the content is taller than that, the body scrolls. The header and the buttons stay visible. The rows of a menu are its content, so they scroll.
 - Actions sit at the bottom of the sheet, after the content.
 - The sheet respects the bottom safe area.
 - When the keyboard opens, the sheet rises above it and its primary action stays visible.
@@ -84,7 +84,7 @@ When an action started from the sheet is in progress (deleting, leaving, saving)
 
 ### Motion
 
-The sheet slides up from the bottom edge while the background dims, and reverses on close. When the device asks for reduced motion, it fades instead.
+The sheet slides up from the bottom edge while the background dims, and reverses on close. It travels its own height, so it starts to show at once. The background clears as the sheet is dragged down, and a flick closes it at the finger's speed. When the device asks for reduced motion, it fades instead.
 
 ### Accessibility
 
@@ -113,7 +113,7 @@ Add a **context header** only when the screen behind the sheet does not make it 
 
 - Each row is one action: a label and an icon. The same action uses the same icon everywhere in the app.
 - A label starts with a verb and names the object when that removes doubt ("Delete Sam's photo", not "Delete").
-- A label fits on one line.
+- A label fits on one line. A long name or large text takes a second one; it is never cut off.
 - Order rows from most used to least used. Destructive actions come last.
 - Destructive actions use the danger color.
 - An action the person cannot take is left out, not shown and disabled. A dimmed row only ever means disabled; available actions are never dimmed.
@@ -199,7 +199,7 @@ When both are shown they sit side by side, Reset on the left and the primary act
 A task sheet may open one step for a choice that needs its own list, such as picking people from a long list. Steps go one level deep at most.
 
 - The step replaces the content of the same sheet. The title changes to name the step and a back button appears.
-- Choices made in a step join the draft as they are made. The step has nothing of its own to apply.
+- Choices made in a step join the draft as they are made. The step has nothing of its own to apply. Picking a day is the exception: the calendar's Set button puts the day in the draft, and Back keeps the day from before.
 - Back returns to the first view and keeps the choices. A "Done" button in a step, if shown, does the same as back.
 - The Android system back button goes back one step. From the first view it dismisses the sheet.
 - Every form of dismissal throws away the whole draft, including choices made in the step. The back button does not.
@@ -241,26 +241,30 @@ One shell draws every sheet. The kind decides the header, and nothing else.
 
 `BottomSheet` in `mobile/components/ui/bottom-sheet/bottom-sheet.tsx`. Pass `kind`.
 
-| `kind`      | Required besides `visible`, `onClose`, and `children` | Header the shell draws                                                          |
-| ----------- | ----------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `"task"`    | `title`                                               | Title, and a back button when this sheet has a nested step                      |
-| `"confirm"` | `accessibilityLabel`                                  | None. The question, the consequence, and the buttons are `children`             |
-| `"action"`  | `accessibilityLabel`                                  | None. Rows, and a context header when the target is not obvious, are `children` |
+| `kind`      | Required besides `visible`, `onClose`, and `children` | Header the shell draws                                                               |
+| ----------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `"task"`    | `title`                                               | Title, and a back button when this sheet has a nested step                           |
+| `"confirm"` | `accessibilityLabel`                                  | None. The question and the consequence are `children`; `DialogCard` adds the buttons |
+| `"action"`  | `accessibilityLabel`                                  | None. Rows, and a context header when the target is not obvious, are `children`      |
 
 `accessibilityLabel` is the sheet's name for assistive tech. On a task sheet the visible title is that name. On a confirm or action sheet it is not shown.
 
 Shared on every kind:
 
-- Grabber at the top. Tap or drag it down to dismiss. The dimmed area and Android back dismiss too. Dragging a short way springs the sheet back.
+- Grabber at the top. Tap it, or drag the sheet down, to dismiss. The dimmed area and Android back dismiss too. A short drag brings the sheet back up.
+- The sheet drags from anywhere on it, except where the content scrolls: a body taller than the sheet may be, or a nested step (`onBack`), which has its own list. There only the top of the sheet drags.
+- The shell caps the height and scrolls what is under the header. Pass the actions as `footer` when the content can get that tall, on a small phone or with large text: they stay in view, and the content fades out above them while there is more below. A dialog puts them there itself: `DialogCard` asks for `actions`, and other content wraps its buttons in `SheetFooter`. The Save of a typed text goes there as well: `SettingsTextEdit` does it. Buttons left in `children` scroll with the rest; only Paste an invite, a single line with its button, does that. Why the last try failed goes in the footer too, above the buttons, so that it is never out of view. What is wrong with a typed text goes right under its field instead, in room kept for it. The shell also lifts the sheet above the keyboard, so content with an input needs no `KeyboardAvoidingView`.
+- A sheet stands on the bottom of the screen, so when its height changes everything in it moves. Content that is tapped again and again, such as a calendar whose notes follow the day, calls `keepHeight` from `useSheetRoom()`: the sheet then keeps its height until it closes, and what no longer fits scrolls above the footer.
 - `onClosed` runs after the sheet has fully gone. Use it before opening a system picker or another screen.
 - `dismissible={false}` while an action from the sheet is running. Scrim, grabber, swipe, and system back then do nothing. Disable the buttons in the body yourself.
+- `waitsToSettle` on a confirm sheet for something that can't be undone, such as deleting an account or an event. Taps in the sheet count only once it stands still: it slides up under the finger that opened it, so a double tap could answer the question by accident. Leave it out everywhere else, so sheets don't feel slow.
 - On a task sheet, `onBack` is system back and the caret. The scrim, grabber, and swipe still call `onClose`.
 - Spacing and the grabber follow [UI scale](./ui-scale.md#sheets-and-modal-panels). With reduced motion the sheet fades instead of sliding.
 - Do not mount a second `BottomSheet` over an open one. Swap `children` (a menu becoming a confirm, a task opening its one nested step).
 
 ```tsx
-<BottomSheet visible={open} onClose={close} kind="task" title="Filter">
-  {/* controls, then Apply and an optional Reset */}
+<BottomSheet visible={open} onClose={close} kind="task" title="Filter" footer={<Button title="Apply" onPress={apply} />}>
+  {/* controls */}
 </BottomSheet>
 
 <BottomSheet visible={open} onClose={cancel} kind="confirm" accessibilityLabel="Delete 3 photos?">

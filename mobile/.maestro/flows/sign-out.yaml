@@ -1,0 +1,8 @@
+appId: ${APP_ID}
+name: Sign out
+tags:
+  - smoke
+  - sign-out
+---
+# Runs last: the other flows need the session this one ends.
+- runFlow: ../helpers/sign-out.yaml

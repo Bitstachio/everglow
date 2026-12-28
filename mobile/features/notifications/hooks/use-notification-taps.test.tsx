@@ -1,4 +1,6 @@
+import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react-native";
+import type { ReactNode } from "react";
 import { forgetTaps } from "../lib/notification-taps";
 import { useNotificationTaps } from "./use-notification-taps";
 
@@ -9,6 +11,7 @@ type Response = {
 
 const DEFAULT_ACTION = "expo.modules.notifications.actions.DEFAULT";
 const ROLL = "/events/11111111-1111-4111-8111-111111111111";
+const OTHER_ROLL = "/events/22222222-2222-4222-8222-222222222222";
 
 let mockResponse: Response | null = null;
 const mockSubscribers = new Set<() => void>();
@@ -48,13 +51,20 @@ const tap = (identifier: string, data: Record<string, unknown>, actionIdentifier
 });
 
 beforeEach(() => {
+  queryClient = new QueryClient();
   forgetTaps();
   mockPush.mockReset();
   mockPathname = "/events";
   mockAuth = { isAuthenticated: true, isOnboarded: true, isSuspended: false };
 });
 
-const renderTaps = () => renderHook(() => useNotificationTaps());
+let queryClient: QueryClient;
+const renderTaps = () =>
+  renderHook(() => useNotificationTaps(), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    ),
+  });
 
 test("a tap that woke the app opens its roll once Home is up, and is cleared", async () => {
   mockSetResponse(tap("system-1", { url: ROLL, notificationId: "n1" }));
@@ -71,6 +81,43 @@ test("a tap while the app is running opens its roll", async () => {
   await act(async () => mockSetResponse(tap("system-1", { url: `${ROLL}/uploads`, notificationId: "n1" })));
 
   expect(mockPush).toHaveBeenCalledWith(`${ROLL}/uploads`);
+});
+
+test("a tap about the screen already open loads what's new into it", async () => {
+  const photos = jest.fn().mockResolvedValue([]);
+  const stop = new QueryObserver(queryClient, {
+    queryKey: ["photos"],
+    queryFn: photos,
+    staleTime: Infinity,
+  }).subscribe(() => undefined);
+  mockPathname = ROLL;
+  await renderTaps();
+  expect(photos).toHaveBeenCalledTimes(1);
+
+  await act(async () => mockSetResponse(tap("system-1", { url: ROLL, notificationId: "n1" })));
+
+  expect(photos).toHaveBeenCalledTimes(2);
+  expect(mockPush).not.toHaveBeenCalled();
+  stop();
+});
+
+test("a tap about another event opens it on top of the one that is open", async () => {
+  mockPathname = ROLL;
+  await renderTaps();
+
+  await act(async () => mockSetResponse(tap("system-1", { url: OTHER_ROLL, notificationId: "n1" })));
+
+  expect(mockPush).toHaveBeenCalledWith(OTHER_ROLL);
+});
+
+test("two taps about the event that is open don't open it again", async () => {
+  mockPathname = ROLL;
+  await renderTaps();
+
+  await act(async () => mockSetResponse(tap("system-1", { url: ROLL, notificationId: "n1" })));
+  await act(async () => mockSetResponse(tap("system-2", { url: ROLL, notificationId: "n2" })));
+
+  expect(mockPush).not.toHaveBeenCalled();
 });
 
 test("the same notification opens once, whichever way it reached the app", async () => {

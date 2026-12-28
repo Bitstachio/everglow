@@ -2,23 +2,31 @@
 
 The chapter 08 tray is shared by the event page and the tray screen. Leaving
 an event screen does not cancel its uploads. Photos keep their original
-bytes, format and aspect ratio. The server protocol is
+quality, format and aspect ratio, and leave without their location. The server protocol is
 [Uploads](../../docs/uploads.md).
 
 ## Responsibilities
 
-- `features/events/hooks/use-event-detail-screen.ts`: picker, exact file sizes,
+- `features/events/hooks/use-add-photos.ts`: picker, exact file sizes,
   storage preflight (room left minus photos still in the tray) and
   smallest-files-that-fit prompt.
 - `features/events/api/upload-event-photos.ts`: batches of 20, four concurrent
-  file PUTs, mint conflicts/rate limits, confirmation and reconciliation.
+  file PUTs, mint conflicts/rate limits, confirmation and reconciliation. A
+  photo is confirmed as soon as it has landed, so the others see it and "7 of
+  20" moves without waiting for its batch. One confirm runs at a time, and what
+  lands meanwhile goes together in the next, so there are never more confirms
+  than photos.
 - `features/events/lib/upload-queue.ts`: one queue per event, subscriptions,
   bounded connection retries, cancellation and account ownership.
 - `features/events/lib/upload-queue-view.ts`: pure progress, numbering and
   presentation selectors, independent of network and persistence.
+- `features/events/lib/photo-location.ts`: finds the location in a photo's file
+  and the bytes to write over it.
 - `features/events/lib/upload-queue-storage.ts`: private retained files and
   validated versioned snapshots; keep the preceding snapshot if a write is
-  interrupted. Byte progress does not rewrite snapshots.
+  interrupted. Byte progress does not rewrite snapshots. A saved photo is
+  found by its name in the account's folder, not by its saved path, which iOS
+  can change with an app update.
 - `features/events/providers/upload-queue-provider.tsx`: authenticated-account
   restoration independent of any event screen. Auth clears the queue through
   the shared account-cleared registry, without importing feature code, and
@@ -31,10 +39,28 @@ A picked file is copied from the picker cache into
 reservation IDs before starting PUTs; it never persists signed URLs or
 credentials. Disk-copy failure prevents enqueueing and shows an error.
 
+The copy is as picked but for where it was taken: every member can save the
+original, and it could show them someone's home. `photo-location.ts` cuts the
+GPS list from the Exif and blanks GPS values in XMP, for JPEG, HEIC, PNG,
+WebP and raw (DNG) files. Nothing is encoded again and the file keeps its length, so the size
+measured at the pick still holds; the date, camera and rotation stay. It reads
+a few kilobytes per photo. A file too damaged to read goes up as it is. The
+photo in the person's library keeps its location.
+
 `UploadTask` uses a file and explicitly selects the iOS `background` session.
 The OS can continue native transfers while the app is backgrounded. Native
 transfer scheduling remains under OS control; later JavaScript phases such
 as another batch and confirmation can wait for the app to resume.
+
+Each picked file gets a random `requestKey`, saved with it in the queue and
+sent with every request for its upload link. When the answer to such a request
+is lost, the file fails as a connection error and goes again by itself; the key
+gets it the reservation the API already made
+([uploads.md](../../docs/uploads.md#asking-for-upload-urls-again)), so its space
+is not taken twice, even after a restart or beside photos picked since. If the
+API says a key names a photo that is already on the roll, the batch is asked for
+once more without keys, and confirm reports the copy. Files queued by an app
+version from before keys have none and go as they always did.
 
 After process termination, restore jobs that had started (sending, or waiting
 with a reservation) as **Interrupted** with failure marks and Retry on the
@@ -112,8 +138,23 @@ These are platform references, not claims about another app's internals.
 - The room check uses the roll as last loaded, minus what the tray already
   holds; the API stays the authority when the files are minted.
 
+## Screen
+
+The screen stays on while photos upload, are picked and copied into the app,
+save to the phone or are prepared for sharing (`lib/keep-screen-on.ts`): a
+locked phone pauses the app, and only the PUTs already started go on. It can
+turn off again when the work ends, fails or is stopped, while photos wait for
+Retry, and in all of this work while the phone is offline: iOS keeps a started
+PUT waiting for the connection instead of failing it. Once back online, the
+work holds the screen again. iOS downloads iCloud photos before the picker
+answers, so there it also stays on while the picker is open.
+
 ## Failures and cancellation
 
+- An open event's card, on Home and on New event's limit page, says "20 photos
+  not uploaded" while photos need attention or wait for a connection. It says
+  nothing while they upload, and nothing on a closed event, whose page has no
+  uploads to open.
 - Each tray row shows a small square film thumbnail with Developed, Developing
   or why it didn't take on the right (`docs/voice.md`). The tray is a
   `FlatList`, so only rows on screen mount; a local file is decoded at the
@@ -124,7 +165,8 @@ These are platform references, not claims about another app's internals.
   never the remote original. Hidden galleries expose no tray thumbnails.
 - Active uploads show a filling bar from native byte progress instead of an MB
   counter. Only a new whole percent updates the tray, and byte progress never
-  rewrites the snapshot. A full bar reads Finishing until server confirmation
+  rewrites the snapshot. Progress re-renders only the file it belongs to:
+  `useUploadQueue` reports state changes, `useUploadProgress` follows one file's bytes. A full bar reads Finishing until server confirmation
   changes the row to Developed. The roll's entire tray banner opens the tray, including its status
   text, icon, label and padding; it is one accessible button.
 - While the tray is focused, completed rows keep their position and show success
@@ -137,11 +179,12 @@ These are platform references, not claims about another app's internals.
   failures offer Retry inside the tray. Closed/full/rejected files keep their
   reason and removal controls instead of offering a retry that cannot succeed.
 - Each recoverable failure has its own Retry action alongside the tray's bulk
-  Retry. Every failed row can be removed without deleting a server photo.
+  Retry, the page's main button. Every failed row can be removed without deleting a server photo.
   A picked photo whose size cannot be read stays as an unavailable-file row,
   including after restart; it never mints a slot or blocks other picked files.
 - Connection failures stay on the sheet with Retry. While online, retry after
-  1, 3 and 10 seconds, then leave the failure visible. Reconnection retries
+  1, 3 and 10 seconds, then leave the failure visible. A photo that lands
+  starts that count over for the next one that drops. Reconnection retries
   connection failures. Refused files and interrupted jobs require manual Retry.
 - An upload link lasts an hour from its mint, and a batch's later files can
   reach their turn after it ran out (a slow network, or the app in the
@@ -161,7 +204,8 @@ These are platform references, not claims about another app's internals.
   described in the shared protocol; a lost mint response has the same limit.
 - Sign-out and account deletion abort upload and API work, remove private local
   queue storage and reject callbacks from the previous run. The next account
-  cannot inherit it.
+  cannot inherit it. The sign-out slip, Delete account and the suspended screen
+  say how many photos that drops (`useUnsentPhotoCount`).
 - An expired session aborts the same work in memory but keeps the account's
   queue and files on disk, scoped to it. When the same account signs back in,
   its unfinished photos return as interrupted with Retry.

@@ -5,6 +5,7 @@ import {
   resolveApiErrorMessage,
   type ApiErrorCode,
 } from "./api-error-codes";
+import type { ApiErrorDefinition } from "./api-error.types";
 import { ApiException } from "./api.exception";
 
 describe("API_ERROR_CODES", () => {
@@ -18,6 +19,24 @@ describe("API_ERROR_CODES", () => {
     expect(Object.keys(API_ERROR_REGISTRY)).toHaveLength(
       API_ERROR_DOMAINS.reduce((n, domain) => n + Object.keys(domain).length, 0),
     );
+  });
+
+  // A message may name a person, for whoever reads the answer. The log may not.
+  it("has a logMessage for every message that takes a name", () => {
+    const takesName = Object.entries(API_ERROR_REGISTRY).filter(([, { message }]) => {
+      if (typeof message !== "function") return false;
+      const params = new Proxy({}, { get: (_target, key) => (/name$/i.test(String(key)) ? "Jane Doe" : new Date(0)) });
+      return (message as (params: object) => string)(params).includes("Jane Doe");
+    });
+
+    expect(takesName.map(([code]) => code).sort()).toEqual([
+      "ORGANIZER_BLOCKED_BY_CALLER",
+      "USERNAME_RESERVED",
+      "USERNAME_TAKEN",
+    ]);
+    for (const [, definition] of takesName) {
+      expect((definition as ApiErrorDefinition).logMessage).toEqual(expect.any(String));
+    }
   });
 
   describe("params", () => {

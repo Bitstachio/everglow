@@ -1,24 +1,15 @@
 import { I18nProvider } from "@/providers/i18n-provider";
 import { act, renderHook } from "@testing-library/react-native";
 import { Alert, Share } from "react-native";
-import { buildEvent, buildParticipant } from "../testing/fixtures";
+import { buildEvent } from "../testing/fixtures";
 import { useInviteScreen } from "./use-invite-screen";
 
-type QueryState = { data?: unknown; isLoading?: boolean; isError?: boolean; isSuccess?: boolean };
+type QueryState = { data?: unknown; isLoading?: boolean; isError?: boolean };
 
 const mockEventRefetch = jest.fn();
-const mockParticipantsRefetch = jest.fn();
 let mockEvent: QueryState = {};
-let mockParticipants: QueryState = {};
 jest.mock("../api/queries", () => ({
   useEventQuery: () => ({ isLoading: false, isError: false, ...mockEvent, refetch: mockEventRefetch }),
-  useEventParticipantsQuery: () => ({
-    isLoading: false,
-    isError: false,
-    isSuccess: Boolean(mockParticipants.data),
-    ...mockParticipants,
-    refetch: mockParticipantsRefetch,
-  }),
 }));
 const mockRegenerate = jest.fn();
 let mockRegenerating = false;
@@ -51,17 +42,17 @@ beforeEach(() => {
     data: buildEvent({
       title: "Nadia turns 30",
       date: "2026-11-07",
-      galleryClosesAt: new Date(2026, 10, 14, 19, 0).toISOString(),
+      // The last minute of 14 November in Vancouver: already the 15th in Toronto and Halifax.
+      timezone: "America/Vancouver",
+      galleryClosesAt: "2026-11-15T06:59:59.999Z",
       usage: { members: 18, storageBytes: "0" },
     }),
   };
-  mockParticipants = { data: [buildParticipant()] };
 });
 
 test("fills the participant envelope in first", async () => {
   const { result } = await render();
 
-  expect(result.current.edge).toBe("Invite · Nadia turns 30");
   expect(result.current.invite).toEqual({
     title: "Nadia turns 30",
     from: "Ada Lovelace",
@@ -70,7 +61,7 @@ test("fills the participant envelope in first", async () => {
     admits: "participant",
     accessibilityLabel: "Participant invite for Nadia turns 30",
   });
-  expect(result.current.invitationUrl).toBe("https://events.everglow.app/invite/weekend");
+  expect(result.current.invitationUrl).toBe("https://everglow.social/join/weekend");
 });
 
 test("switches to the viewer envelope and its own link", async () => {
@@ -82,17 +73,17 @@ test("switches to the viewer envelope and its own link", async () => {
     admits: "viewer",
     accessibilityLabel: "Viewer invite for Nadia turns 30",
   });
-  expect(result.current.invitationUrl).toBe("https://events.everglow.app/invite/weekend-viewer");
+  expect(result.current.invitationUrl).toBe("https://everglow.social/join/weekend-viewer");
 });
 
 test("a roll that never closes has no pick-up date", async () => {
   mockEvent = { data: buildEvent({ galleryClosesAt: null }) };
   const { result } = await render();
-  expect(result.current.invite?.pickUpBy).toBe("It stays open");
+  expect(result.current.invite?.pickUpBy).toBe("No end date");
 });
 
 test("sends anyone but an organizer back to the roll", async () => {
-  mockParticipants = { data: [buildParticipant({ accessLevel: "PARTICIPANT" })] };
+  mockEvent = { data: buildEvent({ accessLevel: "PARTICIPANT" }) };
   const { result } = await render();
 
   expect(result.current.invite).toBeNull();
@@ -101,21 +92,19 @@ test("sends anyone but an organizer back to the roll", async () => {
 
 test("waits for the roll before filling anything in", async () => {
   mockEvent = { isLoading: true };
-  mockParticipants = { isLoading: true };
   const { result } = await render();
 
-  expect(result.current).toMatchObject({ isLoading: true, invite: null, edge: null, invitationUrl: null });
+  expect(result.current).toMatchObject({ isLoading: true, invite: null, invitationUrl: null });
   expect(mockReplace).not.toHaveBeenCalled();
 });
 
-test("tries both requests again after a failure", async () => {
+test("asks for the event again after a failure", async () => {
   mockEvent = { isError: true };
   const { result } = await render();
-  expect(result.current.loadFailure).toEqual({ offline: false, message: "Something went wrong. Try again." });
+  expect(result.current.loadFailure).toMatchObject({ offline: false, message: "Something went wrong. Try again." });
 
   result.current.onRetry();
   expect(mockEventRefetch).toHaveBeenCalledTimes(1);
-  expect(mockParticipantsRefetch).toHaveBeenCalledTimes(1);
 });
 
 test("closing goes back, or to the roll when there is nothing to go back to", async () => {
@@ -133,7 +122,7 @@ test("05.3 shares the envelope's link through the share sheet", async () => {
   await act(() => result.current.onShare());
 
   expect(share).toHaveBeenCalledWith({
-    message: "Nadia turns 30 · join the event\nhttps://events.everglow.app/invite/weekend",
+    message: "Nadia turns 30 · join the event\nhttps://everglow.social/join/weekend",
   });
 });
 
@@ -211,7 +200,8 @@ test("05.6 a closed roll's envelope is shut, with the day its photos went", asyn
   mockEvent = {
     data: buildEvent({
       galleryState: "CLOSED",
-      galleryClosesAt: new Date(2026, 8, 21, 12, 0).toISOString(),
+      // Noon on the event's clock (UTC in the fixture), whatever the machine's.
+      galleryClosesAt: "2026-09-21T12:00:00.000Z",
       invites: [],
     }),
   };
@@ -222,6 +212,7 @@ test("05.6 a closed roll's envelope is shut, with the day its photos went", asyn
     state: "closed",
     stamp: "Closed",
     stampLine: "No new guests",
+    body: "closed.body",
     date: "Mon, 21 Sep",
   });
   expect(result.current.invite).toMatchObject({ admits: "participant", pickUpBy: "Mon, 21 Sep" });
@@ -237,6 +228,7 @@ test("05.7 a roll under review is on hold, and its links are kept back", async (
     state: "onHold",
     stamp: "On hold",
     stampLine: "Under review",
+    body: "onHold.body",
     date: undefined,
   });
   expect(result.current.invite?.admits).toBe("participant");

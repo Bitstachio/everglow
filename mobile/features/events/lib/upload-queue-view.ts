@@ -12,11 +12,21 @@ export type UploadSummary = {
   inFlight: number;
   /** Failed for a reason retrying can fix. */
   retryable: number;
-  /** Of those, failed because the connection dropped. */
-  offline: number;
+  /** Of those, failed without an answer: no network, or Everglow or the login out of reach. */
+  lostConnection: number;
   noRoom: number;
   closed: number;
   rejected: number;
+};
+
+/** Photos that didn't go and won't on their own. */
+export const uploadsNeedAttention = (queue: UploadSummary) =>
+  queue.retryable + queue.noRoom + queue.closed + queue.rejected > 0;
+
+/** Photos not in the event that nothing is sending: they didn't take, or wait for a connection. */
+export const notUploadedCount = (queue: UploadQueue, online: boolean) => {
+  const { inFlight, retryable, noRoom, closed, rejected } = summarizeQueue(queue);
+  return retryable + noRoom + closed + rejected + (online ? 0 : inFlight);
 };
 
 export const summarizeQueue = (queue: UploadQueue): UploadSummary => {
@@ -26,7 +36,7 @@ export const summarizeQueue = (queue: UploadQueue): UploadSummary => {
     inEvent: 0,
     inFlight: 0,
     retryable: 0,
-    offline: 0,
+    lostConnection: 0,
     noRoom: 0,
     closed: 0,
     rejected: 0,
@@ -49,7 +59,7 @@ export const summarizeQueue = (queue: UploadQueue): UploadSummary => {
     else if (status.reason === "closed") summary.closed += 1;
     else {
       summary.retryable += 1;
-      if (status.reason === "connection") summary.offline += 1;
+      if (status.reason === "connection") summary.lostConnection += 1;
     }
   }
   return summary;
@@ -101,7 +111,7 @@ export const uploadingPhotos = (
       ({ status }) =>
         status.kind !== "rejected" &&
         status.kind !== "inEvent" &&
-        !(status.kind === "uploaded" && onRoll.has(status.photoId)),
+        !(status.kind === "uploaded" && (status.listed || onRoll.has(status.photoId))),
     )
     .sort(sheetOrder);
   return pending.map((item, index) => ({

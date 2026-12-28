@@ -1,6 +1,8 @@
+import { askAgainForBlankImages } from "@/components/ui/retrying-photo";
 import { useAuth } from "@/context/auth-context";
-import { getErrorMessage, isConnectionError } from "@/lib/api/errors";
+import { getErrorMessage, isOfflineError } from "@/lib/api/errors";
 import { formatSavedAt } from "@/lib/format-date";
+import { usePullRefresh } from "@/hooks/use-pull-refresh";
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -11,7 +13,7 @@ import { filterHomeEvents, sortHomeEventGroups } from "../lib/home-events-filter
 import { LEAVE_MOTION, LEAVE_SETTLE_MS, takeLeftEvent, type LeftEvent } from "../lib/left-event";
 import { useIsOnline } from "@/hooks/use-is-online";
 import { useLoadFailure } from "@/hooks/use-load-failure";
-import { groupEvents, hasClosed, isLastDay } from "../lib/events";
+import { groupEvents, hasClosed } from "../lib/events";
 import type { Event } from "../types";
 import { useHomeEventsFilters } from "./use-home-events-filters";
 
@@ -27,7 +29,6 @@ export const useEventsScreen = () => {
     data: events = [],
     isLoading,
     isFetching,
-    isRefetching,
     isError,
     error,
     errorUpdatedAt,
@@ -36,16 +37,16 @@ export const useEventsScreen = () => {
   } = eventsQuery;
 
   // No network, or a connection error, keeps the last-loaded events on screen,
-  // from memory or from the phone after an offline launch. Offline the query
+  // from memory or from the phone at launch. Offline the query
   // pauses rather than fails, so the network state counts on its own.
   const isOnline = useIsOnline();
-  const isOffline = !isOnline || (isError && isConnectionError(error));
+  const isOffline = !isOnline || (isError && isOfflineError(error));
   // With no list to show, a failed or offline load is Home's error state,
   // never "No events yet". Behind a saved list, offline keeps the list with
   // its banner, and any other failure is unexpected, so it is an alert.
   const hasSavedList = events.length > 0;
   const loadFailure = useLoadFailure(eventsQuery, hasSavedList);
-  const failed = isError && !isConnectionError(error);
+  const failed = isError && !isOfflineError(error);
   useEffect(() => {
     if (failed && hasSavedList) {
       Alert.alert(t("failedTitle"), getErrorMessage(error, t("common:actions.tryAgain")));
@@ -94,21 +95,29 @@ export const useEventsScreen = () => {
   const visibleCount = groups.live.length + groups.upcoming.length + groups.closed.length;
   const filtersEmpty = hasEvents && visibleCount === 0;
 
-  // A roll on its last day counts down by the minute (03.3). One that closes
-  // while Home is open is fetched again, so it moves below with the closed ones.
-  const [now, setNow] = useState(() => new Date());
-  const countingDown = groups.live.some((event) => isLastDay(event, now));
+  // A roll on its last day counts down by the minute (03.3), and its last day can
+  // start while Home is open. One that closes meanwhile is fetched again, so it
+  // moves below with the closed ones.
+  const [clock, setClock] = useState(() => new Date());
+  // Never older than the list, which can load long after Home opened.
+  const now = useMemo(() => new Date(Math.max(clock.getTime(), dataUpdatedAt)), [clock, dataUpdatedAt]);
+  const anyCloses = groups.live.some((event) => event.galleryClosesAt !== null);
   useEffect(() => {
-    if (!countingDown) return;
-    const timer = setInterval(() => setNow(new Date()), MINUTE_MS);
+    if (!anyCloses) return;
+    const timer = setInterval(() => setClock(new Date()), MINUTE_MS);
     return () => clearInterval(timer);
-  }, [countingDown]);
+  }, [anyCloses]);
   const rollClosed = groups.live.some((event) => hasClosed(event, now));
   useEffect(() => {
     if (rollClosed) void refetch({ cancelRefetch: false });
   }, [rollClosed, refetch]);
 
-  // Against the time it is read, not `now`, which only ticks while a roll is on its last day.
+  const { refreshing: isRefreshing, onRefresh } = usePullRefresh(async () => {
+    if (user?.id) await refetch({ cancelRefetch: false });
+    askAgainForBlankImages();
+  });
+
+  // Against the time it is read, not `now`, which only ticks while an open roll has a closing time.
   const savedAtLabel = dataUpdatedAt ? formatSavedAt(dataUpdatedAt) : null;
 
   return {
@@ -124,18 +133,16 @@ export const useEventsScreen = () => {
     /** The list didn't load, offline or failed, and there is none saved to show instead. */
     loadFailure,
     retryingLoad: isFetching,
-    isRefreshing: isRefetching,
+    /** Only while a pull is being answered; the list also refetches quietly on every return to Home. */
+    isRefreshing,
     isOffline,
     savedAtLabel,
     now,
     profileAvatar: { userId: user?.id ?? "", name: user?.details?.name, uri: user?.details?.avatarUrl },
-    onRefresh: () => {
-      if (!user?.id) return;
-      void refetch({ cancelRefetch: false });
-    },
-    onNewEvent: () => router.push("/events/create"),
-    onScan: () => router.push("/join"),
-    onOpenEvent: (event: Event) => router.push(`/events/${event.id}`),
-    onOpenCard: () => router.push("/account-settings"),
+    onRefresh,
+    onNewEvent: () => router.navigate("/events/create"),
+    onScan: () => router.navigate("/join"),
+    onOpenEvent: (event: Event) => router.navigate(`/events/${event.id}`),
+    onOpenCard: () => router.navigate("/account-settings"),
   };
 };

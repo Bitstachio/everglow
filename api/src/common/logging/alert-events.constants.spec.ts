@@ -66,6 +66,10 @@ describe("ALERT_EVENTS", () => {
       NOTIFICATION_RECEIPTS_RUN_FAILED: "notification.receipts.run_failed",
       NOTIFICATION_RETENTION_RUN_COMPLETED: "notification.retention.run_completed",
       NOTIFICATION_RETENTION_RUN_FAILED: "notification.retention.run_failed",
+      DAILY_TOTALS_RUN_COMPLETED: "totals.daily.run_completed",
+      DAILY_TOTALS_RUN_FAILED: "totals.daily.run_failed",
+      REQUEST_KEY_RETENTION_RUN_COMPLETED: "request_key.retention.run_completed",
+      REQUEST_KEY_RETENTION_RUN_FAILED: "request_key.retention.run_failed",
     });
   });
 

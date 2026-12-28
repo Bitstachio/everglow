@@ -23,6 +23,12 @@ export const EVENT_STATUSES = {
 
 export type EventStatus = (typeof EVENT_STATUSES)[keyof typeof EVENT_STATUSES];
 
+/** A suspended event reads as SUSPENDED, whether or not it is under review too. */
+export const eventStatusOf = (event: { suspendedAt: Date | null; underReviewAt: Date | null }): EventStatus => {
+  if (event.suspendedAt) return EVENT_STATUSES.SUSPENDED;
+  return event.underReviewAt ? EVENT_STATUSES.UNDER_REVIEW : EVENT_STATUSES.ACTIVE;
+};
+
 // event-covers/{eventId}/{uploadId}; see docs/image-uploads.md.
 export const EVENT_COVER_S3_KEY_PREFIX = "event-covers/";
 

@@ -20,9 +20,11 @@ export type PhotoPreview = {
   /**
    * The image may still be on its way (a new photo's thumbnail is written a
    * few seconds after upload), so a failed load is tried three more times
-   * before giving up. Without it, it is tried once more: one failure can be
-   * an expired link or a dropped request as easily as a missing image.
-   * Defaults to true.
+   * within 10 seconds. With a `fallback`, that then shows while the image is
+   * asked for a few more times over two minutes, and the image takes its
+   * place once it loads. Without `mayBeLate`, it is tried once more: one
+   * failure can be an expired link or a dropped request as easily as a
+   * missing image. Defaults to true.
    */
   mayBeLate?: boolean;
 };
@@ -30,13 +32,20 @@ export type PhotoPreview = {
 type RetryingPhotoProps = Omit<ComponentProps<typeof Photo>, "source" | "onError"> & PhotoPreview;
 
 // New uploads can be listed before their derivative is written. Keep retries bounded.
-const RETRY_DELAYS_MS = [2000, 5000, 10000] as const;
+const RETRY_DELAYS_MS = [1500, 3000, 5000] as const;
+
+/**
+ * Then, for a late image with a fallback to show meanwhile, a few slower
+ * tries over two minutes: a busy image worker can take longer than the quick
+ * tries, and the copy is worth having once it is there.
+ */
+const WITH_FALLBACK_DELAYS_MS = [...RETRY_DELAYS_MS, 10_000, 20_000, 30_000, 60_000] as const;
+
+/** An image that can't be late is tried once more. */
+const SETTLED_DELAYS_MS = RETRY_DELAYS_MS.slice(0, 1);
 
 /** Stored for an image that won't be asked for again this session. */
-const GAVE_UP = RETRY_DELAYS_MS.length + 1;
-
-/** Tries after the first for an image that can't be late. */
-const SETTLED_RETRIES = 1;
+const GAVE_UP = Number.POSITIVE_INFINITY;
 
 /**
  * Failed loads per image, for the session. Keyed by the image's stable cache
@@ -46,14 +55,61 @@ const SETTLED_RETRIES = 1;
  */
 const failedLoads = new Map<string, number>();
 
+/** Of those, the ones that left their place empty: neither the image nor a fallback could be had. */
+const leftBlank = new Set<string>();
+/** Images whose fallback has been on screen, so their place isn't empty even if another copy gave up on them. */
+const stoodInFor = new Set<string>();
+const askAgainListeners = new Set<() => void>();
+
+/**
+ * Asks again for the images that left their place empty, once the person pulls
+ * to refresh: a bad connection or a run of expired links looks the same as
+ * images that aren't there. Those with a fallback on screen are left alone.
+ */
+export const askAgainForBlankImages = () => {
+  leftBlank.forEach((key) => {
+    if (!stoodInFor.has(key)) failedLoads.delete(key);
+  });
+  leftBlank.clear();
+  askAgainListeners.forEach((listener) => listener());
+};
+
+/** Images shown this session. They come back from the cache at once, so they fade in only the first time. */
+const shown = new Set<string>();
+
+type AttemptProps = Omit<ComponentProps<typeof Photo>, "source" | "recyclingKey"> & {
+  uri: string;
+  cacheKey?: string;
+  imageKey: string;
+};
+
+/**
+ * One try at an image, with the link it started with. A list signs its links
+ * anew on every fetch; the image behind them is the same, and handing over the
+ * new link would load it again and make it blink. The next try takes the
+ * newest link.
+ */
+const Attempt = ({ uri, cacheKey, imageKey, transition, onDisplay, ...props }: AttemptProps) => {
+  const [source] = useState({ uri, cacheKey });
+  const [fade] = useState(shown.has(imageKey) ? undefined : transition);
+  const onShown = () => {
+    shown.add(imageKey);
+    onDisplay?.();
+  };
+  return <Photo {...props} source={source} recyclingKey={imageKey} transition={fade} onDisplay={onShown} />;
+};
+
 type RemotePhotoProps = Omit<RetryingPhotoProps, "uri" | "mayBeLate"> & {
   uri: string;
   retryKey: string;
   mayBeLate: boolean;
+  /** For a fallback: the image it stands in for. */
+  insteadOf?: string;
 };
 
 type FallbackPhotoProps = Omit<RetryingPhotoProps, "uri" | "cacheKey" | "fallback" | "mayBeLate"> & {
   fallback: PhotoVariant;
+  insteadOf?: string;
 };
 
 /**
@@ -68,6 +124,10 @@ type FallbackPhotoProps = Omit<RetryingPhotoProps, "uri" | "cacheKey" | "fallbac
  */
 const FallbackPhoto = ({ fallback, ...props }: FallbackPhotoProps) => {
   const retryKey = `${fallback.cacheKey ?? fallback.uri}:fallback`;
+  const onDisplay = () => {
+    if (props.insteadOf) stoodInFor.add(props.insteadOf);
+    props.onDisplay?.();
+  };
   return (
     <RemotePhoto
       {...props}
@@ -78,20 +138,43 @@ const FallbackPhoto = ({ fallback, ...props }: FallbackPhotoProps) => {
       mayBeLate
       priority="low"
       enforceEarlyResizing
+      onDisplay={onDisplay}
     />
   );
 };
 
-const RemotePhoto = ({ uri, cacheKey, retryKey, mayBeLate, fallback, ...props }: RemotePhotoProps) => {
+/** Out of sight and out of the layout: a late image asked for while its fallback shows. */
+const HIDDEN = { position: "absolute", width: 1, height: 1, opacity: 0 } as const;
+
+const RemotePhoto = ({ uri, cacheKey, retryKey, mayBeLate, fallback, insteadOf, ...props }: RemotePhotoProps) => {
   const [failures, setFailures] = useState(() => failedLoads.get(retryKey) ?? 0);
   const [waiting, setWaiting] = useState(false);
   const [offline, setOffline] = useState(false);
+  // A late image's out-of-sight try loaded: it is shown over the fallback,
+  // which stays until the image is on screen.
+  const [found, setFound] = useState(false);
+  const [shown, setShown] = useState(false);
+  const delays = !mayBeLate ? SETTLED_DELAYS_MS : fallback ? WITH_FALLBACK_DELAYS_MS : RETRY_DELAYS_MS;
+  // Past the quick tries, the fallback shows while the image is still asked for.
+  const late = fallback && failures > RETRY_DELAYS_MS.length && failures < GAVE_UP;
 
   useEffect(() => {
     if (!waiting) return;
-    const timer = setTimeout(() => setWaiting(false), RETRY_DELAYS_MS[failures - 1]);
+    const timer = setTimeout(() => setWaiting(false), delays[failures - 1]);
     return () => clearTimeout(timer);
-  }, [waiting, failures]);
+  }, [waiting, failures, delays]);
+
+  // Given up on, until the person asks again.
+  useEffect(() => {
+    if (failures < GAVE_UP) return;
+    const again = () => {
+      if (!failedLoads.has(retryKey)) setFailures(0);
+    };
+    askAgainListeners.add(again);
+    return () => {
+      askAgainListeners.delete(again);
+    };
+  }, [failures, retryKey]);
 
   // Asked for again once the phone has a network.
   useEffect(() => {
@@ -113,16 +196,78 @@ const RemotePhoto = ({ uri, cacheKey, retryKey, mayBeLate, fallback, ...props }:
     }
     // An image that can't be late isn't coming by waiting long for it, but
     // it gets one more try: by then a re-signed link or the network is back.
-    const retries = mayBeLate ? RETRY_DELAYS_MS.length : SETTLED_RETRIES;
-    const next = failures + 1 > retries ? GAVE_UP : failures + 1;
+    const next = failures + 1 > delays.length ? GAVE_UP : failures + 1;
     failedLoads.set(retryKey, next);
+    if (next === GAVE_UP && !fallback) {
+      leftBlank.add(retryKey);
+      if (insteadOf) {
+        leftBlank.add(insteadOf);
+        stoodInFor.delete(insteadOf);
+      }
+    }
     setFailures(next);
     setWaiting(next !== GAVE_UP);
   };
 
-  if (failures >= GAVE_UP) return fallback ? <FallbackPhoto {...props} fallback={fallback} /> : null;
+  // A late image that turns up replaces its fallback, from the cache it just filled.
+  const onFound = () => setFound(true);
+
+  // Only an image on screen resets the tries, so one that loads out of sight
+  // but then fails can't start them over.
+  const onShown: typeof props.onDisplay = () => {
+    failedLoads.delete(retryKey);
+    setShown(true);
+    props.onDisplay?.();
+  };
+
+  const onFoundError = () => {
+    setFound(false);
+    setShown(false);
+    onError();
+  };
+
+  if (failures >= GAVE_UP) {
+    // The same shape as the late branch, so a fallback already on screen stays mounted.
+    return fallback ? (
+      <>
+        <FallbackPhoto {...props} fallback={fallback} insteadOf={retryKey} />
+        {null}
+      </>
+    ) : null;
+  }
+  if (late) {
+    return (
+      <>
+        {shown ? null : <FallbackPhoto {...props} fallback={fallback} insteadOf={retryKey} />}
+        {found ? (
+          // Over the fallback, in the same place, and kept mounted once the
+          // fallback goes, so nothing blinks.
+          <Photo
+            {...props}
+            key="found"
+            source={{ uri, cacheKey }}
+            recyclingKey={retryKey}
+            className={`${props.className ?? ""} absolute inset-0`.trim()}
+            onDisplay={onShown}
+            onError={onFoundError}
+          />
+        ) : waiting || offline ? null : (
+          <Photo
+            key={failures}
+            testID={props.testID && `${props.testID}-late`}
+            source={{ uri, cacheKey }}
+            style={HIDDEN}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            onLoad={onFound}
+            onError={onError}
+          />
+        )}
+      </>
+    );
+  }
   if (waiting || offline) return null;
-  return <Photo {...props} key={failures} source={{ uri, cacheKey }} recyclingKey={retryKey} onError={onError} />;
+  return <Attempt {...props} key={failures} uri={uri} cacheKey={cacheKey} imageKey={retryKey} onError={onError} />;
 };
 
 /**

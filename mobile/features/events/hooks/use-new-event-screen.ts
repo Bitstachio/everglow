@@ -1,25 +1,16 @@
 import { useMyLimitsQuery } from "@/features/profile/api/queries";
-import { formatDate, formatMonth } from "@/lib/format-date";
-import { useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useFocusEffect, useNavigation, useRouter } from "expo-router";
+import { useCallback, useRef, useState } from "react";
 import { useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { useLoadFailure } from "@/hooks/use-load-failure";
+import { useTellIfLeft } from "@/hooks/use-tell-if-left";
 import i18n from "@/i18n/instance";
+import { isConnectionError } from "@/lib/api/errors";
 import { Alert, Keyboard, type TextInput } from "react-native";
 import { useSetNewEventCoverMutation } from "../api/mutations";
-import {
-  addMonths,
-  calendarMonth,
-  galleryWindow,
-  monthsBetween,
-  onDay,
-  parseEventDate,
-  eventDay,
-  startOfDay,
-  startOfMonth,
-  WEEKDAY_INITIALS,
-} from "../lib/new-event";
+import { useCantOpenEvent } from "../api/queries";
+import { calendarDateString, galleryWindow, isSameDay, parseEventDate } from "../lib/new-event";
 import { useLeaveUnsaved } from "./use-leave-unsaved";
 import { useNewEventCover } from "./use-new-event-cover";
 import { useNewEventForm } from "./use-new-event-form";
@@ -36,99 +27,75 @@ export type NewEventStatus = "loading" | "ready" | "notReady" | "full";
 export const useNewEventScreen = () => {
   const { t } = useTranslation("create");
   const router = useRouter();
+  const navigation = useNavigation();
   const limitsQuery = useMyLimitsQuery();
   const newEvent = limitsQuery.data?.newEvent;
   const { cover, isPreparing: isPreparingCover, onPickCover, crop: coverCrop } = useNewEventCover();
   const setCoverMutation = useSetNewEventCoverMutation();
+  const cantOpenEvent = useCantOpenEvent();
+  const tellIfLeft = useTellIfLeft(navigation.isFocused);
   const [hitLimit, setHitLimit] = useState(false);
   const {
     form,
     onSubmit,
     film: chosenFilm,
+    mayExist,
   } = useNewEventForm({
     newEvent,
     // The roll is loaded either way; a cover that didn't take can be added from its settings.
+    // The answer can come after the form was left, or with another screen opened over it: the
+    // event is then on Home, and nothing opens over what they are doing. Only a failed cover is said.
     onCreated: async (event) => {
       leave.allowLeave();
       if (cover) {
+        const failure = (error: unknown) =>
+          isConnectionError(error)
+            ? {
+                title: t("cover.unconfirmedTitle"),
+                away: t("cover.unconfirmedAway", { title: event.title }),
+                body: t("cover.unconfirmed"),
+              }
+            : {
+                title: t("cover.didntTakeTitle"),
+                away: t("cover.didntTakeAway", { title: event.title }),
+                body: t("cover.didntTake"),
+              };
         try {
-          await setCoverMutation.mutateAsync({ eventId: event.id, image: cover });
-        } catch {
-          Alert.alert(t("cover.didntTakeTitle"), t("cover.didntTake"));
+          await tellIfLeft(setCoverMutation.mutateAsync({ eventId: event.id, image: cover }), (error) =>
+            cantOpenEvent(event.id, error) ? null : { title: failure(error).away, body: failure(error).body },
+          );
+        } catch (error) {
+          Alert.alert(failure(error).title, failure(error).body);
         }
       }
-      router.replace(`/events/${event.id}/invite?ready=1`);
+      if (navigation.isFocused()) router.replace(`/events/${event.id}/invite?ready=1`);
     },
     onLimitReached: () => {
       setHitLimit(true);
       void limitsQuery.refetch();
     },
   });
-  const [title, date, pickedFilm] = useWatch({
-    control: form.control,
-    name: ["title", "date", "galleryWindowDays"],
-  });
+  const [date, pickedFilm] = useWatch({ control: form.control, name: ["date", "galleryWindowDays"] });
+  // Only whether there is a name: the screen doesn't render again for each letter.
+  const hasName = useWatch({ control: form.control, name: "title", compute: (title) => title.trim().length > 0 });
   const galleryWindowDays = chosenFilm(pickedFilm);
   const { errors, isDirty, isSubmitting } = form.formState;
-  const full = useEventLimit(limitsQuery.data, hitLimit);
+  const full = useEventLimit(limitsQuery.data, { hitLimit, isReading: limitsQuery.isFetching });
   const loadFailure = useLoadFailure(limitsQuery, !!newEvent || !!full);
   const leave = useLeaveUnsaved((isDirty || cover !== null) && !full);
 
-  // A roll may have closed since the limits were last read.
+  // A roll may have closed since the limits were last read, or been ended from the list shown here.
   const { refetch: refetchLimits } = limitsQuery;
-  useEffect(() => {
-    void refetchLimits({ cancelRefetch: false });
-  }, [refetchLimits]);
+  useFocusEffect(
+    useCallback(() => {
+      setHitLimit(false);
+      void refetchLimits({ cancelRefetch: false });
+    }, [refetchLimits]),
+  );
   const guestLineRef = useRef<TextInput>(null);
 
   const now = new Date();
-  const latest = parseEventDate(newEvent?.latestDate ?? calendarDateFallback(now));
-
-  // The slip works on a draft; Set writes it to the form.
-  const [whenVisible, setWhenVisible] = useState(false);
-  const [draft, setDraft] = useState(date);
-  const [month, setMonth] = useState(() => startOfMonth(date));
-  const clamp = (next: Date) => (startOfDay(next) > startOfDay(latest) ? startOfDay(latest) : startOfDay(next));
-
-  const describeWhen = (when: Date) => {
-    const kind = eventDay(when, now);
-    return kind === "date" ? formatDate(when) : t(`label.days.${kind}`);
-  };
-
-  // Names for the usual lengths; any other length is printed in days.
-  const names = t("duration.names", { returnObjects: true }) as Record<string, string | undefined>;
-  const filmOptions = (newEvent?.galleryWindowOptions ?? []).map((days) => {
-    const name = names[String(days)] ?? t("duration.days", { count: days });
-    return { days, name, accessibilityLabel: t("duration.a11y", { name, count: days }) };
-  });
-
-  const gallery = galleryWindow(date, galleryWindowDays, now);
-  const draftWindow = galleryWindow(draft, galleryWindowDays, now);
-  const shownWhen = describeWhen(whenVisible ? draft : date);
-  const firstMonth = startOfMonth(now);
-  const lastMonth = startOfMonth(latest);
-
-  const daysOf = (shown: Date) =>
-    calendarMonth(shown, { selected: draft, window: draftWindow, today: now, latest }).map(
-      ({ key, date: day, state }) => ({
-        key,
-        state,
-        label: day ? String(day.getDate()) : null,
-        accessibilityLabel: day
-          ? state === "unavailable"
-            ? t("when.unavailable", { day: formatDate(day) })
-            : formatDate(day)
-          : undefined,
-        onPress: day ? () => setDraft((current) => clamp(onDay(current, day))) : undefined,
-      }),
-    );
-  // Every month a roll can happen in, side by side, so the slip can be swiped through continuously.
-  const monthCount = monthsBetween(firstMonth, lastMonth) + 1;
-  const months = Array.from({ length: monthCount }, (_, i) => {
-    const shown = addMonths(firstMonth, i);
-    return { key: `month-${i}`, title: formatMonth(shown), days: daysOf(shown) };
-  });
-  const monthIndex = Math.min(Math.max(monthsBetween(firstMonth, month), 0), monthCount - 1);
+  const latest = parseEventDate(newEvent?.latestDate ?? calendarDateString(now));
 
   return {
     // Offline, the first read pauses instead of failing: say so rather than spin.
@@ -147,21 +114,19 @@ export const useNewEventScreen = () => {
     retrying: limitsQuery.isFetching,
     onRetry: () => void limitsQuery.refetch(),
     form,
-    canLoad: title.trim().length > 0 && !isPreparingCover,
+    canLoad: hasName && !isPreparingCover,
     isLoading: isSubmitting,
     error: errors.title?.message ?? errors.description?.message ?? errors.root?.server?.message,
     onLoad: onSubmit,
-    whenField: {
-      when: shownWhen,
-      accessibilityLabel: t("label.editA11y", { when: shownWhen }),
-    },
     guestLineRef,
     onNameSubmit: () => guestLineRef.current?.focus(),
     film: {
-      options: filmOptions,
+      options: newEvent?.galleryWindowOptions ?? [],
       selected: galleryWindowDays,
       onSelect: (days: number) => form.setValue("galleryWindowDays", days, { shouldDirty: true }),
-      closes: gallery.closesAt ? formatDate(gallery.closesAt) : null,
+      closesAfter: (days: number) => galleryWindow(date, days, now).closesAt,
+      // An event for today opens as it is created, and its schedule locks (docs/event-quotas.md).
+      opensNow: isSameDay(date, now),
     },
     cover: {
       uri: cover?.uri,
@@ -174,44 +139,26 @@ export const useNewEventScreen = () => {
     },
     coverCrop,
     when: {
-      visible: whenVisible,
-      onOpen: () => {
-        Keyboard.dismiss();
-        setDraft(date);
-        setMonth(startOfMonth(date));
-        setWhenVisible(true);
-      },
-      onClose: () => setWhenVisible(false),
-      slip: {
-        months,
-        monthIndex,
-        onMonthChange: (index: number) => setMonth(addMonths(firstMonth, index)),
-        previous: {
-          accessibilityLabel: t("when.previousMonth"),
-          disabled: month <= firstMonth,
-        },
-        next: {
-          accessibilityLabel: t("when.nextMonth"),
-          disabled: month >= lastMonth,
-        },
-        weekdays: WEEKDAY_INITIALS,
-        setLabel: t("when.set", { day: formatDate(draft) }),
-        onSet: () => {
-          form.setValue("date", draft, { shouldDirty: true });
-          setWhenVisible(false);
-        },
-      },
+      date,
+      latest,
+      onChange: (next: Date) => form.setValue("date", next, { shouldDirty: true }),
     },
-    leave: { visible: leave.visible, onKeepEditing: leave.onKeepEditing, onThrowAway: leave.onThrowAway },
+    leave: {
+      visible: leave.visible,
+      // "Nothing has been created" is only true once every try was refused.
+      copy: mayExist
+        ? {
+            edge: t("leave.unanswered.edge"),
+            title: t("leave.unanswered.title"),
+            body: t("leave.unanswered.body"),
+            confirm: t("leave.unanswered.confirm"),
+          }
+        : { edge: t("leave.edge"), title: t("leave.title"), body: t("leave.body"), confirm: t("leave.throwAway") },
+      onKeepEditing: leave.onKeepEditing,
+      onThrowAway: leave.onThrowAway,
+    },
     onBackToEvents: () => router.back(),
-    onOpenEvent: (event: { id: string }) => router.push(`/events/${event.id}`),
+    onOpenEvent: (event: { id: string }) => router.navigate(`/events/${event.id}`),
     onClose: () => router.back(),
   };
-};
-
-const calendarDateFallback = (now: Date) => {
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
 };

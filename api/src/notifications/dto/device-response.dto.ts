@@ -11,7 +11,4 @@ export class DeviceResponseDto {
 
   @ApiProperty({ type: String, nullable: true })
   locale: string | null;
-
-  @ApiProperty()
-  lastSeenAt: Date;
 }

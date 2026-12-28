@@ -113,7 +113,10 @@ export class ReportsController {
   @RateLimit("sensitive")
   @ApiOperation({
     summary: "Resolve a report (organizers only)",
-    description: "Not available to the organizer the report is about. Resolving never deletes anything by itself.",
+    description:
+      "Not available to the organizer the report is about. Resolving never deletes anything by itself. " +
+      "409 REPORT_ALREADY_RESOLVED once it is closed, and 409 CHANGED_SINCE_SHOWN when DISMISS would close a report " +
+      "filed after `shown`: nothing is done, and the reports have to be read again.",
   })
   @ApiWrappedResponse(ReportResponseDto, "Resolved report")
   async resolveReport(
@@ -122,7 +125,7 @@ export class ReportsController {
     @Body() dto: ResolveReportDto,
   ): Promise<ReportResponseDto> {
     return ReportMapper.toResponseDto(
-      await this.reportsService.resolveReport(reportId, user.id, dto.action, dto.photos),
+      await this.reportsService.resolveReport(reportId, user.id, dto.action, dto.photos, dto.shown),
     );
   }
 }

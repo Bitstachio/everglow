@@ -61,17 +61,10 @@ describe("UserMapper", () => {
           createdAt: now,
           updatedAt: now,
         },
-        termsAcceptedAt: null,
         suspendedAt: null,
         createdAt: now,
         updatedAt: now,
       });
-    });
-
-    it("exposes when the terms were accepted", () => {
-      const result = UserMapper.toResponseDto({ ...userWithDetails, termsAcceptedAt: now }, null, null);
-
-      expect(result.termsAcceptedAt).toEqual(now);
     });
 
     it("exposes when the account was suspended, so a suspended person sees why", () => {
@@ -87,7 +80,6 @@ describe("UserMapper", () => {
         id: userId,
         isOnboarded: false,
         details: null,
-        termsAcceptedAt: null,
         suspendedAt: null,
         createdAt: now,
         updatedAt: now,

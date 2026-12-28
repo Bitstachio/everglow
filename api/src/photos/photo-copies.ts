@@ -28,8 +28,8 @@ export const photoCopiesLockKey = (eventId: string, uploaderId: string): string 
  *
  * Runs inside the READY flip's transaction and takes a lock per uploader and
  * event first, hashes or not, so two confirms by one person check and write
- * one after the other. It then goes by the rows as they are under the lock,
- * not as the request read them:
+ * one after the other. It locks the photos too, and then goes by the rows as
+ * they are under the locks, not as the request read them:
  *
  * - a photo a concurrent confirm already made READY is the copy kept,
  *   whatever hash that confirm gave it, and is never a second copy;
@@ -60,9 +60,13 @@ export const settleCopiesInTheEvent = async (
   const position = new Map(requestOrder.map((id, index) => [id, index]));
   const ordered = [...photos].sort((a, b) => (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0));
 
+  const ids = ordered.map((photo) => photo.id);
+  // In the order a delete takes them, so that the two can't block each other: the event, then its photos by id.
+  await tx.$executeRaw`SELECT 1 FROM "Event" WHERE "id" = ${eventId}::uuid FOR KEY SHARE`;
   await lockForTransaction(tx, photoCopiesLockKey(eventId, uploaderId));
+  await tx.$executeRaw`SELECT 1 FROM "Photo" WHERE "id" = ANY (${ids}::uuid[]) ORDER BY "id" FOR UPDATE`;
   const current = await tx.photo.findMany({
-    where: { id: { in: ordered.map((photo) => photo.id) } },
+    where: { id: { in: ids } },
     select: { id: true, status: true },
   });
   const statusNow = new Map(current.map((row) => [row.id, row.status]));
@@ -89,8 +93,8 @@ export const settleCopiesInTheEvent = async (
   for (const photo of pending) {
     const hash = hashes.get(photo.id);
     const existing = hash ? kept.get(hash) : undefined;
-    // Guarded on PENDING, and counted: a cancel doesn't take this lock, so a
-    // slot can still go between the read above and the write here.
+    // Guarded on PENDING all the same, so that this never overwrites or
+    // deletes a photo that is ready.
     const { count } = existing
       ? await tx.photo.deleteMany({ where: { id: photo.id, status: PhotoStatus.PENDING } })
       : await tx.photo.updateMany({ where: { id: photo.id, status: PhotoStatus.PENDING }, data: readyData(photo) });

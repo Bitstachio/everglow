@@ -3,6 +3,7 @@ const coverage = require("./jest.coverage");
 /** @type {import('jest').Config} */
 module.exports = {
   preset: "jest-expo",
+  setupFilesAfterEnv: ["<rootDir>/testing/jest-setup.ts"],
   ...coverage("unit"),
   testMatch: ["**/*.(test|spec).(ts|tsx|js|jsx)"],
   testPathIgnorePatterns: ["\\.integration\\.(test|spec)\\.(ts|tsx|js|jsx)$"],
@@ -11,6 +12,6 @@ module.exports = {
   testTimeout: 15000,
   moduleNameMapper: {
     "\\.svg": "<rootDir>/__mocks__/svgMock.js",
-    "^phosphor-react-native$": "<rootDir>/__mocks__/phosphor-react-native.js",
+    "^phosphor-react-native(/.*)?$": "<rootDir>/__mocks__/phosphor-react-native.js",
   },
 };

@@ -9,9 +9,15 @@ import { buildPhoto } from "../../testing/fixtures";
 import { giveUpOnImage } from "@/components/ui/retrying-photo";
 import { PhotoViewer } from "./photo-viewer";
 import { PAGE_GAP, zoomedSize } from "./paging";
+import { STAY_MS } from "./use-zoomed-original";
 
 // iOS keeps the closing modal's contents mounted until its native fade ends.
 // The default Jest mock removes them as soon as visible becomes false.
+const mockNetwork = jest.fn();
+jest.mock("@react-native-community/netinfo", () => ({ fetch: () => mockNetwork() }));
+const WIFI = { type: "wifi", details: { isConnectionExpensive: false } };
+beforeEach(() => mockNetwork.mockResolvedValue(WIFI));
+
 jest.mock("react-native/Libraries/Modal/Modal", () => {
   const { View } = jest.requireActual<typeof import("react-native")>("react-native");
   return {
@@ -39,6 +45,7 @@ const props = (): ComponentProps<typeof PhotoViewer> => {
     canDelete: false,
     isOwn: true,
     frames: [frame],
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     busy: false,
     notice: null,
     progressLabel: "Preparing photos",
@@ -49,7 +56,6 @@ const props = (): ComponentProps<typeof PhotoViewer> => {
     onMove: jest.fn(),
     onLoadMore: jest.fn(),
     hasMore: false,
-    isDeleting: false,
     deleteTargets: null,
     onClose: jest.fn(),
     onRetry: jest.fn().mockResolvedValue(undefined),
@@ -88,16 +94,22 @@ const renderPager = async (input: ComponentProps<typeof PhotoViewer>) => {
 };
 
 type PanEvent = { translationX?: number; translationY?: number; velocityX?: number; velocityY?: number };
-/** A one-finger drag through the given points, released with the last one's velocity. */
+/**
+ * A one-finger drag through the given points, released with the last one's
+ * velocity. As on a phone, the distance counts from where the drag was
+ * recognised, so there it is zero and only the finger's place tells its way.
+ */
 const drag = async (...points: PanEvent[]) => {
   const last = points[points.length - 1];
   await act(async () => {
     fireGestureHandler(getByGestureTestId("photo-viewer-pan"), [
-      { state: State.BEGAN, translationX: 0, translationY: 0 },
+      { state: State.BEGAN, translationX: 0, translationY: 0, absoluteX: 200, absoluteY: 400 },
       {
         state: State.ACTIVE,
-        translationX: Math.sign(points[0].translationX ?? 0) * 10,
-        translationY: Math.sign(points[0].translationY ?? 0) * 10,
+        translationX: 0,
+        translationY: 0,
+        absoluteX: 200 + Math.sign(points[0].translationX ?? 0) * 10,
+        absoluteY: 400 + Math.sign(points[0].translationY ?? 0) * 10,
       },
       ...points.map((point) => ({ translationX: 0, translationY: 0, ...point })),
       { state: State.END, translationX: 0, translationY: 0, velocityX: 0, velocityY: 0, ...last },
@@ -217,6 +229,39 @@ test("a pinch zooms the current frame and disables paging", async () => {
   });
   await drag({ translationX: -stride * 0.8, velocityX: -2000 });
   expect(input.onMove).not.toHaveBeenCalled();
+});
+
+test("a zoomed photo stops at its own edges, not at the screen's", async () => {
+  await renderPager(props());
+  const { width } = Dimensions.get("window");
+  const height = 600;
+  await fireEvent(screen.getByTestId("photo-viewer-pager"), "layout", { nativeEvent: { layout: { width, height } } });
+  // Twice as wide as it is tall.
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "load", {
+    nativeEvent: { source: { width: 4000, height: 2000 } },
+  });
+  const moved = () => {
+    const { transform } = getAnimatedStyle(screen.getByTestId("photo-page-photo-1"));
+    return Object.assign({}, ...(transform as object[])) as { translateX: number; translateY: number; scale: number };
+  };
+  const scale = 2.5;
+  const limitY = Math.max(0, ((width / 2) * scale - height) / 2);
+  await act(async () => {
+    fireGestureHandler(getByGestureTestId("photo-viewer-double-tap"), [
+      { state: State.BEGAN, x: width / 2, y: 20 },
+      { state: State.ACTIVE, x: width / 2, y: 20 },
+      { state: State.END, x: width / 2, y: 20 },
+    ]);
+    jest.advanceTimersByTime(1000);
+  });
+  expect(moved()).toEqual({ translateX: 0, translateY: expect.closeTo(limitY, 1), scale });
+
+  await drag({ translationX: 5000, translationY: -5000 });
+  expect(moved()).toEqual({
+    translateX: expect.closeTo((width * scale - width) / 2, 1),
+    translateY: expect.closeTo(-limitY, 1),
+    scale,
+  });
 });
 
 test("dragging the photo down closes the viewer; a short drag springs back", async () => {
@@ -505,6 +550,23 @@ test("a missing copy gives way to the original at once, and isn't asked for agai
   expect(shownSource()).toEqual(originalOf("missing-1"));
 });
 
+test("a new photo's missing copy is asked for again on the next visit, since it may still be on its way", async () => {
+  const input = props();
+  input.frames = rollWithCopies("young", 1).map((item) => ({
+    ...item,
+    photo: { ...item.photo, createdAt: new Date(Date.now() - 30_000).toISOString() },
+  }));
+  input.frame = input.frames[0];
+  const view = await render(<PhotoViewer {...input} />);
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "error", imageError());
+  expect(shownSource()).toEqual(originalOf("young-1"));
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "display");
+
+  await view.unmount();
+  await render(<PhotoViewer {...input} />);
+  expect(shownSource()).toEqual(copyOf("young-1"));
+});
+
 test("a photo whose thumbnail never came goes straight to its original", async () => {
   giveUpOnImage("photo:unprocessed-1:thumbnail");
   const input = props();
@@ -601,13 +663,58 @@ test("a zoomed original is drawn larger than the screen, in exactly the copy's p
   const size = zoomedSize(Dimensions.get("window").width, 610, PixelRatio.get());
   expect(size).toBeGreaterThan(1);
   // Both edges stick out by the same amount, and the scale brings them back.
+  // Never `scale`, which scales depth too: iOS then draws the photo blurry.
   expect(screen.getByTestId("photo-viewer-zoomed").parent).toHaveStyle({
     width: `${size * 100}%`,
     height: `${size * 100}%`,
     left: `${(1 - size) * 50}%`,
     top: `${(1 - size) * 50}%`,
-    transform: [{ scale: 1 / size }],
+    transform: [{ scaleX: 1 / size }, { scaleY: 1 / size }],
   });
+});
+
+/** Opens a photo that has a copy, on this network, and stays on it for `ms`. */
+const stayOn = async (id: string, network: object, ms: number) => {
+  mockNetwork.mockResolvedValue(network);
+  const input = props();
+  input.frames = rollWithCopies(id, 2);
+  input.frame = input.frames[0];
+  const view = await renderPager(input);
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "display");
+  await act(async () => jest.advanceTimersByTime(ms));
+  return { input, view };
+};
+const ahead = () => screen.queryByTestId("photo-viewer-ahead", { includeHiddenElements: true });
+
+test("on Wi-Fi, the original of a photo someone stays on is fetched before they zoom", async () => {
+  const { input, view } = await stayOn("stayed", WIFI, STAY_MS);
+  expect(ahead()?.props.source[0]).toEqual(originalOf("stayed-1"));
+  // Nothing to see yet, and the zoom then asks for the same file.
+  expect(screen.queryByTestId("photo-viewer-zoomed")).not.toBeOnTheScreen();
+  await pinchTo(2);
+  expect(screen.getByTestId("photo-viewer-zoomed").props.source[0]).toEqual(originalOf("stayed-1"));
+
+  await view.rerender(<PhotoViewer {...input} frame={input.frames[1]} />);
+  expect(ahead()).not.toBeOnTheScreen();
+});
+
+test.each([
+  ["swiping past", WIFI, STAY_MS - 100],
+  ["mobile data", { type: "cellular", details: { isConnectionExpensive: true } }, STAY_MS],
+  ["a phone's hotspot", { type: "wifi", details: { isConnectionExpensive: true } }, STAY_MS],
+])("no original is fetched before a zoom: %s", async (_, network, ms) => {
+  await stayOn("waits", network, ms);
+  expect(ahead()).not.toBeOnTheScreen();
+  await pinchTo(2);
+  expect(screen.getByTestId("photo-viewer-zoomed").props.source[0]).toEqual(originalOf("waits-1"));
+});
+
+test("a copy keeps all its pixels for the zoom, and an original is sized to the screen", async () => {
+  await stayOn("pixels", WIFI, 0);
+  expect(screen.getByTestId("photo-viewer-photo").props.allowDownscaling).toBe(false);
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "error", imageError());
+  expect(shownSource()).toEqual(originalOf("pixels-1"));
+  expect(screen.getByTestId("photo-viewer-photo").props.allowDownscaling).toBe(true);
 });
 
 test("a twitch of two fingers loads no original", async () => {
@@ -749,12 +856,16 @@ test("Android close does not wait for the iOS-only dismissal event", async () =>
 
 test("changing photos clears a closing menu's deferred action", async () => {
   const input = props();
+  input.isOwn = false;
+  input.frame = { ...input.frame!, by: "Grace" };
+  input.frames = [input.frame];
   input.canDelete = true;
+  input.onReport = jest.fn();
   const view = await render(<PhotoViewer {...input} />);
   const user = userEvent.setup();
   await user.press(screen.getByRole("button", { name: "More" }));
   await user.press(
-    within(screen.getByTestId("photo-menu-dialog")).getByRole("button", { name: "Delete for everyone" }),
+    within(screen.getByTestId("photo-menu-dialog")).getByRole("button", { name: "Delete Grace’s photo" }),
   );
   const second = { ...input.frame!, photo: buildPhoto({ id: "photo-2" }), by: "Leila" };
   await view.rerender(
@@ -777,6 +888,7 @@ test("a frame kept by a deleted account is signed as one, not as an unknown phot
   const input = props();
   input.isOwn = false;
   input.canDelete = true;
+  input.onReport = jest.fn();
   input.frame = { ...input.frame!, photo: buildPhoto({ addedById: null }), by: null, deleted: true };
   input.frames = [input.frame];
   await render(<PhotoViewer {...input} />);
@@ -794,7 +906,14 @@ test("the uploader's portrait sits in the header next to their name", async () =
   input.frame = {
     ...input.frame!,
     by: "Grace",
-    uploader: { userId: "user-2", name: "Grace Lee", avatarUrl: "https://img/grace", username: "grace" },
+    uploader: {
+      userId: "user-2",
+      name: "Grace Lee",
+      avatarUrl: "https://img/grace",
+      username: "grace",
+      accessLevel: "PARTICIPANT",
+      isBlockedByCaller: false,
+    },
   };
   input.frames = [input.frame];
   input.isOwn = false;
@@ -816,4 +935,25 @@ test("hides More when the sheet would have no actions", async () => {
   expect(screen.getByRole("button", { name: "Save to Photos" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Share" })).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "More" })).not.toBeOnTheScreen();
+});
+
+test("on your own photo Delete takes More's place, since the menu would hold nothing else", async () => {
+  const input = props();
+  input.canDelete = true;
+  await render(<PhotoViewer {...input} />);
+  expect(screen.queryByRole("button", { name: "More" })).not.toBeOnTheScreen();
+  const remove = screen.getByRole("button", { name: "Delete for everyone" });
+  expect(remove).toHaveTextContent("Delete");
+  await userEvent.setup().press(remove);
+  expect(input.onDelete).toHaveBeenCalledTimes(1);
+});
+
+test("tells when a photo was added on the event's clock, without naming the place", async () => {
+  const input = props();
+  input.frame!.photo.createdAt = "2026-07-08T05:12:00.000Z";
+  // Nepal is a quarter of an hour off every other clock, so no phone running this test shares it.
+  await render(<PhotoViewer {...input} timeZone="Asia/Kathmandu" />);
+
+  expect(screen.getByText(/Wed, 8 Jul( 2026)?, 10:57/)).toBeOnTheScreen();
+  expect(screen.queryByText(/Kathmandu/)).toBeNull();
 });

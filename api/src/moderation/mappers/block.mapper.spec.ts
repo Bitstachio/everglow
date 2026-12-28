@@ -40,7 +40,6 @@ describe("BlockMapper", () => {
       userId: blockedId,
       name: "Blocked User",
       username: "blocked",
-      blockedAt: now,
     });
   });
 

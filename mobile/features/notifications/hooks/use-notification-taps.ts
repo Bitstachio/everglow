@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import * as Notifications from "expo-notifications";
 import { router, usePathname } from "expo-router";
 import { useEffect } from "react";
@@ -22,6 +23,7 @@ const isSettledPath = (pathname: string) =>
 export const useNotificationTaps = () => {
   const { isAuthenticated, isOnboarded, isSuspended } = useAuth();
   const pathname = usePathname();
+  const queryClient = useQueryClient();
   const ready = isAuthenticated && isOnboarded && !isSuspended && isSettledPath(pathname);
   const response = Notifications.useLastNotificationResponse();
 
@@ -29,6 +31,12 @@ export const useNotificationTaps = () => {
     if (!ready || !response) return;
     const route = takeTap(response);
     clearLastTap();
-    if (route) router.push(route);
-  }, [ready, response]);
+    if (!route) return;
+    // The screen already on top stays, so a second tap doesn't open it twice.
+    // Another one opens on top, even for the same kind of screen: navigating
+    // to event B from event A's page would turn A's screen into B.
+    if (route !== pathname) router.push(route);
+    // Load what's new into the screen that shows it.
+    void queryClient.invalidateQueries({ refetchType: "active" }, { cancelRefetch: false });
+  }, [ready, response, pathname, queryClient]);
 };

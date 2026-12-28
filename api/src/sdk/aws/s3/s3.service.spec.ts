@@ -17,7 +17,8 @@ import { InternalServerErrorException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Test, TestingModule } from "@nestjs/testing";
 import { PinoLogger } from "nestjs-pino";
-import { MAX_DELETE_OBJECTS_BATCH_SIZE, S3_SERVICE_ERRORS } from "./s3.constants";
+import { DownloadUrlSigner } from "./download-url-signer";
+import { DEFAULT_PRESIGNED_URL_TTL_SECONDS, MAX_DELETE_OBJECTS_BATCH_SIZE, S3_SERVICE_ERRORS } from "./s3.constants";
 import { S3Service, presignedUrlExpiresAt } from "./s3.service";
 
 jest.mock("@aws-sdk/s3-request-presigner");
@@ -111,52 +112,12 @@ describe("S3Service", () => {
 
     const clientOf = (s3: S3Service): S3Client => (s3 as unknown as { client: S3Client }).client;
 
-    it("throws when only the secret key is configured", () => {
-      expect(() => new S3Service(buildConfigService({ "aws.accessKeyId": undefined }), buildLogger())).toThrow(
-        S3_SERVICE_ERRORS.CREDENTIALS_INCOMPLETE(),
-      );
-    });
-
-    it("throws when only the access key is configured", () => {
-      expect(() => new S3Service(buildConfigService({ "aws.secretAccessKey": undefined }), buildLogger())).toThrow(
-        S3_SERVICE_ERRORS.CREDENTIALS_INCOMPLETE(),
-      );
-    });
-
-    it("treats an empty key as unset", () => {
-      expect(() => new S3Service(buildConfigService({ "aws.secretAccessKey": "" }), buildLogger())).toThrow(
-        S3_SERVICE_ERRORS.CREDENTIALS_INCOMPLETE(),
-      );
-    });
-
-    it("signs with the configured key when both halves are set", async () => {
+    it("signs with the configured key", async () => {
       const s3 = new S3Service(buildConfigService({}), buildLogger());
 
       await expect(clientOf(s3).config.credentials()).resolves.toMatchObject({
         accessKeyId: "AKIA_TEST",
         secretAccessKey: "SECRET_TEST",
-      });
-    });
-
-    describe("with no key configured", () => {
-      const savedEnv = { ...process.env };
-
-      afterEach(() => {
-        process.env = { ...savedEnv };
-      });
-
-      it("uses the default AWS credential chain (the ECS task role on Copilot)", async () => {
-        // The chain's first source is the environment, which resolves without a
-        // network call; on ECS the next one, the container credentials, answers.
-        process.env.AWS_ACCESS_KEY_ID = "AKIA_FROM_CHAIN";
-        process.env.AWS_SECRET_ACCESS_KEY = "SECRET_FROM_CHAIN";
-
-        const s3 = new S3Service(
-          buildConfigService({ "aws.accessKeyId": undefined, "aws.secretAccessKey": undefined }),
-          buildLogger(),
-        );
-
-        await expect(clientOf(s3).config.credentials()).resolves.toMatchObject({ accessKeyId: "AKIA_FROM_CHAIN" });
       });
     });
   });
@@ -240,15 +201,12 @@ describe("S3Service", () => {
       const result = await service.deleteObjects(keys);
 
       expect(sendSpy).toHaveBeenCalledTimes(1);
-      expect(sendSpy).toHaveBeenCalledWith(expect.any(DeleteObjectsCommand));
-      expect(sendSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          input: {
-            Bucket: bucket,
-            Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true },
-          },
-        }),
-      );
+      const [command] = sendSpy.mock.calls[0] as [DeleteObjectsCommand];
+      expect(command).toBeInstanceOf(DeleteObjectsCommand);
+      expect(command.input).toEqual({
+        Bucket: bucket,
+        Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true },
+      });
       expect(result).toEqual({ deleted: keys, failed: [] });
     });
 
@@ -323,6 +281,12 @@ describe("S3Service", () => {
       expect(result).toEqual({ exists: true, contentType: "image/jpeg", sizeBytes: 1234, lastModified });
     });
 
+    it("says when the object was stored with a content encoding", async () => {
+      sendSpy.mockResolvedValueOnce({ ContentType: "image/jpeg", ContentLength: 9, ContentEncoding: "gzip" } as never);
+
+      await expect(service.headObject("a/b.jpg")).resolves.toMatchObject({ exists: true, contentEncoding: "gzip" });
+    });
+
     it("returns exists false when the object is missing", async () => {
       sendSpy.mockRejectedValueOnce(new NotFound({ $metadata: {}, message: "NotFound" }));
 
@@ -343,7 +307,9 @@ describe("S3Service", () => {
 
       const result = await service.getObjectStream("evidence/r/a.jpg");
 
-      expect(sendSpy).toHaveBeenCalledWith(expect.any(GetObjectCommand));
+      expect(sendSpy).toHaveBeenCalledWith(expect.any(GetObjectCommand), {
+        abortSignal: expect.any(AbortSignal) as AbortSignal,
+      });
       expect(result).toEqual({ body, contentType: "image/jpeg", contentLength: 4 });
     });
 
@@ -486,12 +452,13 @@ describe("S3Service", () => {
     });
 
     it("generates a presigned GET URL", async () => {
-      getSignedUrlMock.mockResolvedValue("https://signed-get");
+      const sign = jest.spyOn(DownloadUrlSigner.prototype, "sign").mockResolvedValue("https://signed-get");
 
       const url = await service.getPresignedDownloadUrl({ key: "a/b.jpg" });
 
       expect(url).toBe("https://signed-get");
-      expect(getSignedUrlMock).toHaveBeenCalledTimes(1);
+      expect(sign).toHaveBeenCalledWith("a/b.jpg", DEFAULT_PRESIGNED_URL_TTL_SECONDS);
+      sign.mockRestore();
     });
 
     it("wraps presigner errors in InternalServerErrorException", async () => {
@@ -499,6 +466,9 @@ describe("S3Service", () => {
 
       await expect(service.getPresignedUploadUrl({ key: "a/b.jpg" })).rejects.toBeInstanceOf(
         InternalServerErrorException,
+      );
+      await expect(service.getPresignedDownloadUrl({ key: "a/b.jpg" })).rejects.toThrow(
+        S3_SERVICE_ERRORS.PRESIGN_FAILED("a/b.jpg"),
       );
     });
   });

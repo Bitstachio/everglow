@@ -8,6 +8,8 @@ import { pencilArrow, pencilStrokes, type PencilMark, type Point } from "./greas
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
+export type PencilTone = "pencil" | "ink" | "stamp";
+
 type GreasePencilProps = {
   /** A mark sized to the box, or `arrow` from `from` to `to` (box coordinates). */
   mark: PencilMark | "arrow";
@@ -17,8 +19,8 @@ type GreasePencilProps = {
   bend?: number;
   width: number;
   height: number;
-  /** Pencil on the ground; ink-blue on paper. Default: pencil. */
-  tone?: "pencil" | "ink";
+  /** Pencil on the ground; ink-blue on paper; `stamp`, the deeper red, for red on paper. Default: pencil. */
+  tone?: PencilTone;
   strokeWidth?: number;
   /** Repeat a particular gesture. Rings without a seed get a fresh one on mount. */
   seed?: number;
@@ -27,6 +29,8 @@ type GreasePencilProps = {
 };
 
 const DRAW_MS = 250;
+
+const TONE_COLORS = { pencil: colorTokens.pencil, ink: colorTokens.inkBlue, stamp: colorTokens.stamp };
 
 const Stroke = ({
   d,
@@ -54,7 +58,8 @@ const Stroke = ({
       offset.setValue(0);
       return;
     }
-    const animation = Animated.timing(offset, { toValue: 0, duration: DRAW_MS, delay, useNativeDriver: false });
+    // On the UI thread: a ring is drawn while the gallery renders the selection that asked for it.
+    const animation = Animated.timing(offset, { toValue: 0, duration: DRAW_MS, delay, useNativeDriver: true });
     animation.start();
     return () => animation.stop();
   }, [animate, delay, offset]);
@@ -95,7 +100,7 @@ export const GreasePencil = ({
   // ring when marked again, while unrelated updates cannot make it flicker.
   const [ringSeed] = useState(() => Math.floor(Math.random() * 4294967296));
   const gestureSeed = seed ?? (mark === "ring" ? ringSeed : 1);
-  const color = tone === "pencil" ? colorTokens.pencil : colorTokens.inkBlue;
+  const color = TONE_COLORS[tone];
   const strokes =
     mark === "arrow"
       ? pencilArrow(from, to, bend, gestureSeed)

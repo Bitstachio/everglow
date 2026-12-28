@@ -20,12 +20,6 @@ const legacyFeatureNames = [];
 // App routes exempt from thin-route rules while legacy event screens live outside features/.
 const legacyAppRoutePaths = ["app/events/**"];
 
-// Pre-NativeWind StyleSheet usage. Turn off local/no-stylesheet only for these until migrated.
-const legacyStyleSheetPaths = [
-  "features/events/screens/events-list-screen.tsx",
-  "features/events/screens/events-screen.tsx",
-];
-
 const lintedSourceGlobs = [
   "app/**/*.{ts,tsx}",
   "components/**/*.{ts,tsx}",
@@ -46,6 +40,15 @@ const featureHookPatterns = ["../hooks/*", "../hooks/**", "../../hooks/*", "../.
 const generatedApiMessage =
   "Import API types from the feature types.ts file and call the API through feature api/ hooks.";
 
+// On a phone react-native-css keeps only the style of these pairs and drops the class. The web build keeps both.
+const STYLE_DROPS_CLASS = [
+  ["contentContainerClassName", "contentContainerStyle"],
+  ["columnWrapperClassName", "columnWrapperStyle"],
+  ["ListHeaderComponentClassName", "ListHeaderComponentStyle"],
+  ["ListFooterComponentClassName", "ListFooterComponentStyle"],
+  ["className", "style", ":matches([name.name=/(ScrollView|List)$/], [name.property.name=/(ScrollView|List)$/])"],
+];
+
 // Level 1 — codebase conventions (all linted app source).
 const codebaseConventionRules = {
   "func-style": ["error", "expression"],
@@ -58,6 +61,10 @@ const codebaseConventionRules = {
       selector: "FunctionExpression",
       message: "Use an arrow function instead of the function keyword.",
     },
+    ...STYLE_DROPS_CLASS.map(([className, style, element = ""]) => ({
+      selector: `JSXOpeningElement${element}:has(> JSXAttribute[name.name="${className}"]):has(> JSXAttribute[name.name="${style}"])`,
+      message: `On a phone \`${style}\` drops \`${className}\` here. Put one of them on a View around the content. See docs/theme.md.`,
+    })),
   ],
   // Filenames only (not directories) so Expo Router `(groups)` stay valid.
   "local/kebab-case-filename": "error",
@@ -97,12 +104,6 @@ module.exports = defineConfig([
       local: localPlugin,
     },
     rules: codebaseConventionRules,
-  },
-  {
-    files: legacyStyleSheetPaths,
-    rules: {
-      "local/no-stylesheet": "off",
-    },
   },
   ...featureSelfImportConfigs,
   {

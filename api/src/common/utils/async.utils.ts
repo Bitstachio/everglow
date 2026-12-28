@@ -1,18 +1,4 @@
-/** Resolves after `ms` milliseconds. */
-export const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
-/**
- * Delay before retry number `attempt` (1-based): `baseMs` per attempt so far,
- * plus up to one more `baseMs` of jitter.
- *
- * The jitter is the load-bearing half. Callers that lose the same round of
- * contention would otherwise all wake at the same instant and collide again,
- * turning a backoff into a synchronised retry storm. Linear growth suits
- * contention that clears a few participants per round; a caller waiting on an
- * unrelated outage usually wants exponential growth instead.
- */
-export const jitteredLinearBackoffMs = (attempt: number, baseMs: number): number =>
-  baseMs * attempt + Math.random() * baseMs;
+const noop = (): void => undefined;
 
 /**
  * Maps `items` through `fn` with at most `concurrency` calls in flight,
@@ -36,3 +22,18 @@ export const mapWithConcurrency = async <T, R>(
   await Promise.all(Array.from({ length: Math.min(Math.max(1, concurrency), items.length) }, worker));
   return results;
 };
+
+/** Runs work with the same key one after the other, in the order asked for. Other keys don't wait. In this process only. */
+export class Lines {
+  private readonly last = new Map<string, Promise<void>>();
+
+  async inTurn<T>(key: string, work: () => Promise<T>): Promise<T> {
+    const answer = (this.last.get(key) ?? Promise.resolve()).then(work);
+    // Whoever is next goes on whether or not this one worked.
+    const done: Promise<void> = answer.then(noop, noop).then(() => {
+      if (this.last.get(key) === done) this.last.delete(key);
+    });
+    this.last.set(key, done);
+    return answer;
+  }
+}

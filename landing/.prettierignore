@@ -1,0 +1,3 @@
+# pnpm rewrites the lockfiles in its own style on every install, so formatting
+# them here only causes churn between pnpm and Prettier.
+pnpm-lock.yaml

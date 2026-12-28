@@ -1,3 +1,5 @@
+import { resolveWithin } from "@/lib/resolve-within";
+
 /**
  * Work that needs the account's access token one last time, run by the auth
  * context before a deliberate sign-out clears it: unregistering this phone
@@ -35,10 +37,5 @@ export const onBeforeSignOut = (handler: BeforeSignOutHandler) => {
 
 export const runBeforeSignOut = async (context: BeforeSignOutContext): Promise<void> => {
   const all = Promise.allSettled([...handlers].map((handler) => Promise.resolve().then(() => handler(context))));
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, BEFORE_SIGN_OUT_TIMEOUT_MS);
-  });
-  await Promise.race([all, timeout]);
-  clearTimeout(timer);
+  await resolveWithin(all, BEFORE_SIGN_OUT_TIMEOUT_MS);
 };

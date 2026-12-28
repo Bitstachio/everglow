@@ -31,12 +31,14 @@ export const createOpenApiDocument = (app: INestApplication): OpenAPIObject =>
   );
 
 /**
- * Swagger UI is for building against the API, not for running it: production
- * (and staging, which runs with NODE_ENV=production) does not serve it, so the
- * full route map isn't handed to anyone who asks. The contract is
- * `openapi/openapi.json` in the repository.
+ * Swagger UI is for building against the API, not for running it, so it is
+ * served only when a developer asks for it with `SWAGGER_ENABLED=true`. A
+ * server that is missing its settings then shows nothing. Production (and
+ * staging, which runs with NODE_ENV=production) never serves it, whatever the
+ * switch says. The contract is `openapi/openapi.json` in the repository.
  */
-export const servesSwagger = (nodeEnv: string | undefined): boolean => nodeEnv !== "production";
+export const servesSwagger = ({ NODE_ENV, SWAGGER_ENABLED }: NodeJS.ProcessEnv): boolean =>
+  SWAGGER_ENABLED === "true" && NODE_ENV !== "production";
 
 export const setupSwagger = (app: INestApplication): OpenAPIObject => {
   const document = createOpenApiDocument(app);

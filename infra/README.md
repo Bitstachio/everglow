@@ -1,21 +1,26 @@
 # Infrastructure
 
-Terraform for the shared AWS account that holds dev and staging: each
-environment's photos bucket and its privacy controls, the image processors,
-the API's log alerts, and the GitHub Actions identity that can deploy the
-API to staging. What each file holds is in its header comment; why is in
-[docs/photo-privacy.md](../docs/photo-privacy.md) and
-[api/docs/alerting.md](../api/docs/alerting.md). [github-actions.tf](github-actions.tf)
-is the Actions identity.
+Terraform for the shared AWS account that holds dev, staging, and production:
+each environment's photos bucket and its privacy controls, the image
+processors, and the IAM users the API signs in to S3 as. What each file holds is
+in its header comment; why is in [docs/photo-privacy.md](../docs/photo-privacy.md).
+The API itself runs on Render ([api/docs/deployment.md](../api/docs/deployment.md)).
+
+Auth0 tenant settings are a separate Terraform root in
+[`auth0/`](auth0/README.md), and the alerts on the hosted API are another in
+[`new-relic/`](new-relic/README.md). They share this state bucket and nothing else.
 
 Each environment's photo storage is one instance of
 [modules/photo-storage](modules/photo-storage): the bucket and its policy, the
 photos KMS key, the image processor and its queue, and the alert on reads by
 people. The instances are in [photos.tf](photos.tf): `everglow-photos-dev`,
 which every developer's database shares and the dev IAM user reads, and
-`everglow-photos-staging`, which only the staging Copilot service's task role
-reads and which expires every object after 30 days. What they share (the
-trail, the alert topic, the alert on changes to the controls) is in
+`everglow-photos-staging`, which only the staging API reads and which expires
+every object after 30 days, and `everglow-photos-production`, which only the
+production API reads and which keeps objects until the API deletes them.
+The hosted API signs in as an IAM user per environment (`everglow-api-staging`
+and `everglow-api-production`). What they share (the trail, the alert topic, the
+alert on changes to the controls) is in
 [photo-privacy.tf](photo-privacy.tf), which lists every instance in
 `local.photo_storage`. [moved.tf](moved.tf) records where resources used to
 live in the state, so a refactor moves them instead of recreating them.
@@ -37,31 +42,6 @@ You need an IAM user in the account with rights to the resources you change,
 plus the `everglow-terraform-state` policy (read and write the state and its
 lock). The account owner attaches it in IAM → Users → Add permissions.
 
-## GitHub Actions deploy identity
-
-[github-actions.tf](github-actions.tf) lets a job in the `api-staging` GitHub
-Environment deploy the API without an access key. After `terraform apply`,
-put these on that environment (repository variables, not secrets):
-
-| Name | Value |
-| --- | --- |
-| `AWS_ROLE_ARN` | output `github_actions_api_staging_role_arn` |
-| `AWS_REGION` | `us-east-1` |
-
-The job in [`.github/workflows/deploy-api-staging.yml`](../.github/workflows/deploy-api-staging.yml)
-assumes `AWS_ROLE_ARN` with GitHub's OIDC token and stays there.
-`role-skip-session-tagging: true` is required: this role's trust allows
-`sts:AssumeRoleWithWebIdentity` only. Copilot then assumes
-`everglow-staging-EnvManagerRole` itself. Do not assume that role in the
-workflow first. Copilot always calls `sts:AssumeRole` on it from the current
-credentials, and a role cannot assume itself.
-
-`AWS_ENV_MANAGER_ROLE_ARN` is unused. Leave it or delete it; the workflow
-does not read it.
-
-The GitHub Environment and its branch rule are not in this Terraform. There
-is no `api-production` role yet.
-
 ## Plan and apply
 
 ```sh
@@ -80,9 +60,24 @@ terraform apply
 - Read the plan before applying. Anything it would destroy or replace that you
   didn't mean to change is a reason to stop and ask.
 - Say in the team channel when you apply, and what changed.
-- Staging's bucket trusts the Copilot service's task role, which Terraform
-  looks up by name. Deploy the `api` service to staging before the first
-  apply, and apply again if the service is ever deleted and recreated.
+
+## The hosted API's access keys
+
+Terraform creates the two users but not their keys, because the state would
+hold the secrets. After the apply, create one in IAM → Users → the user →
+Security credentials, and paste it into that environment's service on Render as
+`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. Keep it nowhere else.
+
+Replace each key every 90 days: create a second key, change Render, and check
+that uploads and photos work. Wait an hour, because links already handed out are
+signed with the old key and last up to that long. Then deactivate the old key
+and delete it.
+
+If a key may have leaked, deactivate it at once and don't wait: photos fail until
+Render has the new key, which is better than leaving them open.
+
+Creating, deactivating or reactivating a key sends an alert, so tell the team
+first.
 
 ## If a lock is stuck
 

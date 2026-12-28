@@ -5,9 +5,10 @@ import type { User } from "@/lib/auth";
 import type { SignedInIdentity } from "@/lib/auth0";
 
 /**
- * What this phone keeps of the signed-in account so the app can open without a
- * network: the profile, who Auth0 said was signed in, and the queries that
- * opted in with `meta: { persist: true }` (Home's events list).
+ * What this phone keeps of the signed-in account so the app can open without
+ * waiting for the network, or without one: the profile, who Auth0 said was
+ * signed in, and the queries that opted in with `meta: { persist: true }`
+ * (Home's events list).
  *
  * One snapshot per phone, for the account signed in now. It lives in the app's
  * private cache folder: encrypted at rest by the OS, left out of device
@@ -48,7 +49,13 @@ const snapshotFile = () => new File(new Directory(Paths.cache, "session"), "snap
 export const removeSessionSnapshot = () => {
   try {
     const file = snapshotFile();
-    if (file.exists) file.delete();
+    if (!file.exists) return;
+    try {
+      file.delete();
+    } catch {
+      // Emptied is as good as gone: an unreadable snapshot never opens.
+      file.write("");
+    }
   } catch {
     // Nothing more to do: the next save overwrites it, and a read checks whose it is.
   }
@@ -62,7 +69,7 @@ export const saveSessionSnapshot = (snapshot: SessionSnapshot) => {
 
 /**
  * The saved snapshot when it can stand in for the API: readable, recent, and
- * for the person signed in (`sub`, when Auth0 could say who that is offline).
+ * for the person signed in (`sub`, when Auth0 could say who that is).
  * Anything else is deleted so it can't show later.
  */
 export const readSessionSnapshot = ({

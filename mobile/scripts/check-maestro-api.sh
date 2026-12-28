@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Fails in seconds when the API the Mac smoke signs in against is not answering,
+# Fails in seconds when the API the smoke tests sign in against is not answering,
 # so a staging outage is not mistaken for an app failure after a long build.
 #
 # Usage: scripts/check-maestro-api.sh <api-base-url>
 #
 # Calls the API's liveness route, `GET /api/v2`: `AppController.getHello` in
 # api/src/app.controller.ts under the `api/v2` global prefix. It is the same
-# path as the Copilot load balancer health check (api/copilot/api/manifest.yml),
+# path as Render's health check (healthCheckPath in api/render/staging.yaml),
 # skips rate limiting and needs no token. EXPO_PUBLIC_API_URL is the bare
 # origin; the app appends `/api/v2` itself (mobile/lib/api/axios-instance.ts).
 # Retries a few times with a short timeout to ride out a cold start. The URL is

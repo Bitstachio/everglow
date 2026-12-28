@@ -78,6 +78,7 @@ const serviceOn = (client: PrismaClient, prisma: unknown = client) =>
     {} as never,
     new EventPlanService(client as never),
     { countVisibleByUploader: jest.fn(() => Promise.resolve(new Map())) } as never,
+    { kick: jest.fn() } as never,
     quietLogger() as never,
   );
 
@@ -169,6 +170,19 @@ describeDb("event quotas against Postgres", () => {
     expect(await a.event.count({ where: { creatorId: hostId } })).toBe(2);
   });
 
+  it("counts an event its creator has left, but names only one they are still in", async () => {
+    const [creatorId, otherId] = await Promise.all([createUser(), createUser()]);
+    const leftId = await createEvent(creatorId, [creatorId, otherId]);
+    await serviceOn(a).leaveEvent(leftId, creatorId);
+    const usage = () => new EventPlanService(a as never).accountUsageFor(creatorId);
+
+    expect(await usage()).toEqual({ activeEvents: 1, nextClosingEvent: null });
+
+    const keptId = await createEvent(creatorId);
+
+    expect(await usage()).toMatchObject({ activeEvents: 2, nextClosingEvent: { id: keptId } });
+  });
+
   it("admits exactly one of two concurrent joins for the last member place", async () => {
     const hostId = await createUser();
     const eventId = await createEvent(hostId);
@@ -190,6 +204,18 @@ describeDb("event quotas against Postgres", () => {
     expect(outcomes.filter((outcome) => outcome.status === "fulfilled")).toHaveLength(1);
     expect(outcomes.map(codeOf).filter(Boolean)).toEqual(["EVENT_MEMBER_LIMIT_REACHED"]);
     expect(await a.eventAccess.count({ where: { eventId } })).toBe(memberLimit);
+  });
+
+  it("lets more people join at once than the API has connections, before it has read any plan", async () => {
+    const eventId = await createEvent(await createUser());
+    const joiners = await Promise.all(Array.from({ length: 12 }, () => createUser()));
+    const justStarted = serviceOn(a);
+
+    const outcomes = await Promise.allSettled(
+      joiners.map((joiner) => justStarted.joinByInvitationUrl(joiner, `dbtest-quotas-${eventId}`)),
+    );
+
+    expect(outcomes.filter((outcome) => outcome.status === "fulfilled")).toHaveLength(12);
   });
 
   it.each<[string, (s: EventsService, eventId: string, self: string, other: string) => Promise<unknown>]>([

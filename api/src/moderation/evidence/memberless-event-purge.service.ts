@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
+import { saveGallerySummary } from "src/photos/gallery-summary";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { PrismaService } from "src/prisma/prisma.service";
 import { lockPendingModeration } from "../pending-moderation";
@@ -65,6 +66,7 @@ export class MemberlessEventPurgeService {
           // Nobody may have come back in between: only an event nobody uses goes.
           if ((await tx.eventAccess.count({ where: { eventId } })) > 0) return null;
 
+          await saveGallerySummary(tx, eventId);
           const photos = await tx.photo.findMany({ where: { eventId }, select: { s3Key: true } });
           const event = await tx.event.findUnique({ where: { id: eventId }, select: { coverS3Key: true } });
           const { count } = await tx.event.deleteMany({ where: { id: eventId } });

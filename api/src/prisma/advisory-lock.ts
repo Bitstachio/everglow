@@ -12,6 +12,19 @@ export const lockForTransaction = async (tx: Prisma.TransactionClient, key: stri
 };
 
 /**
+ * Takes several of these locks in one statement, in the order given. One
+ * statement each would add a round trip per lock, and a few thousand of those
+ * take longer than a transaction may.
+ */
+export const lockAllForTransaction = async (tx: Prisma.TransactionClient, keys: string[]): Promise<void> => {
+  if (keys.length === 0) return;
+  await tx.$executeRaw`
+    SELECT pg_advisory_xact_lock(hashtextextended(k."key", 0))
+    FROM unnest(${keys}::text[]) WITH ORDINALITY AS k("key", "position")
+    ORDER BY k."position"`;
+};
+
+/**
  * How often the transaction that holds a lock is used while the work runs.
  * Neon ends a session whose transaction sits idle for 5 minutes, and networks
  * drop quiet connections in about as long; either would release the lock

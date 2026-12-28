@@ -2,6 +2,7 @@ import { ApiProperty } from "@nestjs/swagger";
 import { Transform } from "class-transformer";
 import { Equals, IsNotEmpty, IsString, Matches, MaxLength, MinLength } from "class-validator";
 import { STRING_LIMITS } from "src/common/constants/schema.constants";
+import { IsReadableLine } from "src/common/validation/is-readable-text.decorator";
 import { USERNAME_PATTERN } from "../users.constants";
 
 type TransformArgs = { value: unknown };
@@ -18,6 +19,7 @@ export class CreateUserDetailsDto {
   @Transform(trimName)
   @IsString()
   @IsNotEmpty()
+  @IsReadableLine()
   @MaxLength(STRING_LIMITS.STANDARD)
   name: string;
 

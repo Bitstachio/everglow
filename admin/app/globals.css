@@ -1,0 +1,131 @@
+@import "tailwindcss";
+
+/*
+ * Geist's colors, as light-dark(light theme, dark theme). Use these names (bg-gray-100, text-red-900), never a raw color
+ * in a component: a name is right in both themes. A new one needs both values, from Geist's own scales.
+ */
+@theme {
+  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --color-*: initial;
+  --color-background: light-dark(#ffffff, #0a0a0a);
+  --color-background-subtle: light-dark(#fafafa, #000000);
+  --color-gray-100: light-dark(#f2f2f2, #1a1a1a);
+  --color-gray-200: light-dark(#ebebeb, #1f1f1f);
+  /* Borders. The same as 200 in the light theme, but not in the dark one. */
+  --color-gray-400: light-dark(#ebebeb, #2e2e2e);
+  --color-gray-500: light-dark(#c9c9c9, #454545);
+  /* The border of a field, which has to stand out 3:1 from the page to be found. */
+  --color-gray-700: light-dark(#8f8f8f, #8f8f8f);
+  --color-gray-900: light-dark(#4d4d4d, #a1a1a1);
+  --color-gray-1000: light-dark(#171717, #ededed);
+  --color-blue-200: light-dark(#e9f4ff, #022248);
+  --color-blue-700: light-dark(#006bff, #006efe);
+  --color-blue-900: light-dark(#005ff2, #47a8ff);
+  --color-red-100: light-dark(#ffeeef, #330a11);
+  --color-red-200: light-dark(#ffe8ea, #440d13);
+  --color-red-400: light-dark(#ffd7d6, #6f101b);
+  --color-red-900: light-dark(#d8001b, #ff565f);
+  --color-amber-100: light-dark(#fff6de, #2a1700);
+  --color-amber-200: light-dark(#fff4cf, #361900);
+  --color-amber-400: light-dark(#ffdc73, #5b3000);
+  --color-amber-900: light-dark(#aa4d00, #ff9300);
+  --color-green-100: light-dark(#ebfdec, #002608);
+  --color-green-200: light-dark(#e5fce7, #00320b);
+  --color-green-400: light-dark(#b9f5bc, #004615);
+  --color-green-900: light-dark(#107d32, #00ca50);
+  --color-purple-100: light-dark(#faf0ff, #290c33);
+  --color-purple-900: light-dark(#7d00cc, #c472fb);
+
+  /* Named for what they do, because Geist uses another step for it in each theme. */
+  --color-focus: light-dark(#006bff, #47a8ff);
+  --color-on-primary: light-dark(#ffffff, #0a0a0a);
+  --color-error: light-dark(#d8001b, #e2162a);
+  --color-on-error: light-dark(#ffffff, #ffffff);
+  --color-overlay: light-dark(#00000066, #000000cc);
+
+  --radius-control: 6px;
+  --radius-table: 8px;
+  --radius-card: 12px;
+
+  /* A black shadow doesn't show on a dark page, so there the first one, a thin line, is light. */
+  --shadow-card: 0 0 0 1px light-dark(#00000014, #ffffff25), 0 2px 2px light-dark(#0000000a, #00000029);
+  --shadow-dialog:
+    0 0 0 1px light-dark(#00000014, #ffffff25), 0 8px 16px -4px light-dark(#0000000a, #0000000a),
+    0 24px 32px -8px light-dark(#0000000f, #0000000f);
+}
+
+/* Decides which of the two values counts, also for the browser's own date pickers and scrollbars. */
+:root {
+  color-scheme: light dark;
+
+  &[data-theme="light"] {
+    color-scheme: light;
+  }
+
+  &[data-theme="dark"] {
+    color-scheme: dark;
+  }
+}
+
+/* High contrast mode has a light or a dark page of its own, whatever was chosen here. */
+@media (forced-colors: active) {
+  :root[data-theme] {
+    color-scheme: light dark;
+  }
+}
+
+/* Paper is white. */
+@media print {
+  :root,
+  :root[data-theme] {
+    color-scheme: light;
+  }
+}
+
+/* For a color that is the information, such as a bar in a chart: high contrast mode and printing leave out the others. */
+@utility keeps-color {
+  forced-color-adjust: none;
+  print-color-adjust: exact;
+}
+
+body {
+  background: var(--color-background);
+  color: var(--color-gray-1000);
+  font-family: var(--font-sans);
+}
+
+/* In the base layer, so a control that draws its own ring, such as the search field, can turn this one off. */
+@layer base {
+  /* High contrast mode takes away the shadows that draw every edge here, and the gray behind what is chosen. */
+  @media (forced-colors: active) {
+    .shadow-card,
+    .shadow-dialog,
+    .ring-1 {
+      outline: 1px solid;
+    }
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  /* Safari on an iPhone zooms the page in on a field with smaller text, and leaves it like that. */
+  @media (pointer: coarse) {
+    :is(input, select, textarea) {
+      font-size: max(16px, 1em);
+    }
+  }
+}
+
+@media (forced-colors: active) {
+  [aria-current="page"],
+  label:has(> .sr-only:checked) {
+    /* Without this, the text gets the page's color behind it and can't be read. */
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}

@@ -124,17 +124,17 @@ Route-specific params, layouts, and navigation guards can live in `app/`, but sc
 
 ## Account Settings
 
-`app/account-settings.tsx` re-exports `screens/account-settings-screen.tsx`. The root stack provides the title and Back control. The screen composes profile editing, security and legal sections, and logout. Delete account opens its own screen (`/delete-account`, 14.11), which asks for the photo policy, lists what happens to each roll the person started or is alone on, and signs out onto `/account-deleted` (14.12) once the API has deleted the account. An account with `suspendedAt` lands on `/account-suspended` (14.13) at launch, after sign-in, or as soon as a request answers `ACCOUNT_SUSPENDED`; from there it can only sign out or delete itself. Tapping the profile photo opens a menu to take a photo, choose one from the library, or remove the current one (see [Profile photo](#profile-photo)). Change Password is available for Auth0 database identities (`auth0|…`): the app mints a ticket from `POST /users/me/password-change-ticket`, opens Auth0's hosted page in the system auth browser, and, if credentials die afterward, ends the session through the auth context (`endExpiredSession`) the way a 401 does, which also clears the cached account. For Apple and Google identities the Password row names the provider and opens nothing; there is no Everglow password to change. Signed-out password reset is Auth0 Universal Login’s own link (opened by Log In); the app does not duplicate it on the home screen (see [Credential changes](../../docs/credential-changes.md)). Profile email edits do not change the Auth0 sign-in email.
+`app/account-settings.tsx` re-exports `screens/account-settings-screen.tsx`. The root stack provides the title and Back control. The screen composes profile editing, security and legal sections, and logout. Delete account opens its own screen (`/delete-account`, 14.11), which asks for the photo policy, lists what happens to each roll the person started or is alone on, asks once more in a confirm sheet, and signs out onto `/account-deleted` (14.12) once the API has deleted the account. An account with `suspendedAt` lands on `/account-suspended` (14.13) at launch, after sign-in, or as soon as a request answers `ACCOUNT_SUSPENDED`; from there it can only sign out or delete itself. Tapping the profile photo opens a menu to take a photo, choose one from the library, or remove the current one (see [Profile photo](#profile-photo)). Change Password is available for Auth0 database identities (`auth0|…`): the app mints a ticket from `POST /users/me/password-change-ticket`, opens Auth0's hosted page in the system auth browser, and, if credentials die afterward, ends the session through the auth context (`endExpiredSession`) the way a 401 does, which also clears the cached account. For Apple and Google identities the Password row names the provider and opens nothing; there is no Everglow password to change. Signed-out password reset is Auth0 Universal Login’s own link (opened by Log In); the app does not duplicate it on the home screen (see [Credential changes](../../docs/credential-changes.md)). Profile email edits do not change the Auth0 sign-in email.
 
 ## Shared folders outside `features/`
 
-| Location         | Role                                                                                                                                                               |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `components/ui/` | Shared controls (`Button`, `FilterButton`, `Input`, …). Search here before drawing a new one. Private component hooks colocate in a same-named folder when needed. |
-| `hooks/`         | Cross-feature hooks (for example, `useReduceMotion`). Not for hooks owned by a single UI component.                                                                |
-| `context/`       | Global state (for example, `AuthProvider` / `useAuth`)                                                                                                             |
-| `lib/`           | Shared utilities and the API client                                                                                                                                |
-| `providers/`     | App-level providers wired in `app/_layout.tsx`                                                                                                                     |
+| Location         | Role                                                                                                                                                                    |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `components/ui/` | Shared controls (`Button`, `FilterButton`, `RuledInput`, …). Search here before drawing a new one. Private component hooks colocate in a same-named folder when needed. |
+| `hooks/`         | Cross-feature hooks (for example, `useReduceMotion`). Not for hooks owned by a single UI component.                                                                     |
+| `context/`       | Global state (for example, `AuthProvider` / `useAuth`)                                                                                                                  |
+| `lib/`           | Shared utilities and the API client                                                                                                                                     |
+| `providers/`     | App-level providers wired in `app/_layout.tsx`                                                                                                                          |
 
 Feature hooks may depend on app-wide context. Avoid the reverse: context should not import from `features/`.
 
@@ -222,11 +222,21 @@ retry. The email action continues to use the existing profile modal.
 Every place that asks for a photo (the profile photo in onboarding and in
 account settings, the new event's cover and the cover in event settings) uses
 `usePickPhoto` (`hooks/use-pick-photo.ts`) for the take / choose menu, the
-permission request (a refusal names the camera or Photos and offers Open
-Settings) and the system picker, and frames the photo in
+camera's permission and the system picker, and frames the photo in
 `PhotoCropModal` (`components/photo-crop-modal.tsx`): a round window for the
 profile photo, a 16:9 one for a cover. The system picker never crops; iOS's
 editor only crops square.
+
+Choosing from Photos never asks for access: the system's picker runs outside
+the app and hands over only what the person picks. The camera and saving to
+Photos do need permission, and both show a refusal with `useAccessAlert`
+(`hooks/use-access-alert.ts`), which names what is off and offers Open
+Settings.
+
+Both this and adding photos to an event open Photos through `pickFromPhotos`
+(`lib/pick-from-photos.ts`). When the phone can't hand a photo over, most often
+one only in iCloud on a bad connection, its error says so in plain words. iCloud
+is named on iOS only.
 
 `useChangeAvatar` owns the account settings flow: pick or take a photo, frame
 it in the round crop, then `prepareAvatarImage` hands it to the shared
@@ -263,10 +273,9 @@ JPEG before `uploadImage`.
 `useSetEventCoverMutation` and `useRemoveEventCoverMutation` put the returned
 event in the detail cache and refresh the list. After a `409` that survives
 the retry, or a `403` because the caller is no longer an organizer, they
-refetch the event and its members so the screen reflects the change. The
-`EventCover` component shows the cover at 16:9 at the top of event cards and
-the detail screen, renders nothing when `coverUrl` is null, and caches by
-event id and uploaded object like `Avatar`.
+refetch the event and its members so the screen reflects the change. Covers
+are cached by event id and uploaded object (`getEventCoverCacheKey`), not by
+their signed URL, which changes on every fetch.
 
 A new roll's first frame (04.5) is picked before the roll exists:
 `useNewEventCover` crops and re-encodes it on the device, and once the create
@@ -289,25 +298,33 @@ reconciliation and cleanup details are in [Photo uploads](./photo-uploads.md).
 
 Chapter 06. Home's scanner button and "Join with an envelope" open `/join`
 (`join-scan-screen.tsx`, 06.1): the camera reads QR codes, and Paste a link
-(06.2) offers a link found on the clipboard. Either one replaces the scanner
-with `/join/[token]` (`join-invite-screen.tsx`), so going back lands on
-Home. Tokens are read the way the API reads them (`extractInvitationToken` in
-`lib/invite.ts`: a bare token, or a link's last path segment on any domain).
+(06.2) offers the invite found on the clipboard, alone or in a message. Either
+one replaces the scanner with `/join/[token]` (`join-invite-screen.tsx`), so
+going back lands on Home. Tokens are read the way the API reads them
+(`extractInvitationToken` in `lib/invite.ts`): every token is a UUID, alone or
+in a `/join` or `/invite` link on any domain, with any text around it. Without
+one, the scanner and the sheet stay open and say there is no invite.
 
 The envelope reads `GET /events/invites/:token/preview`. It shows the roll and
 joins it (06.4, 06.5); a member goes straight to the roll (06.7), and a join
-lands on it with a note saying which member they are (06.6, `ArrivalNote`).
+lands on it with a note saying they are in (06.6, `useArrivalNote`).
 Every other preview state, and a 404, is a returned envelope saying why
-(06.8–06.13). When a join is refused because the roll changed since it
+(06.8–06.13). The preview doesn't name a suspended event, so its paper stays
+empty. When a join is refused because the roll changed since it
 opened, the preview is fetched again and shows the new state. "Unblock and
 join" lifts the caller's own block on the organizer, then joins.
 
-`/join/[token]` is open signed out: it shows a sealed envelope (06.3), since
-the preview needs an account. "Sign in to open it" keeps the token in
-`lib/pending-invite.ts` (memory only, for the session); the auth context
+`/join/[token]` is open signed out. The preview needs an account, so it reads
+`GET /events/invites/:token/public` instead, the invite web page's address, and
+shows the event's name, host and day, or that it has closed. A 404 says the
+invite doesn't open, before anyone makes an account for it. It stays a sealed
+envelope (06.3) while that loads and when it can't be reached. "Create an account" and
+"Sign in" both keep the token in `lib/pending-invite.ts` (memory only, for the session); the auth context
 lands on the envelope after sign-in, or after onboarding's last step for a
 new account. Links in the app's own scheme (`everglowmobile://join/<token>`
 or `…/invite/<token>`) reach the envelope through `app/+native-intent.tsx`.
+On Android a link opens the app only if its host is in `android.intentFilters`
+in `app.json`: the Auth0 plugin removes the app's scheme when no host is named.
 Universal links and the invite web page are EV-140.
 
 ## Legal pages
@@ -318,3 +335,8 @@ means" on a suspended event open the website's page in the in-app browser
 (`expo-web-browser`) through `openLegalPage` in `lib/website.ts`. That file
 holds the website's base URL (`WEBSITE_URL`) and the path of each page. The
 site serves English only, so links use `/en` whatever the app's language.
+
+Contact us on the account screen and the address on the suspended screen start
+an email through `useContactUs`. The addresses are in `CONTACT_EMAILS` in the
+same file and match `landing/src/lib/contacts.ts`. A phone without a mail app
+gets the address copied.

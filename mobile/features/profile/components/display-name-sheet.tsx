@@ -25,6 +25,7 @@ export const DisplayNameSheet = ({ visible, onClose, form, onSave }: DisplayName
       onClose={onClose}
       kind="task"
       title={t("editCard.title")}
+      dismissible={!isSubmitting}
     >
       <Controller
         control={form.control}
@@ -38,7 +39,8 @@ export const DisplayNameSheet = ({ visible, onClose, form, onSave }: DisplayName
             placeholder={t("editCard.namePlaceholder")}
             accessibilityLabel={t("editCard.nameA11y")}
             hint={t("editCard.body")}
-            error={fieldState.error?.message ?? errors.root?.server?.message}
+            error={fieldState.error?.message}
+            saveError={errors.root?.server?.message}
             saveLabel={t("common:actions.save")}
             onSave={onSave}
             isDirty={isDirty}

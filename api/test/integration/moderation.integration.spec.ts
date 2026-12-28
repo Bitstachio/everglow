@@ -28,7 +28,7 @@ import {
   expectedReportResponse,
 } from "./helpers/moderation.fixtures";
 import { TEST_PHOTO_ID, buildPhoto, withPhotoDerivatives } from "./helpers/photos.fixtures";
-import { TEST_NOW, TEST_USER_ID, buildUserWithDetails, buildUserWithoutDetails } from "./helpers/users.fixtures";
+import { TEST_NOW, TEST_USER_ID, buildUserWithDetails } from "./helpers/users.fixtures";
 
 const photoReportsPath = (photoId = TEST_PHOTO_ID) => `/${API_GLOBAL_PREFIX}/photos/${photoId}/reports`;
 const memberReportsPath = (targetUserId = TEST_TARGET_USER_ID, eventId = TEST_EVENT_ID) =>
@@ -51,7 +51,7 @@ type ErrorResponse = {
 type ReportBody = ReturnType<typeof expectedReportResponse>;
 type ReceiptBody = ReturnType<typeof expectedReportReceipt>;
 type ReportListBody = { items: ReportBody[]; nextCursor: string | null };
-type BlockedUserBody = { userId: string; name: string | null; username: string | null; blockedAt: string };
+type BlockedUserBody = { userId: string; name: string | null; username: string | null };
 
 describe("Moderation (integration)", () => {
   let app: INestApplication;
@@ -91,12 +91,15 @@ describe("Moderation (integration)", () => {
 
   beforeEach(() => {
     mockReset(prisma);
+    // Nobody is a moderator, so no report is kept for a verdict of its own.
+    prisma.user.findMany.mockResolvedValue([]);
     prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
-    // Defaults: nothing reported yet, the photo is visible, the target is an ordinary member.
+    // Defaults: nothing reported or blocked yet, the photo is visible, the target is an ordinary member.
     prisma.report.findFirst.mockResolvedValue(null);
     prisma.report.groupBy.mockResolvedValue([]);
     prisma.report.count.mockResolvedValue(1);
     prisma.report.findMany.mockResolvedValue([]);
+    prisma.userBlock.findMany.mockResolvedValue([]);
     prisma.photo.count.mockResolvedValue(1);
     prisma.eventAccess.findUnique.mockResolvedValue(buildTargetParticipantAccess());
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
@@ -204,7 +207,7 @@ describe("Moderation (integration)", () => {
     });
 
     it("returns 403 when the caller has not completed onboarding", async () => {
-      prisma.user.findUnique.mockResolvedValue(buildUserWithoutDetails());
+      prisma.user.findUnique.mockResolvedValue(null);
       prisma.photo.findUnique.mockResolvedValue(photoWithAccess([buildParticipantAccess()]) as never);
 
       await request(httpServer).post(photoReportsPath()).set(authHeader()).send(payload).expect(403);
@@ -439,6 +442,27 @@ describe("Moderation (integration)", () => {
   });
 
   describe("GET /events/:eventId/reports", () => {
+    it("tells organizers that a report closed, not why or by whom", async () => {
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildOrganizerAccess()]));
+      prisma.report.findMany.mockResolvedValue([
+        buildReport({
+          status: ReportStatus.DISMISSED,
+          closedReason: "REPORTER_REMOVED",
+          closedByRole: "ORGANIZER",
+          resolvedById: TEST_USER_ID,
+          resolvedAt: TEST_NOW,
+        }),
+      ]);
+
+      const response = await request(httpServer).get(eventReportsPath()).set(authHeader()).expect(200);
+
+      const [item] = (response.body as WrappedResponse<ReportListBody>).data.items;
+      expect(item).toMatchObject({ status: "DISMISSED", resolvedAt: TEST_NOW.toISOString() });
+      for (const field of ["reporterId", "closedReason", "closedByRole", "resolvedById"]) {
+        expect(item).not.toHaveProperty(field);
+      }
+    });
+
     it("returns 200 with a page of reports for an organizer", async () => {
       const first = buildReport();
       const second = buildMemberReport({ id: "dddddddd-2222-4222-8333-dddddddddddd" });
@@ -608,6 +632,41 @@ describe("Moderation (integration)", () => {
       expect(prisma.eventAccess.deleteMany).not.toHaveBeenCalled();
       expect(s3Service.deleteObject).not.toHaveBeenCalled();
       expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+    });
+
+    it("DISMISS is refused with 409 when a report was filed after the newest one the screen showed", async () => {
+      setup(reportWithAccess([buildOrganizerAccess()]), ReportStatus.DISMISSED);
+      prisma.report.findFirst.mockResolvedValue({ createdAt: new Date(TEST_NOW.getTime() + 1) } as never);
+
+      const response = await patch({
+        action: "DISMISS",
+        shown: { newestTargetReportAt: TEST_NOW.toISOString() },
+      }).expect(409);
+
+      expectApiError(response.body as ErrorResponse, "CHANGED_SINCE_SHOWN");
+      // Nobody is named: an organizer never learns who filed a report.
+      expect(response.body).toMatchObject({ lastChange: null });
+      expect(prisma.report.updateMany).not.toHaveBeenCalled();
+    });
+
+    it("DISMISS goes through when the screen showed the newest report", async () => {
+      setup(reportWithAccess([buildOrganizerAccess()]), ReportStatus.DISMISSED);
+      prisma.report.findFirst.mockResolvedValue({ createdAt: TEST_NOW } as never);
+
+      await patch({ action: "DISMISS", shown: { newestTargetReportAt: TEST_NOW.toISOString() } }).expect(200);
+    });
+
+    it.each([
+      null,
+      {},
+      "yesterday",
+      { newestTargetReportAt: null },
+      { newestTargetReportAt: "yesterday" },
+      { newestTargetReportAt: TEST_NOW.toISOString(), loss: null },
+    ])("returns 400 for a DISMISS that showed %j", async (shown) => {
+      await patch({ action: "DISMISS", shown }).expect(400);
+
+      expect(prisma.report.findUnique).not.toHaveBeenCalled();
     });
 
     it.each([{ action: "DELETE" }, { status: "DISMISSED" }, {}, { action: "REMOVE_MEMBER", photos: "SOME" }])(
@@ -816,7 +875,6 @@ describe("Moderation (integration)", () => {
         userId: TEST_TARGET_USER_ID,
         name: "Target User",
         username: "target",
-        blockedAt: TEST_NOW.toISOString(),
       });
       expect(prisma.userBlock.createMany).toHaveBeenCalledWith({
         data: [{ blockerId: TEST_USER_ID, blockedId: TEST_TARGET_USER_ID }],
@@ -863,9 +921,7 @@ describe("Moderation (integration)", () => {
       const response = await request(httpServer).get(blocksPath).set(authHeader()).expect(200);
 
       const body = response.body as WrappedResponse<{ items: BlockedUserBody[] }>;
-      expect(body.data.items).toEqual([
-        { userId: TEST_TARGET_USER_ID, name: "Target User", username: "target", blockedAt: TEST_NOW.toISOString() },
-      ]);
+      expect(body.data.items).toEqual([{ userId: TEST_TARGET_USER_ID, name: "Target User", username: "target" }]);
       expect(prisma.userBlock.findMany).toHaveBeenCalledWith(
         expect.objectContaining({ where: { blockerId: TEST_USER_ID } }),
       );

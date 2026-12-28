@@ -14,9 +14,13 @@ export default registerAs("auth0", () => {
     managementClientId: process.env.AUTH0_MANAGEMENT_CLIENT_ID,
     managementClientSecret: process.env.AUTH0_MANAGEMENT_CLIENT_SECRET,
     // Native app client id (same value as EXPO_PUBLIC_AUTH0_CLIENT_ID). Required:
-    // JwtStrategy accepts only tokens whose azp is this client. Also passed on
+    // JwtStrategy accepts only tokens whose azp is this client, except under
+    // /admin once the dashboard has its own (below). Also passed on
     // password-change tickets so New Universal Login brands the page and can
     // offer "Back to app" via the application's Application Login URI.
     nativeClientId: process.env.AUTH0_NATIVE_CLIENT_ID,
+    // The admin dashboard's application (Regular Web App). Once set, /admin
+    // accepts only its tokens. Empty counts as unset, as in env.ts.
+    adminClientId: process.env.AUTH0_ADMIN_CLIENT_ID || undefined,
   };
 });

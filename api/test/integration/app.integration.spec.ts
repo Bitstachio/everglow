@@ -5,6 +5,8 @@ import { Server } from "http";
 import request from "supertest";
 import { resolveApiErrorMessage } from "src/common/errors/api-error-codes";
 import { BAD_REQUEST_CODE, NOT_FOUND_CODE } from "src/common/errors/http.errors";
+import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
+import { jobKey } from "src/common/scheduling/run-scheduled-job";
 import { OrphanSourceRegistry } from "src/storage/orphan-source.registry";
 import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
 import { createTestApp } from "./helpers/create-test-app";
@@ -58,6 +60,17 @@ describe("AppController (integration)", () => {
     expect(jobs.filter((job) => job.isActive)).toEqual([]);
   });
 
+  // GET /admin/metrics/app-health finds a job's runs by this name.
+  it("names every scheduled job after its heartbeat", () => {
+    const heartbeats = Object.values(ALERT_EVENTS).filter((event) => event.endsWith(".run_completed"));
+
+    expect([...app.get(SchedulerRegistry).getCronJobs().keys()].sort()).toEqual(heartbeats.map(jobKey).sort());
+  });
+
+  it("listens on 127.0.0.1, where the requests go, so no other program can answer them", () => {
+    expect((app.getHttpServer() as Server).address()).toMatchObject({ address: "127.0.0.1" });
+  });
+
   it(`GET /${API_GLOBAL_PREFIX} returns Hello World`, async () => {
     const response = await request(app.getHttpServer() as Server)
       .get(`/${API_GLOBAL_PREFIX}`)
@@ -75,6 +88,32 @@ describe("AppController (integration)", () => {
       },
     });
     expect(typeof body.meta.timestamp).toBe("string");
+  });
+
+  // Answers hold people's data and links that open it. Without a rule iOS keeps
+  // them in a cache on disk that signing out does not empty.
+  it("tells every client to keep no answer: one that worked, an unknown route, and a body the parser refuses", async () => {
+    const server = app.getHttpServer() as Server;
+    const answers = [
+      await request(server).get(`/${API_GLOBAL_PREFIX}`),
+      await request(server).get("/no-such-route"),
+      await request(server)
+        .post(`/${API_GLOBAL_PREFIX}/events`)
+        .set("Content-Type", "application/json")
+        .send('{"title":'),
+    ];
+
+    expect(answers.map((answer) => answer.status)).toEqual([200, 404, 400]);
+    for (const { headers } of answers) {
+      expect(headers).toMatchObject({
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+        "content-security-policy": "frame-ancestors 'none'",
+        "strict-transport-security": "max-age=31536000",
+      });
+      expect(headers).not.toHaveProperty("etag");
+      expect(headers).not.toHaveProperty("x-powered-by");
+    }
   });
 
   // Nest's own 404 for a route that does not exist is a NotFoundException from the

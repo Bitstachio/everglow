@@ -43,7 +43,9 @@ export const PhotoCropper = ({ uri, photo, window, round = false, fill = "screen
   const scale = useSharedValue(1);
   const x = useSharedValue(0);
   const y = useSharedValue(0);
-  const start = useSharedValue({ scale: 1, x: 0, y: 0 });
+  // Each gesture remembers its own start. A pinch that begins in the middle of a drag must not move the drag's.
+  const pinchStart = useSharedValue(1);
+  const panStart = useSharedValue({ x: 0, y: 0 });
 
   const centre = screen ? { x: screen.width / 2, y: screen.height * WINDOW_CENTRE_Y } : { x: 0, y: 0 };
   const area = screen ? coverArea(screen, window, fill) : null;
@@ -56,29 +58,31 @@ export const PhotoCropper = ({ uri, photo, window, round = false, fill = "screen
     if (area) onChange(area, { scale: scale.value, x: x.value, y: y.value });
   };
 
-  const remember = () => {
-    "worklet";
-    start.value = { scale: scale.value, x: x.value, y: y.value };
-  };
   const settle = () => {
     "worklet";
     scheduleOnRN(report);
   };
 
   const pinch = Gesture.Pinch()
-    .onStart(remember)
+    .withTestId("crop-pinch")
+    .onStart(() => {
+      pinchStart.value = scale.value;
+    })
     .onUpdate((event) => {
-      scale.value = clampCropScale(start.value.scale * event.scale);
+      scale.value = clampCropScale(pinchStart.value * event.scale);
       x.value = clampCropOffset(x.value, base.width * scale.value, window.width);
       y.value = clampCropOffset(y.value, base.height * scale.value, window.height);
     })
     .onEnd(settle);
 
   const pan = Gesture.Pan()
-    .onStart(remember)
+    .withTestId("crop-pan")
+    .onStart(() => {
+      panStart.value = { x: x.value, y: y.value };
+    })
     .onUpdate((event) => {
-      x.value = clampCropOffset(start.value.x + event.translationX, base.width * scale.value, window.width);
-      y.value = clampCropOffset(start.value.y + event.translationY, base.height * scale.value, window.height);
+      x.value = clampCropOffset(panStart.value.x + event.translationX, base.width * scale.value, window.width);
+      y.value = clampCropOffset(panStart.value.y + event.translationY, base.height * scale.value, window.height);
     })
     .onEnd(settle);
 

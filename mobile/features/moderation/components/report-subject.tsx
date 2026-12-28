@@ -4,25 +4,33 @@ import { EdgePrint } from "@/components/ui/edge-print";
 import { GreasePencil } from "@/components/ui/grease-pencil";
 import { Monochrome } from "@/components/ui/monochrome";
 import { RetryingPhoto } from "@/components/ui/retrying-photo";
+import { photoPreview } from "@/features/events/lib/photo-preview";
+import type { PhotoResponseDto } from "@/features/events/types";
 import { View } from "react-native";
 
 type ReportSubjectProps = {
-  /** The edge print under the print: "▸ 144 · Marcus". */
-  label: string;
+  /** Under the print: "Marcus", or "@marcus_w" for a person. Null while nobody is known: its line stays empty. */
+  label: string | null;
   /** Circle it in pencil, as a reported frame is (10.1). */
   circled?: boolean;
 } & (
-  | { kind: "frame"; photoId: string | undefined; uri: string | null | undefined }
+  | {
+      kind: "frame";
+      photo: Pick<PhotoResponseDto, "id" | "url" | "thumbnailUrl" | "displayUrl" | "createdAt"> | null | undefined;
+    }
   | { kind: "cover"; eventId: string; uri: string | null | undefined }
   | { kind: "person"; userId: string; name: string | null | undefined; avatarUrl: string | null | undefined }
 );
 
-/** The print in 10.1, 10.5 and 10.6: 126 wide with a 6 px rebate and its edge print in a 22 px strip. */
-const PRINT = { width: 126, rebate: 6, strip: 22 } as const;
+/** The print in 10.1, 10.5 and 10.6: 126 wide with a 6 px rebate. */
+const PRINT = { width: 126, rebate: 6 } as const;
 /** A frame is nearly square; a portrait or a cover is cut wider (10.5, 10.6). */
-const PRINT_HEIGHT = { frame: 140, cover: 120, person: 120 } as const;
+const PRINT_HEIGHT = { frame: 124, cover: 104, person: 104 } as const;
 /** How far the pencil ring reaches past the print on each side (10.1). */
 const RING = { left: 15, right: 13, top: 15, bottom: 12 } as const;
+
+/** From the print, or from its ring, to the label. */
+const LABEL_GAP = 8;
 
 /**
  * What's being reported, as a small print at the top of the ticket: the
@@ -31,21 +39,20 @@ const RING = { left: 15, right: 13, top: 15, bottom: 12 } as const;
 export const ReportSubject = (props: ReportSubjectProps) => {
   const height = PRINT_HEIGHT[props.kind];
   return (
-    <View accessible accessibilityLabel={props.label} className="items-center">
+    <View accessible={props.label !== null} accessibilityLabel={props.label ?? undefined} className="items-center">
       <View
         className="rounded-frame bg-rebate"
         style={{
           width: PRINT.width,
           height,
           padding: PRINT.rebate,
-          paddingBottom: PRINT.strip,
         }}
       >
         <View className="flex-1 overflow-hidden bg-frame-empty">
           {props.kind === "frame" ? (
             <RetryingPhoto
-              uri={props.uri ?? undefined}
-              cacheKey={props.photoId ? `photo:${props.photoId}:thumbnail` : undefined}
+              {...(props.photo ? photoPreview(props.photo) : {})}
+              testID="report-subject-photo"
               className="h-full w-full"
               contentFit="cover"
             />
@@ -62,14 +69,6 @@ export const ReportSubject = (props: ReportSubjectProps) => {
             </Monochrome>
           )}
         </View>
-        <EdgePrint
-          size="frame-label"
-          numberOfLines={1}
-          className="absolute"
-          style={{ left: PRINT.rebate, right: PRINT.rebate, bottom: 5 }}
-        >
-          {props.label}
-        </EdgePrint>
       </View>
       {props.circled ? (
         <View pointerEvents="none" className="absolute" style={{ top: -RING.top, marginLeft: RING.right - RING.left }}>
@@ -83,6 +82,15 @@ export const ReportSubject = (props: ReportSubjectProps) => {
           />
         </View>
       ) : null}
+      {/* As wide as the page and clear of the ring, so a username isn't cut. */}
+      <EdgePrint
+        numberOfLines={1}
+        uppercase={props.kind !== "person"}
+        className="self-stretch text-center"
+        style={{ marginTop: props.circled ? RING.bottom + LABEL_GAP : LABEL_GAP }}
+      >
+        {props.label ?? "\u00a0"}
+      </EdgePrint>
     </View>
   );
 };

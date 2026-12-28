@@ -1,7 +1,7 @@
 import { cn } from "@/lib/cn";
 import { useState, type ReactNode } from "react";
 import { View, type LayoutChangeEvent } from "react-native";
-import { GreasePencil } from "./grease-pencil";
+import { GreasePencil, type PencilTone } from "./grease-pencil";
 
 type CircledProps = {
   children: ReactNode;
@@ -17,6 +17,8 @@ type CircledProps = {
   /** Repeat a particular ring; without one it is drawn fresh on mount. */
   seed?: number;
   strokeWidth?: number;
+  /** The ring's colour. Default: pencil. */
+  tone?: PencilTone;
   /** Layout of the box around the child, such as `items-center`. */
   className?: string;
 };
@@ -32,6 +34,7 @@ export const Circled = ({
   lift = 0,
   seed,
   strokeWidth,
+  tone,
   className,
 }: CircledProps) => {
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -54,6 +57,7 @@ export const Circled = ({
             height={size.height + 2 * y}
             strokeWidth={strokeWidth}
             seed={seed}
+            tone={tone}
             drawOn
           />
         </View>

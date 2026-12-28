@@ -6,9 +6,14 @@ import {
   removeUploadStorage,
 } from "./upload-queue-storage";
 import type { UploadQueue, UploadItem } from "./upload-queue";
+import { LOCATED_JPG } from "../testing/located-photos";
 
 const mockFiles = new Map<string, string>();
 const mockDirectories = new Set<string>();
+/** Every part of a file the app asked for. */
+const mockReads: { at: number; length: number }[] = [];
+/** The app's own folder, which iOS can move with an update. */
+let mockDocuments = "file://private";
 jest.mock("expo-file-system", () => {
   const uri = (parts: ({ uri: string } | string)[]) =>
     parts.map((part) => (typeof part === "string" ? part : part.uri).replace(/\/+$/, "")).join("/");
@@ -33,6 +38,27 @@ jest.mock("expo-file-system", () => {
     async copy(destination: File) {
       destination.write(this.textSync());
     }
+    /** The file's text is its bytes, one character each. */
+    open() {
+      const file = this;
+      return {
+        offset: 0,
+        size: file.textSync().length,
+        readBytes(length: number) {
+          mockReads.push({ at: this.offset, length });
+          return Uint8Array.from(file.textSync().slice(this.offset, this.offset + length), (char) =>
+            char.charCodeAt(0),
+          );
+        },
+        writeBytes(bytes: Uint8Array) {
+          const text = file.textSync();
+          file.write(
+            text.slice(0, this.offset) + String.fromCharCode(...bytes) + text.slice(this.offset + bytes.length),
+          );
+        },
+        close() {},
+      };
+    }
     delete() {
       mockFiles.delete(this.uri);
     }
@@ -56,7 +82,15 @@ jest.mock("expo-file-system", () => {
       mockDirectories.delete(this.uri);
     }
   }
-  return { File, Directory, Paths: { document: "file://private" } };
+  return {
+    File,
+    Directory,
+    Paths: {
+      get document() {
+        return mockDocuments;
+      },
+    },
+  };
 });
 
 const picked = (): UploadItem => ({
@@ -72,8 +106,10 @@ const queue = (items: UploadItem[]): UploadQueue => ({ items, running: true, clo
 beforeEach(() => {
   removeUploadStorage("account-a");
   removeUploadStorage("account-b");
+  mockDocuments = "file://private";
   mockFiles.clear();
   mockDirectories.clear();
+  mockReads.length = 0;
   mockFiles.set("file://picker.jpg", "jpg");
 });
 
@@ -92,14 +128,71 @@ test("retains exact bytes independently of the picker cache and restores interru
   expect(restoreUploadQueues("account-b").size).toBe(0);
 });
 
+test("the copy that goes up has no location; the picked photo keeps its own", async () => {
+  mockFiles.set("file://picker.jpg", LOCATED_JPG);
+
+  const [file] = await retainUploadFiles("account-a", [{ ...picked(), sizeBytes: LOCATED_JPG.length }]);
+
+  const copy = mockFiles.get(file!.uri)!;
+  const locationTag = "\x88\x25\0\x04";
+  expect(LOCATED_JPG).toContain(locationTag);
+  expect(copy).not.toContain(locationTag);
+  expect(copy).toContain("TestCam");
+  // The upload link is signed for this length.
+  expect(copy).toHaveLength(LOCATED_JPG.length);
+  expect(mockFiles.get("file://picker.jpg")).toBe(LOCATED_JPG);
+});
+
+test.each([
+  ["a place far past its end", "\0\0\0\x01ftyp\xff\xff\xff\xff\0\0\0\0more"],
+  ["a length far past its end", "\0\0\0\x0cftypheic\0\0\0\x01meta\xff\xff\xff\xff\0\0\0\0more"],
+  ["a length without end", "\0\0\0\x0cftypheic\0\0\0\0meta"],
+  ["a length below zero", "\xff\xd8\xff\xe1\0\0more bytes"],
+])("a damaged photo that asks for %s still goes up as it is", async (_what, damaged) => {
+  mockFiles.set("file://picker.jpg", damaged);
+
+  const [file] = await retainUploadFiles("account-a", [{ ...picked(), sizeBytes: damaged.length }]);
+
+  expect(mockReads.length).toBeGreaterThan(0);
+  expect(mockReads.filter(({ at, length }) => at < 0 || length < 0 || at + length > damaged.length)).toEqual([]);
+  expect(mockFiles.get(file!.uri)).toBe(damaged);
+});
+
 test("a photo still queued when the app stopped comes back queued, not interrupted", async () => {
-  const [queued] = await retainUploadFiles("account-a", [picked()]);
+  const [queued] = await retainUploadFiles("account-a", [{ ...picked(), requestKey: "key-1" }]);
   persistUploadQueues("account-a", new Map([["event", queue([queued!])]]));
 
   const restored = restoreUploadQueues("account-a").get("event")!;
 
-  expect(restored.items[0]).toMatchObject({ key: "picked-1", status: { kind: "waiting" } });
+  // With its key: the app may have stopped after the API reserved its space and before the answer came.
+  expect(restored.items[0]).toMatchObject({ key: "picked-1", requestKey: "key-1", status: { kind: "waiting" } });
   expect(restored.items[0]!.minted).toBeUndefined();
+});
+
+test("photos still waiting are there after an app update moved the app's folder", async () => {
+  const files = await retainUploadFiles("account-a", [picked(), { ...picked(), key: "picked-2" }]);
+  files[1]!.minted = { photoId: "reservation", seq: 1 };
+  persistUploadQueues("account-a", new Map([["event", queue(files)]]));
+  // A copy no row names, such as from a pick the app was stopped in.
+  mockFiles.set("file://private/upload-queue/account-a/picked-3.upload", "left over");
+  mockDocuments = "file://moved";
+  for (const paths of [mockFiles, mockDirectories]) {
+    for (const path of [...paths.keys()].filter((key) => key.startsWith("file://private/"))) {
+      const moved = path.replace("file://private/", "file://moved/");
+      if (paths instanceof Map) paths.set(moved, paths.get(path)!);
+      else paths.add(moved);
+      paths.delete(path);
+    }
+  }
+
+  const { items } = restoreUploadQueues("account-a").get("event")!;
+
+  expect(items.map((entry) => [entry.uri, entry.status.kind])).toEqual([
+    ["file://moved/upload-queue/account-a/picked-1.upload", "waiting"],
+    ["file://moved/upload-queue/account-a/picked-2.upload", "failed"],
+  ]);
+  expect(items.map((entry) => mockFiles.get(entry.uri))).toEqual(["jpg", "jpg"]);
+  expect([...mockFiles.keys()].filter((key) => key.includes("picked-"))).toHaveLength(2);
 });
 
 test("recovers the preceding complete snapshot when the process stops during a write", async () => {

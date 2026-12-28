@@ -7,3 +7,10 @@ test("lays grain over the screen without taking touches", async () => {
     props: { pointerEvents: "none", importantForAccessibility: "no-hide-descendants" },
   });
 });
+
+test("has no blend mode or opacity, so scrolling under it stays cheap", async () => {
+  const { toJSON } = await render(<FilmGrain />);
+  const tree = JSON.stringify(toJSON());
+  expect(tree).toContain('"type":"Image"');
+  expect(tree).not.toMatch(/blend|opacity/i);
+});

@@ -1,5 +1,5 @@
 import "../testing/native-mocks";
-import { createApiError } from "@/lib/api/errors";
+import { createApiError, createSignInCheckError } from "@/lib/api/errors";
 // Integration tests compose the real screen with its data provider.
 // eslint-disable-next-line no-restricted-imports
 import { dehydrate, hydrate, onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -17,7 +17,7 @@ import { buildEvent, deferred } from "../testing/fixtures";
 
 const mockFindAll = jest.fn();
 const mockListPhotos = jest.fn();
-const mockPush = jest.fn();
+const mockNavigate = jest.fn();
 let mockUser: { id: string; details?: { name?: string; avatarUrl?: string | null } } | null = { id: "user-1" };
 let mockFocused = true;
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
@@ -28,7 +28,7 @@ jest.mock("@/lib/api/generated", () => ({
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: mockUser }) }));
 jest.mock("expo-router", () => {
   return {
-    useRouter: () => ({ push: mockPush }),
+    useRouter: () => ({ navigate: mockNavigate }),
     useFocusEffect: (callback: () => void) => {
       const { useEffect } = jest.requireActual<typeof import("react")>("react");
       const focused = mockFocused;
@@ -60,7 +60,7 @@ beforeEach(() => {
   mockFocused = true;
   mockFindAll.mockReset().mockResolvedValue({ data: { data: [] } });
   mockListPhotos.mockReset().mockResolvedValue({ data: { data: { items: [], nextCursor: null } } });
-  mockPush.mockReset();
+  mockNavigate.mockReset();
   jest.spyOn(Alert, "alert").mockImplementation(() => {});
 });
 afterEach(() => jest.restoreAllMocks());
@@ -79,11 +79,28 @@ test("shows the card placeholders while loading, then the first-run empty state"
   expect(screen.queryByRole("button", { name: "Filter" })).not.toBeOnTheScreen();
 });
 
+test("the header is the shared bar, with Filter and then the profile picture, whose touch areas don't meet", async () => {
+  mockFindAll.mockResolvedValue({ data: { data: [buildEvent()] } });
+  await renderScreen();
+  await screen.findByRole("button", { name: "Filter" });
+  expect(within(screen.getByTestId("top-bar-start")).getByText("Everglow")).toBeOnTheScreen();
+  // A screen reader goes through them in this order.
+  const [filter, profile, ...others] = within(screen.getByTestId("top-bar-end")).getAllByRole("button");
+  expect([filter, profile].map((button) => button.props.accessibilityLabel)).toEqual(["Filter", "Your profile"]);
+  expect(others).toHaveLength(0);
+  // The picture is 35 points and stands 10.5 to the right of Filter, which reaches only up and down.
+  expect(profile.props.hitSlop).toEqual({ top: 8, bottom: 8, left: 5, right: 12 });
+  expect(filter.props.hitSlop).toEqual({ top: 8, bottom: 8 });
+  for (const button of [filter, profile]) expect(button).toHaveProp("className", expect.stringContaining("active:"));
+  // The bar's sides are as wide as the name, so a name that keeps growing with the text size pushes the picture out.
+  expect(screen.getByText("Everglow")).toHaveProp("maxFontSizeMultiplier", 1.4);
+});
+
 test("starts a roll from the first-run screen", async () => {
   await renderScreen();
   await screen.findByText(/^No events yet\./);
   await userEvent.setup().press(screen.getByRole("button", { name: "Start an event" }));
-  expect(mockPush).toHaveBeenCalledWith("/events/create");
+  expect(mockNavigate).toHaveBeenCalledWith("/events/create");
 });
 
 test("lists the rolls, groups the closed ones, and opens a roll", async () => {
@@ -102,6 +119,9 @@ test("lists the rolls, groups the closed ones, and opens a roll", async () => {
   expect(screen.getByText("Friday at Sully’s")).toBeOnTheScreen();
   expect(screen.getByText("Lake weekend")).toBeOnTheScreen();
   expect(screen.getByText("Photos removed")).toBeOnTheScreen();
+  // The grain is drawn before the cards, so it stays behind them.
+  const layers = screen.getAllByTestId(/^(film-grain|event-card)$/, { includeHiddenElements: true });
+  expect(layers.map((layer) => layer.props.testID).lastIndexOf("film-grain")).toBe(0);
 
   await userEvent.setup().press(screen.getByRole("button", { name: "Filter" }));
   expect(await screen.findByTestId("home-events-filters-sheet")).toBeOnTheScreen();
@@ -113,7 +133,7 @@ test("lists the rolls, groups the closed ones, and opens a roll", async () => {
   await waitFor(() => expect(screen.queryByTestId("home-events-filters-sheet")).not.toBeOnTheScreen());
 
   await userEvent.setup().press(screen.getByRole("button", { name: /Sam & Jo’s wedding/ }));
-  expect(mockPush).toHaveBeenCalledWith("/events/live-1");
+  expect(mockNavigate).toHaveBeenCalledWith("/events/live-1");
 });
 
 test("filters the list by status and shows no-matches when nothing fits", async () => {
@@ -128,13 +148,17 @@ test("filters the list by status and shows no-matches when nothing fits", async 
   });
   await renderScreen();
   await screen.findByText("Sam & Jo’s wedding");
+  // Only the funnel, until a filter is on.
+  const filter = screen.getByRole("button", { name: "Filter", selected: false });
+  expect(filter).toHaveTextContent("");
 
   const user = userEvent.setup();
-  await user.press(screen.getByRole("button", { name: "Filter" }));
+  await user.press(filter);
   await screen.findByTestId("home-events-filters-sheet");
   await user.press(screen.getByRole("button", { name: "Filter by Open" }));
   await user.press(screen.getByRole("button", { name: "Apply" }));
 
+  expect(screen.getByRole("button", { name: "Filter", selected: true })).toHaveTextContent("On");
   expect(screen.getByText("Sam & Jo’s wedding")).toBeOnTheScreen();
   expect(screen.queryByText("Friday at Sully’s")).not.toBeOnTheScreen();
   expect(screen.queryByText("Lake weekend")).not.toBeOnTheScreen();
@@ -147,9 +171,26 @@ test("filters the list by status and shows no-matches when nothing fits", async 
   const empty = await screen.findByTestId("home-filters-empty");
   expect(empty).toBeOnTheScreen();
   expect(screen.getByText(/^No matching events\./)).toBeOnTheScreen();
-  await user.press(within(empty).getByRole("button", { name: "Reset" }));
+  await user.press(within(empty).getByRole("button", { name: "Clear filters" }));
   expect(await screen.findByText("Sam & Jo’s wedding")).toBeOnTheScreen();
   expect(screen.getByText("Friday at Sully’s")).toBeOnTheScreen();
+});
+
+test("says photos were removed only when a closed event had opened", async () => {
+  const early = buildEvent({
+    id: "early",
+    title: "Autumn dinner",
+    galleryState: "CLOSED",
+    galleryOpensAt: "2026-10-10T04:00:00.000Z",
+    galleryClosesAt: "2026-09-24T19:00:00.000Z",
+  });
+  const live = buildEvent({ id: "live-1", title: "Sam & Jo’s wedding", galleryState: "OPEN" });
+  mockFindAll.mockResolvedValue({ data: { data: [live, early] } });
+  await renderScreen();
+
+  expect(await screen.findByText("Autumn dinner")).toBeOnTheScreen();
+  expect(screen.getByText("Closed · 1")).toBeOnTheScreen();
+  expect(screen.queryByText("Photos removed")).toBeNull();
 });
 
 test("hides the closed separator when the filtered list is closed-only", async () => {
@@ -193,12 +234,23 @@ test("lists open events without loading their photos", async () => {
   expect(mockListPhotos).not.toHaveBeenCalled();
 });
 
+test("a long list only mounts the cards near the screen", async () => {
+  const events = Array.from({ length: 40 }, (_, index) =>
+    buildEvent({ id: `event-${index}`, title: `Event ${index}` }),
+  );
+  mockFindAll.mockResolvedValue({ data: { data: events } });
+  await renderScreen();
+  await screen.findByText("Event 0");
+
+  expect(screen.getAllByTestId("event-card").length).toBeLessThanOrEqual(10);
+});
+
 test("adds a new event from the rolls list", async () => {
   mockFindAll.mockResolvedValue({ data: { data: [buildEvent({ title: "Nadia turns 30" })] } });
   await renderScreen();
   await screen.findByText("Nadia turns 30");
   await userEvent.setup().press(screen.getByRole("button", { name: "New event" }));
-  expect(mockPush).toHaveBeenCalledWith("/events/create");
+  expect(mockNavigate).toHaveBeenCalledWith("/events/create");
 });
 
 test("shows the offline banner and blocks a new event when the lab can't be reached", async () => {
@@ -229,6 +281,19 @@ test("a server error with no saved list says so with Try again, not No events ye
   expect(screen.queryByText("Didn’t load")).not.toBeOnTheScreen();
 });
 
+test("a login that can't be checked keeps the saved events and says so, not that there is no connection", async () => {
+  mockFindAll.mockResolvedValue({ data: { data: [buildEvent({ title: "Nadia turns 30" })] } });
+  await renderScreen();
+  await screen.findByText("Nadia turns 30");
+  mockFindAll.mockRejectedValue(createSignInCheckError(new Error("Auth0 is busy")));
+  await fireEvent(screen.getByTestId("home-refresh"), "refresh");
+  await waitFor(() =>
+    expect(Alert.alert).toHaveBeenCalledWith(expect.any(String), expect.stringMatching(/check your sign-in/)),
+  );
+  expect(screen.getByText("Nadia turns 30")).toBeOnTheScreen();
+  expect(screen.queryByText("No connection")).not.toBeOnTheScreen();
+});
+
 test("keeps the saved rolls on screen when the connection drops", async () => {
   mockFindAll.mockResolvedValue({ data: { data: [buildEvent({ title: "Nadia turns 30" })] } });
   await renderScreen();
@@ -242,7 +307,9 @@ test("keeps the saved rolls on screen when the connection drops", async () => {
 });
 
 describe("opened offline from the rolls saved on the phone", () => {
-  afterEach(() => onlineManager.setOnline(true));
+  afterEach(async () => {
+    await act(async () => onlineManager.setOnline(true));
+  });
 
   /** Home's events as the last launch with a network saved them, a day ago. */
   const savedClient = (events: ReturnType<typeof buildEvent>[]) => {
@@ -250,7 +317,7 @@ describe("opened offline from the rolls saved on the phone", () => {
     const savedAt = Date.now() - 24 * 60 * 60 * 1000;
     source.setQueryData(eventsKeys.list("user-1"), events, { updatedAt: savedAt });
     // Kept until the screen mounts, as after a launch.
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
     hydrate(client, dehydrate(source));
     source.clear();
     return { client, savedAt };
@@ -302,7 +369,7 @@ test("the roll you left keeps its place, then goes, once", async () => {
   expect(screen.getByText("Nadia turns 30")).toBeOnTheScreen();
   // It can't be opened while it goes, and its strip isn't fetched again.
   await userEvent.setup().press(card);
-  expect(mockPush).not.toHaveBeenCalled();
+  expect(mockNavigate).not.toHaveBeenCalled();
   expect(mockListPhotos).not.toHaveBeenCalledWith(expect.objectContaining({ path: { eventId: "event-left" } }));
 
   await waitFor(() => expect(screen.queryByText("Sam & Jo’s wedding")).not.toBeOnTheScreen(), SETTLED);
@@ -355,7 +422,7 @@ test("opens the lab card from the header avatar", async () => {
   await renderScreen();
   expect(screen.getByRole("header", { name: "Everglow" })).toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "Your profile" }));
-  expect(mockPush).toHaveBeenCalledWith("/account-settings");
+  expect(mockNavigate).toHaveBeenCalledWith("/account-settings");
 });
 
 test("opens the scanner from the first-run join leader", async () => {
@@ -363,7 +430,7 @@ test("opens the scanner from the first-run join leader", async () => {
   await screen.findByText(/^No events yet\./);
   expect(screen.queryByRole("button", { name: "Scan an invite" })).not.toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "Join with an invite" }));
-  expect(mockPush).toHaveBeenLastCalledWith("/join");
+  expect(mockNavigate).toHaveBeenLastCalledWith("/join");
 });
 
 test("opens the scanner from Join next to New event once there are events", async () => {
@@ -373,7 +440,7 @@ test("opens the scanner from Join next to New event once there are events", asyn
   expect(screen.getByRole("button", { name: "New event" })).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Scan an invite" })).not.toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "Join" }));
-  expect(mockPush).toHaveBeenLastCalledWith("/join");
+  expect(mockNavigate).toHaveBeenLastCalledWith("/join");
 });
 
 test("pull-to-refresh retains current rolls until the refreshed list arrives", async () => {
@@ -416,5 +483,25 @@ test("refreshes on returning to Home", async () => {
   mockFindAll.mockResolvedValue({ data: { data: [buildEvent({ title: "Created on another page" })] } });
   mockFocused = true;
   await rerender();
+  expect(await screen.findByText("Created on another page")).toBeOnTheScreen();
+});
+
+test("coming back to Home refetches without the pull-to-refresh spinner", async () => {
+  mockFindAll.mockResolvedValue({ data: { data: [buildEvent({ title: "Nadia turns 30" })] } });
+  const { rerender } = await renderScreen();
+  await screen.findByText("Nadia turns 30");
+  mockFocused = false;
+  await rerender();
+  const pending = deferred<unknown>();
+  mockFindAll.mockClear().mockReturnValue(pending.promise);
+  mockFocused = true;
+  await rerender();
+
+  await waitFor(() => expect(mockFindAll).toHaveBeenCalled());
+  // The query has said it is fetching by now; nobody pulled, so the list stays where it is.
+  await act(async () => undefined);
+  expect(screen.getByTestId("home-refresh")).toHaveProp("refreshing", false);
+
+  pending.resolve({ data: { data: [buildEvent({ title: "Created on another page" })] } });
   expect(await screen.findByText("Created on another page")).toBeOnTheScreen();
 });

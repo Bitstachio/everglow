@@ -248,6 +248,7 @@ describe("ImageUploadService", () => {
       ["an oversize object", { sizeBytes: MAX_IMAGE_SIZE_BYTES + 1 }],
       ["an empty object", { sizeBytes: 0 }],
       ["an object of unknown size", { sizeBytes: undefined }],
+      ["an object stored with a content encoding", { contentEncoding: "gzip" }],
     ])("discards %s and keeps the previous image", async (_label, overrides) => {
       const slot = slotWith(previousKey);
       s3Service.headObject.mockResolvedValue(uploadedObject(overrides));

@@ -1,3 +1,4 @@
+import { randomUuid } from "@/lib/uuid";
 import { MAX_PHOTO_SIZE_BYTES, type EventPhotoFile } from "../api/upload-event-photos";
 import type { UploadItem } from "./upload-queue";
 import type { PhotoResponseDto } from "../types";
@@ -31,6 +32,7 @@ export const toUploadItems = (files: PickedFile[], fallbackName: (index: number)
       uri,
       contentType,
       sizeBytes,
+      requestKey: randomUuid(),
       status: file.isVideo
         ? { kind: "rejected", reason: "video" }
         : sizeBytes > MAX_PHOTO_SIZE_BYTES
@@ -52,7 +54,7 @@ export const queuePendingBytes = (items: UploadItem[], photos: Pick<PhotoRespons
     const pending =
       status.kind === "waiting" ||
       status.kind === "sending" ||
-      (status.kind === "uploaded" && !onRoll.has(status.photoId));
+      (status.kind === "uploaded" && !status.listed && !onRoll.has(status.photoId));
     return pending ? sum + sizeBytes : sum;
   }, 0);
 };

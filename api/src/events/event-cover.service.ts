@@ -66,30 +66,25 @@ export class EventCoverService {
     }
   }
 
-  /** The cover as this viewer may see it: null when there is none, or it is hidden from them by a report. */
-  async getCoverUrl(event: Event, viewerId: string): Promise<string | null> {
-    if (!event.coverS3Key || event.suspendedAt) return null;
-    const hidden = await hiddenEventCoverIds(this.prisma, viewerId, [event.id]);
-    return hidden.has(event.id) ? null : this.imageUploads.getDownloadUrl(event.coverS3Key);
-  }
-
-  /** getCoverUrl for a list of events, checking reports once for all of them. */
+  /**
+   * Each event's cover as this viewer may see it: null when there is none, the
+   * event is suspended, or a report hides it from them. Reports are checked
+   * once for all of them.
+   */
   async getCoverUrls(events: Event[], viewerId: string): Promise<Map<string, string | null>> {
-    const withCover = events.filter((event) => event.coverS3Key);
+    const withCover = events.filter((event) => event.coverS3Key && !event.suspendedAt);
     const hidden = await hiddenEventCoverIds(
       this.prisma,
       viewerId,
       withCover.map((event) => event.id),
     );
-    const urls = await Promise.all(
-      events.map(
-        async (event): Promise<[string, string | null]> => [
-          event.id,
-          hidden.has(event.id) || event.suspendedAt ? null : await this.imageUploads.getDownloadUrl(event.coverS3Key),
-        ],
-      ),
+    const urls = new Map<string, string | null>(events.map((event) => [event.id, null]));
+    await Promise.all(
+      withCover
+        .filter((event) => !hidden.has(event.id))
+        .map(async (event) => urls.set(event.id, await this.imageUploads.getDownloadUrl(event.coverS3Key))),
     );
-    return new Map(urls);
+    return urls;
   }
 
   private targetFor(eventId: string): ImageUploadTarget {

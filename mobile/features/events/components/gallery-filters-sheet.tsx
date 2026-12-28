@@ -5,20 +5,33 @@ import { FilterSheetLabel } from "@/components/ui/filter-sheet-label";
 import { IndexRow } from "@/components/ui/index-row";
 import { OptionRow } from "@/components/ui/option-row";
 import { EdgePrint } from "@/components/ui/edge-print";
-import DateTimePicker from "@react-native-community/datetimepicker";
+import { cn } from "@/lib/cn";
+import { colorTokens } from "@/theme/tokens";
 import { CalendarBlank } from "phosphor-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, Pressable, ScrollView, Text, View } from "react-native";
-import { isEveryoneAddedBySelected, type GalleryFilters } from "../lib/gallery-filters";
+import { formatDate } from "@/lib/format-date";
+import { calendarDayIn } from "@/lib/time-zone";
+import { Pressable, Text, View } from "react-native";
+import {
+  galleryUploadedWindow,
+  isEveryoneAddedBySelected,
+  type GalleryFilters,
+  type UploadedDayField,
+} from "../lib/gallery-filters";
 import type { EventParticipantResponseDto } from "../types";
 import { displayFilterDay, formatFilterDay, parseFilterDay } from "../utils";
+import { DatePickerCard } from "./date-picker-card/date-picker-card";
 
 type GalleryFiltersSheetProps = {
   visible: boolean;
   draft: GalleryFilters;
   participants: EventParticipantResponseDto[];
   currentUserId?: string;
+  /** When the gallery opened: nothing was uploaded before that day. */
+  galleryOpensAt: string;
+  /** The event's time zone: the days that can be picked are its days. */
+  timezone: string;
   onClose: () => void;
   onToggleAddedBy: (userId: string) => void;
   /** Replace the Added by draft (discard back to a snapshot, or clear). */
@@ -31,8 +44,7 @@ type GalleryFiltersSheetProps = {
   onApply: () => void;
 };
 
-type Panel = "root" | "addedBy";
-type DateField = "uploadedFrom" | "uploadedTo";
+type Panel = "root" | "addedBy" | UploadedDayField;
 
 const uploaderLabel = (
   participant: EventParticipantResponseDto,
@@ -45,15 +57,18 @@ const uploaderLabel = (
 };
 
 /**
- * Gallery Filter sheet: Added by (nested checklist) and Uploaded day range.
- * Root Reset / Apply match home; Added by Done keeps pane edits, Back restores
- * the snapshot from when the pane opened.
+ * Gallery Filter sheet: Added by (nested checklist) and Uploaded day range (a
+ * nested calendar for each end). Root Reset / Apply match home; Added by Done
+ * keeps pane edits, Back restores the snapshot from when the pane opened. In
+ * the calendar, Set keeps the tapped day and Back the day from before.
  */
 export const GalleryFiltersSheet = ({
   visible,
   draft,
   participants,
   currentUserId,
+  galleryOpensAt,
+  timezone,
   onClose,
   onToggleAddedBy,
   onSetAddedBy,
@@ -67,11 +82,19 @@ export const GalleryFiltersSheet = ({
   const [panel, setPanel] = useState<Panel>("root");
   /** Added by ids when the pane opened — back restores this. */
   const [addedByBaseline, setAddedByBaseline] = useState<string[]>([]);
-  const [activeDateField, setActiveDateField] = useState<DateField | null>(null);
 
-  // Reset nested pane / picker when the sheet closes.
+  // The event's days, which can be a day off the phone's.
+  const today = calendarDayIn(new Date(), timezone);
+  /** The day tapped in the calendar, until Set puts it in the draft. */
+  const [pickedDay, setPickedDay] = useState(today);
+  const openDay = (field: UploadedDayField) => {
+    const chosen = draft[field];
+    setPickedDay(chosen ? parseFilterDay(chosen) : today);
+    setPanel(field);
+  };
+
+  // Reset the nested pane when the sheet closes.
   if (!visible && panel !== "root") setPanel("root");
-  if (!visible && activeDateField !== null) setActiveDateField(null);
 
   const uploaders = participants
     .filter((participant) => participant.photoCount > 0)
@@ -93,7 +116,6 @@ export const GalleryFiltersSheet = ({
   })();
 
   const openAddedBy = () => {
-    setActiveDateField(null);
     setAddedByBaseline([...draft.addedByIds]);
     setPanel("addedBy");
   };
@@ -103,23 +125,6 @@ export const GalleryFiltersSheet = ({
     setPanel("root");
   };
 
-  const toggleDateField = (field: DateField) => {
-    setActiveDateField((current) => (current === field ? null : field));
-  };
-
-  const handleDateChange = (event: { type: string }, selectedDate?: Date) => {
-    if (!activeDateField) return;
-    if (Platform.OS === "android") setActiveDateField(null);
-    if (event.type !== "set" || !selectedDate) return;
-    const next = formatFilterDay(selectedDate);
-    if (activeDateField === "uploadedFrom") onChangeUploadedFrom(next);
-    else onChangeUploadedTo(next);
-  };
-
-  const datePickerValue = activeDateField
-    ? parseFilterDay(activeDateField === "uploadedFrom" ? draft.uploadedFrom : draft.uploadedTo)
-    : new Date();
-
   if (panel === "addedBy") {
     return (
       <BottomSheet
@@ -127,12 +132,31 @@ export const GalleryFiltersSheet = ({
         visible={visible}
         onClose={onClose}
         onBack={discardAddedBy}
-        backAccessibilityLabel={t("gallery.filter.addedByBack")}
+        backAccessibilityLabel={t("gallery.filter.backToFilters")}
         kind="task"
         title={t("gallery.filter.addedBy")}
         dismissAccessibilityLabel={t("gallery.filter.dismiss")}
+        footer={
+          <View className="flex-row gap-3">
+            <Button
+              title={t("gallery.filter.reset")}
+              accessibilityLabel={t("gallery.filter.reset")}
+              variant="secondary"
+              onPress={onResetAddedBy}
+              fullWidth={false}
+              className="flex-1"
+            />
+            <Button
+              title={t("gallery.filter.addedByDone")}
+              accessibilityLabel={t("gallery.filter.addedByDone")}
+              onPress={() => setPanel("root")}
+              fullWidth={false}
+              className="flex-1"
+            />
+          </View>
+        }
       >
-        <ScrollView testID="gallery-filters-uploaders" style={{ maxHeight: 420 }} bounces={uploaders.length > 8}>
+        <View testID="gallery-filters-uploaders" className="pb-2">
           {uploaders.map((participant, index) => {
             const label = labelFor(participant);
             return (
@@ -151,25 +175,42 @@ export const GalleryFiltersSheet = ({
               />
             );
           })}
-        </ScrollView>
-
-        <View className="flex-row gap-3">
-          <Button
-            title={t("gallery.filter.reset")}
-            accessibilityLabel={t("gallery.filter.reset")}
-            variant="secondary"
-            onPress={onResetAddedBy}
-            fullWidth={false}
-            className="flex-1"
-          />
-          <Button
-            title={t("gallery.filter.addedByDone")}
-            accessibilityLabel={t("gallery.filter.addedByDone")}
-            onPress={() => setPanel("root")}
-            fullWidth={false}
-            className="flex-1"
-          />
         </View>
+      </BottomSheet>
+    );
+  }
+
+  if (panel !== "root") {
+    const isFrom = panel === "uploadedFrom";
+    const onChangeDay = isFrom ? onChangeUploadedFrom : onChangeUploadedTo;
+    return (
+      <BottomSheet
+        testID="gallery-filters-day-sheet"
+        visible={visible}
+        onClose={onClose}
+        onBack={() => setPanel("root")}
+        backAccessibilityLabel={t("gallery.filter.backToFilters")}
+        kind="task"
+        title={isFrom ? t("gallery.filter.uploadedFromTitle") : t("gallery.filter.uploadedToTitle")}
+        dismissAccessibilityLabel={t("gallery.filter.dismiss")}
+        footer={
+          <Button
+            testID="date-picker-set"
+            title={t("gallery.filter.setDay", { day: formatDate(pickedDay) })}
+            onPress={() => {
+              onChangeDay(formatFilterDay(pickedDay));
+              setPanel("root");
+            }}
+          />
+        }
+      >
+        <DatePickerCard
+          day={pickedDay}
+          earliest={calendarDayIn(new Date(galleryOpensAt), timezone)}
+          latest={today}
+          window={galleryUploadedWindow(draft, panel, pickedDay)}
+          onPick={setPickedDay}
+        />
       </BottomSheet>
     );
   }
@@ -182,19 +223,29 @@ export const GalleryFiltersSheet = ({
       kind="task"
       title={t("gallery.filter.sheetTitle")}
       dismissAccessibilityLabel={t("gallery.filter.dismiss")}
+      footer={
+        <View className="flex-row gap-3">
+          <Button
+            title={t("gallery.filter.reset")}
+            accessibilityLabel={t("gallery.filter.reset")}
+            variant="secondary"
+            onPress={onReset}
+            fullWidth={false}
+            className="flex-1"
+          />
+          <Button
+            title={t("gallery.filter.apply")}
+            accessibilityLabel={t("gallery.filter.apply")}
+            onPress={onApply}
+            fullWidth={false}
+            className="flex-1"
+          />
+        </View>
+      }
     >
-      {activeDateField ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("gallery.filter.closeDatePicker")}
-          className="absolute inset-0 z-10"
-          onPress={() => setActiveDateField(null)}
-        />
-      ) : null}
-
       <IndexRow first label={t("gallery.filter.addedBy")} value={addedBySummary} onPress={openAddedBy} />
 
-      <View className="gap-3">
+      <View className="gap-3 pb-2">
         <FilterSheetLabel>{t("gallery.filter.uploaded")}</FilterSheetLabel>
         <View className="flex-row gap-3">
           <View className="flex-1 gap-2">
@@ -202,11 +253,11 @@ export const GalleryFiltersSheet = ({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t("gallery.filter.uploadedFromA11y")}
-              onPress={() => toggleDateField("uploadedFrom")}
-              className="h-12 flex-row items-center gap-2 rounded-paper border border-line bg-ground px-3.5"
+              onPress={() => openDay("uploadedFrom")}
+              className="min-h-12 flex-row items-center gap-2 rounded-paper border border-line bg-ground px-3.5 py-2 active:opacity-60"
             >
-              <AppIcon icon={CalendarBlank} size="xs" className="text-text-2" />
-              <Text className={`font-sans text-body ${draft.uploadedFrom ? "text-text" : "text-text-2"}`}>
+              <AppIcon icon={CalendarBlank} size="xs" color={colorTokens.text2} />
+              <Text className={cn("shrink font-sans text-body", draft.uploadedFrom ? "text-text" : "text-text-2")}>
                 {draft.uploadedFrom ? displayFilterDay(draft.uploadedFrom) : t("gallery.filter.selectDay")}
               </Text>
             </Pressable>
@@ -216,45 +267,16 @@ export const GalleryFiltersSheet = ({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t("gallery.filter.uploadedToA11y")}
-              onPress={() => toggleDateField("uploadedTo")}
-              className="h-12 flex-row items-center gap-2 rounded-paper border border-line bg-ground px-3.5"
+              onPress={() => openDay("uploadedTo")}
+              className="min-h-12 flex-row items-center gap-2 rounded-paper border border-line bg-ground px-3.5 py-2 active:opacity-60"
             >
-              <AppIcon icon={CalendarBlank} size="xs" className="text-text-2" />
-              <Text className={`font-sans text-body ${draft.uploadedTo ? "text-text" : "text-text-2"}`}>
+              <AppIcon icon={CalendarBlank} size="xs" color={colorTokens.text2} />
+              <Text className={cn("shrink font-sans text-body", draft.uploadedTo ? "text-text" : "text-text-2")}>
                 {draft.uploadedTo ? displayFilterDay(draft.uploadedTo) : t("gallery.filter.selectDay")}
               </Text>
             </Pressable>
           </View>
         </View>
-
-        {activeDateField ? (
-          <View className="z-20" pointerEvents="box-none">
-            <DateTimePicker
-              value={datePickerValue}
-              mode="date"
-              display={Platform.OS === "ios" ? "spinner" : "default"}
-              onChange={handleDateChange}
-            />
-          </View>
-        ) : null}
-      </View>
-
-      <View className="flex-row gap-3">
-        <Button
-          title={t("gallery.filter.reset")}
-          accessibilityLabel={t("gallery.filter.reset")}
-          variant="secondary"
-          onPress={onReset}
-          fullWidth={false}
-          className="flex-1"
-        />
-        <Button
-          title={t("gallery.filter.apply")}
-          accessibilityLabel={t("gallery.filter.apply")}
-          onPress={onApply}
-          fullWidth={false}
-          className="flex-1"
-        />
       </View>
     </BottomSheet>
   );

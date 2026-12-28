@@ -1,11 +1,20 @@
-import sharp, { type Metadata, type SharpOptions } from "sharp";
+import sharp, { type Metadata, type ResizeOptions, type Sharp, type SharpOptions } from "sharp";
 import { toUndecodable, UndecodablePhotoError } from "./errors.js";
+import { decodeHeic } from "./heic.js";
+import { withIccProfile } from "./png-icc.js";
 
 /** Fit inside this box for the gallery tile (client may still cover-crop). */
 const THUMB_MAX_EDGE = 512;
 
 /** Long edge for tap-to-view / future moderation input. */
 const LARGE_MAX_EDGE = 2048;
+
+const LARGE_BOX = {
+  width: LARGE_MAX_EDGE,
+  height: LARGE_MAX_EDGE,
+  fit: "inside",
+  withoutEnlargement: true,
+} as const satisfies ResizeOptions;
 
 /**
  * Refuse originals above 128 MP before decoding. That is above the 48 MP and
@@ -14,8 +23,8 @@ const LARGE_MAX_EDGE = 2048;
 export const MAX_INPUT_PIXELS = 128_000_000;
 
 /**
- * Refuse originals whose decoded pixels take more than 512 MB, a third of the
- * Lambda's 1536 MB, before decoding: it bounds a decompression bomb's pixel
+ * Refuse originals whose decoded pixels take more than 512 MB, under a third of
+ * the Lambda's 1769 MB, before decoding: it bounds a decompression bomb's pixel
  * buffer. Every 8-bit photo within MAX_INPUT_PIXELS fits, 4 channels included.
  * A 16-bit photo takes twice the bytes per pixel, so it fits up to 85 MP with
  * 3 channels and 64 MP with 4.
@@ -40,6 +49,19 @@ const decodedBytes = ({ width, height, channels, depth }: Metadata): number =>
   width * height * channels * (depth === "uchar" ? 1 : 2);
 
 /**
+ * Sharp reads a HEIC's header but has no decoder for its pixels (HEVC), so
+ * libheif decodes them. It has turned the photo upright already. The pixels
+ * are shrunk first, then given their colour profile, so Sharp converts them
+ * to sRGB like any other photo's.
+ */
+const openHeic = async (input: Buffer): Promise<Sharp> => {
+  const { pixels, width, height, channels, icc } = await decodeHeic(input, MAX_INPUT_PIXELS);
+  const small = sharp(pixels, { raw: { width, height, channels } }).resize(LARGE_BOX);
+  const png = await small.png({ compressionLevel: 0 }).toBuffer();
+  return sharp(icc ? withIccProfile(png, icc) : png);
+};
+
+/**
  * Decode the original once: check its header, then rotate and shrink it to the
  * large box as raw pixels. Every failure here depends only on the bytes, so a
  * recognised Sharp error becomes a permanent UndecodablePhotoError.
@@ -55,16 +77,8 @@ const decodeLarge = async (input: Buffer) => {
     if (bytes > MAX_DECODED_BYTES) {
       throw new UndecodablePhotoError("pixel_limit", `Input image decodes to ${bytes} bytes, over the memory limit`);
     }
-    return await sharp(input, INPUT_OPTIONS)
-      .rotate()
-      .resize({
-        width: LARGE_MAX_EDGE,
-        height: LARGE_MAX_EDGE,
-        fit: "inside",
-        withoutEnlargement: true,
-      })
-      .raw()
-      .toBuffer({ resolveWithObject: true });
+    const upright = metadata.compression === "hevc" ? await openHeic(input) : sharp(input, INPUT_OPTIONS).rotate();
+    return await upright.resize(LARGE_BOX).raw().toBuffer({ resolveWithObject: true });
   } catch (error) {
     throw toUndecodable(error) ?? error;
   }

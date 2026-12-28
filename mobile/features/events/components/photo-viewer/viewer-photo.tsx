@@ -23,6 +23,7 @@ export const ViewerPhoto = ({
   full,
   zoomedSize,
   fadeMs,
+  onAspect,
   onRetry,
 }: {
   frame: GalleryPhoto;
@@ -35,16 +36,16 @@ export const ViewerPhoto = ({
   zoomedSize: number | null;
   /** How long a sharper picture takes to fade in over the one under it. */
   fadeMs: number;
+  /** The photo has loaded: its width divided by its height. */
+  onAspect: (aspect: number) => void;
   onRetry: RenewPhoto;
 }) => {
   const { t } = useTranslation(["event", "common"]);
-  const { status, attempt, refreshing, retry, onProgress, onDisplay, onError, source, thumbnailUri } = useViewerPhoto({
-    photo: frame.photo,
-    active,
-    onRetry,
-  });
+  const { status, attempt, refreshing, retry, onProgress, onDisplay, onError, source, isCopy, thumbnailUri } =
+    useViewerPhoto({ photo: frame.photo, active, onRetry });
   const zoomed = useZoomedOriginal({
     photo: frame.photo,
+    showingCopy: active && isCopy && status === "loaded",
     wanted: zoomedSize !== null && status === "loaded",
     onRetry,
   });
@@ -69,15 +70,34 @@ export const ViewerPhoto = ({
           source={source}
           transition={{ duration: fadeMs, effect: "cross-dissolve" }}
           contentFit="contain"
+          // A copy has more pixels than the screen, and a zoom shows them while
+          // the original is on its way. An original can be too large to draw.
+          allowDownscaling={!isCopy}
           className="h-full w-full"
           onProgress={onProgress}
+          onLoad={({ source: { width, height } }) => {
+            if (width > 0 && height > 0) onAspect(width / height);
+          }}
           onDisplay={onDisplay}
           onError={onError}
+        />
+      ) : null}
+      {zoomed.ahead && zoomed.source ? (
+        // Out of sight: it only puts the original in the disk cache, for the zoom.
+        <Photo
+          testID="photo-viewer-ahead"
+          source={zoomed.source}
+          priority="low"
+          className="absolute h-px w-px opacity-0"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
         />
       ) : null}
       {zoomedSize !== null && zoomed.source ? (
         // Laid out larger and scaled back down to the same place, so it keeps
         // the detail the zoom shows and moves with the page's own transform.
+        // Not with `scale`: it scales depth too, and inside the page's own zoom
+        // iOS then draws the photo at a fraction of its size and stretches it.
         <View
           pointerEvents="none"
           className="absolute"
@@ -86,7 +106,7 @@ export const ViewerPhoto = ({
             height: `${zoomedSize * 100}%`,
             left: `${(1 - zoomedSize) * 50}%`,
             top: `${(1 - zoomedSize) * 50}%`,
-            transform: [{ scale: 1 / zoomedSize }],
+            transform: [{ scaleX: 1 / zoomedSize }, { scaleY: 1 / zoomedSize }],
           }}
         >
           <Photo

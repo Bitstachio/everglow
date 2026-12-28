@@ -6,6 +6,10 @@ resource "aws_kms_key" "photos" {
   enable_key_rotation     = true
   deletion_window_in_days = 30
 
+  lifecycle {
+    prevent_destroy = true
+  }
+
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
@@ -35,7 +39,6 @@ resource "aws_kms_key" "photos" {
         Principal = {
           AWS = concat(
             [for user in var.api_users : user.arn],
-            [for role in var.api_roles : role.arn],
             [aws_iam_role.image_processor.arn],
           )
         }

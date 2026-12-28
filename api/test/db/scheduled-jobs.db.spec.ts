@@ -114,7 +114,7 @@ const newInstance = () => {
       logger.info.mock.calls
         .map(([fields]) => fields as Record<string, unknown>)
         .filter((fields) => fields.event === event),
-    close: () => Promise.all([client.$disconnect(), lock.onModuleDestroy()]),
+    close: () => Promise.all([client.$disconnect(), lock.onApplicationShutdown()]),
   };
 };
 

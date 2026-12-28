@@ -1,6 +1,6 @@
 # Theme
 
-Screens and components are styled with NativeWind classes (`className`), the same way a Tailwind web app is. The app is **dark only**: the contact-sheet design ([EV-133](https://linear.app/mehrshadfb/issue/EV-133)) is monochrome film with one strawberry pencil colour, and `app.json` sets `userInterfaceStyle` to `dark`. There are no `dark:` pairs and no light values.
+Screens and components are styled with NativeWind classes (`className`), the same way a Tailwind web app is. The app is **dark only**: the contact-sheet design ([EV-133](https://linear.app/mehrshadfb/issue/EV-133)) is monochrome film with a strawberry pencil colour and a yellow for what waits, and `app.json` sets `userInterfaceStyle` to `dark`. There are no `dark:` pairs and no light values.
 
 Type size, spacing, radius, and tap targets are a separate scale: [UI scale](./ui-scale.md). Use that document for padding, gaps, font sizes, and control dimensions; this document is color and how tokens are wired.
 
@@ -41,7 +41,7 @@ Without it, layout classes such as `flex-1` are ignored and a screen can collaps
 
 Do not import or call React Native `StyleSheet` (`StyleSheet.create`, `StyleSheet.absoluteFill`, …). Layout, color, spacing, and typography belong in `className` with tokens from `global.css`.
 
-ESLint enforces this via `local/no-stylesheet`. A short allowlist of pre-NativeWind files is exempt in `eslint.config.js` until those screens are migrated — do not add new paths to that list.
+ESLint enforces this via `local/no-stylesheet`, with no exceptions.
 
 Animated values (opacity, `translateY`, …) may still use a `style` prop when NativeWind cannot drive the animation. Keep that `style` limited to the animated properties and put everything else on `className`.
 
@@ -98,21 +98,25 @@ If you change a hex in `global.css`, change the matching key in `theme/tokens.ts
 | `border`                                                      | `#2e2e2e`             | Field and outline borders                        |
 | `text`                                                        | `#f4f4f4`             | Names, titles, body                              |
 | `text-2`                                                      | `#a3a3a3`             | Secondary lines                                  |
-| `edge`                                                        | `#8a8a8a`             | Edge print                                       |
+| `edge`                                                        | `#a3a3a3`             | Edge print                                       |
 | `leader` / `on-leader`                                        | `#f4f4f4` / `#0e0e0e` | Leader buttons and their labels                  |
 | `leader-pressed`                                              | `#d4d4d4`             | A leader while pressed                           |
+| `pressed` / `paper-pressed`                                   | `#2e2e2e` / `#d3cabd` | An outlined button while pressed, dark / paper   |
 | `pencil`                                                      | `#ff4f6d`             | Grease pencil and error text. Never a fill       |
-| `stamp`                                                       | `#e11d48`             | The invite's decorative stamp                    |
+| `attention`                                                   | `#f5c542`             | Something waits for the person to check          |
+| `stamp`                                                       | `#e11d48`             | The invite's stamps and seal, on paper           |
 | `paper`, `paper-ink`, `paper-ink-2`, `paper-rule`, `ink-blue` | `#eee8df` …           | The envelope, ticket and lab card                |
 | `viewer`                                                      | `#000000`             | The photo viewer                                 |
 | `paper-flap`                                                  | `#e2dbd0`             | The envelope's flap                              |
 | `outline` / `outline-soft`                                    | white at 40% / 18%    | Outlined leaders / icon buttons                  |
 
-`shadow-paper` lays paper on the ground. The design has no status colours: success and warning are plain text colour.
+`shadow-paper` lays paper on the ground. The design has no status colours: success and warning are plain text colour. Yellow (`attention`) means something waits for the person to check, in words ("1 to check") or as the dot on an icon button, and is used nowhere else for now. Red-pink (`pencil`) stays for risky actions and time running out.
 
 ## Third-party views and `className`
 
 NativeWind maps `className` on core React Native views only. `expo-image` and `react-native-svg`'s `Svg` ignore it, so a size or position class on them does nothing. Use `Photo` (`components/ui/photo.tsx`, a `styled` wrapper) for images, and put an `Svg` inside a `View` that carries the classes. Transform scale classes (`scale-88`) compile to percentages that native rejects; shrink with padding instead.
+
+On a `ScrollView` or `FlatList`, don't set both a class prop and its style prop: `contentContainerClassName` with `contentContainerStyle`, or `className` with `style`. On a phone the style wins and the whole class is dropped, though the web preview keeps both. Put one of them on a `View` around the content. ESLint checks this.
 
 ## Adding a token
 
