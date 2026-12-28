@@ -21,12 +21,13 @@ const setUp = () => {
 };
 
 test.each([
-  ["no answer", createConnectionError(new Error("Network request failed"))],
-  ["a server error", createApiError("Server error", { status: 500 })],
-  ["too many requests", createApiError("Slow down", { status: 429 })],
-])("a refusal stands through %s, until the API answers with it", async (_what, next) => {
+  ["no answer", createConnectionError(new Error("Network request failed")), FORBIDDEN],
+  ["a server error", createApiError("Server error", { status: 500 }), FORBIDDEN],
+  ["too many requests", createApiError("Slow down", { status: 429 }), FORBIDDEN],
+  ["no answer, for any account", createConnectionError(null), refusal(403, "ACCOUNT_SUSPENDED")],
+])("a refusal stands through %s, until the API answers with it", async (_what, next, first) => {
   const { read, refused } = setUp();
-  await read(Promise.reject(FORBIDDEN));
+  await read(Promise.reject(first));
   await read(Promise.reject(next));
   expect(refused()).toBe(true);
 
@@ -35,7 +36,6 @@ test.each([
 });
 
 test.each([
-  ["a suspended account", refusal(403, "ACCOUNT_SUSPENDED")],
   ["an expired login", refusal(401, "UNAUTHORIZED")],
   ["a 404 that isn't the API's", createApiError("Not found", { status: 404 })],
 ])("%s is no refusal of the event", async (_what, error) => {

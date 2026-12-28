@@ -5,8 +5,11 @@ import { eventsKeys, type Refusable } from "./keys";
 /** The API's refusals of someone who isn't in the event any more, or once it's gone. */
 const NO_ACCESS_CODES = new Set(["FORBIDDEN", "NOT_FOUND"]);
 
-/** Whether the API said it isn't theirs to see (403) or is gone (404). Any other failure, such as a suspended account, says nothing about that. */
+/** Whether the API said it isn't theirs to see (403) or is gone (404), so the event also leaves Home's list. */
 export const isRefusal = (error: unknown) => NO_ACCESS_CODES.has(getErrorCode(error) ?? "");
+
+/** Whether no copy may show until the API answers with it: a refusal, or an account that may see nothing for now. */
+const hidesCopies = (error: unknown) => isRefusal(error) || getErrorCode(error) === "ACCOUNT_SUSPENDED";
 
 export const forgetRefusal = (queryClient: QueryClient, what: Refusable, eventId: string) => {
   const queryKey = eventsKeys.refused(what, eventId);
@@ -31,7 +34,7 @@ export const readRemembering = async <T>(
     return answer;
   } catch (error) {
     // A cancelled read says nothing: a newer one asks, or the account it was for has signed out.
-    if (isRefusal(error) && !signal.aborted) queryClient.setQueryData(eventsKeys.refused(what, eventId), true);
+    if (hidesCopies(error) && !signal.aborted) queryClient.setQueryData(eventsKeys.refused(what, eventId), true);
     throw error;
   }
 };

@@ -3,7 +3,8 @@ import { mockSafeAreaInsets, mockSharePhotos } from "../testing/native-mocks";
 // The integration harness supplies the real data provider and observes native services.
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider, focusManager, onlineManager } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, userEvent, waitFor, within } from "@testing-library/react-native";
+import { act, fireEvent, render, renderHook, screen, userEvent, waitFor, within } from "@testing-library/react-native";
+import type { PropsWithChildren } from "react";
 // eslint-disable-next-line no-restricted-imports
 import { AccessibilityInfo, Alert, BackHandler, Dimensions } from "react-native";
 import { State } from "react-native-gesture-handler";
@@ -14,6 +15,8 @@ import { buildEvent, buildParticipant, buildPhoto, deferred } from "../testing/f
 // Seed and inspect caches at the integration boundary.
 // eslint-disable-next-line no-restricted-imports
 import { eventsKeys } from "../api/keys";
+// eslint-disable-next-line no-restricted-imports -- joins as the join page does, on the same client.
+import { useJoinEventMutation } from "../api/mutations";
 import { moderationKeys } from "@/features/moderation/api/keys";
 import { takeLeftEvent } from "../lib/left-event";
 import { createApiError, createConnectionError, createSignInCheckError } from "@/lib/api/errors";
@@ -38,6 +41,7 @@ const mockFileSize = jest.fn();
 const mockUploadAsync = jest.fn();
 const mockUploadProgress = new Map<string, (progress: { bytesSent: number }) => void>();
 const mockRemovePhoto = jest.fn();
+const mockJoin = jest.fn();
 const mockFindPhoto = jest.fn();
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
@@ -77,6 +81,7 @@ jest.mock("@/lib/api/generated", () => ({
   photosControllerCreateUploadUrls: (...args: unknown[]) => mockCreateUploadUrls(...args),
   photosControllerConfirmUploads: (...args: unknown[]) => mockConfirmUploads(...args),
   photosControllerRemove: (...args: unknown[]) => mockRemovePhoto(...args),
+  eventsControllerJoin: (...args: unknown[]) => mockJoin(...args),
   photosControllerFindOne: (...args: unknown[]) => mockFindPhoto(...args),
   reportsControllerListReports: () => Promise.resolve({ data: { data: { items: mockReports, nextCursor: null } } }),
   blocksControllerBlock: (...args: unknown[]) => mockBlock(...args),
@@ -3472,6 +3477,51 @@ describe("a reload behind the photos, with nobody asking for it", () => {
       expect(await screen.findByLabelText("Photo 2, by You")).toBeOnTheScreen();
     },
   );
+
+  test("an account that may see nothing for now: the photos stay away, and Home keeps the event for later", async () => {
+    const client = await renderScreen({ photos: two });
+    await screen.findByLabelText("Photo 2, by You");
+    await reloadFailing(client, createApiError("Refused", { status: 403, code: "ACCOUNT_SUSPENDED" }));
+    expect(screen.queryByLabelText(/^Photo \d/)).not.toBeOnTheScreen();
+    await reloadFailing(client, noAnswer);
+    expect(screen.queryByLabelText(/^Photo \d/)).not.toBeOnTheScreen();
+    expect(client.getQueryData(eventsKeys.list("user-1"))).toHaveLength(1);
+
+    mockDetailResponses({ photos: two });
+    await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByLabelText("Photo 2, by You")).toBeOnTheScreen();
+  });
+
+  test("joining again after a refusal brings the photos back, also when a filter was on", async () => {
+    const people = [
+      { ...organizer, photoCount: 2 },
+      { ...participant, photoCount: 1 },
+    ];
+    // The app's own client: what loaded within the last minute isn't asked for again.
+    const client = await renderScreen({ client: makeQueryClient(), photos: two, participants: people });
+    await screen.findByLabelText("Photo 2, by You");
+    const user = userEvent.setup();
+    await user.press(screen.getByTestId("gallery-filter"));
+    await user.press(await screen.findByRole("button", { name: /Added by/ }));
+    await user.press(await screen.findByRole("checkbox", { name: /Filter by Grace Hopper/ }));
+    await user.press(screen.getByRole("button", { name: "Done" }));
+    await user.press(screen.getByRole("button", { name: "Apply" }));
+    for (const mock of both) mock.mockRejectedValue(refusalOf(403));
+    await fireEvent(await screen.findByTestId("event-detail-refresh"), "refresh");
+    expect(await screen.findByRole("header", { name: "You can’t open this event" })).toBeOnTheScreen();
+    await screen.unmount();
+
+    mockDetailResponses({ photos: two, participants: people });
+    mockJoin.mockResolvedValue({ data: { data: openEvent({ photoCount: 2 }) } });
+    const wrapper = ({ children }: PropsWithChildren) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const { result, unmount } = await renderHook(() => useJoinEventMutation(), { wrapper });
+    await act(async () => void (await result.current.mutateAsync({ invitationUrl: "token" })));
+    await unmount();
+    await render(<EventDetailScreen />, { wrapper });
+    expect(await screen.findByLabelText("Photo 2, by You")).toBeOnTheScreen();
+  });
 
   test("a refused event stays away when its page is opened again without an answer, and is off Home's list", async () => {
     const client = await renderScreen({ photos: two });
