@@ -1,7 +1,7 @@
-import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import type { PropsWithChildren } from "react";
-import { createConnectionError } from "@/lib/api/errors";
+import { createApiError, createConnectionError, toApiError } from "@/lib/api/errors";
 import type { EventResponseDto } from "../types";
 import { buildEvent, deferred } from "../testing/fixtures";
 import { eventsKeys } from "./keys";
@@ -62,18 +62,17 @@ test("leaves the cached roll alone when the reset fails", async () => {
 
   expect(failure).toEqual(new Error("Too many requests"));
 
-  expect(client.getQueryData(eventsKeys.detail("event-1"))).toBe(event);
+  expect(client.getQueryData(eventsKeys.detail("event-1"))).toEqual(event);
 });
 
 describe("a reset without an answer", () => {
   const event = buildEvent();
   const others = event.invites.filter((invite) => invite.accessLevel !== "VIEWER");
   const reset = async (client: QueryClient, wrapper: ReturnType<typeof setup>["wrapper"]) => {
-    mockRegenerate.mockRejectedValue(createConnectionError(new Error("timeout")));
+    mockRegenerate.mockRejectedValue(toApiError({ request: {} }));
     const { result } = await renderHook(() => useRegenerateInviteMutation("event-1"), { wrapper });
     await act(() => result.current.mutateAsync("VIEWER").catch(() => {}));
   };
-  afterEach(() => onlineManager.setOnline(true));
 
   test("holds that invite back on the event and on Home's copy, and asks for the event", async () => {
     const { client, wrapper } = setup();
@@ -111,13 +110,48 @@ describe("a reset without an answer", () => {
     expect(client.getQueryData<EventResponseDto>(eventsKeys.detail("event-1"))?.invites).toEqual(others);
   });
 
-  test("tapped offline, it was never asked for and the code stays", async () => {
+  test("holds it back from the tap on, for an app that is closed before the answer", async () => {
     const { client, wrapper } = setup();
     client.setQueryData(eventsKeys.detail("event-1"), event);
-    onlineManager.setOnline(false);
+    client.setQueryData(eventsKeys.list("user-1"), [event]);
+    mockRegenerate.mockReturnValue(new Promise(() => {}));
+    const { result } = await renderHook(() => useRegenerateInviteMutation("event-1"), { wrapper });
+    await act(async () => result.current.mutate("VIEWER"));
 
-    await reset(client, wrapper);
+    expect(mockRegenerate).toHaveBeenCalled();
+    expect(client.getQueryData<EventResponseDto>(eventsKeys.detail("event-1"))?.invites).toEqual(others);
+    expect(client.getQueryData<EventResponseDto[]>(eventsKeys.list("user-1"))?.[0]?.invites).toEqual(others);
+  });
 
-    expect(client.getQueryData(eventsKeys.detail("event-1"))).toBe(event);
+  test("an old code that loaded while it was on its way is held back too", async () => {
+    const { client, wrapper } = setup();
+    client.setQueryData(eventsKeys.list("user-1"), [event]);
+    const answer = deferred<never>();
+    mockRegenerate.mockReturnValue(answer.promise);
+    const { result } = await renderHook(() => useRegenerateInviteMutation("event-1"), { wrapper });
+    await act(async () => result.current.mutate("VIEWER"));
+    client.setQueryData(eventsKeys.list("user-1"), [event]);
+    await act(async () => answer.reject(toApiError({ request: {} })));
+
+    expect(client.getQueryData<EventResponseDto[]>(eventsKeys.list("user-1"))?.[0]?.invites).toEqual(others);
+  });
+
+  test.each([
+    ["the API refused", createApiError("slow down", { status: 429 })],
+    ["it never left the phone", createConnectionError(new Error("offline"))],
+  ])("gives the code back when %s, and loads again what it stopped", async (_, error) => {
+    const { client, wrapper } = setup();
+    client.setQueryData(eventsKeys.detail("event-1"), event, { updatedAt: 1000 });
+    client.setQueryData(eventsKeys.list("user-1"), [event]);
+    mockRegenerate.mockRejectedValue(error);
+    const { result } = await renderHook(() => useRegenerateInviteMutation("event-1"), { wrapper });
+    await act(() => result.current.mutateAsync("VIEWER").catch(() => {}));
+
+    expect(client.getQueryData(eventsKeys.detail("event-1"))).toEqual(event);
+    expect(client.getQueryData(eventsKeys.list("user-1"))).toEqual([event]);
+    expect(client.getQueryState(eventsKeys.detail("event-1"))).toMatchObject({
+      isInvalidated: true,
+      dataUpdatedAt: 1000,
+    });
   });
 });

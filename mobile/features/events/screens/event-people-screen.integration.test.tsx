@@ -8,7 +8,7 @@ import EventPeopleScreen from "./event-people-screen";
 import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
 import { pressTwice } from "@/testing/press-twice";
 import { runAccountCleared } from "@/lib/account-cleared";
-import { createApiError, createConnectionError } from "@/lib/api/errors";
+import { createApiError, createConnectionError, createSignInCheckError, toApiError } from "@/lib/api/errors";
 
 const mockFindOne = jest.fn();
 const mockGetParticipants = jest.fn();
@@ -189,7 +189,7 @@ test.each([
   expect(screen.queryByRole("button", { name: /^Report/ })).not.toBeOnTheScreen();
 });
 
-test.each([
+const changes = [
   {
     what: "a role change",
     ask: async (user: ReturnType<typeof userEvent.setup>) => {
@@ -213,13 +213,15 @@ test.each([
     says: "We couldn’t confirm Grace Hopper was removed",
     shows: () => expect(screen.queryByRole("button", { name: /Grace Hopper/ })).not.toBeOnTheScreen(),
   },
-])(
+];
+
+test.each(changes)(
   "$what without an answer says so, and People shows whether it worked",
   async ({ ask, request, now, says, shows }) => {
     await renderScreen();
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: /Grace Hopper/ }));
-    request.mockRejectedValue(createConnectionError(new Error("timeout")));
+    request.mockRejectedValue(toApiError({ request: {} }));
     mockGetParticipants.mockResolvedValue({ data: { data: now } });
 
     await ask(user);
@@ -230,6 +232,19 @@ test.each([
     await waitFor(shows);
   },
 );
+
+test.each(changes)("$what that never left the phone gives the reason, not a maybe", async ({ ask, request }) => {
+  await renderScreen();
+  const user = userEvent.setup();
+  await user.press(await screen.findByRole("button", { name: /Grace Hopper/ }));
+  request.mockRejectedValue(createSignInCheckError(new Error("busy")));
+
+  await ask(user);
+
+  await waitFor(() =>
+    expect(Alert.alert).toHaveBeenCalledWith(expect.stringMatching(/^Everglow can’t check your sign-in right now/)),
+  );
+});
 
 test("a role change refused because you're no longer an organizer takes the organizer's actions away", async () => {
   await renderScreen();
@@ -484,7 +499,7 @@ describe("letting removed people back in", () => {
   const priya = { userId: "gone-2", name: "Priya Nair", username: "priyanair" };
   const removed = (...items: (typeof luca)[]) => ({ data: { data: { items } } });
   const button = (person: typeof luca) => ({ name: `Let ${person.name} back in` });
-  const noAnswer = () => createConnectionError(new Error("Network request failed"));
+  const noAnswer = () => toApiError({ request: {} });
 
   /** The API as it is: letting someone back in takes them off the list. */
   const answerWith = (...people: (typeof luca)[]) => {

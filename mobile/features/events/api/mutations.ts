@@ -1,12 +1,5 @@
 import { useCallback } from "react";
-import {
-  onlineManager,
-  useIsMutating,
-  useMutation,
-  useQueryClient,
-  type QueryClient,
-  type QueryKey,
-} from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import {
   eventsControllerConfirmCoverUpload,
   eventsControllerCreate,
@@ -23,7 +16,7 @@ import {
   eventsControllerUpdateParticipantAccess,
 } from "@/lib/api/generated";
 import { unwrapEnvelope } from "@/lib/api/envelope";
-import { isApiError, isConnectionError } from "@/lib/api/errors";
+import { isApiError, mayHaveReachedApi } from "@/lib/api/errors";
 import { isConflict, retryOnceOnConflict, uploadImage } from "@/lib/api/upload-image";
 import type { CropRect, PickedImage } from "@/lib/prepare-image";
 import { prepareCoverImage, type CoverImage } from "../lib/cover-image";
@@ -62,7 +55,7 @@ const reloadIfRefused = (queryClient: QueryClient, eventId: string, error: Error
 
 /** It may have been done without the answer, so load what's on screen again. */
 const reloadIfUnanswered = (queryClient: QueryClient, eventId: string, error: Error) => {
-  if (isConnectionError(error)) void invalidateEventCaches(queryClient, eventId);
+  if (mayHaveReachedApi(error)) void invalidateEventCaches(queryClient, eventId);
 };
 
 /**
@@ -107,7 +100,7 @@ export const useJoinEventMutation = () => {
         const { data } = await eventsControllerJoin({ body, throwOnError: true });
         return unwrapEnvelope(data);
       } catch (error) {
-        if (!isConnectionError(error)) throw error;
+        if (!mayHaveReachedApi(error)) throw error;
         // They may be in without the answer. The invite says, and which event it is.
         const invite = await fetchInvitePreview(tokenOf(body)).catch(() => null);
         if (invite?.state !== "ALREADY_A_MEMBER" || !invite.eventId) throw error;
@@ -180,7 +173,7 @@ export const useDeactivateEventMutation = () => {
     },
     // It may have ended without the answer.
     onError: (error, eventId) => {
-      if (isConnectionError(error)) void invalidateEventCaches(queryClient, eventId);
+      if (mayHaveReachedApi(error)) void invalidateEventCaches(queryClient, eventId);
     },
   });
 };
@@ -251,7 +244,7 @@ export const useLetBackInMutation = (eventId: string) => {
       try {
         await eventsControllerLiftBan({ path: { eventId, userId }, throwOnError: true });
       } catch (error) {
-        if (!isConnectionError(error)) throw error;
+        if (!mayHaveReachedApi(error)) throw error;
         const removed = await fetchRemovedPeople(eventId).catch(() => null);
         if (!removed || removed.some((person) => person.userId === userId)) throw error;
       }
@@ -347,7 +340,7 @@ const useRefreshEventAfterCoverError = (eventId: string) => {
   const queryClient = useQueryClient();
 
   return async (error: unknown) => {
-    if (isConnectionError(error)) void invalidateEventCaches(queryClient, eventId);
+    if (mayHaveReachedApi(error)) void invalidateEventCaches(queryClient, eventId);
     if (!isConflict(error) && !(isApiError(error) && error.status === 403)) return;
     await invalidateEventCaches(queryClient, eventId);
   };
@@ -416,29 +409,35 @@ const holdBackInvite = async (queryClient: QueryClient, eventId: string, accessL
   const eventKey = eventsKeys.detail(eventId);
   // An answer from before the reset would bring the old code back.
   await Promise.all([eventKey, eventsKeys.all].map((queryKey) => queryClient.cancelQueries({ queryKey })));
-  const withoutInvite = (event: EventResponseDto) => ({
-    ...event,
-    invites: event.invites.filter((invite) => invite.accessLevel !== accessLevel),
+  let before: EventResponseDto["invites"] = [];
+  const change = (edit: (event: EventResponseDto) => EventResponseDto) => {
+    const listed = queryClient
+      .getQueriesData<EventResponseDto[]>({ queryKey: eventsKeys.all })
+      .flatMap(([, events]) => events ?? [])
+      .find((event) => event.id === eventId);
+    // Opened from Home's copy, the page may not have had the event's own answer yet.
+    const shown = queryClient.getQueryData<EventResponseDto>(eventKey) ?? listed;
+    if (listed) setListedEvent(queryClient, eventId, edit(listed));
+    if (shown)
+      queryClient.setQueryData(eventKey, edit(shown), {
+        // Not the API's answer about the event, which is as old as it was.
+        updatedAt: queryClient.getQueryState(eventKey)?.dataUpdatedAt ?? 0,
+      });
+  };
+  const isHeld = (invite: EventResponseDto["invites"][number]) => invite.accessLevel === accessLevel;
+  change((event) => {
+    before = event.invites;
+    return { ...event, invites: event.invites.filter((invite) => !isHeld(invite)) };
   });
-  const listed = queryClient
-    .getQueriesData<EventResponseDto[]>({ queryKey: eventsKeys.all })
-    .flatMap(([, events]) => events ?? [])
-    .find((event) => event.id === eventId);
-  if (listed) setListedEvent(queryClient, eventId, withoutInvite(listed));
-  // Opened from Home's copy, the page may not have had the event's own answer yet.
-  const shown = queryClient.getQueryData<EventResponseDto>(eventKey) ?? listed;
-  if (shown)
-    queryClient.setQueryData(eventKey, withoutInvite(shown), {
-      // Not the API's answer about the event, which is as old as it was.
-      updatedAt: queryClient.getQueryState(eventKey)?.dataUpdatedAt ?? 0,
-    });
+  /** Gives the code back, unless the event has answered with one since. */
+  return () => change((event) => (event.invites.some(isHeld) ? event : { ...event, invites: before }));
 };
 
 /** A new link and QR for one invite; the old ones stop working and the other invite keeps its own. */
 export const useRegenerateInviteMutation = (eventId: string) => {
   const queryClient = useQueryClient();
 
-  return useMutation<EventResponseDto, Error, InviteAccessLevel, { wasOnline: boolean }>({
+  return useMutation<EventResponseDto, Error, InviteAccessLevel, { giveBack: () => void }>({
     mutationFn: async (accessLevel) => {
       const { data } = await eventsControllerRegenerateInvite({ path: { eventId, accessLevel }, throwOnError: true });
       return unwrapEnvelope(data);
@@ -449,11 +448,12 @@ export const useRegenerateInviteMutation = (eventId: string) => {
       setListedEvent(queryClient, eventId, event);
       void queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
-    // Tapped offline, it was never asked for, and the code still works.
-    onMutate: () => ({ wasOnline: onlineManager.isOnline() }),
-    onError: async (error, accessLevel, tapped) => {
-      if (!tapped?.wasOnline || !isConnectionError(error)) return;
-      await holdBackInvite(queryClient, eventId, accessLevel);
+    // From the tap on: the app may be closed before the answer, and Home's copy is there after a restart.
+    onMutate: async (accessLevel) => ({ giveBack: await holdBackInvite(queryClient, eventId, accessLevel) }),
+    onError: async (error, accessLevel, held) => {
+      // What loaded while it was on its way may have brought the code back.
+      if (mayHaveReachedApi(error)) await holdBackInvite(queryClient, eventId, accessLevel);
+      else held?.giveBack();
       void invalidateEventCaches(queryClient, eventId);
     },
   });
@@ -475,7 +475,7 @@ export const useSetNewEventCoverMutation = () => {
     },
     // It may have been added without the answer.
     onError: (error, { eventId }) => {
-      if (isConnectionError(error)) void invalidateEventCaches(queryClient, eventId);
+      if (mayHaveReachedApi(error)) void invalidateEventCaches(queryClient, eventId);
     },
   });
 };

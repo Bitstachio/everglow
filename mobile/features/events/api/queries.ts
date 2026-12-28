@@ -71,7 +71,9 @@ export const useEventQuery = (eventId: string | undefined, enabled = true) => {
       enabled: Boolean(eventId) && enabled,
       queryFn: async ({ signal, client }) => {
         try {
-          return await readRemembering(client, "event", eventId!, signal, readEvent(eventId!, signal));
+          const event = await readRemembering(client, "event", eventId!, signal, readEvent(eventId!, signal));
+          if (!signal.aborted) setListedEvent(client, eventId!, event);
+          return event;
         } catch (error) {
           // Home's copy must not stand in for it, also after a restart.
           if (isRefusal(error) && !signal.aborted) setListedEvent(client, eventId!, null);

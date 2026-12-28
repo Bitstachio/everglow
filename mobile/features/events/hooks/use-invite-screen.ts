@@ -1,8 +1,7 @@
 import { useAuth } from "@/context/auth-context";
-import { useIsOnline } from "@/hooks/use-is-online";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
-import { getErrorMessage, isConnectionError } from "@/lib/api/errors";
+import { getErrorMessage, mayHaveReachedApi } from "@/lib/api/errors";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -54,7 +53,6 @@ export const useInviteScreen = () => {
   const event = refused ? null : (eventQuery.data ?? listedEvent);
   const isLoading = !event;
   const loadFailure = useLoadFailure(eventQuery, !!event);
-  const isOnline = useIsOnline();
 
   // Only organizers hold the invites; the API lists invites for no one else.
   const isOrganizer = event?.accessLevel === "ORGANIZER";
@@ -122,8 +120,7 @@ export const useInviteScreen = () => {
       setKind(resetKind);
     } catch (error) {
       setResetVisible(false);
-      // Tapped offline, it was never asked for.
-      if (!isOnline || !isConnectionError(error)) {
+      if (!mayHaveReachedApi(error)) {
         Alert.alert(t("reset.failedTitle"), getErrorMessage(error));
         return;
       }
@@ -144,7 +141,7 @@ export const useInviteScreen = () => {
     state,
     shut,
     /** The invite may have been reset, so its code waits for the event's answer. An open event always has both. */
-    heldBack: isOpen && isOrganizer && !invitationUrl,
+    heldBack: isOpen && isOrganizer && !invitationUrl && !regenerate.isPending,
     /** The event answered after all: the reset never happened. */
     notReset: invitationUrl !== null && invitationUrl === unconfirmedUrl,
     kind,

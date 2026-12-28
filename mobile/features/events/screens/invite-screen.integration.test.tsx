@@ -12,7 +12,7 @@ import InviteScreen from "./invite-screen";
 // eslint-disable-next-line no-restricted-imports
 import { eventsKeys } from "../api/keys";
 import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
-import { createApiError, createConnectionError } from "@/lib/api/errors";
+import { createApiError, createConnectionError, createSignInCheckError, toApiError } from "@/lib/api/errors";
 
 // The pencil note's arrow renders already drawn, so no animation runs outside act().
 jest.mock("@/hooks/use-reduce-motion", () => ({ useReduceMotion: () => true }));
@@ -474,8 +474,8 @@ describe("a reset without an answer", () => {
     const client = await renderScreen(open);
     await screen.findByLabelText("QR code: https://everglow.social/join/weekend");
     // From here on the network is silent.
-    mockRegenerate.mockRejectedValue(createConnectionError(new Error("timeout")));
-    mockFindOne.mockRejectedValue(createConnectionError(new Error("timeout")));
+    mockRegenerate.mockRejectedValue(toApiError({ request: {} }));
+    mockFindOne.mockRejectedValue(toApiError({ request: {} }));
     const user = userEvent.setup();
     await user.press(screen.getByRole("button", { name: "Reset an invite" }));
     await user.press(screen.getByRole("button", { name: "Reset it" }));
@@ -527,21 +527,45 @@ describe("a reset without an answer", () => {
     expect(screen.queryByLabelText(/QR code/)).not.toBeOnTheScreen();
   });
 
-  test("tapped offline, it wasn't reset, and the code stays", async () => {
+  test("says nothing about a missing code while the reset is on its way", async () => {
     await renderScreen(open);
     await screen.findByLabelText(/QR code/);
-    await act(async () => onlineManager.setOnline(false));
-    try {
-      mockRegenerate.mockRejectedValue(createConnectionError(new Error("offline")));
-      const user = userEvent.setup();
-      await user.press(screen.getByRole("button", { name: "Reset an invite" }));
-      await user.press(screen.getByRole("button", { name: "Reset it" }));
+    mockRegenerate.mockReturnValue(new Promise(() => {}));
+    const user = userEvent.setup();
+    await user.press(screen.getByRole("button", { name: "Reset an invite" }));
+    await user.press(screen.getByRole("button", { name: "Reset it" }));
 
-      await waitFor(() => expect(alert).toHaveBeenCalledWith("Couldn’t reset the invite", expect.any(String)));
-      expect(screen.getByLabelText("QR code: https://everglow.social/join/weekend")).toBeOnTheScreen();
-    } finally {
-      await act(async () => onlineManager.setOnline(true));
-    }
+    await waitFor(() => expect(mockRegenerate).toHaveBeenCalled());
+    const behind = { includeHiddenElements: true };
+    expect(screen.queryByLabelText(/QR code/, behind)).not.toBeOnTheScreen();
+    expect(screen.queryByText(/can’t show this invite’s code yet/, behind)).not.toBeOnTheScreen();
+  });
+
+  test("that never left the phone says why, and the code stays", async () => {
+    await renderScreen(open);
+    await screen.findByLabelText(/QR code/);
+    mockRegenerate.mockRejectedValue(createSignInCheckError(new Error("busy")));
+    const user = userEvent.setup();
+    await user.press(screen.getByRole("button", { name: "Reset an invite" }));
+    await user.press(screen.getByRole("button", { name: "Reset it" }));
+
+    await waitFor(() =>
+      expect(alert).toHaveBeenCalledWith(
+        "Couldn’t reset the invite",
+        expect.stringMatching(/^Everglow can’t check your sign-in right now/),
+      ),
+    );
+    expect(screen.getByLabelText("QR code: https://everglow.social/join/weekend")).toBeOnTheScreen();
+  });
+
+  test("brings Home's copy up to date once the event has answered", async () => {
+    const { client, user } = await resetWithoutAnswer();
+    client.setQueryData(eventsKeys.list("user-1"), [{ ...open, invites: [] }]);
+    mockFindOne.mockResolvedValue({ data: { data: rotated } });
+    await user.press(await screen.findByRole("button", { name: "Try again" }));
+    await screen.findByLabelText(/QR code/);
+
+    expect(client.getQueryData(eventsKeys.list("user-1"))).toEqual([rotated]);
   });
 });
 
