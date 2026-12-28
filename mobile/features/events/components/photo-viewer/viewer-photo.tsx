@@ -96,6 +96,8 @@ export const ViewerPhoto = ({
       {zoomedSize !== null && zoomed.source ? (
         // Laid out larger and scaled back down to the same place, so it keeps
         // the detail the zoom shows and moves with the page's own transform.
+        // Not with `scale`: it scales depth too, and inside the page's own zoom
+        // iOS then draws the photo at a fraction of its size and stretches it.
         <View
           pointerEvents="none"
           className="absolute"
@@ -104,7 +106,7 @@ export const ViewerPhoto = ({
             height: `${zoomedSize * 100}%`,
             left: `${(1 - zoomedSize) * 50}%`,
             top: `${(1 - zoomedSize) * 50}%`,
-            transform: [{ scale: 1 / zoomedSize }],
+            transform: [{ scaleX: 1 / zoomedSize }, { scaleY: 1 / zoomedSize }],
           }}
         >
           <Photo
