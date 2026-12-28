@@ -326,11 +326,12 @@ while the gallery is still in the job's window.
 
 The mobile side lives in `mobile/features/notifications/`.
 
-- **Asking.** When someone joins a roll ("Want a reminder before photos are removed?"), and only while the system has not
-  asked yet. Never at launch. The slip carries the arrival note ("You’re in the event") on its edge, and the
-  roll hides its own strip meanwhile. Once the system has asked, the slip never shows again: the person decides in
+- **Asking.** When someone joins an event ("Want a reminder before photos are removed?"), or has just created one, over
+  its invite ("Want to know when your event needs you?"), and only while the system has not asked yet. Never at
+  launch. After a join the slip carries the arrival note ("You’re in the event") on its edge, and the
+  event hides its own strip meanwhile. Once the system has asked, the slip never shows again: the person decides in
   the system settings. Android 13+ reads the same before the prompt and after one refusal, so the app keeps its own
-  note that it has asked. "Not now" holds for 30 days, then a later join offers it again, because iOS shows no
+  note that it has asked. "Not now" holds for 30 days, then the next event they join or create offers it again, because iOS shows no
   Notifications row in Settings until the app has asked. The "Not now" time is kept in the app's documents, not
   the Keychain, so a reinstall (which resets the permission) resets it too. The copy drops the drawing's "when
   people add a batch": no such notification is planned yet.
