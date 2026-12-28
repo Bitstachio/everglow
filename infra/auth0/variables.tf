@@ -41,10 +41,24 @@ variable "android_package" {
   default     = "social.everglow.app"
 }
 
-variable "admin_dashboard_client_id" {
-  description = "Client id of the admin dashboard's application, which is made by hand. Leave empty where there is no dashboard."
+variable "admin_dashboard_url" {
+  description = "Where the admin dashboard runs (its APP_BASE_URL), with nothing after the host. Leave empty where there is no dashboard."
   type        = string
   default     = ""
+
+  validation {
+    condition = (
+      var.admin_dashboard_url == "" ||
+      can(regex("^https://[a-z0-9.-]+$", var.admin_dashboard_url)) ||
+      (var.environment == "dev" && can(regex("^http://localhost:[0-9]+$", var.admin_dashboard_url)))
+    )
+    error_message = "admin_dashboard_url must look like https://admin.example.com, with no path and no slash at the end. Only dev may use http://localhost:<port>."
+  }
+
+  validation {
+    condition     = var.admin_dashboard_url == "" || (var.google_client_id != "" && var.google_client_secret != "")
+    error_message = "admin_dashboard_url also needs google_client_id and google_client_secret: staff sign in with Google only."
+  }
 }
 
 variable "google_client_id" {
