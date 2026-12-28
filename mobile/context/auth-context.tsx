@@ -14,6 +14,7 @@ import { clearPendingInvite, takeLandingRoute } from "@/lib/pending-invite";
 import { createSessionPersister } from "@/lib/query/session-persister";
 import { resolveWithin } from "@/lib/resolve-within";
 import { readSessionSnapshot, type SessionSnapshot } from "@/lib/session-cache";
+import { clearSharedFiles } from "@/lib/shared-files";
 import { View } from "react-native";
 import {
   clearLocalCredentials,
@@ -94,6 +95,12 @@ const pendingAfter = (run: PendingStep["run"], error: unknown): PendingStep => (
  */
 type SignedOutRoute = typeof LOGIN_ROUTE | typeof ACCOUNT_DELETED_ROUTE | `${typeof ACCOUNT_DELETED_ROUTE}?${string}`;
 
+/** The files an account leaves on this phone: every cached image, and the photos last shared. */
+const clearSavedFiles = () => {
+  clearImageCaches();
+  clearSharedFiles();
+};
+
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [identity, setIdentity] = useState<SignedInIdentity | null>(null);
@@ -168,13 +175,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // Nothing cached for one account may show to the next one signed in on this
   // phone. An expired session keeps the account's unfinished uploads on disk
   // for when the same person signs back in; sign-out and deletion remove them.
-  // The saved session and every cached image go with it, whatever the reason.
+  // The saved session, every cached image and the photos last shared go with
+  // it, whatever the reason.
   const clearAccount = useCallback(
     (reason: AccountClearedReason) => {
       clearedCountRef.current += 1;
       persister.clear();
       queryClient.clear();
-      clearImageCaches();
+      clearSavedFiles();
       clearPendingInvite();
       runAccountCleared(reason);
       setProfileFromPhone(false);
@@ -271,6 +279,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       // Nobody is signed in: whatever is saved is someone's who left, and
       // must not be there for the next person who opens the app.
       persister.clear();
+      // The first screen doesn't wait for these.
+      setTimeout(clearSavedFiles, 0);
       return null;
     }
     const identityAnswer = getSignedInIdentity();
