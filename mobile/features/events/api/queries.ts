@@ -16,7 +16,7 @@ import { asClosed, clockSays } from "../lib/events";
 import { ASK_AGAIN_MS, useClockSays } from "./clock-says";
 import type { GalleryPage } from "./gallery";
 import { eventsKeys } from "./keys";
-import { isRefusal, readRemembering } from "./refusals";
+import { forgetRefusal, isRefusal, readRemembering } from "./refusals";
 import type {
   EventBanResponseDto,
   EventParticipantResponseDto,
@@ -144,7 +144,7 @@ export const useEventPhotosQuery = (eventId: string | undefined, enabled = true)
   useQuery({
     queryKey: eventsKeys.photos(eventId ?? ""),
     enabled: Boolean(eventId) && enabled,
-    queryFn: async ({ signal }): Promise<PhotoResponseDto[]> => {
+    queryFn: async ({ signal, client }): Promise<PhotoResponseDto[]> => {
       const photos: PhotoResponseDto[] = [];
       let cursor: string | undefined;
       do {
@@ -158,6 +158,7 @@ export const useEventPhotosQuery = (eventId: string | undefined, enabled = true)
         photos.push(...page.items);
         cursor = page.nextCursor ?? undefined;
       } while (cursor);
+      if (!signal.aborted) forgetRefusal(client, "photos", eventId!);
       return photos;
     },
   });
