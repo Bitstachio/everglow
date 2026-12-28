@@ -60,3 +60,64 @@ run "emails_have_plain_text" {
     error_message = "Leave quotes, & and < out of the emails."
   }
 }
+
+# New Relic checks these only during apply. The docs differ in places, so each
+# limit here is the strictest one: the provider's page for
+# newrelic_nrql_alert_condition, and New Relic's "Create NRQL alert conditions".
+run "rules_stay_within_the_limits" {
+  command = plan
+  module {
+    source = "./modules/environment"
+  }
+  variables {
+    environment    = "staging"
+    api_url        = "https://api.example.com"
+    destination_id = "1"
+    check_database = true
+    # Every optional job, so their rules are checked before one is switched on.
+    optional_jobs = [
+      "event.gallery_close", "photo.hash_backfill", "report.evidence_job",
+      "storage.orphan_reconcile", "user.account.deletion_reconcile",
+    ]
+  }
+
+  assert {
+    condition = alltrue([for rule in values(newrelic_nrql_alert_condition.this) :
+      rule.aggregation_window >= 30 && rule.aggregation_window <= 7200 && rule.aggregation_window % 15 == 0
+    ])
+    error_message = "The window must be 30 seconds to 2 hours, in steps of 15 seconds."
+  }
+  assert {
+    condition = alltrue([for rule in values(newrelic_nrql_alert_condition.this) : rule.slide_by == null ? true :
+      rule.slide_by >= 30 && rule.slide_by < rule.aggregation_window && rule.aggregation_window % rule.slide_by == 0
+    ])
+    error_message = "slide must be at least 30, smaller than the window, and divide it."
+  }
+  assert {
+    condition = alltrue([for rule in values(newrelic_nrql_alert_condition.this) : rule.slide_by == null ? true :
+      rule.aggregation_window <= 3600 || rule.slide_by >= rule.aggregation_window / 24
+    ])
+    error_message = "For a window over an hour, slide must be at least window / 24."
+  }
+  assert {
+    condition = alltrue([for rule in values(newrelic_nrql_alert_condition.this) :
+      rule.critical[0].threshold_duration >= 60 && rule.critical[0].threshold_duration <= 7200 &&
+      rule.critical[0].threshold_duration % rule.aggregation_window == 0
+    ])
+    error_message = "duration must be 1 minute to 2 hours, and a multiple of the window."
+  }
+  assert {
+    condition = alltrue([for rule in values(newrelic_nrql_alert_condition.this) : rule.expiration_duration == null ? true :
+      rule.expiration_duration >= 30 && rule.expiration_duration <= 172800
+    ])
+    error_message = "silent_after must be 30 seconds to 48 hours."
+  }
+  assert {
+    condition     = alltrue([for lines in values(newrelic_one_dashboard.lines) : length(lines.page) <= 25])
+    error_message = "A dashboard holds 25 pages. Let rules share one with `page`."
+  }
+  assert {
+    condition     = length(setsubtract(keys(local.all_jobs), keys(local.jobs))) == 0
+    error_message = "Name every optional job in this run."
+  }
+}

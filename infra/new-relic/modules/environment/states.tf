@@ -107,6 +107,7 @@ locals {
       window   = 60
       slide    = null
       duration = 120
+      occurs   = "all"
       method   = "event_timer"
       # A minute without a check counts like the one before.
       fill = "last_value"
@@ -176,7 +177,7 @@ locals {
     }
     "rate_limit.many" = {
       name      = "Many requests are refused by the rate limits"
-      what      = "The limits stopped more than 20 callers within 10 minutes."
+      what      = "The limits refused more than 20 requests within 10 minutes."
       means     = "Someone sends far too many requests, or the limits are too low."
       first     = "Look at route and keyedBy in the log lines."
       where     = "event = 'rate_limit.exceeded'"
@@ -204,22 +205,22 @@ locals {
     }
     "cleanup.items_failing" = {
       name      = "The clean-up of unfinished uploads leaves some behind"
-      what      = "Three runs in a row could not finish every upload."
+      what      = "The last two runs could not finish every upload. It runs every hour."
       means     = "Those uploads keep using up the space of their event."
       first     = "Read the photo.pending_cleanup lines of the same hours, which have the reason in err."
       where     = "event = 'photo.pending_cleanup.run_completed' AND (failed > 0 OR `expired.failed` > 0)"
-      threshold = 3
-      window    = 9000
+      threshold = 2
+      window    = 5400
       slide     = 300
     }
     "gallery_close.items_failing" = {
       name      = "Some galleries cannot be closed"
-      what      = "It failed 3 times or more within two and a half hours."
+      what      = "It failed twice or more within an hour and a half."
       means     = "Their photos stay stored. Members do not see them any more."
       first     = "Read err in the log lines."
       where     = "event = 'event.gallery_close.failed'"
-      threshold = 3
-      window    = 9000
+      threshold = 2
+      window    = 5400
       slide     = 300
     }
   })

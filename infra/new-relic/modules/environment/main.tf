@@ -11,15 +11,22 @@ terraform {
 
 locals {
   # One line in one minute is enough, and the log lines come rarely, so each
-  # minute is judged a minute after its last line.
+  # minute is judged a minute after its last line. Until `silent_after` seconds
+  # have passed without one, more lines send no new email. Not 3600: an hourly
+  # job's lines would then arrive just before or just after it.
   once = {
-    window = 60, slide = null, duration = 60, threshold = 1, operator = "above_or_equals"
-    method = "event_timer", fill = "none", silent_after = 3600, silence_alerts = false
+    window = 60, slide = null, duration = 60, occurs = "all", threshold = 1, operator = "above_or_equals"
+    method = "event_timer", fill = "none", silent_after = 5400, silence_alerts = false
   }
   # Counted over a window that moves along. The API logs something every
-  # minute, so there is always a line that moves it.
+  # minute, so there is always a line that moves it. The first count over the
+  # threshold opens the alert, and a whole window without one closes it.
+  #
+  # New Relic's limits, checked in tests/plan.tftest.hcl: `window` at most 2
+  # hours, `slide` divides it (300 for 1.5 or 2 hours), `duration` a multiple
+  # of `window`.
   counted = {
-    window = 300, slide = 60, duration = 60, threshold = 1, operator = "above_or_equals"
+    window = 300, slide = 60, duration = null, occurs = "at_least_once", threshold = 1, operator = "above_or_equals"
     method = "event_flow", fill = "none", silent_after = null, silence_alerts = false
   }
 
@@ -99,8 +106,8 @@ resource "newrelic_nrql_alert_condition" "this" {
   critical {
     operator              = each.value.operator
     threshold             = each.value.threshold
-    threshold_duration    = each.value.duration
-    threshold_occurrences = "all"
+    threshold_duration    = coalesce(each.value.duration, each.value.window)
+    threshold_occurrences = each.value.occurs
   }
 
   aggregation_window = each.value.window
