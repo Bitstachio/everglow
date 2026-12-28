@@ -28,7 +28,7 @@ gh pr edit <number> --add-label mac-smoke   # or run it on a pull request
 
 Without the label, a pull request's run shows the job as skipped and costs no Mac minutes. The workflow uses `pull_request`, never `pull_request_target`, because the repository is public. Pull requests from forks get no secrets, so their run fails at the secrets check with a message saying so; push the branch to this repository and dispatch it instead.
 
-Every run signs in as the same seeded staging user, so the job uses one concurrency group for the whole repository (`macos-smoke-e2e-user`). A running smoke is never cancelled; later runs wait. GitHub keeps one pending run per group, so when a third run queues, the older pending one is cancelled. A nightly can be displaced that way only when two runs queue behind a running one; the next night runs again.
+Every run signs in as the same seeded staging user, so both phone tests use one concurrency group for the whole repository (`macos-smoke-e2e-user`). A running test is never cancelled. Later runs wait for their turn, up to 100 of them (`queue: max`). Every push to a labelled pull request adds a run, and an older one still waiting is not dropped, so cancel the ones you no longer need.
 
 Because runs never overlap, two CI runs never delete each other's `Smoke-…` event. A local run at the same time as CI still can.
 
@@ -96,6 +96,8 @@ The repository is public, so its workflow artifacts are too. Maestro writes ever
 | ambiguous | Element not found, assertion timeout, Auth0 web view still loading, empty output, any other failure that is not clearly deterministic                                                                                                       | Retry the Maestro run once |
 | clear     | Wrong email or password, the app's "Couldn’t sign in" alert, a Keychain `OSStatus` error, required Auth0 fields, account being deleted, Auth0 not configured, onboarding failed, flow parse error, Maestro invocation error, `pnpm` missing | Fail immediately           |
 
+Each run gives Maestro's own driver five minutes to start (`MAESTRO_DRIVER_STARTUP_TIMEOUT` in `scripts/run-maestro-smoke.ts`, for both phones), because GitHub's machines are sometimes several times slower than usual.
+
 A clear pattern wins when the same log also contains a driver error, so a rejected password is not retried. A second failure fails the job even if it still looks transient. The class is printed on its own line, for example `Maestro login smoke attempt 1 failed (flake). Retrying once without rebuilding.` or `Maestro login smoke passed on attempt 2 after a flake failure.`
 
 A retry usually lands on Auth0's "Authorize App" consent page instead of the login form, because the first attempt's Auth0 web session survives `clearState`. `helpers/login.yaml` handles that page (see [Login helper](./e2e.md#login-helper)).
@@ -106,13 +108,13 @@ Maestro replaces `report.xml` on each run. Before a retry, the first attempt is 
 
 `scripts/maestro-attempt-summary.ts` keeps each attempt's result, failure class and duration in three places:
 
-| Where                                | What                                                                                                         | Kept               |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------ | ------------------ |
-| Job summary (the run's Summary page) | Simulator and runtime, one row per attempt, the results artifact name and download link                      | As long as the run |
-| `Mac smoke retry` warning annotation | Only when a retry rescued the run: `Login smoke passed on attempt 2 after a flake failure.` (or `ambiguous`) | As long as the run |
-| `attempts.json` in the artifact      | `outcome`, `rescuedFrom`, device, runtime and the attempts array                                             | Artifact, 7 days   |
+| Where                                         | What                                                                                                         | Kept               |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------ |
+| Job summary (the run's Summary page)          | Simulator and runtime, one row per attempt, the results artifact name and download link                      | As long as the run |
+| `Phone test: iPhone retry` warning annotation | Only when a retry rescued the run: `Login smoke passed on attempt 2 after a flake failure.` (or `ambiguous`) | As long as the run |
+| `attempts.json` in the artifact               | `outcome`, `rescuedFrom`, device, runtime and the attempts array                                             | Artifact, 7 days   |
 
-A first-try pass records no warning. A clear failure is never retried, so it is never counted as a rescued flake. To list rescued runs, query the annotations; the job id is also its check run id:
+A first-try pass records no warning. A clear failure is never retried, so it is never counted as a rescued flake. To list rescued runs, query the annotations; the job id is also its check run id. Runs from before the workflow's new name have `Mac smoke retry`:
 
 ```sh
 gh run list --workflow macos-smoke.yml --limit 50 --json databaseId -q '.[].databaseId' |
@@ -120,7 +122,7 @@ gh run list --workflow macos-smoke.yml --limit 50 --json databaseId -q '.[].data
     gh api "repos/Bitstachio/everglow/actions/runs/$run/jobs" -q '.jobs[].id' |
       while read -r job; do
         gh api "repos/Bitstachio/everglow/check-runs/$job/annotations" \
-          -q ".[] | select(.title == \"Mac smoke retry\") | \"$run \(.message)\""
+          -q ".[] | select(.title == \"Phone test: iPhone retry\" or .title == \"Mac smoke retry\") | \"$run \(.message)\""
       done
   done
 ```

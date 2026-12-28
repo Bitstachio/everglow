@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { screenTextAtFailure } from "./run-maestro-login-ios";
+import { screenTextAtFailure } from "./run-maestro-smoke";
 
 const EMAIL = "smoke@example.test";
 const PASSWORD = "made-up-password";
