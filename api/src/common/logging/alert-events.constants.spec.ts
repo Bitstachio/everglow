@@ -47,6 +47,7 @@ describe("ALERT_EVENTS", () => {
       PHOTO_PENDING_CLEANUP_RUN_COMPLETED: "photo.pending_cleanup.run_completed",
       PHOTO_PENDING_CLEANUP_RUN_FAILED: "photo.pending_cleanup.run_failed",
       S3_ORPHAN_RECONCILE_STOPPED: "storage.orphan_reconcile.stopped",
+      S3_ORPHAN_RECONCILE_KEPT: "storage.orphan_reconcile.kept",
       S3_ORPHAN_RECONCILE_RUN_COMPLETED: "storage.orphan_reconcile.run_completed",
       S3_ORPHAN_RECONCILE_RUN_FAILED: "storage.orphan_reconcile.run_failed",
       STALE_REPORT_CHECK_RUN_COMPLETED: "report.stale_check.run_completed",

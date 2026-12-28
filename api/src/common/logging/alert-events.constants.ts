@@ -43,6 +43,7 @@ export const ALERT_EVENTS = {
   REPORT_EVIDENCE_JOB_DISABLED: "report.evidence_job.disabled",
 
   S3_ORPHAN_RECONCILE_STOPPED: "storage.orphan_reconcile.stopped",
+  S3_ORPHAN_RECONCILE_KEPT: "storage.orphan_reconcile.kept",
 
   // Scheduler heartbeats and failures, emitted by runScheduledJob.
   ACCOUNT_DELETION_RECONCILE_RUN_COMPLETED: "user.account.deletion_reconcile.run_completed",

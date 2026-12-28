@@ -13,8 +13,8 @@ export const DEFAULT_ORPHAN_RECONCILER_BATCH_SIZE = 100;
 // Matches the stale-PENDING photo cleanup age.
 export const DEFAULT_ORPHAN_RECONCILER_MIN_OBJECT_AGE_HOURS = 24;
 
-// The reconciler deletes nothing when more than this share of one kind of file
-// (photos with their copies, covers, avatars, evidence) has no row. Real orphans
+// The reconciler keeps a kind of file (photos with their copies, covers, avatars)
+// when more than this share of it has no row; for photos it deletes nothing at all. Real orphans
 // are the rare delete or upload that went wrong, far below it. A database
 // restored to yesterday's copy misses a day of uploads, about 3% of a bucket
 // that holds a month of them. A copy a few hours old stays below it.
@@ -31,6 +31,9 @@ export const ORPHAN_RECONCILER_ALWAYS_ALLOWED = 20;
 // Half of a kind or more is never fine above this many, so that a lone left-over
 // avatar doesn't stop every run, and a lost table of small numbers still does.
 export const ORPHAN_RECONCILER_ALWAYS_ALLOWED_OF_HALF = 5;
+
+// How many keys the alert about kept orphans names.
+export const ORPHAN_RECONCILER_KEPT_SAMPLE_SIZE = 10;
 
 export const ORPHAN_SOURCE_ERRORS = {
   INVALID_PREFIX: (prefix: string) => `Orphan source prefix "${prefix}" must be non-empty and end with "/"`,
