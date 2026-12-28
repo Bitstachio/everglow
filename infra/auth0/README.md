@@ -34,9 +34,13 @@ finished and the outputs are in the environment.
   `admin_dashboard_url` is set
 - `Everglow API`, with a user grant for the mobile app and the dashboard, and
   no machine grant
-- Username-Password database connection, enabled only for the mobile app
+- Username-Password database connection, enabled only for the mobile app.
+  With `signup_email_code`, sign-up asks for a code from the email. See
+  [Email code at sign-up](#email-code-at-sign-up)
 - Google and Apple connections, when their secrets are in the tfvars.
   Both are on for the mobile app. The dashboard gets Google only.
+- The email service (Resend) and our own email texts, when `resend_api_key`
+  is set. See [Emails](#emails)
 
 Not managed here: the Terraform bootstrap application, leftover apps on
 dev, users, custom login domains, and the Universal Login theme. After an
@@ -54,7 +58,10 @@ application it authenticates as.
 3. Authorize it for the Auth0 Management API. Grant the scopes this
    config needs: clients, client grants, connections, resource servers,
    tenant settings, prompts, attack protection, and `read:client_keys`
-   (so the management client secret can be read back).
+   (so the management client secret can be read back). A tenant with a
+   Resend key also needs `create`, `read`, `update` and `delete` for
+   `email_provider`, and `create`, `read` and `update` for
+   `email_templates`.
 4. Put the domain, client id, and client secret in the shell. Do not
    commit them.
 
@@ -75,8 +82,8 @@ state (`infra/terraform-state.tf`):
 | Staging | `auth0/staging/terraform.tfstate` |
 | Production | `auth0/production/terraform.tfstate` |
 
-That state holds the management client secret and any social-login
-secrets. The bucket is encrypted; treat read access to it as access to
+That state holds the management client secret, any social-login
+secrets, and the Resend key. The bucket is encrypted; treat read access to it as access to
 those secrets. The IAM policy `everglow-terraform-state` must allow
 these keys before the first init that uses the backend. Until that AWS
 apply has landed, `terraform init -backend=false` still validates.
@@ -181,3 +188,101 @@ The Apple Services ID, Team ID, Key ID, and .p8 can be the same values
 the API already uses as `APPLE_SIWA_*`. After apply, confirm the Apple
 connection stores refresh tokens. Account deletion needs that
 ([docs/authentication.md](../../docs/authentication.md) §10.4).
+
+## Emails
+
+Auth0 sends the emails to confirm an address, to choose a new password and
+to unblock an account. Its own service is
+[for testing only](https://auth0.com/docs/customize/email/smtp-email-providers):
+10 emails a minute, from Auth0's address, with Auth0's texts. With
+`resend_api_key` in a tenant's tfvars, Resend sends them instead, from
+`email_from_name` and `email_from_address`, with the texts in
+`modules/tenant/emails.tf`. An email service that someone set up by hand in
+that tenant is replaced.
+
+### Set it up
+
+1. In Resend, add the domain `mail.everglow.social`. A subdomain, because
+   the mail of `everglow.social` itself is Google's. Leave click tracking
+   off: it would rewrite the links to choose a password.
+2. Add the records Resend shows to the DNS, each under `mail`, such as
+   `send.mail` and `resend._domainkey.mail`. Don't change the MX and SPF
+   records of `everglow.social`: they are Google's.
+3. When the domain is verified, make one API key per tenant, with sending
+   access to that domain only.
+4. Put the key in the gitignored tfvars of that tenant and in the team's
+   password manager. Resend shows it once. Terraform also keeps it in the
+   state (see [State](#state)).
+5. Plan. It should add one `auth0_email_provider` and five
+   `auth0_email_template`, and destroy nothing. Apply, then send yourself a
+   test from Branding → Email Provider in Auth0.
+
+Resend's free plan sends
+[100 emails a day](https://resend.com/docs/knowledge-base/account-quotas-and-limits)
+for all tenants together. An email over the limit is not sent later.
+
+To change a key, make a new one, put it in the tfvars, apply, and delete the
+old one in Resend.
+
+### Go back to Auth0's emails
+
+Terraform deletes an email text by turning that email off in Auth0, so a plan
+without the key stops with "Instance cannot be destroyed". If you didn't mean
+to remove the key, your tfvars file is missing it. If you did, first
+[turn off the code at sign-up](#turn-it-off) in an apply of its own: in one
+apply, Terraform removes the email service before it turns the code off. Then
+let Terraform forget the texts, which changes nothing in Auth0:
+
+```sh
+terraform state rm 'module.tenant.auth0_email_template.this'
+```
+
+Then take `resend_api_key` out of the tfvars, plan and apply. The plan should
+destroy `auth0_email_provider.resend[0]` and nothing else.
+
+## Email code at sign-up
+
+With `signup_email_code = true` in a tenant's tfvars, someone who signs up
+with a password types their email, gets a code, enters it and then chooses a
+password. Auth0 makes the account
+[only after the right code](https://support.auth0.com/center/s/article/Verify-email-address-before-signup-completes).
+"Forgot password?" sends a code instead of a link, because Auth0 has one
+setting for both. Auth0 describes this for new sign-ups only, so existing
+accounts, and sign-in with Apple and Google, should stay as they are; the
+list below checks that. It is off by default, and staging and production
+refuse it without the [email service](#emails).
+
+This is Auth0's "Flexible Identifiers". Auth0
+[warns](https://auth0.com/docs/authenticate/database-connections/flexible-identifiers-and-attributes)
+that it can break things and should be tested first, so turn it on on dev
+before staging, and on staging before production.
+
+### Turn it on
+
+1. In Auth0, open Authentication → Database → Username-Password-Authentication
+   and note every setting that isn't in `modules/tenant/main.tf`, such as
+   MFA. Auth0 replaces all of a connection's options at once. What isn't in
+   Terraform is lost, and **the plan doesn't show it**.
+2. Set `signup_email_code = true` and plan. The connection must say **will be
+   updated in-place**, with one added `attributes` block. Stop if it says
+   "must be replaced" or "will be destroyed": Auth0 deletes a connection's
+   users with it. Terraform refuses that too (`prevent_destroy`), so never take
+   that line out to make a plan pass.
+3. Apply, then try it:
+   - sign up with the right code, a wrong one, one older than 15 minutes, and
+     "Resend"; close the page halfway and start again
+   - sign up with an email that already has an account
+   - sign in to an account from before, one with a confirmed email and one
+     without, and choose a new password through "Forgot password?"
+   - change the password in the app's settings, and delete an account
+   - sign in with Apple and with Google
+
+### Turn it off
+
+Take `signup_email_code` out of the tfvars, plan and apply. The plan should
+update the connection in place and remove only the `attributes` block. That is
+[Auth0's own way back](https://auth0.com/docs/authenticate/database-connections/activate-and-configure-attributes-for-flexible-identifiers).
+Accounts made with a code stay. The emails have links again.
+
+The tfvars files aren't in git. A plan that removes `attributes` when you
+didn't mean to turn the code off means that your file is an old one.

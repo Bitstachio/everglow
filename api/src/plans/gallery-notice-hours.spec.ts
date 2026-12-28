@@ -1,5 +1,11 @@
 import { DateTime } from "luxon";
-import { daysUntilLastGalleryDay, endOfLocalDay, isGalleryNoticeTime, membersToNotify } from "./gallery-notice-hours";
+import {
+  daysUntilLastGalleryDay,
+  endOfLocalDay,
+  isGalleryNoticeTime,
+  membersToNotify,
+  nextNoticeMorning,
+} from "./gallery-notice-hours";
 import { gallerySchedule } from "./gallery-schedule";
 
 const TORONTO = "America/Toronto";
@@ -104,6 +110,20 @@ describe("membersToNotify", () => {
     expect(membersToNotify(members, { timezone: TORONTO, galleryClosesAt: null }, day, at(now, TORONTO))).toEqual(
       expected,
     );
+  });
+});
+
+describe("nextNoticeMorning", () => {
+  it.each<[string, string, string | null]>([
+    ["in the evening", "2026-07-01T21:00", "2026-07-02T09:00"],
+    ["after midnight", "2026-07-02T00:30", "2026-07-02T09:00"],
+    ["just before 09:00", "2026-07-02T08:59", "2026-07-02T09:00"],
+    ["at 09:00", "2026-07-02T09:00", null],
+    ["just before 21:00", "2026-07-02T20:59", null],
+    ["the night clocks go forward", "2026-03-07T23:00", "2026-03-08T09:00"],
+    ["the night clocks go back", "2026-10-31T23:00", "2026-11-01T09:00"],
+  ])("%s", (_, now, morning) => {
+    expect(nextNoticeMorning(TORONTO, at(now, TORONTO))).toEqual(morning && at(morning, TORONTO));
   });
 });
 

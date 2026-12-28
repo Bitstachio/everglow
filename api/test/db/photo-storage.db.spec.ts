@@ -57,6 +57,7 @@ describeDb("photo storage reservations against Postgres", () => {
         galleryOpensAt: true,
         galleryClosesAt: true,
         galleryClosedAt: true,
+        deactivatedAt: true,
       },
     });
 

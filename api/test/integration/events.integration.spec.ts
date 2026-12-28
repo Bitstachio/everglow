@@ -1350,10 +1350,11 @@ describe("EventsController (integration)", () => {
   describe("POST /events/:eventId/deactivate", () => {
     const path = (eventId = TEST_EVENT_ID) => `${EVENTS_BASE_PATH}/${eventId}/deactivate`;
 
-    it("returns 200 with the event, closed now and recording who deactivated it", async () => {
+    it("returns 200 with the event, closed now without photos to save, and recording who deactivated it", async () => {
       const deactivatedAt = new Date();
       const deactivated = buildEvent({ galleryClosesAt: deactivatedAt, deactivatedAt, deactivatedById: TEST_USER_ID });
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(buildEvent(), [buildOrganizerAccess()]));
+      prisma.photo.count.mockResolvedValue(0);
       prisma.event.updateMany.mockResolvedValue({ count: 1 });
       prisma.event.findUniqueOrThrow.mockResolvedValue(deactivated);
 

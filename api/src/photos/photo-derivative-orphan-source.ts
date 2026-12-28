@@ -25,6 +25,7 @@ const originalKeyOf = (key: string): string | null => {
 @Injectable()
 export class PhotoDerivativeOrphanSource implements OrphanSource, OnModuleInit {
   readonly prefix = `${PHOTO_DERIVED_S3_KEY_PREFIX}photos/`;
+  readonly kind = "photos";
 
   constructor(
     private readonly prisma: PrismaService,

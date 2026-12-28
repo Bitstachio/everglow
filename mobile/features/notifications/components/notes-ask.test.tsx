@@ -39,7 +39,7 @@ beforeEach(() => {
 });
 
 const renderAsk = (props: Partial<React.ComponentProps<typeof NotesAsk>> = {}) =>
-  renderWithI18n(<NotesAsk justJoined edge={EDGE} {...props} />);
+  renderWithI18n(<NotesAsk after="joined" edge={EDGE} {...props} />);
 
 const question = () => screen.queryByText("Want a reminder before photos are removed?");
 
@@ -60,11 +60,38 @@ describe("NotesAsk (06.6)", () => {
     expect(onVisibleChange).toHaveBeenLastCalledWith(true);
   });
 
+  it("asks a host in a host's words, with nothing on its edge", async () => {
+    await renderAsk({ after: "created", edge: undefined });
+
+    await waitFor(() => expect(screen.getByText("Want to know when your event needs you?")).toBeTruthy());
+    expect(screen.getByText("We tell you when something is reported, and before photos are removed.")).toBeTruthy();
+    expect(question()).toBeNull();
+    expect(screen.queryByText(EDGE)).toBeNull();
+
+    await fireEvent.press(screen.getByText("Turn on notifications"));
+
+    expect(requestPermission).toHaveBeenCalled();
+  });
+
+  it("doesn't ask a host who said Not now to joining", async () => {
+    const { unmount } = await renderAsk();
+    await waitFor(() => expect(question()).toBeTruthy());
+    await fireEvent.press(screen.getByText("Not now"));
+    await unmount();
+    readPermission.mockClear();
+
+    await renderAsk({ after: "created" });
+
+    await Promise.resolve();
+    expect(readPermission).not.toHaveBeenCalled();
+    expect(screen.queryByText("Want to know when your event needs you?")).toBeNull();
+  });
+
   it("keeps its edge once the roll's arrival note has gone", async () => {
     const { rerender } = await renderAsk();
     await waitFor(() => expect(question()).toBeTruthy());
 
-    await rerender(<NotesAsk justJoined={false} edge={null} />);
+    await rerender(<NotesAsk after={null} edge={null} />);
 
     expect(question()).toBeTruthy();
     expect(screen.getByText(EDGE)).toBeTruthy();
@@ -150,13 +177,13 @@ describe("NotesAsk (06.6)", () => {
   });
 
   it.each([
-    ["the person didn't just join", false, "undetermined"],
-    ["the system already asked and was refused", true, "denied"],
-    ["notifications are already allowed", true, "granted"],
-  ] as const)("does not ask when %s", async (_label, justJoined, permission) => {
+    ["the person didn't just join or create", null, "undetermined"],
+    ["the system already asked and was refused", "joined", "denied"],
+    ["notifications are already allowed", "joined", "granted"],
+  ] as const)("does not ask when %s", async (_label, after, permission) => {
     readPermission.mockResolvedValue(permission);
 
-    await renderAsk({ justJoined });
+    await renderAsk({ after });
 
     await settle();
     expect(question()).toBeNull();

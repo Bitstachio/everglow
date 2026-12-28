@@ -59,7 +59,9 @@ interface Sent {
 describeDbSuite("report pushes")("report pushes against Postgres", () => {
   const a = newClient();
   const b = newClient();
-  const start = new Date();
+  /** 10:00 where the event is, and the organizers with it: their phones tell no time zone. */
+  const morning = new Date(new Date().setUTCHours(10, 0, 0, 0));
+  let start = morning;
   let settings: Record<string, unknown>;
   let sent: (Sent & { minute: number })[];
   /** What Expo does with the next requests, before it accepts them again. */
@@ -142,6 +144,7 @@ describeDbSuite("report pushes")("report pushes against Postgres", () => {
   afterAll(() => Promise.all([a.$disconnect(), b.$disconnect()]));
 
   beforeEach(async () => {
+    start = morning;
     jest.useFakeTimers({ now: start, doNotFake: [...TIMERS, "nextTick", "hrtime", "performance", "queueMicrotask"] });
     settings = { "notifications.senderEnabled": true, "notifications.maxAttempts": 8 };
     sent = [];
@@ -417,6 +420,67 @@ describeDbSuite("report pushes")("report pushes against Postgres", () => {
     const hidden = "A photo is hidden until you review it.";
     expect(to(organizerId)).toEqual([["3 reports to check", hidden]]);
     expect(to(organizedByTwo)).toEqual([["4 reports to check", hidden]]);
+  });
+
+  describe("at night", () => {
+    /** Minutes from 01:00 until 09:00. */
+    const NINE = 8 * 60;
+
+    beforeEach(() => {
+      start = new Date(morning.getTime() - 9 * 60 * MINUTE);
+      at(0);
+    });
+
+    it("keeps the reports of a whole night for one push at 09:00", async () => {
+      await tickUntil(0, NINE + 4, async (now) => (now % 30 === 0 && now < NINE ? report() : undefined));
+
+      expect(pushes()).toEqual([[NINE, "16 reports to check"]]);
+    });
+
+    it.each([ReportReason.NUDITY_OR_SEXUAL, ReportReason.VIOLENCE])("sends a %s report at once", async (reason) => {
+      await report(one, reason);
+      await tickUntil(0, NINE + 4);
+
+      expect(pushes()).toEqual([[0, "A report to check"]]);
+    });
+
+    it("sends the others with a severe one that joins them, and lets later ones wait again", async () => {
+      await report();
+      await tickUntil(0, 9);
+      at(10);
+      await report(one, ReportReason.VIOLENCE);
+      await tickUntil(10, 100);
+      at(101);
+      await report();
+      await tickUntil(101, NINE + 4);
+
+      expect(pushes()).toEqual([
+        [10, "2 reports to check"],
+        [NINE, "3 reports to check"],
+      ]);
+    });
+
+    it("lets a severe report through that joins a push Expo refused before the night", async () => {
+      start = new Date(morning.getTime() + 11 * 60 * MINUTE - MINUTE); // 20:59
+      at(0);
+      expoFailures = [new ExpoPushRequestError("unavailable", 503, null, null)];
+      await report();
+      await tickUntil(0, 30);
+      expect(sent).toEqual([]);
+      at(31);
+      await report(one, ReportReason.VIOLENCE);
+      await tickUntil(31, 40);
+
+      expect(pushes()).toEqual([[31, "2 reports to check"]]);
+    });
+
+    it("goes by the clock of the organizer's phone", async () => {
+      await a.userDevice.updateMany({ where: { userId: organizerId }, data: { timezone: "Asia/Tokyo" } }); // 10:00
+      await report();
+      await one.send();
+
+      expect(pushes()).toEqual([[0, "A report to check"]]);
+    });
   });
 
   it("sends nothing to organizers for a child-safety or intimate-image report", async () => {

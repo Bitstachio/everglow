@@ -8,6 +8,8 @@ export interface ExpoPushMessage {
   sound?: "default" | null;
   /** Android channel; the app creates one per kind of notification. */
   channelId?: string;
+  /** Android: "high" wakes a sleeping phone. Unset, Expo sends "normal", which can wait until the phone wakes. */
+  priority?: "high";
   /** Seconds Apple and Google keep trying a phone that is off. Unset: the platforms' default. */
   ttl?: number;
   /** iOS: a push with the same id replaces the one already on the phone. At most 64 bytes. */

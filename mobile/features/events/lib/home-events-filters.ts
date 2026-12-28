@@ -1,6 +1,7 @@
 import type { AccessLevel, Event, EventResponseDto } from "../types";
 import { sortEvents, type EventsListSortDirection } from "../utils";
 import type { GroupedEvents } from "./events";
+import { hasEnded } from "./invite-status";
 
 export type HomeEventsGalleryStatus = EventResponseDto["galleryState"];
 
@@ -27,10 +28,13 @@ export const toggleHomeEventsFilterValue = <T extends string>(values: T[], value
 export const hasActiveHomeEventsFilters = (filters: HomeEventsFilters) =>
   filters.statuses.length > 0 || filters.roles.length > 0;
 
+/** What an event counts as in the filter. One that ended takes nothing any more, so it is with the closed ones. */
+const filterStatus = (event: Event): HomeEventsGalleryStatus => (hasEnded(event) ? "CLOSED" : event.galleryState);
+
 /** Narrow the home list. Empty status/role selections mean “any”. */
 export const filterHomeEvents = (events: Event[], filters: HomeEventsFilters): Event[] =>
   events.filter((event) => {
-    if (filters.statuses.length > 0 && !filters.statuses.includes(event.galleryState)) return false;
+    if (filters.statuses.length > 0 && !filters.statuses.includes(filterStatus(event))) return false;
     if (filters.roles.length > 0 && !filters.roles.includes(event.accessLevel)) return false;
     return true;
   });

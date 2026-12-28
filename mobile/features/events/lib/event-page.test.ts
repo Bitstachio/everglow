@@ -11,6 +11,7 @@ import {
   pickFirstShotNote,
   sameNumbersTotal,
   storagePair,
+  lastDayIfEnded,
 } from "./event-page";
 
 const NOW = new Date("2026-10-10T12:00:00.000Z");
@@ -218,5 +219,20 @@ describe("pickFirstShotNote", () => {
   it("can pick different notes for different events", () => {
     const seen = new Set(Array.from({ length: 40 }, (_, i) => pickFirstShotNote(notes, `event-${i}`)));
     expect(seen.size).toBeGreaterThan(1);
+  });
+});
+
+describe("lastDayIfEnded", () => {
+  const event = (galleryClosesAt: string | null) => ({ timezone: "America/Vancouver", galleryClosesAt });
+  // Already 4 July in UTC, still 3 July at the event.
+  const now = new Date("2026-07-04T05:30:00.000Z");
+
+  test("is tomorrow on the event's clock", () => {
+    expect(lastDayIfEnded(event("2026-07-15T06:59:59.999Z"), now)).toEqual(new Date(2026, 6, 4));
+    expect(lastDayIfEnded(event(null), now)).toEqual(new Date(2026, 6, 4));
+  });
+
+  test("is the event's own last day when that is today", () => {
+    expect(lastDayIfEnded(event("2026-07-04T06:59:59.999Z"), now)).toEqual(new Date(2026, 6, 3));
   });
 });

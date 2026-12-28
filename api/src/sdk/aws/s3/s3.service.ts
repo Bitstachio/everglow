@@ -102,6 +102,13 @@ export const PRESIGNED_UPLOAD_IF_NONE_MATCH = "*";
 export const presignedUrlExpiresAt = (expiresInSeconds: number, now = Date.now()): Date =>
   new Date(now + expiresInSeconds * 1000);
 
+/** The object to copy doesn't exist, so trying again can't help. Any other failed copy may still work later. */
+export class S3SourceGoneError extends InternalServerErrorException {
+  constructor(sourceKey: string) {
+    super(S3_SERVICE_ERRORS.COPY_FAILED(sourceKey));
+  }
+}
+
 @Injectable()
 export class S3Service implements OnApplicationShutdown {
   private readonly client: S3Client;
@@ -162,7 +169,8 @@ export class S3Service implements OnApplicationShutdown {
   /**
    * Copies an object inside the bucket and returns the copy's SHA-256, which S3
    * computes while copying (hex; null if S3 didn't return one). Throws when the
-   * copy fails; nothing is deleted either way.
+   * copy fails, S3SourceGoneError when S3 says there is nothing at the source
+   * key; nothing is deleted either way.
    */
   async copyObject(sourceKey: string, destinationKey: string): Promise<{ sha256: string | null }> {
     try {
@@ -179,6 +187,8 @@ export class S3Service implements OnApplicationShutdown {
       return { sha256: checksum ? Buffer.from(checksum, "base64").toString("hex") : null };
     } catch (error) {
       this.logger.error({ err: error as Error, sourceKey, destinationKey }, "s3 copyObject failed");
+      // Unlike headObject's NotFound, never a missing bucket.
+      if (error instanceof NoSuchKey) throw new S3SourceGoneError(sourceKey);
       throw new InternalServerErrorException(S3_SERVICE_ERRORS.COPY_FAILED(sourceKey));
     }
   }
