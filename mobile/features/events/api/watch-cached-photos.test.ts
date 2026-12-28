@@ -1,5 +1,5 @@
 /* eslint-disable no-restricted-syntax -- Native File/Directory APIs require constructable filesystem test doubles. */
-import { InfiniteQueryObserver, QueryClient, QueryObserver } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import type * as AccountCleared from "@/lib/account-cleared";
 import { createApiError } from "@/lib/api/errors";
 import { buildEvent, buildPhoto } from "../testing/fixtures";
@@ -8,12 +8,11 @@ import type { Gallery } from "./gallery";
 import { eventsKeys } from "./keys";
 import type * as WatchCachedPhotos from "./watch-cached-photos";
 
-const RECORD = "file:///cache/photos/cached.json";
+const RECORD = "file:///cache/cached-photos.json";
 /** What is on the phone: the pictures, by the path of their cache key, and the record. */
 const mockFiles = new Map<string, string>();
 const mockGetCachePath = jest.fn();
 const mockClearMemory = jest.fn();
-let mockUndeletable: string | null = null;
 let mockAppStateChanged: (state: string) => void = () => {};
 
 jest.mock("react-native/Libraries/AppState/AppState", () => ({
@@ -32,15 +31,10 @@ jest.mock("expo-image", () => ({
   },
 }));
 jest.mock("expo-file-system", () => {
-  const join = (parts: ({ uri: string } | string)[]) =>
-    parts.map((part) => (typeof part === "string" ? part : part.uri)).join("/");
   class File {
     uri: string;
-    constructor(...parts: ({ uri: string } | string)[]) {
-      this.uri = join(parts);
-    }
-    get exists() {
-      return mockFiles.has(this.uri);
+    constructor(...parts: string[]) {
+      this.uri = parts.join("/");
     }
     write(text: string) {
       mockFiles.set(this.uri, text);
@@ -49,18 +43,10 @@ jest.mock("expo-file-system", () => {
       return mockFiles.get(this.uri)!;
     }
     delete() {
-      if (this.uri === mockUndeletable) throw new Error("busy");
-      mockFiles.delete(this.uri);
+      if (!mockFiles.delete(this.uri)) throw new Error("no such file");
     }
   }
-  class Directory {
-    uri: string;
-    constructor(...parts: ({ uri: string } | string)[]) {
-      this.uri = join(parts);
-    }
-    create() {}
-  }
-  return { File, Directory, Paths: { cache: "file:///cache" } };
+  return { File, Paths: { cache: "file:///cache" } };
 });
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
 jest.mock("@/lib/api/generated", () => ({}));
@@ -118,7 +104,6 @@ const settle = () => jest.advanceTimersByTimeAsync(10_000);
 beforeEach(async () => {
   jest.useFakeTimers({ now: NOW });
   mockFiles.clear();
-  mockUndeletable = null;
   mockGetCachePath
     .mockReset()
     .mockImplementation(async (key: string) => (mockFiles.has(`file://${pathOf(key)}`) ? pathOf(key) : null));
@@ -237,13 +222,6 @@ test("an event under review keeps its pictures, and so does one that ended early
   expect(picturesOf("lake")).toHaveLength(9);
 });
 
-test("leaving an event, or its deletion, takes it off the list, and its pictures go", async () => {
-  await events(open("party"));
-  await settle();
-
-  expectOnlyLakeGone();
-});
-
 test.each([
   ["removed from the", 403, "FORBIDDEN"],
   ["opening a deleted", 404, "NOT_FOUND"],
@@ -263,39 +241,16 @@ test("no connection or a server error says nothing about the photos", async () =
   expect(pictures()).toHaveLength(20);
 });
 
-test("one photo that was deleted or hidden takes only its own pictures", async () => {
-  const [newest, , oldest] = photosOf("lake");
-  await answer(eventsKeys.photos("lake"), [newest, oldest]);
-  await settle();
-
-  expect(picturesOf("lake")).toHaveLength(6);
-  expect(picturesOf("lake").some((path) => path.includes("lake-2"))).toBe(false);
-  expect(picturesOf("party")).toHaveLength(9);
-});
-
 test("on an iPhone the blurred pictures from the reports go too", async () => {
   // As the library names them on disk for a blur of 24 and of 40.
   const blurred = ["thumbnail-SDImageBlurTransformer(12.000000)", "display-SDImageBlurTransformer(20.000000)"].map(
     (name) => `file://${pathOf(`photo:lake-2:${name}`)}`,
   );
   blurred.forEach((path) => mockFiles.set(path, "picture"));
-  await events(open("party"));
+  await events(open("lake", { galleryState: "CLOSED" }), open("party"));
   await settle();
 
   expectOnlyLakeGone();
-});
-
-test("photos beyond the last page that loaded, or outside the filter, stay", async () => {
-  const [newest, middle] = photosOf("lake");
-  await answer(eventsKeys.gallery("lake"), page([newest!, middle!], "more"));
-  await answer(eventsKeys.gallery("lake", { addedByIds: ["user-2"] }), page([]));
-  await settle();
-  expect(picturesOf("lake")).toHaveLength(9);
-
-  // Between those that loaded, a missing photo is gone.
-  await answer(eventsKeys.gallery("lake"), page([middle!], "more"));
-  await settle();
-  expect(picturesOf("lake")).toHaveLength(6);
 });
 
 test("an event that closed while the app was closed is cleaned up when the list is read next", async () => {
@@ -310,12 +265,12 @@ test("an event that closed while the app was closed is cleaned up when the list 
 });
 
 test("the app closing before the pictures were deleted only puts it off", async () => {
-  await events(open("party"));
+  await events(open("lake", { galleryState: "CLOSED" }), open("party"));
   closeApp();
   expect(picturesOf("lake")).toHaveLength(9);
 
   openApp();
-  await events(open("party"));
+  await events(open("lake", { galleryState: "CLOSED" }), open("party"));
   await settle();
   expectOnlyLakeGone();
 });
@@ -373,27 +328,15 @@ test("a suspended event that is restored in time keeps its pictures", async () =
   expect(pictures()).toHaveLength(20);
 });
 
-test("a deleted photo goes, however often the event answers that it is open", async () => {
-  await answer(eventsKeys.photos("lake"), photosOf("lake").slice(1));
-  await answer(eventsKeys.detail("lake"), open("lake"));
-  await events(open("lake"), open("party"));
-  await settle();
-
-  expect(picturesOf("lake")).toHaveLength(6);
-});
-
-test("an answer from before the event closed doesn't bring its pictures back", async () => {
-  let answerLate: (event: EventResponseDto) => void = () => {};
-  const late = client.fetchQuery({
-    queryKey: eventsKeys.detail("lake"),
-    queryFn: () => new Promise<EventResponseDto>((resolve) => (answerLate = resolve)),
-  });
+test("an answer that it is open counts until the moment a picture is deleted", async () => {
   await events(open("lake", { galleryState: "CLOSED" }), open("party"));
-  answerLate(open("lake"));
-  await late;
+  mockGetCachePath.mockImplementationOnce(async (key: string) => {
+    await answer(eventsKeys.detail("lake"), open("lake"));
+    return pathOf(key);
+  });
   await settle();
 
-  expectOnlyLakeGone();
+  expect(pictures()).toHaveLength(20);
 });
 
 test("only the API's answers count, not an older one the app changes itself", async () => {
@@ -405,109 +348,14 @@ test("only the API's answers count, not an older one the app changes itself", as
   expect(pictures()).toHaveLength(20);
 });
 
-/** The gallery with its first photo loaded and more to come, as the page shows it. */
-const openGallery = async (eventId: string, pages: PhotoResponseDto[][]) => {
-  const observer = new InfiniteQueryObserver(client, {
-    queryKey: eventsKeys.gallery(eventId),
-    initialPageParam: 0,
-    queryFn: ({ pageParam }) => ({
-      items: pages[pageParam]!,
-      nextCursor: pageParam + 1 < pages.length ? `${pageParam + 1}` : null,
-      signedAt: 0,
-    }),
-    getNextPageParam: ({ nextCursor }) => (nextCursor ? Number(nextCursor) : undefined),
-  });
-  const close = observer.subscribe(() => {});
-  await jest.advanceTimersByTimeAsync(1);
-  return { observer, close };
-};
-
-test("the next page of an older gallery says nothing about a photo first seen in another list", async () => {
-  const added = buildPhoto({ id: "lake-new", eventId: "lake", createdAt: "2026-09-30T12:00:00.000Z" });
-  const [newest, middle, oldest] = photosOf("lake");
-  const pages = [[newest!], [middle!], [oldest!]];
-  const { observer, close } = await openGallery("lake", pages);
-  await answer(eventsKeys.gallery("lake", { addedByIds: ["user-2"] }), page([added]));
-  putPictures(added.id);
-
-  await observer.fetchNextPage();
+test("an event someone left goes at its closing time: a list without it may be an older one", async () => {
+  await events(open("party"));
   await settle();
-  expect(picturesOf("lake")).toHaveLength(12);
-
-  // Read whole again, it would have the photo if it were still there.
-  await observer.refetch();
-  await settle();
-  expect(picturesOf("lake")).toHaveLength(9);
-  expect(picturesOf("lake").some((path) => path.includes(added.id))).toBe(false);
-  close();
-});
-
-test("an answer from before a photo was deleted doesn't bring its pictures back", async () => {
-  let answerLate: (photos: PhotoResponseDto[]) => void = () => {};
-  const late = client.fetchQuery({
-    queryKey: eventsKeys.photos("lake"),
-    queryFn: () => new Promise<PhotoResponseDto[]>((resolve) => (answerLate = resolve)),
-  });
-  await answer(eventsKeys.gallery("lake"), page(photosOf("lake").slice(1)));
-  answerLate(photosOf("lake"));
-  await late;
-  await settle();
-
-  expect(picturesOf("lake")).toHaveLength(6);
-});
-
-test("an event joined while the list was being read isn't missing from it", async () => {
-  let answerLate: (events: EventResponseDto[]) => void = () => {};
-  const late = client.fetchQuery({
-    queryKey: eventsKeys.list("user-1"),
-    queryFn: () => new Promise<EventResponseDto[]>((resolve) => (answerLate = resolve)),
-  });
-  await answer(eventsKeys.detail("joined"), open("joined"));
-  await answer(eventsKeys.photos("joined"), photosOf("joined"));
-  photosOf("joined").forEach((photo) => putPictures(photo.id));
-  answerLate([open("lake"), open("party")]);
-  await late;
-  await settle();
-
-  expect(picturesOf("joined")).toHaveLength(9);
-});
-
-test("a photo that came while a list was being read isn't missing from it", async () => {
-  const added = buildPhoto({ id: "lake-new", eventId: "lake", createdAt: "2026-09-30T12:00:00.000Z" });
-  let answerLate: (photos: PhotoResponseDto[]) => void = () => {};
-  const late = client.fetchQuery({
-    queryKey: eventsKeys.photos("lake"),
-    queryFn: () => new Promise<PhotoResponseDto[]>((resolve) => (answerLate = resolve)),
-  });
-  await answer(eventsKeys.gallery("lake"), page([added, ...photosOf("lake")]));
-  putPictures(added.id);
-  answerLate(photosOf("lake"));
-  await late;
-  await settle();
-
-  expect(picturesOf("lake")).toHaveLength(12);
-});
-
-test("a photo that is back before its pictures are deleted keeps them", async () => {
-  await answer(eventsKeys.photos("lake"), []);
-  await answer(eventsKeys.photos("lake"), photosOf("lake"));
-  await settle();
-
   expect(pictures()).toHaveLength(20);
-});
 
-test("a picture that can't be deleted is left until the app next learns it is gone, without trying again by itself", async () => {
-  mockUndeletable = `file://${pathOf("photo:lake-2:display")}`;
-  await events(open("party"));
-  await settle();
-  expect(picturesOf("lake")).toHaveLength(1);
-
-  mockGetCachePath.mockClear();
-  mockUndeletable = null;
-  await settle();
-  expect(mockGetCachePath).not.toHaveBeenCalled();
-
-  await events(open("party"));
+  await events(open("party", { galleryClosesAt: "2026-11-20T15:30:00.000Z" }));
+  jest.setSystemTime(Date.parse("2026-10-21T12:00:00.000Z"));
+  mockAppStateChanged("active");
   await settle();
   expectOnlyLakeGone();
 });
@@ -516,16 +364,17 @@ test("a record that can't be read starts over", async () => {
   closeApp();
   mockFiles.set(RECORD, "{");
   openApp();
-  await events(open("party"));
-  await answer(eventsKeys.photos("party"), []);
+  await answer(eventsKeys.photos("lake"), photosOf("lake"));
+  await answer(eventsKeys.detail("lake"), open("lake", { galleryState: "CLOSED" }));
   await settle();
 
-  expect(pictures()).toHaveLength(20);
+  expectOnlyLakeGone();
 });
 
-test("signing out forgets which photos were here and stops cleaning up", async () => {
-  expect(mockFiles.has(RECORD)).toBe(true);
-  await events(open("party"));
+test("signing out stops the clean-up, and the record isn't written again", async () => {
+  await events(open("lake", { galleryState: "CLOSED" }), open("party", { galleryClosesAt: null }));
+  // `clearImageCaches` deletes it with the pictures.
+  expect(mockFiles.delete(RECORD)).toBe(true);
   clearAccount();
   await settle();
 

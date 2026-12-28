@@ -52,7 +52,7 @@ export const useEventQuery = (eventId: string | undefined, enabled = true) =>
   });
 
 /** The API's refusals of someone who isn't in the event any more, or once it's gone. */
-export const NO_ACCESS_CODES = new Set(["FORBIDDEN", "NOT_FOUND"]);
+const NO_ACCESS_CODES = new Set(["FORBIDDEN", "NOT_FOUND"]);
 
 /**
  * Asked when a request about an event failed after its page was left: whether

@@ -1,23 +1,47 @@
-import type { Query, QueryClient, QueryKey } from "@tanstack/react-query";
-import { AppState } from "react-native";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import { File } from "expo-file-system";
+import { Image } from "expo-image";
+import { AppState, Platform } from "react-native";
+import { z } from "zod";
 import { onAccountCleared } from "@/lib/account-cleared";
 import { getErrorCode } from "@/lib/api/errors";
+import { cachedPhotosFile } from "@/lib/cached-photos-file";
 import {
-  CLEAN_UP_DELAY_MS,
-  closedEventsGone,
-  eventGone,
-  eventOpen,
-  eventsMissingFrom,
-  forgetCachedPhotos,
-  nextStep,
-  photosGone,
-  photosListed,
-  photosMissingFrom,
-} from "../lib/cached-photos";
+  blurredCacheKey,
+  displayCacheKey,
+  originalCacheKey,
+  REPORT_BLUR,
+  thumbnailCacheKey,
+} from "../lib/photo-preview";
 import type { EventResponseDto, PhotoResponseDto } from "../types";
 import type { Gallery } from "./gallery";
 import { eventsKeys } from "./keys";
-import { NO_ACCESS_CODES } from "./queries";
+
+/** By then the page has let go of the photos, and the app has opened. */
+const CLEAN_UP_DELAY_MS = 3000;
+
+/** A gallery loads page by page: one write for all of them. */
+const WRITE_DELAY_MS = 1000;
+
+/** Per event, when its photos go (null if they don't) and the photos this phone may have pictures of. */
+const recordSchema = z.record(z.string(), z.object({ closesAt: z.string().nullable(), photos: z.array(z.string()) }));
+
+const readRecord = (): z.infer<typeof recordSchema> => {
+  try {
+    return recordSchema.parse(JSON.parse(cachedPhotosFile().textSync()));
+  } catch {
+    // None yet, or unreadable: it fills from the photos shown next.
+    return {};
+  }
+};
+
+/** Every key a photo's pictures are cached under. */
+const keysOf = (photoId: string) =>
+  [thumbnailCacheKey(photoId), displayCacheKey(photoId), originalCacheKey(photoId)].flatMap((key) => [
+    key,
+    // Android keeps no blurred copies.
+    ...(Platform.OS === "ios" ? Object.values(REPORT_BLUR).map((radius) => blurredCacheKey(key, radius)) : []),
+  ]);
 
 type ApiKey = { _id?: string; path?: { eventId?: string } } | undefined;
 
@@ -26,117 +50,144 @@ const LIST_ID = idOf(eventsKeys.all);
 const DETAIL_ID = idOf(eventsKeys.detail(""));
 const PHOTOS_ID = idOf(eventsKeys.photos(""));
 
+/** The API's answers when the event is gone, or isn't this person's any more. */
+const NO_ACCESS_CODES = ["FORBIDDEN", "NOT_FOUND"];
+
 /** An event ended early keeps its photos until it closes, and one under review keeps them too. */
 const keepsPhotos = (event: EventResponseDto) => event.galleryState === "OPEN" && event.status !== "SUSPENDED";
 
-/** Its photo list goes too: a page that opened with it would download the pictures again. */
-const photosOver = (queryClient: QueryClient, eventId: string) => {
-  eventGone(eventId);
-  queryClient.removeQueries({ queryKey: eventsKeys.photos(eventId), type: "inactive" });
-};
-
-const eventAnswered = (queryClient: QueryClient, event: EventResponseDto, readFrom: number) => {
-  if (keepsPhotos(event)) eventOpen(event.id, event.galleryClosesAt, readFrom);
-  else photosOver(queryClient, event.id);
-};
-
 /**
- * The event's page may still know it as open, from before, so it takes this
- * over. The list can also be the older answer of the two, so the page asks
- * again: at once if it is on screen, otherwise when it opens.
+ * Deletes an event's pictures from this phone once its photos are gone: it
+ * closed or was suspended or deleted, or the person isn't in it any more.
+ * `expo-image` can't say which event a picture belongs to, so this keeps a
+ * record of it, beside the pictures. It learns from the answers the app gets
+ * anyway, and the last one wins. Returns how to stop.
  */
-const showOnItsPage = (queryClient: QueryClient, event: EventResponseDto) => {
-  if (keepsPhotos(event)) return;
-  const queryKey = eventsKeys.detail(event.id);
-  queryClient.setQueryData<EventResponseDto>(queryKey, (known) => known && event);
-  void queryClient.invalidateQueries({ queryKey });
-};
+export const watchCachedPhotos = (queryClient: QueryClient) => {
+  const record = readRecord();
+  /** Events whose pictures are about to go. */
+  const gone = new Set<string>();
+  let writeTimer: ReturnType<typeof setTimeout> | undefined;
+  let cleanUpTimer: ReturnType<typeof setTimeout> | undefined;
 
-const closesAtOf = (queryClient: QueryClient, eventId: string) =>
-  (
-    queryClient.getQueryData<EventResponseDto>(eventsKeys.detail(eventId)) ??
-    queryClient
-      .getQueriesData<EventResponseDto[]>({ queryKey: eventsKeys.all })
-      .flatMap(([, events]) => events ?? [])
-      .find(({ id }) => id === eventId)
-  )?.galleryClosesAt ?? null;
+  const write = () => {
+    writeTimer = undefined;
+    try {
+      cachedPhotosFile().write(JSON.stringify(record));
+    } catch {
+      // A full disk: the next change writes it all again.
+    }
+  };
+  const changed = () => {
+    writeTimer ??= setTimeout(write, WRITE_DELAY_MS);
+  };
 
-const photosAnswered = (queryClient: QueryClient, eventId: string, query: Query, readFrom: number) => {
-  const list = query.state.data as Gallery | PhotoResponseDto[];
-  const closesAt = closesAtOf(queryClient, eventId);
-  // The next page: the ones before it were read earlier, and say nothing new.
-  if (!Array.isArray(list) && query.state.fetchMeta?.fetchMore) {
-    photosListed(eventId, closesAt, list.pages.at(-1)?.items ?? [], readFrom);
-    return;
-  }
-  const photos = Array.isArray(list) ? list : list.pages.flatMap((page) => page.items);
-  photosListed(eventId, closesAt, photos, readFrom);
+  /** Whether there was a picture to delete. */
+  const deletePicture = async (eventId: string, key: string) => {
+    try {
+      const path = await Image.getCachePathAsync(key);
+      // The event may have turned out to be open meanwhile.
+      if (!path || !gone.has(eventId)) return false;
+      new File(path.startsWith("file://") ? path : `file://${path}`).delete();
+      return true;
+    } catch {
+      // It stays until the image cache drops it.
+      return false;
+    }
+  };
 
-  // A filtered list leaves out photos that are still there.
-  const filters = query.queryKey[2] as Record<string, unknown> | undefined;
-  if (filters && Object.values(filters).some((value) => value !== null)) return;
-  const complete = Array.isArray(list) || !list.pages.at(-1)?.nextCursor;
-  const loadedBackTo = complete ? null : photos.at(-1)?.createdAt;
-  if (loadedBackTo === undefined) return;
-  photosGone(photosMissingFrom(eventId, new Set(photos.map(({ id }) => id)), loadedBackTo, readFrom));
-};
+  const cleanUp = async () => {
+    cleanUpTimer = undefined;
+    let found = false;
+    for (const eventId of [...gone]) {
+      for (const key of record[eventId]?.photos.flatMap(keysOf) ?? [])
+        found = (await deletePicture(eventId, key)) || found;
+      if (!gone.delete(eventId)) continue;
+      delete record[eventId];
+      changed();
+    }
+    // The phone can't drop one picture from memory. The others are read from disk again.
+    if (found) await Image.clearMemoryCache().catch(() => false);
+  };
 
-/**
- * Learns from the answers the app gets anyway, and only from those: what the
- * app itself puts in a list (`manual`) may be older. It asks for nothing
- * itself, except that an open page whose event the list calls gone asks once more.
- */
-const watchAnswers = (queryClient: QueryClient) => {
-  const readsFrom = new WeakMap<Query, number>();
-  return queryClient.getQueryCache().subscribe((change) => {
+  const photosOver = (eventId: string) => {
+    // A page that opened with this list would download the pictures again.
+    queryClient.removeQueries({ queryKey: eventsKeys.photos(eventId), type: "inactive" });
+    if (!record[eventId]) return;
+    gone.add(eventId);
+    cleanUpTimer ??= setTimeout(() => void cleanUp(), CLEAN_UP_DELAY_MS);
+  };
+
+  const eventAnswered = (event: EventResponseDto) => {
+    if (!keepsPhotos(event)) return photosOver(event.id);
+    gone.delete(event.id);
+    const known = (record[event.id] ??= { closesAt: null, photos: [] });
+    if (known.closesAt === event.galleryClosesAt) return;
+    known.closesAt = event.galleryClosesAt;
+    changed();
+  };
+
+  /**
+   * The event's page may still know it as open, so it takes this over from the
+   * list. The list can also be the older answer of the two, so the page asks
+   * once more: at once if it is on screen, otherwise when it opens.
+   */
+  const showOnItsPage = (event: EventResponseDto) => {
+    const queryKey = eventsKeys.detail(event.id);
+    const known = queryClient.getQueryData<EventResponseDto>(queryKey);
+    if (!known || !keepsPhotos(known) || keepsPhotos(event)) return;
+    queryClient.setQueryData(queryKey, event);
+    void queryClient.invalidateQueries({ queryKey });
+  };
+
+  const photosAnswered = (eventId: string, list: Gallery | PhotoResponseDto[]) => {
+    const known = (record[eventId] ??= { closesAt: null, photos: [] });
+    const listed = Array.isArray(list) ? list : list.pages.flatMap(({ items }) => items);
+    const photos = new Set([...known.photos, ...listed.map(({ id }) => id)]);
+    if (photos.size === known.photos.length) return;
+    known.photos = [...photos];
+    changed();
+  };
+
+  const stopWatching = queryClient.getQueryCache().subscribe((change) => {
     if (change.type !== "updated") return;
     const { action, query } = change;
     const id = idOf(query.queryKey);
-    if (id !== LIST_ID && id !== DETAIL_ID && id !== PHOTOS_ID) return;
     const eventId = (query.queryKey[0] as ApiKey)?.path?.eventId;
-
-    if (action.type === "fetch") readsFrom.set(query, nextStep());
-    if (action.type === "error" && eventId && NO_ACCESS_CODES.has(getErrorCode(action.error) ?? ""))
-      photosOver(queryClient, eventId);
-    if (action.type !== "success" || action.manual || !query.state.data) return;
-    const readFrom = readsFrom.get(query) ?? 0;
-
-    if (id === PHOTOS_ID) {
-      if (eventId) photosAnswered(queryClient, eventId, query, readFrom);
-    } else if (id === DETAIL_ID) {
-      eventAnswered(queryClient, query.state.data as EventResponseDto, readFrom);
-    } else {
-      const events = query.state.data as EventResponseDto[];
-      events.forEach((event) => {
-        eventAnswered(queryClient, event, readFrom);
-        showOnItsPage(queryClient, event);
-      });
-      eventsMissingFrom(new Set(events.map((event) => event.id)), readFrom).forEach((missing) =>
-        photosOver(queryClient, missing),
-      );
+    if (action.type === "error" && eventId && (id === DETAIL_ID || id === PHOTOS_ID)) {
+      if (NO_ACCESS_CODES.includes(getErrorCode(action.error) ?? "")) photosOver(eventId);
     }
+    // What the app itself puts in a list (`manual`) may be older than the last answer.
+    if (action.type !== "success" || action.manual || !query.state.data) return;
+    if (id === DETAIL_ID) eventAnswered(query.state.data as EventResponseDto);
+    if (id === PHOTOS_ID && eventId) photosAnswered(eventId, query.state.data as Gallery | PhotoResponseDto[]);
+    if (id === LIST_ID)
+      (query.state.data as EventResponseDto[]).forEach((event) => {
+        eventAnswered(event);
+        showOnItsPage(event);
+      });
   });
-};
 
-/**
- * Deletes the pictures of photos that are gone from this phone
- * (`lib/cached-photos.ts`): the event closed or was suspended or deleted, the
- * person isn't in it any more, or the photo was deleted or hidden from them.
- * Returns how to stop.
- */
-export const watchCachedPhotos = (queryClient: QueryClient) => {
-  const stopWatching = watchAnswers(queryClient);
-  // The pictures themselves go with the account in the auth context.
-  const stopListening = onAccountCleared(forgetCachedPhotos);
-  // Offline there is no answer to go by, only the clock: at the start, once the app is open, and on coming back to it.
-  const opened = setTimeout(closedEventsGone, CLEAN_UP_DELAY_MS);
+  // Offline there is no answer to go by, only the clock: once the app has opened, and on coming back to it.
+  const lookAtClock = () => {
+    for (const [eventId, { closesAt }] of Object.entries(record))
+      if (closesAt !== null && Date.parse(closesAt) <= Date.now()) photosOver(eventId);
+  };
+  const opened = setTimeout(lookAtClock, CLEAN_UP_DELAY_MS);
   const subscription = AppState.addEventListener("change", (state) => {
-    if (state === "active") closedEventsGone();
+    if (state === "active") lookAtClock();
   });
-  return () => {
-    stopWatching();
-    stopListening();
+
+  const stop = () => {
+    gone.clear();
+    clearTimeout(writeTimer);
+    clearTimeout(cleanUpTimer);
     clearTimeout(opened);
     subscription.remove();
+    stopWatching();
+    stopListening();
   };
+  // Every picture goes with the account, and so does the record (`clearImageCaches`).
+  const stopListening = onAccountCleared(stop);
+  return stop;
 };
