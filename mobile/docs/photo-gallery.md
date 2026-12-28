@@ -116,7 +116,11 @@ is for zooming, saving and sharing:
 - **Its size on screen.** `expo-image` shrinks a picture to the size of its
   view, so an original drawn at the screen's size is no sharper than its copy
   when zoomed. The zoomed original is laid out two or three times larger and
-  scaled back down (`zoomedSize` in `paging.ts`). Don't turn
+  scaled back down (`zoomedSize` in `paging.ts`) with `scaleX` and `scaleY`,
+  never `scale`: that scales depth as well, and inside the page's own zoom iOS
+  then draws the photo at a fraction of its size and stretches it, so it looks
+  worse than the copy. Tests can't see this; look at a zoomed photo on an iPhone
+  or its simulator after changing how it is laid out. Don't turn
   `allowDownscaling` off for an original instead: Android can't draw a bitmap over 100 MB,
   which a 50-megapixel photo is.
 
