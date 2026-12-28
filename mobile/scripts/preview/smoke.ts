@@ -4,8 +4,13 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 
-import { buildEvent, buildParticipant, buildPhoto } from "../../features/events/testing/fixtures";
-import type { CreateEventDto, CreateUserDetailsDto } from "../../lib/api/generated/types.gen";
+import { buildEvent, buildInvitePreview, buildParticipant, buildPhoto } from "../../features/events/testing/fixtures";
+import type {
+  CreateEventDto,
+  CreateUserDetailsDto,
+  EventBanResponseDto,
+  JoinEventDto,
+} from "../../lib/api/generated/types.gen";
 import { type Answer, type Api, defaultApi } from "./api";
 import { BUILD, MOBILE, PREVIEW } from "./build";
 import { drawPhoto, newPerson, person, world } from "./data";
@@ -15,38 +20,58 @@ import { TYPES } from "./app";
 
 const YEAR = 365 * 86_400_000;
 const LOGIN = "login-smoke";
+const ADA = "ada@example.com";
+const GUEST = "ben@example.com";
 
 /** A plain login page and photo picker, with the words the flows look for on an iPhone. */
-const pageScript = (signedIn: boolean, onePageLogin: boolean) => {
+const pageScript = (signedInAs: string, onePageLogin: boolean) => {
   const page = globalThis as unknown as { __preview: Record<string, unknown> };
   // A form, so that Enter does what its button does.
   const show = (html: string) =>
-    new Promise<void>((resolve) => {
+    new Promise<string[]>((resolve) => {
       const cover = document.body.appendChild(document.createElement("form"));
       cover.style.cssText =
         "position:fixed;inset:0;z-index:9999;background:#fff;padding:80px 20px;display:grid;gap:20px";
       cover.innerHTML = html;
       cover.addEventListener("submit", (event) => {
         event.preventDefault();
+        const typed = [...cover.querySelectorAll("input")].map((input) => input.value);
         cover.remove();
-        resolve();
+        resolve(typed);
       });
     });
-  const session = (value: boolean) => fetch("/smoke/session", { method: "PUT", body: String(value) });
+  const session = (email: string) => {
+    page.__preview.signedIn = email !== "";
+    page.__preview.email = email || undefined;
+    return fetch("/smoke/session", { method: "PUT", body: email });
+  };
+  // Kept outside the page, which opens again with every launch.
+  const clipboard = {
+    readText: () => fetch("/smoke/clipboard").then((answer) => answer.text()),
+    writeText: (text: string) => fetch("/smoke/clipboard", { method: "PUT", body: text }),
+  };
+  Object.defineProperty(navigator, "clipboard", { value: clipboard });
+  // The phone's share window, with the one choice the flows use.
+  const share = async ({ text = "" }: ShareData) => {
+    await show("<button>Copy</button>");
+    await clipboard.writeText(text);
+  };
+  Object.defineProperty(navigator, "share", { value: share });
   page.__preview = {
-    signedIn,
+    signedIn: signedInAs !== "",
+    email: signedInAs || undefined,
     logIn: async () => {
       const email = '<input placeholder="Email address">';
       const password = '<input placeholder="Password">';
       const next = "<button>Continue</button>";
-      for (const fields of onePageLogin ? [email + password] : [email, password]) await show(fields + next);
-      page.__preview.signedIn = true;
-      await session(true);
+      let typed = "";
+      for (const fields of onePageLogin ? [email + password] : [email, password]) {
+        const [first] = await show(fields + next);
+        typed ||= first;
+      }
+      await session(typed);
     },
-    logOut: async () => {
-      page.__preview.signedIn = false;
-      await session(false);
-    },
+    logOut: () => session(""),
     pickPhoto: async () => {
       await show("<div>Photo, January 01, 2001, 12:00 PM</div><button>Done</button>");
       const uri = "file:///picked/smoke-photo.jpg";
@@ -72,8 +97,20 @@ const pageScript = (signedIn: boolean, onePageLogin: boolean) => {
       const id = element.getAttribute("data-testid") ?? "";
       if (element.id !== id) element.id = id;
     });
-  const options = { childList: true, subtree: true, attributes: true, attributeFilter: ["data-testid"] };
-  new MutationObserver(name).observe(document, options);
+  // Maestro looks for text, not for a label, so each button's label is also there as text nobody sees.
+  const label = () =>
+    document.querySelectorAll("[tabindex][data-testid][aria-label]").forEach((button) => {
+      const label = button.getAttribute("aria-label") ?? "";
+      const text =
+        button.querySelector(":scope > span[data-label]") ?? button.appendChild(document.createElement("span"));
+      if (text.getAttribute("data-label") === label) return;
+      text.setAttribute("data-label", label);
+      text.setAttribute("aria-hidden", "true");
+      text.setAttribute("style", "position:absolute;inset:0;overflow:hidden;opacity:0;pointer-events:none");
+      text.textContent = label;
+    });
+  const options = { childList: true, subtree: true, attributes: true, attributeFilter: ["data-testid", "aria-label"] };
+  new MutationObserver(() => (name(), label())).observe(document, options);
   // Maestro scrolls the page in a browser, but only a list inside it moves.
   window.scroll = ((to: ScrollToOptions) => {
     let list = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
@@ -82,25 +119,35 @@ const pageScript = (signedIn: boolean, onePageLogin: boolean) => {
   }) as typeof window.scroll;
 };
 
-/** The made-up API, with what the flows write: it remembers the profile, the events and the photos. */
-const smokeApi = (signedIn: boolean) => {
-  const me = signedIn ? person() : newPerson();
-  const data = { ...world(), me, events: [], people: [buildParticipant()], photos: [] } as ReturnType<typeof world>;
+/** The made-up API, with what the flows write: it remembers the profiles, the events, who is in them and the photos. */
+const smokeApi = (signedInAs: string) => {
+  const accounts = new Map([
+    [ADA, signedInAs ? person() : newPerson()],
+    [GUEST, { ...newPerson(), id: "user-2" }],
+  ]);
+  const data = { ...world(), events: [], people: [], photos: [] } as ReturnType<typeof world>;
   data.limits.usage.activeEvents = 0;
   data.limits.newEvent.latestDate = new Date(Date.now() + YEAR).toISOString().slice(0, 10);
   let made = 0;
 
-  const writes: Api = ({ method, path: route, query, body }) => {
+  const asMember = ({ id, details }: ReturnType<typeof person>, accessLevel: "ORGANIZER" | "PARTICIPANT") =>
+    buildParticipant({ userId: id, name: details?.name, username: details?.username, accessLevel });
+  const invite = (code: number) =>
+    `https://everglow.social/join?code=00000000-0000-4000-8000-${String(code).padStart(12, "0")}`;
+
+  const writes: Api = ({ method, path: route, query, body, world: { me } }) => {
     const [kind, id, action, last] = route.split("/").filter(Boolean);
     const event = kind === "events" ? data.events.find((item) => item.id === id) : undefined;
+    if (method === "GET" && action === "preview") return undefined;
     switch (`${method} ${kind}/${event ? ":id" : id}${action ? `/${action}` : ""}${last ? `/${last}` : ""}`) {
       case "GET users/username-availability":
         return { data: { username: query.get("username"), available: true, suggestions: [] } };
       case "POST users/me/onboarding": {
         const { name, username } = body as CreateUserDetailsDto;
-        data.me = person();
-        Object.assign(data.me.details ?? {}, { name, username });
-        return { data: data.me, status: 201 };
+        const onboarded = person({ id: me.id });
+        Object.assign(onboarded.details ?? {}, { name, username });
+        Object.assign(me, onboarded);
+        return { data: me, status: 201 };
       }
       case "POST events/undefined": {
         const { title, date, timezone, description = null } = body as CreateEventDto;
@@ -108,10 +155,27 @@ const smokeApi = (signedIn: boolean) => {
         const closes = new Date(Date.now() + YEAR / 12).toISOString();
         made += 1;
         const created = buildEvent({ id: `event-${made}`, title, date, timezone, description, createdAt: now });
-        Object.assign(created, { galleryOpensAt: now, galleryClosesAt: closes });
+        const invites = (["PARTICIPANT", "VIEWER"] as const).map((accessLevel, index) => ({
+          accessLevel,
+          invitationUrl: invite(made * 10 + index),
+        }));
+        Object.assign(created, { galleryOpensAt: now, galleryClosesAt: closes, creatorId: me.id, invites });
         data.events.push(created);
+        data.people = [asMember(me, "ORGANIZER")];
         return { data: created, status: 201 };
       }
+      case "POST events/join": {
+        const { invitationUrl } = body as JoinEventDto;
+        const joined = data.events.find(({ invites }) =>
+          invitationUrl.includes(invites[0].invitationUrl.split("=")[1]),
+        );
+        if (!joined) return { code: "NOT_FOUND", status: 404 };
+        data.people.push(asMember(me, "PARTICIPANT"));
+        joined.usage.members += 1;
+        return { data: seenBy(me.id, joined), status: 201 };
+      }
+      case "GET events/:id/bans":
+        return { data: { items: removed } };
       case "POST events/:id/photos/upload-urls": {
         const { files } = body as { files: unknown[] };
         const expiresAt = new Date(Date.now() + YEAR).toISOString();
@@ -126,7 +190,7 @@ const smokeApi = (signedIn: boolean) => {
           const url = "/photos/2.svg";
           const createdAt = new Date().toISOString();
           const picture = { url, thumbnailUrl: url, displayUrl: url, createdAt };
-          data.photos.unshift(buildPhoto({ id: photoId, eventId: id, ...picture }));
+          data.photos.unshift(buildPhoto({ id: photoId, eventId: id, addedById: me.id, ...picture }));
           if (event) event.photoCount += 1;
         }
         return { data: photoIds.map((photoId) => ({ photoId, status: "READY" })) };
@@ -142,11 +206,49 @@ const smokeApi = (signedIn: boolean) => {
         data.photos = data.photos.filter((photo) => photo.eventId !== id);
         return { data: null };
     }
+    if (method === "DELETE" && kind === "photos") {
+      data.photos = data.photos.filter((photo) => photo.id !== id);
+      return { data: null };
+    }
+    if (method === "DELETE" && event && action === "participants") {
+      const person = data.people.find(({ userId }) => userId === last);
+      if (person) removed.push({ userId: person.userId, name: person.name, username: person.username });
+      data.people = data.people.filter(({ userId }) => userId !== last);
+      event.usage.members -= 1;
+      return { data: null };
+    }
     return undefined;
   };
+  const removed: EventBanResponseDto[] = [];
+  type MadeUpEvent = (typeof data.events)[number];
+  /** An event as one member gets it: only an organizer has its invites. */
+  const seenBy = (userId: string, event: MadeUpEvent): MadeUpEvent => {
+    const accessLevel = data.people.find((member) => member.userId === userId)?.accessLevel ?? "PARTICIPANT";
+    return accessLevel === "ORGANIZER" ? event : { ...event, accessLevel, invites: [], invitationUrl: null };
+  };
   return {
-    answerTo: (request: Omit<Parameters<Api>[0], "world">): Answer | undefined =>
-      writes({ ...request, world: data }) ?? defaultApi({ ...request, world: data }),
+    answerTo: (email: string, request: Omit<Parameters<Api>[0], "world">): Answer | undefined => {
+      const me = accounts.get(email) ?? newPerson();
+      const isIn = data.people.some(({ userId }) => userId === me.id);
+      const [event] = data.events;
+      const preview = event && {
+        title: event.title,
+        date: event.date,
+        timezone: event.timezone,
+        invitationUrl: event.invites[0].invitationUrl,
+        galleryState: event.galleryState,
+        galleryOpensAt: event.galleryOpensAt,
+        galleryClosesAt: event.galleryClosesAt,
+        host: { userId: event.creatorId, name: person().details?.name ?? null },
+      };
+      const seen = {
+        ...data,
+        me,
+        events: isIn ? data.events.map((item) => seenBy(me.id, item)) : [],
+        invite: buildInvitePreview(preview),
+      };
+      return writes({ ...request, world: seen }) ?? defaultApi({ ...request, world: seen });
+    },
     /** The events a flow made and never deleted. */
     left: () => data.events.map((event) => event.title),
   };
@@ -154,8 +256,9 @@ const smokeApi = (signedIn: boolean) => {
 
 /** The build and its made-up API, at a free port. */
 const serve = async (startsSignedIn: boolean, onePageLogin: boolean, missing: Set<string>) => {
-  const { answerTo, left } = smokeApi(startsSignedIn);
-  let signedIn = startsSignedIn;
+  let signedInAs = startsSignedIn ? ADA : "";
+  const { answerTo, left } = smokeApi(signedInAs);
+  let clipboard = "";
   const server = createServer(async (request, response) => {
     const { pathname, searchParams } = new URL(request.url ?? "/", "http://127.0.0.1");
     const chunks: Buffer[] = [];
@@ -165,13 +268,17 @@ const serve = async (startsSignedIn: boolean, onePageLogin: boolean, missing: Se
       response.writeHead(status, { "Content-Type": type }).end(body);
 
     if (pathname === "/smoke/session") {
-      signedIn = text === "true";
+      signedInAs = text;
       return send("", "text/plain");
+    }
+    if (pathname === "/smoke/clipboard") {
+      if (request.method === "PUT") clipboard = text;
+      return send(clipboard, "text/plain");
     }
     if (pathname === "/smoke/storage") return send("", "text/plain");
     if (pathname.startsWith("/api/v2/")) {
       const details = { method: request.method ?? "GET", path: pathname.slice("/api/v2".length), query: searchParams };
-      const answer = answerTo({ ...details, body: JSON.parse(text || "null") as unknown });
+      const answer = answerTo(signedInAs, { ...details, body: JSON.parse(text || "null") as unknown });
       const meta = { timestamp: new Date().toISOString(), path: details.path };
       if (answer && answer !== "offline" && "data" in answer) {
         return send(JSON.stringify({ data: answer.data, meta }), TYPES[".json"], answer.status);
@@ -187,7 +294,7 @@ const serve = async (startsSignedIn: boolean, onePageLogin: boolean, missing: Se
       return send(readFileSync(file), TYPES[path.extname(file)] ?? "application/octet-stream");
     }
     // tsx wraps named functions in __name, which a page doesn't have.
-    const script = `<script>globalThis.__name = (target) => target; (${pageScript.toString()})(${signedIn}, ${onePageLogin})</script>`;
+    const script = `<script>globalThis.__name = (target) => target; (${pageScript.toString()})("${signedInAs}", ${onePageLogin})</script>`;
     return send(
       readFileSync(path.join(BUILD, "index.html"), "utf8").replace("<head>", `<head>${script}`),
       TYPES[".html"],
@@ -217,7 +324,8 @@ const runFlow = async (name: string, out: string, onePageLogin: boolean) => {
   const { origin, left, stop } = await serve(name !== LOGIN, onePageLogin, missing);
   copyFlows(path.join(out, ".maestro"), origin);
   const args = ["test", "--headless", "--screen-size", "390x844", "--test-output-dir", out, "--debug-output", out];
-  const account = ["-e", "E2E_EMAIL=ada@example.com", "-e", "E2E_PASSWORD=preview"];
+  const values = [`E2E_EMAIL=${ADA}`, "E2E_PASSWORD=preview", `E2E_GUEST_EMAIL=${GUEST}`, "E2E_GUEST_PASSWORD=preview"];
+  const account = values.flatMap((value) => ["-e", value]);
   let printed = "";
   const finished = await new Promise<boolean>((resolve, reject) => {
     const maestro = spawn("maestro", [...args, ...account, path.join(out, ".maestro/flows", `${name}.yaml`)]);
