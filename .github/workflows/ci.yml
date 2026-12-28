@@ -41,6 +41,8 @@ jobs:
               - 'functions/image-processor/src/keys.ts'
               # api/test/integration/route-contract.integration.spec.ts compares each route's tier with this file.
               - 'docs/rate-limiting.md'
+              # api/src/common/logging/alert-rules.spec.ts compares the alert rules with the events the API logs.
+              - 'infra/new-relic/**'
               - '.github/workflows/**'
             functions:
               - 'functions/**'
@@ -326,6 +328,8 @@ jobs:
         working-directory: infra
       - run: terraform fmt -check && terraform init -backend=false && terraform validate
         working-directory: infra/auth0
+      - run: terraform fmt -check -recursive && terraform init -backend=false && terraform validate && terraform test
+        working-directory: infra/new-relic
 
   landing:
     name: "Website: code and tests"
