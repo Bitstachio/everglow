@@ -95,9 +95,9 @@ const refuse = (queryKey: readonly unknown[], status: number, code: string) =>
     .fetchQuery({ queryKey, queryFn: () => Promise.reject(createApiError(code, { status, code })), staleTime: 0 })
     .catch(() => {});
 const events = (...list: EventResponseDto[]) => answer(eventsKeys.list("user-1"), list);
-const page = (items: PhotoResponseDto[], nextCursor: string | null = null): Gallery => ({
-  pages: [{ items, nextCursor, signedAt: 0 }],
-  pageParams: [undefined],
+const gallery = (...pages: PhotoResponseDto[][]): Gallery => ({
+  pages: pages.map((items) => ({ items, nextCursor: null, signedAt: 0 })),
+  pageParams: pages.map(() => undefined),
 });
 const settle = () => jest.advanceTimersByTimeAsync(10_000);
 
@@ -113,9 +113,12 @@ beforeEach(async () => {
   openApp();
   await events(open("lake"), open("party"));
   for (const id of ["lake", "party"]) {
-    await answer(eventsKeys.photos(id), photosOf(id));
     photosOf(id).forEach((photo) => putPictures(photo.id));
   }
+  // One as the event's page loads it, page by page, the other as a plain list.
+  const [newest, ...older] = photosOf("lake");
+  await answer(eventsKeys.gallery("lake"), gallery([newest!], older));
+  await answer(eventsKeys.photos("party"), photosOf("party"));
   mockFiles.set("file:///images/cover:lake", "picture");
   mockFiles.set("file:///images/avatar:user-1", "picture");
   await settle();
@@ -162,7 +165,7 @@ test("the page of an event that closed doesn't open with its photos again", asyn
 
   await events(open("lake", { galleryState: "CLOSED" }), open("party"));
 
-  expect(client.getQueryData(eventsKeys.photos("lake"))).toBeUndefined();
+  expect(client.getQueryData(eventsKeys.gallery("lake"))).toBeUndefined();
   expect(client.getQueryData(eventsKeys.detail("lake"))).toMatchObject({ galleryState: "CLOSED" });
   // A suspended one may be back by the time its page opens, so it asks again.
   expect(client.getQueryState(eventsKeys.detail("lake"))?.isInvalidated).toBe(true);
