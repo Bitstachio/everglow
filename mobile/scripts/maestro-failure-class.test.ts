@@ -34,6 +34,11 @@ test("retries a hierarchy update the XCTest server rejected", () => {
   expect(classifyMaestroFailure("XCUITestServerError 500 kAXErrorInvalidUIElement")).toBe("flake");
 });
 
+test("retries transient Android UiAutomation and offline emulator errors", () => {
+  expect(classifyMaestroFailure("java.lang.IllegalStateException: UiAutomation not connected")).toBe("flake");
+  expect(classifyMaestroFailure("adb: device offline")).toBe("flake");
+});
+
 test("retries when a wait in the login helper runs out", () => {
   const login = readFileSync(join(__dirname, "../.maestro/helpers/login.yaml"), "utf8");
   const waits = [...login.matchAll(/extendedWaitUntil:\s+visible: "(.+)"/g)].map(([, text]) => text);

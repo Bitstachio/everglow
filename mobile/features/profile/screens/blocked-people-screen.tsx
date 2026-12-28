@@ -25,7 +25,9 @@ const BlockedPeopleScreen = () => {
     <SafeAreaView className="flex-1 bg-ground">
       <TopBar
         title={count ? t("blocked.edgeCount", { count }) : t("blocked.edge")}
-        left={<BackButton accessibilityLabel={t("common:actions.back")} onPress={onBack} />}
+        left={
+          <BackButton testID="blocked-people-back" accessibilityLabel={t("common:actions.back")} onPress={onBack} />
+        }
       />
       <ScrollView className="flex-1" contentContainerClassName="px-5 pb-8 pt-4">
         <Display>{t("blocked.title")}</Display>

@@ -11,7 +11,7 @@ import { BUILD, MOBILE, PREVIEW } from "./build";
 import { drawPhoto, newPerson, person, world } from "./data";
 import { TYPES } from "./app";
 
-// Runs the Mac smoke's own Maestro flows on the browser build, in a hidden Chrome. See docs/mac-smoke.md.
+// Runs the phone tests' own Maestro flows on the browser build, in a hidden Chrome. See docs/mac-smoke.md.
 
 const YEAR = 365 * 86_400_000;
 const LOGIN = "login-smoke";
@@ -237,14 +237,19 @@ const runFlow = async (name: string, out: string, onePageLogin: boolean) => {
   return passed;
 };
 
+/** Opens an `everglowmobile://` link, which only a phone can. */
+const PHONE_ONLY = "join-paste-invalid";
+
 /**
- * All flows at once, or one by its file name. The login runs twice: with the email and the
+ * All flows that a browser can run at once, or one by its file name. The login runs twice: with the email and the
  * password on two pages, as on staging, and with both on one.
  */
 export const smoke = async (only?: string) => {
   const out = path.join(PREVIEW, "out/smoke");
   rmSync(out, { recursive: true, force: true });
-  const all = readdirSync(path.join(MOBILE, ".maestro/flows")).map((file) => path.parse(file).name);
+  const all = readdirSync(path.join(MOBILE, ".maestro/flows"))
+    .map((file) => path.parse(file).name)
+    .filter((name) => name !== PHONE_ONLY);
   const flows = all.filter((name) => !only || name === only);
   if (flows.length === 0) throw new Error(`No flow is named ${only}. There are: ${all.join(", ")}`);
   const runs = flows.map((name) => ({ name, folder: name, onePageLogin: false }));

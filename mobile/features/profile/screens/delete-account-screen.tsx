@@ -41,7 +41,14 @@ const DeleteAccountScreen = () => {
     <SafeAreaView className="flex-1 bg-ground">
       <TopBar
         title={t("delete.edge")}
-        left={<BackButton accessibilityLabel={t("common:actions.back")} onPress={onBack} disabled={isDeleting} />}
+        left={
+          <BackButton
+            testID="delete-account-back"
+            accessibilityLabel={t("common:actions.back")}
+            onPress={onBack}
+            disabled={isDeleting}
+          />
+        }
       />
       <ScrollView className="flex-1" contentContainerClassName="px-5 pb-6 pt-4">
         <Display dim={t("delete.titleDim")}>{t("delete.title")}</Display>

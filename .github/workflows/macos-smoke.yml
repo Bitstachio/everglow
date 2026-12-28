@@ -26,15 +26,15 @@ jobs:
         ((github.event.action == 'labeled' && github.event.label.name == 'mac-smoke') ||
          (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'mac-smoke'))))
     runs-on: macos-latest
-    timeout-minutes: 75
-    # Every run signs in as the same seeded staging user, so one run at a time
-    # across the repository. A running smoke is never cancelled. GitHub keeps
-    # one pending run per group: a newer run that queues replaces the pending
-    # one, so a nightly can be displaced only when two runs queue behind a
-    # running one. Job-level, so a skipped (unlabelled) PR run takes no slot.
+    timeout-minutes: 90
+    # Every run of both phone tests signs in as the same seeded staging user, so
+    # one run at a time across the repository. A running test is never cancelled.
+    # queue: max lets the others wait (up to 100); without it, a newer run cancels
+    # the one already waiting. Job-level, so a skipped (unlabelled) PR run takes
+    # no slot.
     concurrency:
       group: macos-smoke-e2e-user
-      cancel-in-progress: false
+      queue: max
     defaults:
       run:
         working-directory: mobile
@@ -56,7 +56,7 @@ jobs:
       SIM_DEVICE: iPhone 17
       SIM_RUNTIME: iOS 26.5
       IS_FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
-      # Bump to invalidate every Mac smoke cache this workflow keeps.
+      # Bump to invalidate every cache this workflow keeps.
       CACHE_EPOCH: v1
 
     steps:
@@ -363,7 +363,9 @@ jobs:
           if [ "$RESULT" = "success" ]; then
             [ -z "$issue" ] || gh issue close "$issue" --comment "The nightly run passed again: $RUN_URL"
           # A run over its time limit counts as cancelled, not failed.
-          elif [ "$RESULT" != "skipped" ] && [ -z "$issue" ]; then
-            gh issue create --label mac-smoke --title "Mac smoke fails at night" \
+          elif [ "$RESULT" != "skipped" ] && [ -n "$issue" ]; then
+            gh issue comment "$issue" --body "The nightly run failed again: $RUN_URL"
+          elif [ "$RESULT" != "skipped" ]; then
+            gh issue create --label mac-smoke --title "iPhone test fails at night" \
               --body "The nightly test of the iPhone app failed: $RUN_URL. The guide is mobile/docs/mac-smoke.md. This issue closes by itself when a nightly run passes."
           fi
