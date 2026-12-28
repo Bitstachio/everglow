@@ -84,7 +84,19 @@ The switch for asking production's database every minute is in [`infra/new-relic
 
 ## Before you restore a database
 
-Switch off `PHOTO_ORPHAN_RECONCILER_ENABLED` in that environment first, and wait until the API runs with it off. The job deletes files that no database row names, and an older copy doesn't know the newest photos. Switch it on again only when the database names every photo that should stay. The job also stops by itself when too many files look left over ([alerting.md §3](./alerting.md#3-events-to-alert-on), `storage.orphan_reconcile.stopped`), but a few files stay below that limit.
+First switch off the jobs that delete for good. They trust the database, and an older copy is wrong about everything that changed since. Set these to `false` in Render, for that environment, and wait until the API runs with them off:
+
+| Setting | What an older copy can make the job delete |
+| --- | --- |
+| `PHOTO_ORPHAN_RECONCILER_ENABLED` | Photos the copy doesn't know |
+| `PHOTO_PENDING_CLEANUP_ENABLED` (on unless set to `false`) | Photos whose upload the copy still calls unfinished |
+| `GALLERY_CLOSE_ENABLED` | Photos of a gallery that has a later closing date by now |
+| `MODERATION_EVIDENCE_JOB_ENABLED` | Evidence of a report that was put on hold since |
+| `ACCOUNT_DELETION_RECONCILER_ENABLED` | Accounts and files from an old to-do list |
+
+Don't merge a change to `render/*.yaml` meanwhile: a sync puts the old values back. Emails that a job is off or didn't run are expected.
+
+**Switch them on again** once the newest data is back, or you have checked that nothing newer is missing: photos, closing dates, holds and account deletions. Turn on `PHOTO_ORPHAN_RECONCILER_ENABLED` last, when the database names every photo that should stay. It stops by itself when too many files look left over ([alerting.md §3](./alerting.md#3-events-to-alert-on), `storage.orphan_reconcile.stopped`), but a few files stay below that limit.
 
 ## What happens when you merge
 
