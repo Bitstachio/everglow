@@ -1,5 +1,5 @@
-# How this job runs (triggers, secrets, retries, caches): mobile/docs/mac-smoke.md
-name: "Phone test: iPhone"
+# How this job runs (triggers, secrets, retries, caches): mobile/docs/smoke-tests.md
+name: "Smoke test: iOS"
 
 on:
   # Nightly on main. 08:00 UTC is the middle of the night in North America,
@@ -7,7 +7,7 @@ on:
   schedule:
     - cron: "0 8 * * *"
   workflow_dispatch:
-  # Pull requests only run the smoke while they carry the `mac-smoke` label
+  # Pull requests only run the smoke while they carry the `ios-smoke` label
   # (see the job's `if`). This is `pull_request`, never `pull_request_target`:
   # the repository is public, and fork pull requests must not get secrets.
   pull_request:
@@ -23,17 +23,17 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'schedule' && github.repository == 'Bitstachio/everglow') ||
       (github.event_name == 'pull_request' &&
-        ((github.event.action == 'labeled' && github.event.label.name == 'mac-smoke') ||
-         (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'mac-smoke'))))
+        ((github.event.action == 'labeled' && github.event.label.name == 'ios-smoke') ||
+         (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'ios-smoke'))))
     runs-on: macos-latest
     timeout-minutes: 90
-    # Every run of both phone tests signs in as the same seeded staging user, so
+    # Every run of both smoke tests signs in as the same seeded staging user, so
     # one run at a time across the repository. A running test is never cancelled.
     # queue: max lets the others wait (up to 100); without it, a newer run cancels
     # the one already waiting. Job-level, so a skipped (unlabelled) PR run takes
     # no slot.
     concurrency:
-      group: macos-smoke-e2e-user
+      group: smoke-test-accounts
       queue: max
     defaults:
       run:
@@ -120,7 +120,7 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/everglow-app
-          key: ${{ runner.os }}-${{ runner.arch }}-app-${{ env.CACHE_EPOCH }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('mobile/**', '.github/workflows/macos-smoke.yml', '!mobile/.maestro/**', '!mobile/docs/**', '!mobile/scripts/**', '!mobile/**/*.test.ts', '!mobile/**/*.test.tsx') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-app-${{ env.CACHE_EPOCH }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('mobile/**', '.github/workflows/ios-smoke.yml', '!mobile/.maestro/**', '!mobile/docs/**', '!mobile/scripts/**', '!mobile/**/*.test.ts', '!mobile/**/*.test.tsx') }}
 
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
@@ -367,13 +367,13 @@ jobs:
       - name: Open or close the issue
         run: |
           # By label, not by title: only people with access can set one.
-          issue="$(gh issue list --label mac-smoke --state open --limit 1 --json number --jq '.[0].number // empty')"
+          issue="$(gh issue list --label ios-smoke --state open --limit 1 --json number --jq '.[0].number // empty')"
           if [ "$RESULT" = "success" ]; then
             [ -z "$issue" ] || gh issue close "$issue" --comment "The nightly run passed again: $RUN_URL"
           # A run over its time limit counts as cancelled, not failed.
           elif [ "$RESULT" != "skipped" ] && [ -n "$issue" ]; then
             gh issue comment "$issue" --body "The nightly run failed again: $RUN_URL"
           elif [ "$RESULT" != "skipped" ]; then
-            gh issue create --label mac-smoke --title "iPhone test fails at night" \
-              --body "The nightly test of the iPhone app failed: $RUN_URL. The guide is mobile/docs/mac-smoke.md. This issue closes by itself when a nightly run passes."
+            gh issue create --label ios-smoke --title "Smoke test: iOS fails at night" \
+              --body "The nightly smoke test on iOS failed: $RUN_URL. The guide is mobile/docs/smoke-tests.md. This issue closes by itself when a nightly run passes."
           fi

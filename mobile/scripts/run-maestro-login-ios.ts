@@ -2,7 +2,7 @@
 
 /**
  * Runs the iOS login smoke once, then retries once when the failure is a flake
- * or ambiguous. See `run-maestro-smoke.ts` and `mobile/docs/mac-smoke.md`.
+ * or ambiguous. See `run-maestro-smoke.ts` and `mobile/docs/smoke-tests.md`.
  */
 
 import { pathToFileURL } from "node:url";
@@ -12,7 +12,7 @@ import { runMaestroSmoke } from "./run-maestro-smoke";
 const main = (): Promise<void> =>
   runMaestroSmoke({
     npmScript: "test:e2e:login:ios",
-    suite: "Phone test: iPhone",
+    suite: "Smoke test: iOS",
     deviceKind: "Simulator",
     device: process.env.SIM_NAME,
     runtime: process.env.SIM_RUNTIME_USED,

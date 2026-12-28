@@ -16,7 +16,7 @@ import { BUILD, MOBILE, PREVIEW } from "./build";
 import { drawPhoto, newPerson, person, world } from "./data";
 import { TYPES } from "./app";
 
-// Runs the phone tests' own Maestro flows on the browser build, in a hidden Chrome. See docs/mac-smoke.md.
+// Runs the smoke tests' own Maestro flows on the browser build, in a hidden Chrome. See docs/smoke-tests.md.
 
 const YEAR = 365 * 86_400_000;
 const LOGIN = "login-smoke";

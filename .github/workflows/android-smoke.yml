@@ -1,8 +1,8 @@
-# How this job runs (triggers, secrets, retries, caches): mobile/docs/android-smoke.md
-name: "Phone test: Android"
+# How this job runs (triggers, secrets, retries, caches): mobile/docs/smoke-tests.md
+name: "Smoke test: Android"
 
 on:
-  # Nightly on main, two hours after the iPhone test (08:00 UTC, up to 90 minutes),
+  # Nightly on main, two hours after the iOS one (08:00 UTC, up to 90 minutes),
   # because both sign in as the same user. If they still meet, the later one waits.
   schedule:
     - cron: "0 10 * * *"
@@ -27,11 +27,11 @@ jobs:
          (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'android-smoke'))))
     runs-on: ubuntu-latest
     timeout-minutes: 75
-    # Shares the iPhone test's concurrency group because both workflows sign in as
+    # Shares the iOS smoke test's concurrency group because both workflows sign in as
     # the same seeded staging E2E user. A running test is never cancelled, and
     # with queue: max every other run waits for its turn.
     concurrency:
-      group: macos-smoke-e2e-user
+      group: smoke-test-accounts
       queue: max
     defaults:
       run:
@@ -283,6 +283,6 @@ jobs:
           elif [ "$RESULT" != "skipped" ] && [ -n "$issue" ]; then
             gh issue comment "$issue" --body "The nightly run failed again: $RUN_URL"
           elif [ "$RESULT" != "skipped" ]; then
-            gh issue create --label android-smoke --title "Android phone test fails at night" \
-              --body "The nightly test of the Android app failed: $RUN_URL. The guide is mobile/docs/android-smoke.md. This issue closes by itself when a nightly run passes."
+            gh issue create --label android-smoke --title "Smoke test: Android fails at night" \
+              --body "The nightly smoke test on Android failed: $RUN_URL. The guide is mobile/docs/smoke-tests.md. This issue closes by itself when a nightly run passes."
           fi

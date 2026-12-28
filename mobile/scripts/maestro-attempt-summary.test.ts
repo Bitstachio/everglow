@@ -52,7 +52,7 @@ test("warns when a retry rescued the run, naming the first failure class", () =>
   const attempts = [fail(1, "flake", true), pass(2)];
   expect(rescuedFrom(attempts)).toBe("flake");
   expect(rescueWarning(attempts, "maestro-login-ios-42")).toBe(
-    "::warning title=Phone test%3A iPhone retry::Login smoke passed on attempt 2 after a flake failure. Attempt 1 is in attempt-1/ of the maestro-login-ios-42 artifact.",
+    "::warning title=Smoke test%3A iOS retry::Login smoke passed on attempt 2 after a flake failure. Attempt 1 is in attempt-1/ of the maestro-login-ios-42 artifact.",
   );
   expect(attemptsRecord(run(attempts))).toMatchObject({ outcome: "passed after retry", rescuedFrom: "flake" });
 });
@@ -81,7 +81,7 @@ test("does not warn when both attempts failed", () => {
 test("writes the device, artifact and one row per attempt to the job summary", () => {
   expect(summaryMarkdown(run([fail(1, "flake", true, 61_000), pass(2, 95_000)]))).toBe(
     [
-      "## Phone test: iPhone",
+      "## Smoke test: iOS",
       "",
       "**Result:** passed after retry",
       "",
@@ -106,17 +106,17 @@ test("still summarizes when the workflow did not say which device ran", () => {
 
 test("uses the Android names when suite and deviceKind are provided", () => {
   const attempts = [fail(1, "flake", true, 50_000), pass(2, 80_000)];
-  expect(rescueWarning(attempts, "maestro-login-android-99", "Phone test: Android")).toBe(
-    "::warning title=Phone test%3A Android retry::Login smoke passed on attempt 2 after a flake failure. Attempt 1 is in attempt-1/ of the maestro-login-android-99 artifact.",
+  expect(rescueWarning(attempts, "maestro-login-android-99", "Smoke test: Android")).toBe(
+    "::warning title=Smoke test%3A Android retry::Login smoke passed on attempt 2 after a flake failure. Attempt 1 is in attempt-1/ of the maestro-login-android-99 artifact.",
   );
   const markdown = summaryMarkdown({
-    suite: "Phone test: Android",
+    suite: "Smoke test: Android",
     deviceKind: "Emulator",
     device: "pixel_7",
     runtime: "Android API 35",
     artifact: "maestro-login-android-99",
     attempts,
   });
-  expect(markdown).toContain("## Phone test: Android");
+  expect(markdown).toContain("## Smoke test: Android");
   expect(markdown).toContain("- Emulator: pixel_7 on Android API 35");
 });

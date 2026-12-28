@@ -153,7 +153,7 @@ The flow keeps app data (`clearState: false`): it needs a signed-in, onboarded s
 
 ## Rules for flows
 
-The phone tests in CI run one at a time (see [When it runs](./mac-smoke.md#when-it-runs)), so two CI runs never delete each other's event. A local run at the same time as CI still can.
+The smoke tests in CI run one at a time (see [When it runs](./smoke-tests.md#when-it-runs)), so two CI runs never delete each other's event. A local run at the same time as CI still can.
 
 `scripts/maestro-ids.test.ts` runs with the unit tests. It fails when a flow uses an id that is no longer a `testID` in the app, so change the flow in the same pull request.
 
@@ -163,8 +163,6 @@ Add further test YAML files under `flows/`. Keep reusable subflows in a sibling 
 
 `helpers/login.yaml` taps `login-submit`, drives Auth0 Universal Login with `E2E_EMAIL` / `E2E_PASSWORD` (`helpers/sign-in-guest.yaml` gives it the second account's), and waits for `events-profile-button`. It handles both pages Auth0 can show: the login form on a fresh simulator, and the "Authorize App" consent page (it taps **Accept**) when an earlier login on the same simulator left an Auth0 web session behind. That session lives in the system web view's cookies, which `clearState` and `clearKeychain` do not clear, so a CI retry after a later flow failed lands on the consent page instead of the form. The staging Auth0 API has **Allow Skipping User Consent** enabled, so the **Accept** tap is meant only as a fallback for a tenant where it is off. Run `42913061684` still showed the consent page on its retry after that setting was turned on, so do not remove the fallback. On Android, Chrome sometimes shows a page but never gives its texts to Maestro; the helper then starts again from the app, at most three times. A wrong password still fails: the form path waits for Events, and the CI script reads "Wrong email or password" from the screen and classifies it `clear`. It is not discovered as its own test; `flows/login-smoke.yaml` calls it after `clearState: true`. An account without a profile lands on sign-up instead of Events; `helpers/sign-up.yaml` then fills in a name and a new username, accepts the terms and skips the photo. That happens once per database.
 
-## CI: phone tests
+## CI: smoke tests
 
-The GitHub Actions workflow **Phone test: iPhone** ([`macos-smoke.yml`](../../.github/workflows/macos-smoke.yml)) builds a Release iOS app on a hosted Mac and runs this smoke suite against staging, nightly and on pull requests labelled `mac-smoke`. Its triggers, secrets, retries, artifacts and caches are in [Phone test: iPhone](./mac-smoke.md).
-
-**Phone test: Android** ([`android-smoke.yml`](../../.github/workflows/android-smoke.yml)) runs the same flows on an Android emulator, nightly and on pull requests labelled `android-smoke`. See [Phone test: Android](./android-smoke.md).
+**Smoke test: iOS** and **Smoke test: Android** run these flows against staging, nightly and on labelled pull requests. Their triggers, secrets, retries, artifacts and caches are in [Smoke tests](./smoke-tests.md).
