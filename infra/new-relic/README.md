@@ -45,8 +45,7 @@ terraform plan
 terraform apply
 ```
 
-The first plan only adds. Apply from an
-up-to-date `main`.
+The first plan only adds. Apply from an up-to-date `main`.
 
 **Then confirm the address.** New Relic sends each new address a verification
 email, and nothing arrives there until it is confirmed. Afterwards open
