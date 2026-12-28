@@ -41,6 +41,8 @@ jobs:
               - 'functions/image-processor/src/keys.ts'
               # api/test/integration/route-contract.integration.spec.ts compares each route's tier with this file.
               - 'docs/rate-limiting.md'
+              # api/src/common/logging/alert-rules.spec.ts compares the alert rules with the events the API logs.
+              - 'infra/new-relic/**'
               - '.github/workflows/**'
             functions:
               - 'functions/**'
