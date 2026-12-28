@@ -88,12 +88,10 @@ export const useCreateEventMutation = () => {
       return unwrapEnvelope(data);
     },
     // The new roll opens from the cache, and counts toward the account's active rolls.
-    onSuccess: async (event) => {
+    onSuccess: (event) => {
       queryClient.setQueryData(eventsKeys.detail(event.id), event);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: eventsKeys.all }),
-        queryClient.invalidateQueries({ queryKey: profileKeys.limits() }),
-      ]);
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.all });
+      void queryClient.invalidateQueries({ queryKey: profileKeys.limits() });
     },
   });
 };
@@ -158,10 +156,11 @@ export const useDeleteEventMutation = () => {
     mutationFn: async (eventId) => {
       await eventsControllerRemove({ path: { eventId }, throwOnError: true });
     },
-    onSuccess: async () => {
+    onSuccess: (_data, eventId) => {
       // Only Home's list: the roll's own queries would refetch to a 404 on the
       // screens still open over it. They go with those screens, to garbage collection.
-      await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
+      setListedEvent(queryClient, eventId, null);
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
   });
 };
@@ -202,11 +201,12 @@ export const useLeaveEventMutation = () => {
       // Frames still uploading can no longer land on the roll.
       forgetQueue(eventId);
       // Membership is gone: refetching these active queries now only returns 403.
-      // Cancel and evict them before refreshing Home and navigating away.
+      // Cancel and evict them before navigating away. Home refreshes behind that.
       const keys = [eventsKeys.detail(eventId), eventsKeys.photos(eventId), eventsKeys.participants(eventId)];
       await Promise.all(keys.map((queryKey) => queryClient.cancelQueries({ queryKey })));
       keys.forEach((queryKey) => queryClient.removeQueries({ queryKey }));
-      await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
+      setListedEvent(queryClient, eventId, null);
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
   });
 };
@@ -377,9 +377,9 @@ export const useSetEventCoverMutation = (eventId: string) => {
   return useMutation<EventResponseDto, Error, { photo: PickedImage; crop: CropRect }>({
     mutationKey: setCoverKey(eventId),
     mutationFn: async ({ photo, crop }) => uploadEventCover(eventId, await prepareCoverImage(photo, crop)),
-    onSuccess: async (event) => {
+    onSuccess: (event) => {
       queryClient.setQueryData(eventsKeys.detail(eventId), event);
-      await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
     onError: refreshEventAfterCoverError,
   });
@@ -394,11 +394,11 @@ export const useRemoveEventCoverMutation = (eventId: string) => {
     mutationFn: async () => {
       await retryOnceOnConflict(() => eventsControllerRemoveCover({ path: { eventId }, throwOnError: true }));
     },
-    onSuccess: async () => {
+    onSuccess: () => {
       queryClient.setQueryData<EventResponseDto>(eventsKeys.detail(eventId), (event) =>
         event ? { ...event, coverUrl: null } : event,
       );
-      await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
     onError: refreshEventAfterCoverError,
   });
@@ -466,9 +466,9 @@ export const useSetNewEventCoverMutation = () => {
   return useMutation<EventResponseDto, Error, NewEventCover>({
     mutationKey: setNewCoverKey,
     mutationFn: ({ eventId, image }) => uploadEventCover(eventId, image),
-    onSuccess: async (event) => {
+    onSuccess: (event) => {
       queryClient.setQueryData(eventsKeys.detail(event.id), event);
-      await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
     // It may have been added without the answer.
     onError: (error, { eventId }) => {
