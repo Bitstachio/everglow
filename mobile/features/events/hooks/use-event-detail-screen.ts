@@ -134,6 +134,7 @@ export const useEventDetailScreen = () => {
     hasPhotos && !leavingEventPreview,
     appliedFilters,
     event?.timezone,
+    user?.id,
   );
   const participantsQuery = useEventParticipantsQuery(eventId, !leavingEventPreview);
   const reports = useOrganizerReports(event, { enabled: !leavingEventPreview });

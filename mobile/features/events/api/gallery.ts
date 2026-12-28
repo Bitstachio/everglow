@@ -7,8 +7,10 @@ import {
   DEFAULT_GALLERY_FILTERS,
   galleryUploadedAfterIso,
   galleryUploadedBeforeIso,
+  hasActiveGalleryFilters,
   type GalleryFilters,
 } from "../lib/gallery-filters";
+import { savedPhotoList } from "../lib/saved-photo-lists";
 import type { PhotoResponseDto } from "../types";
 
 /** How many photos the first page holds: a few screens, so it comes quickly. */
@@ -123,6 +125,7 @@ export const useGalleryQuery = (
   enabled: boolean,
   filters: GalleryFilters = DEFAULT_GALLERY_FILTERS,
   timeZone?: string,
+  userId?: string,
 ) =>
   useInfiniteQuery({
     // Without the time zone: an event's is fixed from the moment it can hold photos.
@@ -141,6 +144,10 @@ export const useGalleryQuery = (
         client.getQueryData<Gallery>(queryKey),
       ),
     structuralSharing: keepUnchanged,
+    // Until the API's first answer, and offline: the list saved on this phone, if the event was opened before.
+    initialData: () =>
+      enabled && userId && !hasActiveGalleryFilters(filters) ? savedPhotoList(eventId, userId) : undefined,
+    initialDataUpdatedAt: 0,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     placeholderData: (previous, previousQuery) =>
       previousQuery &&
