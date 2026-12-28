@@ -23,13 +23,13 @@ test.each([
   expect(screen.getByRole("header", { name: title })).toBeOnTheScreen();
   expect(screen.getByRole("alert")).toHaveTextContent(body);
   expect(screen.queryByText("No connection")).not.toBeOnTheScreen();
-  fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
   expect(onRetry).toHaveBeenCalledTimes(1);
 });
 
 test("offers another account only when Everglow has a problem and the phone is online", async () => {
   await renderScreen("problem");
-  fireEvent.press(screen.getByRole("button", { name: "Use another account" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Use another account" }));
   expect(onSignIn).toHaveBeenCalledTimes(1);
   await act(async () => onlineManager.setOnline(false));
   expect(screen.getAllByRole("button")).toHaveLength(1);
@@ -59,6 +59,6 @@ test("a login that can't be checked says so and offers to sign in again", async 
   await renderScreen("signIn");
   expect(screen.queryByText("No connection")).not.toBeOnTheScreen();
   expect(screen.getByRole("alert")).toHaveTextContent(/can’t check your sign-in right now/);
-  fireEvent.press(screen.getByRole("button", { name: "Sign in again" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Sign in again" }));
   expect(onSignIn).toHaveBeenCalledTimes(1);
 });
