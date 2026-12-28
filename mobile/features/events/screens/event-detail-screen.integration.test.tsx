@@ -5233,11 +5233,19 @@ describe("an event opened before, on a phone that starts without a network", () 
   const HOUR = DAY / 24;
   const HALF_HOUR = HOUR / 2;
   /** The API answered an hour ago; since then the app was closed. */
-  const openOffline = async (event = openEvent({ photoCount: 3 }), savedFor = "user-1") => {
-    savePhotoList("event-1", savedFor, {
-      pages: [{ items: photos, nextCursor: null, signedAt: Date.now() - HOUR }],
-      pageParams: [undefined],
-    });
+  const openOffline = async (
+    event = openEvent({ photoCount: 3 }),
+    savedFor = "user-1",
+    listClosesAt: string | null = null,
+  ) => {
+    savePhotoList(
+      "event-1",
+      { userId: savedFor, closesAt: listClosesAt },
+      {
+        pages: [{ items: photos, nextCursor: null, signedAt: Date.now() - HOUR }],
+        pageParams: [undefined],
+      },
+    );
     onlineManager.setOnline(false);
     return renderScreen({ event, photos, answeredAt: Date.now() - HOUR });
   };
@@ -5288,6 +5296,12 @@ describe("an event opened before, on a phone that starts without a network", () 
   ])("shows none of an event that %s", async (_, event, savedFor) => {
     await openOffline(event, savedFor);
     await screen.findByText("Weekend meetup");
+    expect(screen.queryByTestId("photo-tile-photo")).not.toBeOnTheScreen();
+  });
+
+  test("shows none once the closing time the list knows has passed, whatever Home says", async () => {
+    await openOffline(openEvent({ photoCount: 3 }), "user-1", fromNow(-HALF_HOUR));
+    expect(await screen.findByText("No connection")).toBeOnTheScreen();
     expect(screen.queryByTestId("photo-tile-photo")).not.toBeOnTheScreen();
   });
 

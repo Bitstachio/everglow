@@ -4,6 +4,7 @@ import { Image } from "expo-image";
 import { AppState, Platform } from "react-native";
 import { z } from "zod";
 import { onAccountCleared } from "@/lib/account-cleared";
+import { onApiChange } from "@/lib/api/changes";
 import { getErrorCode } from "@/lib/api/errors";
 import { cachedPhotosFile, removeSavedPhotoLists } from "@/lib/cached-photos-file";
 import {
@@ -15,7 +16,7 @@ import {
 } from "../lib/photo-preview";
 import { photosGone } from "../lib/event-page";
 import { clockSays } from "../lib/events";
-import { without } from "../lib/photo-deletes";
+import { listsChangedBy } from "../lib/list-changes";
 import {
   expirePhotoLists,
   forgetPhotoList,
@@ -26,7 +27,7 @@ import {
 import type { EventResponseDto, PhotoResponseDto } from "../types";
 import type { Gallery } from "./gallery";
 import { eventsKeys } from "./keys";
-import type { DeletingPhotos } from "./photo-deletes";
+import { setListedEvent } from "./queries";
 import { isRefusal } from "./refusals";
 
 /** By then the page has let go of the photos, and the app has opened. */
@@ -35,8 +36,11 @@ const CLEAN_UP_DELAY_MS = 3000;
 /** A gallery loads page by page: one write for all of them. */
 const WRITE_DELAY_MS = 1000;
 
-/** Per event, when its photos go (null if they don't) and the photos this phone may have pictures of. */
-const recordSchema = z.record(z.string(), z.object({ closesAt: z.string().nullable(), photos: z.array(z.string()) }));
+/** Per event, when its photos go (null if they don't), the person's role, and the photos this phone may have pictures of. */
+const recordSchema = z.record(
+  z.string(),
+  z.object({ closesAt: z.string().nullable(), role: z.string().optional(), photos: z.array(z.string()) }),
+);
 
 const readRecord = (): z.infer<typeof recordSchema> => {
   try {
@@ -77,9 +81,16 @@ export const watchCachedPhotos = (queryClient: QueryClient, userId: string) => {
   const gone = new Set<string>();
   /** When the API last called an event open: this phone's clock may be ahead (`clockSays`). */
   const openAt = new Map<string, number>();
-  /** Events whose photo list has changed since it was saved. */
+  /** Events whose photo list is about to be saved. */
   const listsToSave = new Set<string>();
   let listsTimer: ReturnType<typeof setTimeout> | undefined;
+  /** How often a list may have become wrong, and at which count that was: for one event, and for all. */
+  let changes = 0;
+  let allChangedAt = 0;
+  const changedAt = new Map<string, number>();
+  /** The count when a full list was asked for, and that of the last one answered. */
+  const askedAt = new Map<string, number>();
+  const readAt = new Map<string, number>();
   let writeTimer: ReturnType<typeof setTimeout> | undefined;
   let cleanUpTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -96,15 +107,37 @@ export const watchCachedPhotos = (queryClient: QueryClient, userId: string) => {
   };
 
   const saveLists = () => {
+    clearTimeout(listsTimer);
     listsTimer = undefined;
     for (const eventId of listsToSave) {
       const list = queryClient.getQueryData<Gallery>(eventsKeys.gallery(eventId));
-      const deleting = queryClient.getQueryData<DeletingPhotos>(eventsKeys.deletingPhotos(eventId))?.photos ?? [];
-      if (!list) continue;
-      const pages = list.pages.map((page) => ({ ...page, items: without(page.items, deleting) }));
-      savePhotoList(eventId, userId, { ...list, pages });
+      if (list) savePhotoList(eventId, { userId, closesAt: record[eventId]?.closesAt ?? null }, list);
     }
     listsToSave.clear();
+  };
+
+  /**
+   * A saved list may be wrong now, one event's or everyone's: it goes, and so
+   * does one about to be saved. The next full list that is asked for from here
+   * on is saved again; one that was already on its way isn't.
+   */
+  const listsMayBeWrong = (eventId?: string) => {
+    changes += 1;
+    if (eventId) {
+      changedAt.set(eventId, changes);
+      listsToSave.delete(eventId);
+      forgetPhotoList(eventId);
+    } else {
+      allChangedAt = changes;
+      listsToSave.clear();
+      removeSavedPhotoLists();
+    }
+  };
+
+  const saveListSoon = (eventId: string) => {
+    if (Math.max(changedAt.get(eventId) ?? 0, allChangedAt) > (readAt.get(eventId) ?? 0)) return;
+    listsToSave.add(eventId);
+    listsTimer ??= setTimeout(saveLists, WRITE_DELAY_MS);
   };
 
   /** Whether there was a picture to delete. */
@@ -138,8 +171,7 @@ export const watchCachedPhotos = (queryClient: QueryClient, userId: string) => {
   const photosOver = (eventId: string) => {
     // A page that opened with this list would download the pictures again.
     queryClient.removeQueries({ queryKey: eventsKeys.photos(eventId), type: "inactive" });
-    listsToSave.delete(eventId);
-    forgetPhotoList(eventId);
+    listsMayBeWrong(eventId);
     if (!record[eventId]) return;
     gone.add(eventId);
     cleanUpTimer ??= setTimeout(() => void cleanUp(), CLEAN_UP_DELAY_MS);
@@ -150,9 +182,25 @@ export const watchCachedPhotos = (queryClient: QueryClient, userId: string) => {
     gone.delete(event.id);
     openAt.set(event.id, Date.now());
     const known = (record[event.id] ??= { closesAt: null, photos: [] });
-    if (known.closesAt === event.galleryClosesAt) return;
+    // Organizers are listed photos that others aren't.
+    if (known.role && known.role !== event.accessLevel) listsMayBeWrong(event.id);
+    if (known.closesAt === event.galleryClosesAt && known.role === event.accessLevel) return;
+    if (known.closesAt !== event.galleryClosesAt) {
+      // The saved list has the old closing time.
+      forgetPhotoList(event.id);
+      saveListSoon(event.id);
+    }
     known.closesAt = event.galleryClosesAt;
+    known.role = event.accessLevel;
     changed();
+  };
+
+  /** Home's copy opens the event offline, so it learns the closing time the event's page heard. */
+  const showOnHome = (event: EventResponseDto) => {
+    const lists = queryClient.getQueriesData<EventResponseDto[]>({ queryKey: eventsKeys.all });
+    const listed = lists.flatMap(([, events]) => events ?? []).filter(({ id }) => id === event.id);
+    if (listed.some((copy) => copy.galleryClosesAt !== event.galleryClosesAt || photosGone(copy) !== photosGone(event)))
+      setListedEvent(queryClient, event.id, event);
   };
 
   /**
@@ -185,25 +233,28 @@ export const watchCachedPhotos = (queryClient: QueryClient, userId: string) => {
     if (action.type === "error" && eventId && (id === DETAIL_ID || id === PHOTOS_ID) && isRefusal(action.error))
       photosOver(eventId);
     // The account may see nothing for now. The pictures stay: it may be back soon.
-    if (action.type === "error" && getErrorCode(action.error) === "ACCOUNT_SUSPENDED") {
-      listsToSave.clear();
-      removeSavedPhotoLists();
-    }
+    if (action.type === "error" && getErrorCode(action.error) === "ACCOUNT_SUSPENDED") listsMayBeWrong();
     // Left, removed or deleted, also when the app takes the event off Home itself.
     if (action.type === "success" && id === LIST_ID && query.state.data) {
       const eventIds = new Set((query.state.data as EventResponseDto[]).map((event) => event.id));
       listsToSave.forEach((listed) => !eventIds.has(listed) && listsToSave.delete(listed));
       keepPhotoListsOf(eventIds);
     }
+    // The page's own list, without a filter, and all of it, not one more page.
+    const isPageList = eventId && query.queryHash === hashKey(eventsKeys.gallery(eventId));
+    if (isPageList && action.type === "fetch" && !action.meta?.fetchMore) askedAt.set(eventId, changes);
     // What the app itself puts in a list (`manual`) may be older than the last answer.
     if (action.type !== "success" || action.manual || !query.state.data) return;
-    if (id === DETAIL_ID) eventAnswered(query.state.data as EventResponseDto);
+    if (id === DETAIL_ID) {
+      eventAnswered(query.state.data as EventResponseDto);
+      showOnHome(query.state.data as EventResponseDto);
+    }
     if (id === PHOTOS_ID && eventId) photosAnswered(eventId, query.state.data as Gallery | PhotoResponseDto[]);
-    // The page's own list, without a filter. A page further down than what is saved changes nothing.
-    if (eventId && query.queryHash === hashKey(eventsKeys.gallery(eventId))) {
-      if (query.state.fetchMeta?.fetchMore && isPastSavedPages(query.state.data as Gallery)) return;
-      listsToSave.add(eventId);
-      listsTimer ??= setTimeout(saveLists, WRITE_DELAY_MS);
+    if (isPageList) {
+      const isNextPage = Boolean(query.state.fetchMeta?.fetchMore);
+      if (!isNextPage) readAt.set(eventId, askedAt.get(eventId) ?? 0);
+      // A page further down than what is saved changes nothing.
+      if (!isNextPage || !isPastSavedPages(query.state.data as Gallery)) saveListSoon(eventId);
     }
     if (id === LIST_ID)
       (query.state.data as EventResponseDto[]).forEach((event) => {
@@ -222,6 +273,13 @@ export const watchCachedPhotos = (queryClient: QueryClient, userId: string) => {
   const opened = setTimeout(lookAtClock, CLEAN_UP_DELAY_MS);
   const subscription = AppState.addEventListener("change", (state) => {
     if (state === "active") lookAtClock();
+    // The app may be closed from here: what waits to be saved is newer than what is.
+    else saveLists();
+  });
+  const stopHearingChanges = onApiChange((request) => {
+    const eventOf = (photoId: string) => Object.keys(record).find((id) => record[id]!.photos.includes(photoId));
+    const lists = listsChangedBy(request, eventOf);
+    if (lists !== "none") listsMayBeWrong(lists === "all" ? undefined : lists.eventId);
   });
 
   const stop = () => {
@@ -231,6 +289,7 @@ export const watchCachedPhotos = (queryClient: QueryClient, userId: string) => {
     clearTimeout(cleanUpTimer);
     clearTimeout(opened);
     subscription.remove();
+    stopHearingChanges();
     stopWatching();
     stopListening();
   };

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { savedPhotoListsDirectory } from "@/lib/cached-photos-file";
 import { savedLink } from "@/lib/saved-link";
 import type { Gallery } from "../api/gallery";
+import { clockSays } from "./events";
 
 /**
  * The list of photos of each event the person opened, so the event opens
@@ -27,6 +28,8 @@ const savedListSchema = z.object({
   userId: z.string(),
   /** When the API last answered with all of it. */
   confirmedAt: z.number(),
+  /** When the event closes, as last heard. */
+  closesAt: z.string().nullable(),
   pages: z.array(
     z.object({
       photos: z.array(
@@ -96,7 +99,11 @@ const write = (eventId: string, list: SavedList) => {
 export const isPastSavedPages = ({ pages }: Gallery) => pages.length > PAGES_KEPT;
 
 /** Saves the event's photos, of everyone and every day, as the API listed them. */
-export const savePhotoList = (eventId: string, userId: string, { pages }: Gallery) => {
+export const savePhotoList = (
+  eventId: string,
+  { userId, closesAt }: Pick<SavedList, "userId" | "closesAt">,
+  { pages }: Gallery,
+) => {
   if (pages.every(({ items }) => items.length === 0)) return forgetPhotoList(eventId);
   const confirmedAt = Math.min(...pages.map(({ signedAt }) => signedAt));
   // Some of it is still from this phone's own list, which stays as it is.
@@ -104,6 +111,7 @@ export const savePhotoList = (eventId: string, userId: string, { pages }: Galler
   write(eventId, {
     userId,
     confirmedAt,
+    closesAt,
     pages: pages.slice(0, PAGES_KEPT).map(({ items, nextCursor }) => ({
       photos: items.map(({ id, createdAt, addedById, contentType, displayUrl }) => ({
         id,
@@ -125,7 +133,9 @@ export const savePhotoList = (eventId: string, userId: string, { pages }: Galler
 export const savedPhotoList = (eventId: string, userId: string, now = Date.now()): Gallery | undefined => {
   const list = read(eventId);
   if (!list) return undefined;
-  if (list.userId !== userId || isTooOld(list.confirmedAt, now)) {
+  // By the clock, as on the event's page: the clean-up after a start comes later than the first page may open.
+  const says = clockSays({ galleryState: "OPEN", galleryClosesAt: list.closesAt }, list.confirmedAt, now);
+  if (list.userId !== userId || isTooOld(list.confirmedAt, now) || says === "closed") {
     forgetPhotoList(eventId);
     return undefined;
   }
@@ -145,14 +155,6 @@ export const savedPhotoList = (eventId: string, userId: string, now = Date.now()
     })),
     pageParams: pages.map((_, index) => pages[index - 1]?.nextCursor ?? undefined),
   };
-};
-
-/** This photo was deleted. */
-export const forgetSavedPhoto = (eventId: string, photoId: string) => {
-  const list = read(eventId);
-  if (!list) return;
-  const pages = list.pages.map((page) => ({ ...page, photos: page.photos.filter(({ id }) => id !== photoId) }));
-  write(eventId, { ...list, pages });
 };
 
 /** The person is in these events and no others. */

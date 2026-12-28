@@ -1,10 +1,11 @@
 /* eslint-disable no-restricted-syntax -- Native File/Directory APIs require constructable filesystem test doubles. */
 import { InfiniteQueryObserver, onlineManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 import type * as AccountCleared from "@/lib/account-cleared";
+import type * as ApiChanges from "@/lib/api/changes";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
 import { clearImageCaches } from "@/lib/image-cache";
 import { savedLink } from "@/lib/saved-link";
-import { forgetSavedPhoto, SAVED_LIST_LIFETIME_MS, savedPhotoList } from "../lib/saved-photo-lists";
+import { SAVED_LIST_LIFETIME_MS, savedPhotoList } from "../lib/saved-photo-lists";
 import { buildEvent, buildPhoto } from "../testing/fixtures";
 import type { EventResponseDto } from "../types";
 import type { Gallery } from "./gallery";
@@ -98,6 +99,7 @@ const listOf = (eventId: string, photos = photosOf(eventId), nextCursor: string 
 let client: QueryClient;
 let stop: () => void;
 let accountCleared: typeof AccountCleared;
+let apiChanges: typeof ApiChanges;
 
 /** The app opens: nothing in memory, only what is on the phone. */
 const openApp = (userId = "user-1") => {
@@ -105,6 +107,7 @@ const openApp = (userId = "user-1") => {
   jest.isolateModules(() => {
     const { watchCachedPhotos } = jest.requireActual<typeof WatchCachedPhotos>("./watch-cached-photos");
     accountCleared = jest.requireActual<typeof AccountCleared>("@/lib/account-cleared");
+    apiChanges = jest.requireActual<typeof ApiChanges>("@/lib/api/changes");
     stop = watchCachedPhotos(client, userId);
   });
 };
@@ -130,6 +133,11 @@ const fail = (queryKey: readonly unknown[], error: Error) =>
   client.fetchQuery({ queryKey, queryFn: () => Promise.reject(error), staleTime: 0 }).catch(() => {});
 const refuse = (queryKey: readonly unknown[], status: number, code: string) =>
   fail(queryKey, createApiError(code, { status, code }));
+/** The app sends a change, and it is over, as the API client tells it. */
+const change = (request: string) => {
+  apiChanges.runApiChange(request);
+  apiChanges.runApiChange(request);
+};
 const events = (...list: EventResponseDto[]) => answer(eventsKeys.list("user-1"), list);
 const read = (id: string, gallery = listOf(id), filters = {}) => answer(eventsKeys.gallery(id, filters), gallery);
 
@@ -178,7 +186,7 @@ describe("what is saved", () => {
     const { text } = mockFiles.get(LAKE)!;
     expect(text).not.toMatch(/https?:|token|signature/i);
     const list = JSON.parse(text);
-    expect(Object.keys(list).sort()).toEqual(["confirmedAt", "pages", "userId"]);
+    expect(Object.keys(list).sort()).toEqual(["closesAt", "confirmedAt", "pages", "userId"]);
     expect(Object.keys(list.pages[0]).sort()).toEqual(["nextCursor", "photos"]);
     const photo = ["addedById", "contentType", "createdAt", "hasCopies", "id"];
     expect(Object.keys(list.pages[0].photos[0]).sort()).toEqual(photo);
@@ -257,7 +265,7 @@ describe("what is saved", () => {
   });
 });
 
-describe("nobody sees a photo offline that they may no longer see: the list goes", () => {
+describe("the saved list goes", () => {
   test.each([
     ["the event closed", () => events(open("lake", { galleryState: "CLOSED" }), open("party"))],
     ["the event was suspended", () => events(open("lake", { status: "SUSPENDED" }), open("party"))],
@@ -316,16 +324,6 @@ describe("nobody sees a photo offline that they may no longer see: the list goes
     expect(saved("lake")).toEqual(["lake-2", "lake-1"]);
   });
 
-  test("a photo they delete is out of the list at once, and a list saved meanwhile leaves it out", async () => {
-    const [newest] = photosOf("lake");
-    await read("lake");
-    client.setQueryData(eventsKeys.deletingPhotos("lake"), { photos: [newest], counted: [newest] });
-    forgetSavedPhoto("lake", newest!.id);
-    expect(saved("lake")).toEqual(["lake-2", "lake-1"]);
-    await settle();
-    expect(saved("lake")).toEqual(["lake-2", "lake-1"]);
-  });
-
   test("the account was suspended: every list, also one about to be saved", async () => {
     await read("lake");
     await refuse(eventsKeys.list("user-1"), 403, "ACCOUNT_SUSPENDED");
@@ -345,18 +343,155 @@ describe("nobody sees a photo offline that they may no longer see: the list goes
     },
   );
 
-  test("a list left behind never opens for another account", async () => {
+  test("a list opens only for the account it was saved for", async () => {
     await reopen();
     expect(saved("lake", "user-2")).toBeUndefined();
     expect(mockFiles.has(LAKE)).toBe(false);
   });
+});
 
-  test("offline past the closing time, by the phone's clock", async () => {
+describe("a saved list is kept in step with changes", () => {
+  test.each([
+    "delete /photos/lake-2",
+    "post /photos/lake-2/reports",
+    "post /events/lake/participants/user-2/reports",
+    "delete /events/lake/participants/user-2",
+    "delete /events/lake/bans/user-2",
+    "post /events/lake/leave",
+    "post /events/lake/deactivate",
+    "delete /events/lake",
+    "post /events/lake/an-action-of-the-future",
+  ])("%s drops that event's list, and the next full answer saves it again", async (request) => {
+    change(request);
     await reopen();
-    jest.setSystemTime(Date.parse(CLOSES_AT) - HOUR);
+    expect(saved("lake")).toBeUndefined();
+    expect(saved("party")).toHaveLength(3);
+
+    await read("lake", listOf("lake", photosOf("lake").slice(1)));
+    await reopen();
+    expect(saved("lake")).toEqual(["lake-2", "lake-1"]);
+  });
+
+  test.each([
+    "put /users/me/blocks/user-2",
+    "delete /users/me/blocks/user-2",
+    "patch /reports/report-1",
+    "delete /photos/one-this-phone-never-listed",
+    "post /an-action-of-the-future",
+  ])("%s drops every list", async (request) => {
+    change(request);
+    await reopen();
+    expect([saved("lake"), saved("party")]).toEqual([undefined, undefined]);
+  });
+
+  test.each([
+    "post /events/lake/photos/upload-urls",
+    "post /events/lake/photos/confirm",
+    "patch /events/lake",
+    "put /events/lake/cover",
+    "delete /events/lake/cover",
+    "post /events/lake/cover/upload-url",
+    "post /events/lake/regenerate-url",
+    "post /events/lake/invites/VIEWER/regenerate",
+    "put /events/lake/participants/user-2/access",
+    "post /events",
+    "post /events/join",
+    "patch /users/me",
+    "put /users/me/avatar",
+    "put /users/me/devices",
+  ])("%s keeps them", async (request) => {
+    change(request);
+    await reopen();
+    expect(saved("lake")).toEqual(lake);
+  });
+
+  test("a list about to be saved isn't, and neither is an answer that was already on its way", async () => {
+    await read("lake");
+    change("put /users/me/blocks/user-2");
+    await settle();
+    expect(mockFiles.has(LAKE)).toBe(false);
+
+    let answerList = (_list: Gallery) => {};
+    const onItsWay = client.fetchQuery({
+      queryKey: eventsKeys.gallery("lake"),
+      queryFn: () => new Promise<Gallery>((resolve) => (answerList = resolve)),
+      staleTime: 0,
+    });
+    await jest.advanceTimersByTimeAsync(0);
+    change("delete /photos/lake-2");
+    answerList(listOf("lake"));
+    await onItsWay;
+    await settle();
+    expect(mockFiles.has(LAKE)).toBe(false);
+
+    await read("lake", listOf("lake", photosOf("lake").slice(1)));
+    await settle();
+    expect(saved("lake")).toEqual(["lake-2", "lake-1"]);
+  });
+
+  test("one more page doesn't make a list right again", async () => {
+    const list = new InfiniteQueryObserver(client, {
+      queryKey: eventsKeys.gallery("lake"),
+      queryFn: ({ pageParam }) => ({ items: photosOf(`page-${pageParam}`), nextCursor: "2", signedAt: Date.now() }),
+      initialPageParam: 1,
+      getNextPageParam: ({ nextCursor }) => Number(nextCursor),
+      enabled: false,
+    });
+    const close = list.subscribe(() => {});
+    await list.refetch();
+    change("delete /events/lake/participants/user-2");
+    await list.fetchNextPage();
+    await settle();
+    expect(mockFiles.has(LAKE)).toBe(false);
+
+    await list.refetch();
+    await settle();
+    expect(saved("lake")).toHaveLength(6);
+    close();
+  });
+
+  test("another role in the event drops its list", async () => {
+    await answer(eventsKeys.detail("lake"), open("lake", { accessLevel: "PARTICIPANT" }));
+    await reopen();
+    expect(saved("lake")).toBeUndefined();
+    expect(saved("party")).toHaveLength(3);
+  });
+
+  test("what waits to be saved is saved when the app goes to the background", async () => {
+    await read("lake", listOf("lake", photosOf("lake").slice(1)));
+    mockAppStateChanged("background");
+    // Closed at once.
+    closeApp();
+    openApp();
+    expect(saved("lake")).toEqual(["lake-2", "lake-1"]);
+  });
+});
+
+describe("the closing time", () => {
+  test("counts the moment an event opens after a start", async () => {
+    await reopen(Date.parse(CLOSES_AT) - NOW - HOUR);
+    await events(open("lake"), open("party"));
     await read("lake");
     await reopen(HOUR + 1000);
-    await settle();
+    expect(saved("lake")).toBeUndefined();
+    expect(mockFiles.has(LAKE)).toBe(false);
+  });
+
+  test("is the one last heard, also on Home, which stands in for the event offline", async () => {
+    const sooner = "2026-10-01T18:00:00.000Z";
+    await answer(eventsKeys.detail("lake"), open("lake", { galleryClosesAt: sooner }));
+    const [onHome, other] = client.getQueryData<EventResponseDto[]>(eventsKeys.list("user-1"))!;
+    expect([onHome!.galleryClosesAt, other!.galleryClosesAt]).toEqual([sooner, CLOSES_AT]);
+    await reopen();
+    expect(saved("lake")).toEqual(lake);
+    await reopen(6 * HOUR);
+    expect(saved("lake")).toBeUndefined();
+    expect(saved("party")).toHaveLength(3);
+  });
+
+  test("a new one heard without the photos drops the list, which has the old one", async () => {
+    await reopen();
+    await events(open("lake", { galleryClosesAt: "2026-10-02T18:00:00.000Z" }), open("party"));
     expect(mockFiles.has(LAKE)).toBe(false);
   });
 });
@@ -367,13 +502,6 @@ describe("without an answer from the API", () => {
     expect(savedPhotoList("lake", "user-1", confirmedAt + SAVED_LIST_LIFETIME_MS - 1)).toBeDefined();
     expect(savedPhotoList("lake", "user-1", confirmedAt + SAVED_LIST_LIFETIME_MS)).toBeUndefined();
     expect(mockFiles.has(LAKE)).toBe(false);
-  });
-
-  test("deleting a photo from it doesn't make it last longer", async () => {
-    const { confirmedAt } = JSON.parse(mockFiles.get(LAKE)!.text);
-    jest.setSystemTime(NOW + SAVED_LIST_LIFETIME_MS - HOUR);
-    forgetSavedPhoto("lake", "lake-3");
-    expect(savedPhotoList("lake", "user-1", confirmedAt + SAVED_LIST_LIFETIME_MS)).toBeUndefined();
   });
 
   test("an old one leaves the phone although its event isn't opened, at the start and on coming back", async () => {
