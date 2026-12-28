@@ -26,7 +26,7 @@ gh workflow run android-smoke.yml --ref <branch-with-workflow>
 gh pr edit <number> --add-label android-smoke
 ```
 
-It shares the `macos-smoke-e2e-user` concurrency group with the iPhone test because both workflows sign in as the same seeded staging E2E user. Runs never overlap and running jobs are never cancelled. GitHub keeps one waiting run per group: a newer run that has to wait replaces it.
+It shares the `macos-smoke-e2e-user` concurrency group with the iPhone test because both workflows sign in as the same seeded staging E2E user. Runs never overlap and running jobs are never cancelled. Every other run waits for its turn; see [When it runs](./mac-smoke.md#when-it-runs) in the iPhone guide.
 
 ## Required secrets and retries
 

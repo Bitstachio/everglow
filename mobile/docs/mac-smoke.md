@@ -28,7 +28,7 @@ gh pr edit <number> --add-label mac-smoke   # or run it on a pull request
 
 Without the label, a pull request's run shows the job as skipped and costs no Mac minutes. The workflow uses `pull_request`, never `pull_request_target`, because the repository is public. Pull requests from forks get no secrets, so their run fails at the secrets check with a message saying so; push the branch to this repository and dispatch it instead.
 
-Every run signs in as the same seeded staging user, so the job uses one concurrency group for the whole repository (`macos-smoke-e2e-user`). A running smoke is never cancelled; later runs wait. GitHub keeps one pending run per group, so when a third run queues, the older pending one is cancelled. A nightly can be displaced that way only when two runs queue behind a running one; the next night runs again.
+Every run signs in as the same seeded staging user, so both phone tests use one concurrency group for the whole repository (`macos-smoke-e2e-user`). A running test is never cancelled. Later runs wait for their turn, up to 100 of them (`queue: max`). Every push to a labelled pull request adds a run, and an older one still waiting is not dropped, so cancel the ones you no longer need.
 
 Because runs never overlap, two CI runs never delete each other's `Smoke-…` event. A local run at the same time as CI still can.
 

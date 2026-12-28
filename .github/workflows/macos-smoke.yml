@@ -27,14 +27,14 @@ jobs:
          (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'mac-smoke'))))
     runs-on: macos-latest
     timeout-minutes: 90
-    # Every run signs in as the same seeded staging user, so one run at a time
-    # across the repository. A running smoke is never cancelled. GitHub keeps
-    # one pending run per group: a newer run that queues replaces the pending
-    # one, so a nightly can be displaced only when two runs queue behind a
-    # running one. Job-level, so a skipped (unlabelled) PR run takes no slot.
+    # Every run of both phone tests signs in as the same seeded staging user, so
+    # one run at a time across the repository. A running test is never cancelled.
+    # queue: max lets the others wait (up to 100); without it, a newer run cancels
+    # the one already waiting. Job-level, so a skipped (unlabelled) PR run takes
+    # no slot.
     concurrency:
       group: macos-smoke-e2e-user
-      cancel-in-progress: false
+      queue: max
     defaults:
       run:
         working-directory: mobile

@@ -24,11 +24,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 75
     # Shares the iPhone test's concurrency group because both workflows sign in as
-    # the same seeded staging E2E user. A running smoke is never cancelled, and
-    # a newer run that has to wait replaces the one already waiting.
+    # the same seeded staging E2E user. A running test is never cancelled, and
+    # with queue: max every other run waits for its turn.
     concurrency:
       group: macos-smoke-e2e-user
-      cancel-in-progress: false
+      queue: max
     defaults:
       run:
         working-directory: mobile
