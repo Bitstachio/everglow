@@ -142,10 +142,12 @@ describe("an event that closes while Home is open", () => {
     expect(mockFindAll.mock.calls.length).toBeGreaterThan(3);
     expect(mockFindAll.mock.calls.length).toBeLessThanOrEqual(7);
 
-    // Nothing in the background.
+    // Nothing in the background, also when the API last said it is still open.
+    mockFindAll.mockResolvedValue({ data: { data: [event] } });
+    await pass(MINUTE);
     mockFindAll.mockClear();
     await act(async () => focusManager.setFocused(false));
-    await pass(5 * MINUTE);
+    await pass(20 * MINUTE);
     expect(mockFindAll).not.toHaveBeenCalled();
     await act(async () => focusManager.setFocused(undefined));
 

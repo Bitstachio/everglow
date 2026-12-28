@@ -53,8 +53,8 @@ export const useEventsScreen = () => {
   }, [anyCloses]);
   const said = loadedEvents.map((event) => clockSays(event, dataUpdatedAt, now.getTime()));
   const events = loadedEvents.map((event, index) => (said[index] === "closed" ? asClosed(event) : event));
-  // It asks at once, and then every minute while Home is in front, until the API
-  // agrees. Nobody asked for these, so one that fails shows no alert.
+  // It asks at once, and then every minute, until the API agrees: only while the
+  // app is in front. Nobody asked for these, so one that fails shows no alert.
   const closedByTheClock = said.includes("closed");
   const asks = said.some((clock) => clock !== "agrees");
   const quiet = useRef(false);
@@ -64,13 +64,12 @@ export const useEventsScreen = () => {
     if (!hasFailed || isOfflineError(failure)) quiet.current = false;
   }, [refetch]);
   useEffect(() => {
-    if (closedByTheClock) void askQuietly();
+    if (closedByTheClock && focusManager.isFocused()) void askQuietly();
   }, [closedByTheClock, askQuietly]);
   useFocusEffect(
     useCallback(() => {
       if (!asks) return;
       const timer = setInterval(() => {
-        // Not in the background.
         if (focusManager.isFocused()) void askQuietly();
       }, ASK_AGAIN_MS);
       return () => clearInterval(timer);
