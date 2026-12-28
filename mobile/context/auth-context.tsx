@@ -185,7 +185,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   );
 
   const handleSessionExpired = useCallback(
-    async (code?: string, passwordChanged = false) => {
+    async (code?: string, passwordChanged = false, unchecked = false) => {
       if (signedOutRef.current) return;
       sessionEndedRef.current = true;
       await clearLocalCredentials();
@@ -197,7 +197,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       const deleted = code === "ACCOUNT_DELETED";
       const deleting = code === "ACCOUNT_DELETION_IN_PROGRESS";
       if (deleted || deleting) signedOutRef.current = true;
-      clearAccount(deleted || deleting ? "signedOut" : "sessionExpired");
+      clearAccount(deleted || deleting ? "signedOut" : unchecked ? "sessionLeft" : "sessionExpired");
       if (deleted) {
         router.replace(ACCOUNT_DELETED_ROUTE);
         return;
@@ -323,7 +323,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // What opened was someone else's, left behind by a sign-out that couldn't
   // delete it. All of it goes at once, and the person signed in starts over.
   const startOver = useCallback(async () => {
-    clearAccount("sessionExpired");
+    clearAccount("sessionLeft");
     try {
       routeForUser(await loadSession());
     } catch (err) {
@@ -402,7 +402,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // so unfinished uploads wait for the same person, unlike after signing out.
   const signInAgain = useCallback(() => {
     setPendingStep(null);
-    void handleSessionExpired();
+    void handleSessionExpired(undefined, false, true);
   }, [handleSessionExpired]);
 
   const authenticate = useCallback(

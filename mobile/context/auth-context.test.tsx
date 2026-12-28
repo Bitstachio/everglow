@@ -357,6 +357,8 @@ describe("opening the app from the saved session", () => {
     ["only the profile tells", "profile"],
   ])("opened before the token renewed, someone else's session goes as soon as %s", async (_, from) => {
     jest.useFakeTimers();
+    const reasons: string[] = [];
+    const stop = onAccountCleared((reason) => reasons.push(reason));
     try {
       let renewed: (value: unknown) => void = () => undefined;
       mockStoredIdentity.mockImplementation(() => new Promise((resolve) => (renewed = resolve)));
@@ -374,7 +376,10 @@ describe("opening the app from the saved session", () => {
       expect(mockRemoveSnapshot).toHaveBeenCalled();
       expect(mockClearImages).toHaveBeenCalled();
       expect(mockReplace).toHaveBeenCalledWith("/events");
+      // Somebody is signed in: their session is not over.
+      expect(reasons).toEqual(["sessionLeft"]);
     } finally {
+      stop();
       jest.useRealTimers();
     }
   });
@@ -583,7 +588,8 @@ describe("a login that can't be checked at launch", () => {
 
       await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: "/login", params: { signedOut: "1" } }));
       expect(mockClearLocalCredentials).toHaveBeenCalledTimes(1);
-      expect(reasons).toEqual(["sessionExpired"]);
+      // Nothing said the session is over.
+      expect(reasons).toEqual(["sessionLeft"]);
       expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
     } finally {
       stop();
