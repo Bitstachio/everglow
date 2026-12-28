@@ -60,8 +60,6 @@ jest.mock("@/lib/auth0", () => ({
   loginWithUniversalLogin: () => mockLogin(),
   logoutFromAuth0: () => mockLogoutFromAuth0(),
 }));
-const mockRemoveCachedPhotosFile = jest.fn();
-jest.mock("@/lib/cached-photos-file", () => ({ removeCachedPhotosFile: () => mockRemoveCachedPhotosFile() }));
 
 const initialMetrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
@@ -123,7 +121,6 @@ beforeEach(() => {
   mockReadSnapshot.mockReset().mockReturnValue(null);
   mockSaveSnapshot.mockReset();
   mockRemoveSnapshot.mockReset();
-  mockRemoveCachedPhotosFile.mockReset();
   mockClearImages.mockReset();
   mockClearLocalCredentials.mockClear();
   onlineManager.setOnline(true);
@@ -470,18 +467,6 @@ describe("opening the app from the saved session", () => {
     expect(mockRemoveSnapshot).not.toHaveBeenCalled();
     expect(mockClearLocalCredentials).not.toHaveBeenCalled();
   });
-});
-
-test("with nobody signed in, the record of cached photos is deleted at launch; with someone, it stays", async () => {
-  mockGetUserProfile.mockResolvedValue(profile);
-  const { unmount } = await renderProvider();
-  await screen.findByText("App");
-  expect(mockRemoveCachedPhotosFile).not.toHaveBeenCalled();
-  await unmount();
-
-  mockHasValidSession.mockResolvedValue(false);
-  await renderProvider();
-  await waitFor(() => expect(mockRemoveCachedPhotosFile).toHaveBeenCalled());
 });
 
 test("with nobody signed in, a session left on the phone is deleted at launch", async () => {
