@@ -30,7 +30,7 @@ export const lockPendingModeration = async (
 type EventState = Pick<Event, "suspendedAt" | "underReviewAt">;
 type LockedEventState = Pick<
   Event,
-  "suspendedAt" | "underReviewAt" | "galleryOpensAt" | "galleryClosesAt" | "galleryClosedAt"
+  "suspendedAt" | "underReviewAt" | "galleryOpensAt" | "galleryClosesAt" | "galleryClosedAt" | "deactivatedAt"
 >;
 
 /** Refuses what waits for the platform's decision in an event it suspended or is reviewing (docs/moderation.md §7, §8). */
@@ -43,9 +43,9 @@ export const assertNotHeldByPlatform = (event: EventState): void => {
 export const NOT_HELD_BY_PLATFORM = { suspendedAt: null, underReviewAt: null } satisfies Prisma.EventWhereInput;
 
 /**
- * Whether the platform holds or closed the event, read with its row locked
- * until the transaction ends: a suspension, review or close either came first
- * and is seen here, or waits until the caller is done. The lock is shared, so
+ * Whether the platform holds the event, or it was ended or has closed, read
+ * with its row locked until the transaction ends: a suspension, review, end or
+ * close either came first and is seen here, or waits until the caller is done. The lock is shared, so
  * callers don't wait for each other. Null when the event is gone.
  */
 export const lockEventState = async (
@@ -53,7 +53,7 @@ export const lockEventState = async (
   eventId: string,
 ): Promise<LockedEventState | null> => {
   const [event] = await tx.$queryRaw<LockedEventState[]>`
-    SELECT "suspendedAt", "underReviewAt", "galleryOpensAt", "galleryClosesAt", "galleryClosedAt"
+    SELECT "suspendedAt", "underReviewAt", "galleryOpensAt", "galleryClosesAt", "galleryClosedAt", "deactivatedAt"
     FROM "Event" WHERE "id" = ${eventId}::uuid FOR SHARE`;
   return event ?? null;
 };

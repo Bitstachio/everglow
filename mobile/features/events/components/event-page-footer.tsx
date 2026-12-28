@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { formatEventDay } from "../lib/event-clock";
 import { pickFirstShotNote, type MemberRole, type EventStage } from "../lib/event-page";
+import { hasEnded } from "../lib/invite-status";
 import type { EventResponseDto } from "../types";
 import { EventFooter, type EventFooterProps, type FooterAction } from "./event-footer";
 
@@ -69,7 +70,7 @@ export const EventPageFooter = ({
 
   const firstShotNotes = t("footer.firstShotNotes", { returnObjects: true });
   const firstShotNote =
-    stage === "empty" && !preparing && Array.isArray(firstShotNotes)
+    stage === "empty" && !preparing && !hasEnded(event) && Array.isArray(firstShotNotes)
       ? pickFirstShotNote(firstShotNotes as string[], event.id)
       : undefined;
 
@@ -103,7 +104,8 @@ export const EventPageFooter = ({
             }
           : { kind: "none" };
       default:
-        if (role === "viewer") return { kind: "viewer", save };
+        // Nobody adds photos or joins once it was ended: what is left is saving them.
+        if (role === "viewer" || hasEnded(event)) return { kind: "viewer", save };
         // At the limit the shutter says "Full". Pressing it offers organizers a way to free up space, and tells
         // everyone else who to ask. The rest of the footer stays as on any open event.
         if (isFull) {

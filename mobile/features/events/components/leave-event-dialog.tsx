@@ -14,7 +14,7 @@ type LeaveEventDialogProps = {
   frameCount: number;
   /** Whether an invite would let them back in. */
   invite: InviteState;
-  /** They created it, so it keeps one of their places until it closes (docs/event-quotas.md). */
+  /** They created it, so it keeps one of their places until it ends (docs/event-quotas.md). */
   countsAsYours: boolean;
   photos: MemberPhotos;
   error: string | null;
@@ -28,6 +28,7 @@ const RETURN_KEYS = {
   open: "leave.return",
   onHold: "leave.returnOnHold",
   suspended: "leave.returnSuspended",
+  ended: "leave.returnEnded",
   closed: "leave.bodyClosed",
 } as const;
 

@@ -71,6 +71,19 @@ test.each([
 });
 
 test.each([
+  ["a person", 0, false, "They leave the event now. It has ended, so they can’t join again."],
+  [
+    "a report on their only photo",
+    1,
+    true,
+    "They leave the event now, and the reported photo is removed. The event has ended, so they can’t join again.",
+  ],
+])("in an event that was ended it doesn't promise a way back: %s", async (_, frameCount, reportedFrame, body) => {
+  await open(frameCount, reportedFrame, "ended");
+  expect(screen.getByText(body)).toBeOnTheScreen();
+});
+
+test.each([
   ["no photos", 0, false, "They leave the event now."],
   ["photos", 12, false, "They leave the event now."],
   ["a report on their only photo", 1, true, "They leave the event now, and the reported photo is removed."],

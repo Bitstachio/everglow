@@ -23,7 +23,7 @@ import { DevicesService } from "src/notifications/devices.service";
 import { claimDueNotifications } from "src/notifications/notification-claim";
 import { NotificationSenderService, SendRunResult } from "src/notifications/notification-sender.service";
 import { MAX_DEVICES_PER_USER } from "src/notifications/notifications.constants";
-import { addMember, createEvent } from "./helpers";
+import { addMember, createEvent, noonZone } from "./helpers";
 
 const url = process.env.DB_TEST_DATABASE_URL;
 const SUB_PREFIX = "dbtest|";
@@ -235,7 +235,7 @@ describeDb("notifications against Postgres", () => {
 
     it("skips what waited past its type's ttl, and gives the rest only the time they have left", async () => {
       const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000);
-      const eventId = await createEvent(a);
+      const eventId = await createEvent(a, { timezone: noonZone() });
       await addMember(a, eventId, userId, AccessLevel.PARTICIPANT);
       // The sender was off for a month: 30 old closing reminders, one from 20 hours ago and one account notice.
       await a.notification.createMany({
@@ -291,7 +291,7 @@ describeDb("notifications against Postgres", () => {
     });
 
     it("goes by the recipient's role when it is sent, not when it was queued", async () => {
-      const eventId = await createEvent(a);
+      const eventId = await createEvent(a, { timezone: noonZone() });
       await addMember(a, eventId, userId, AccessLevel.PARTICIPANT);
       const role = { userId_eventId: { userId, eventId } };
       const queueOne = async (type: NotificationType, data: object) => {

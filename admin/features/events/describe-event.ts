@@ -92,7 +92,7 @@ export const scheduleOf = (event: EventDetail, now: number): Moment[] => {
           {
             at: galleryClosesAt,
             title: galleryState === "CLOSED" ? "Gallery closed" : "Gallery closes",
-            description: `${deactivatedAt ? "An organizer closed it early. " : ""}${removalOf(event, now)}`,
+            description: `${deactivatedAt ? "An organizer ended it early. " : ""}${removalOf(event, now)}`,
           },
         ]
       : []),

@@ -77,7 +77,7 @@ const EventSettingsScreen = () => {
           <IndexRow label={t("event:settings.invites")} value={screen.invitesValue} />
         </View>
 
-        {screen.scheduleLocked && screen.event.galleryState === "OPEN" ? (
+        {screen.saysScheduleLocked ? (
           <Text className="mt-3.5 font-sans text-body text-text-2">{t("event:settings.scheduleLockedNote")}</Text>
         ) : null}
 

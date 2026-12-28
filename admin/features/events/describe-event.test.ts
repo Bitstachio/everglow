@@ -19,7 +19,7 @@ describe("scheduleOf", () => {
     const at = "2026-12-11T18:00:00.000Z";
     const event = sampleOpenEvent({ galleryState: "CLOSED", galleryClosesAt: at, deactivatedAt: at });
     expect(scheduleOf(event, now).map(({ title }) => title)).toEqual(["Created", "Gallery closed"]);
-    expect(scheduleOf(event, now)[1]?.description).toMatch(/^An organizer closed it early\. .* within an hour/);
+    expect(scheduleOf(event, now)[1]?.description).toMatch(/^An organizer ended it early\. .* within an hour/);
   });
 
   const at = "2026-12-26T05:30:00.000Z";

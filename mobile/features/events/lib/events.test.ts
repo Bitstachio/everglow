@@ -31,13 +31,13 @@ describe("groupEvents", () => {
     expect(groupEvents([second, first]).upcoming.map((event) => event.id)).toEqual(["first", "second"]);
   });
 
-  it("orders closed rolls most recently closed first, preferring the cut date", () => {
+  it("orders closed rolls most recently closed first, by when their photos went", () => {
     const old = buildEvent({ id: "old", galleryState: "CLOSED", galleryClosesAt: "2026-08-02T00:00:00.000Z" });
     const recent = buildEvent({ id: "recent", galleryState: "CLOSED", galleryClosesAt: "2026-09-21T00:00:00.000Z" });
     const cut = buildEvent({
       id: "cut",
       galleryState: "CLOSED",
-      galleryClosesAt: "2026-07-01T00:00:00.000Z",
+      galleryClosesAt: "2026-10-02T00:00:00.000Z",
       deactivatedAt: "2026-10-01T00:00:00.000Z",
     });
 
@@ -66,13 +66,13 @@ describe("eventTime", () => {
     expect(eventTime(event, NOW)).toEqual({ kind: "opensOn", day: event.date });
   });
 
-  it("uses the cut date for a closed roll when present", () => {
+  it("dates a closed roll by when its photos went, not by when an organizer ended it", () => {
     const event = buildEvent({
       galleryState: "CLOSED",
-      galleryClosesAt: "2026-11-01T00:00:00.000Z",
+      galleryClosesAt: "2026-09-22T03:59:59.999Z",
       deactivatedAt: "2026-09-21T00:00:00.000Z",
     });
-    expect(eventTime(event, NOW)).toEqual({ kind: "closedOn", iso: "2026-09-21T00:00:00.000Z" });
+    expect(eventTime(event, NOW)).toEqual({ kind: "closedOn", iso: "2026-09-22T03:59:59.999Z" });
   });
 
   it("reads as closed once the window has passed since the list loaded", () => {

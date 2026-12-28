@@ -52,6 +52,7 @@ const UploadsScreen = () => {
             eventId={screen.eventId}
             entry={item}
             offline={screen.offline}
+            ended={screen.ended}
             onRetry={screen.onRetryOne}
             onRemove={screen.onRemove}
           />

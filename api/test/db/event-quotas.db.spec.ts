@@ -79,6 +79,7 @@ const serviceOn = (client: PrismaClient, prisma: unknown = client) =>
     new EventPlanService(client as never),
     { countVisibleByUploader: jest.fn(() => Promise.resolve(new Map())) } as never,
     { kick: jest.fn() } as never,
+    { kick: jest.fn() } as never,
     quietLogger() as never,
   );
 
