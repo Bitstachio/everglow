@@ -60,18 +60,16 @@ test("a cleared account takes its registration and unopened taps with it", async
   await unmount();
 });
 
-test.each(["signedOut", "accountDeleted", "sessionExpired"] as const)(
-  "takes the account's messages out of the phone's list (%s)",
-  async (reason) => {
-    const { unmount } = await render(<NotificationsProvider />);
-    expect(Notifications.dismissAllNotificationsAsync).not.toHaveBeenCalled();
+test("signing out takes the account's messages out of the phone's list, an expired session doesn't", async () => {
+  const { unmount } = await render(<NotificationsProvider />);
 
-    runAccountCleared(reason);
+  runAccountCleared("sessionExpired");
+  expect(Notifications.dismissAllNotificationsAsync).not.toHaveBeenCalled();
 
-    expect(Notifications.dismissAllNotificationsAsync).toHaveBeenCalledTimes(1);
-    await unmount();
-  },
-);
+  runAccountCleared("signedOut");
+  expect(Notifications.dismissAllNotificationsAsync).toHaveBeenCalledTimes(1);
+  await unmount();
+});
 
 test("the rest of the clean-up doesn't depend on that list", async () => {
   jest.mocked(Notifications.dismissAllNotificationsAsync).mockRejectedValueOnce(new Error("unavailable"));

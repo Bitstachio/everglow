@@ -15,7 +15,7 @@ const clearShown = () => {
 /**
  * Wires push into the app, once, from the notifications provider: how a
  * notification shows in the foreground, and what sign-out and a cleared
- * account do to this phone's registration, taps and messages. Returns the undo.
+ * account do to this phone's registration and taps. Returns the undo.
  */
 export const setUpNotifications = (): (() => void) => {
   Notifications.setNotificationHandler({
@@ -25,11 +25,12 @@ export const setUpNotifications = (): (() => void) => {
   const offBeforeSignOut = onBeforeSignOut(({ reason }) =>
     reason === "accountDeleted" ? undefined : unregisterThisDevice(),
   );
-  // Whatever happened, the next account on this phone starts without this one's registration, taps or messages.
+  // Whatever happened, the next account on this phone starts without this one's registration or taps.
   const offAccountCleared = onAccountCleared((reason) => {
     resetDeviceRegistration(reason);
     forgetTaps();
-    clearShown();
+    // After an expired session the same person can come back to theirs.
+    if (reason === "signedOut") clearShown();
   });
   return () => {
     Notifications.setNotificationHandler(null);
