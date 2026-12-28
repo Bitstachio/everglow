@@ -1,0 +1,19 @@
+appId: ${APP_ID}
+---
+# From Home to the paste sheet on Join, which has to offer the invite on the clipboard.
+- extendedWaitUntil:
+    visible:
+      id: "events-profile-button"
+    timeout: 60000
+- extendedWaitUntil:
+    notVisible:
+      id: "home-loading"
+    timeout: 30000
+- tapOn: "(?i)^Join.*"
+- extendedWaitUntil:
+    visible: "Paste a link instead"
+    timeout: 30000
+- tapOn: "Paste a link instead"
+- extendedWaitUntil:
+    visible: "Found on your clipboard"
+    timeout: 30000

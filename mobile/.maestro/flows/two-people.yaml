@@ -45,10 +45,31 @@ onFlowComplete:
     timeout: 60000
 # The window slides in, and a tap before it is still lands beside it.
 - waitForAnimationToEnd
-- tapOn: "Copy( text)?"
+# Inside the iPhone's share window, Maestro 2.10.0 counts positions from the window's corner
+# and not from the screen's (iOS 26.5 and 27.3), so a tap on the text lands far above it. The
+# window's own place is right, so tap "Copy" by its place in the window. When the check below
+# fails after a change of the phone model or of iOS, look at the window and correct it.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          id: "ActivityListView"
+          point: "16%,80%"
+- runFlow:
+    when:
+      true: ${maestro.platform != "ios"}
+    commands:
+      - tapOn: "Copy( text)?"
 - extendedWaitUntil:
     visible: "Share link"
     timeout: 30000
+# A missed tap closes the window too, so see on Join that the link is on the clipboard.
+- launchApp:
+    clearState: false
+- runFlow:
+    label: "Check that the invite link was copied"
+    file: ../helpers/paste-invite.yaml
 
 # Ben signs in and joins with the link on the clipboard.
 - runFlow: ../helpers/sign-out.yaml
@@ -57,14 +78,7 @@ onFlowComplete:
     notVisible:
       id: "home-loading"
     timeout: 30000
-- tapOn: "(?i)^Join.*"
-- extendedWaitUntil:
-    visible: "Paste a link instead"
-    timeout: 30000
-- tapOn: "Paste a link instead"
-- extendedWaitUntil:
-    visible: "Found on your clipboard"
-    timeout: 30000
+- runFlow: ../helpers/paste-invite.yaml
 - tapOn: "Open the invite"
 - extendedWaitUntil:
     visible: "Join and add photos"
