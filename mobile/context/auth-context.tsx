@@ -9,6 +9,7 @@ import { setSuspendedHandler, setUnauthorizedHandler } from "@/lib/api/axios-ins
 import { isConnectionError, isSignInCheckError } from "@/lib/api/errors";
 import { runAccountCleared, type AccountClearedReason } from "@/lib/account-cleared";
 import { runBeforeSignOut, type SignOutReason } from "@/lib/before-sign-out";
+import { removeCachedPhotosFile } from "@/lib/cached-photos-file";
 import { clearImageCaches } from "@/lib/image-cache";
 import { clearPendingInvite, takeLandingRoute } from "@/lib/pending-invite";
 import { createSessionPersister } from "@/lib/query/session-persister";
@@ -268,6 +269,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const loadSession = useCallback(async (): Promise<User | null> => {
     if (!isAuth0Configured()) return null;
     if (!(await hasValidSession())) {
+      removeCachedPhotosFile();
       // Nobody is signed in: whatever is saved is someone's who left, and
       // must not be there for the next person who opens the app.
       persister.clear();
