@@ -6,6 +6,7 @@ import { Photo } from "@/components/ui/photo";
 import { Spinner } from "@/components/ui/spinner";
 import { fetchEventPhoto } from "@/features/events/api/queries";
 import { useViewerPhoto } from "@/features/events/components/photo-viewer/use-viewer-photo";
+import { REPORT_BLUR } from "@/features/events/lib/photo-preview";
 import type { PhotoResponseDto } from "@/features/events/types";
 
 type ReportPhotoProps = {
@@ -53,7 +54,7 @@ export const ReportPhoto = ({ photo, revealed, onReveal, size }: ReportPhotoProp
           source={source}
           className="h-full w-full"
           contentFit="cover"
-          blurRadius={revealed ? 0 : 40}
+          blurRadius={revealed ? 0 : REPORT_BLUR.page}
           onLoad={({ source: { width, height } }) => {
             if (width && height) setShape(width / height);
           }}
