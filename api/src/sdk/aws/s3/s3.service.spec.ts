@@ -19,7 +19,7 @@ import { Test, TestingModule } from "@nestjs/testing";
 import { PinoLogger } from "nestjs-pino";
 import { DownloadUrlSigner } from "./download-url-signer";
 import { DEFAULT_PRESIGNED_URL_TTL_SECONDS, MAX_DELETE_OBJECTS_BATCH_SIZE, S3_SERVICE_ERRORS } from "./s3.constants";
-import { S3Service, presignedUrlExpiresAt } from "./s3.service";
+import { S3Service, S3SourceGoneError, presignedUrlExpiresAt } from "./s3.service";
 
 jest.mock("@aws-sdk/s3-request-presigner");
 
@@ -174,6 +174,37 @@ describe("S3Service", () => {
       await expect(service.copyObject("photos/a", "evidence/a")).rejects.toThrow(
         S3_SERVICE_ERRORS.COPY_FAILED("photos/a"),
       );
+    });
+
+    // The client reads S3's own answers here, since what it makes of them is what tells the cases apart.
+    it.each([
+      { answer: "NoSuchKey", status: 404, gone: true },
+      { answer: "NoSuchBucket", status: 404, gone: false },
+      { answer: "AccessDenied", status: 403, gone: false },
+      { answer: "SlowDown", status: 503, gone: false },
+    ])("says whether the source is gone when S3 answers $answer", async ({ answer, status, gone }) => {
+      const client = new S3Client({
+        region: "us-east-1",
+        maxAttempts: 1,
+        credentials: { accessKeyId: "AKIA_TEST", secretAccessKey: "SECRET_TEST" },
+        requestHandler: {
+          handle: () =>
+            Promise.resolve({
+              response: {
+                statusCode: status,
+                headers: { "content-type": "application/xml" },
+                body: Readable.from([Buffer.from(`<Error><Code>${answer}</Code><Message>No</Message></Error>`)]),
+              },
+            }),
+        },
+      });
+      sendSpy.mockRestore();
+      Object.assign(service, { client });
+
+      const error: unknown = await service.copyObject("photos/a", "evidence/a").catch((thrown: unknown) => thrown);
+
+      expect(error).toBeInstanceOf(InternalServerErrorException);
+      expect(error instanceof S3SourceGoneError).toBe(gone);
     });
   });
 
