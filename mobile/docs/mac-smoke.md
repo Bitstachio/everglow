@@ -47,7 +47,7 @@ It finds a wrong name, a missing step or a wrong order. It can't check the real 
 
 ## When a nightly fails
 
-A nightly run belongs to no pull request, so the `report` job opens a GitHub issue with the `mac-smoke` label. While one is open, later failures add nothing. The first nightly that passes closes it. This alert is the one use of GitHub Issues here: work is tracked in Linear.
+A nightly run belongs to no pull request, so the `report` job opens a GitHub issue with the `mac-smoke` label. While one is open, each further failure adds a comment with its run. The first nightly that passes closes it. This alert is the one use of GitHub Issues here: work is tracked in Linear.
 
 If Auth0 says "Callback URL mismatch", the tenant doesn't accept the app's address yet. [`infra/auth0`](../../infra/auth0) has the addresses it needs.
 
