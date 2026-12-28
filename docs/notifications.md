@@ -101,7 +101,7 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
 | `TEST`            | `pnpm run notifications:send-test` (§6). Never sent by the app.                                    | `/`                    | no       | `account`      | none   |
 | `REPORT_TO_CHECK` | A new report in the organizers' queue, grouped per organizer and event ([below](#report-pushes-are-grouped)). Says how many wait and how many photos they hide. EV-33 | `/events/<id>/reports` | no       | `reports`      | 7 days |
 | `PHOTO_HIDDEN`    | No longer queued: `REPORT_TO_CHECK` says it. Rows from before that share its rounds. | `/events/<id>/reports` | no       | `reports`      | 7 days |
-| `PHOTO_REMOVED`   | `REMOVE_PHOTO` (or member removal that deletes the photo). EV-33                                   | `/events/<id>`, or `/` when they are no longer in it | yes      | `account`      | none   |
+| `PHOTO_REMOVED`   | `REMOVE_PHOTO`. Not to someone removed with the photo: they get only `MEMBER_REMOVED`. EV-33                                   | `/events/<id>`, or `/` when they are no longer in it | yes      | `account`      | none   |
 | `MEMBER_REMOVED`  | `REMOVE_MEMBER` on a report. EV-33                                                                 | `/events/<id>`, or `/` when they are no longer in it | yes      | `account`      | none   |
 | `GALLERY_OPENED`  | Once the gallery has opened, at 09:00 where the member is ([below](#when-the-gallery-pushes-go-out)); members who joined at or before `galleryOpensAt`. EV-141. | `/events/<id>`         | no       | `event_opens`  | 1 day, or until the gallery closes |
 | `GALLERY_CLOSING` | Gallery with confirmed photos, at 09:00 where the member is the day before its last day, and 7 days before it when `galleryWindowDays` ≥ 14 ([below](#when-the-gallery-pushes-go-out)). EV-72. | `/events/<id>`         | no       | `event_closing` | until the day ends |
@@ -168,7 +168,8 @@ the clock of the place they went to, and the dedupe key keeps it to one. Clock c
 | 30 days | 1 July, 09:00    | 23 July, 09:00     | 29 July, 09:00    | only to people missed on 29 July   | 30 July              |
 
 - **An event moved to today.** Its gallery opens at once, and the push goes out with it
-  (`GalleryOpenNotifyService.kick`). For people who are past 21:00 it waits for their next morning.
+  (`GalleryOpenNotifyService.kick`). Whoever moved it is left out: their row is written as `SKIPPED` (`own_change`).
+  For people who are past 21:00 it waits for their next morning.
 - **No next morning.** A push that would wait until after the gallery closes goes out in the evening instead, but
   never between midnight and 09:00: at 23:00 on a Vancouver event's last day, a guest in Halifax is left to sleep.
 - **People who join an open event** get no `GALLERY_OPENED`, also when they join before 09:00: they have seen it open.
@@ -223,7 +224,8 @@ falls back to Expo's default channel.
   channel push (`REPORT_TO_CHECK`, `PHOTO_HIDDEN`) goes only to someone who is an `ORGANIZER` of the event at that
   moment (`not_an_organizer` otherwise), so one queued before a demotion is not sent. Account notices
   (`account` channel) still reach a suspended account and someone who left the event. Otherwise one message per
-  phone, up to 100 per Expo request. At least one phone accepted: `SENT`. Every phone refused: `FAILED`, with Expo's code.
+  phone, up to 100 per Expo request. A `reports` push has high priority on Android, so a sleeping phone gets it at
+  once. At least one phone accepted: `SENT`. Every phone refused: `FAILED`, with Expo's code.
   Each phone's answer is a `NotificationDelivery` row with its ticket.
 - **Events that ended.** A type marked `needsLiveEvent` in the catalogue is `SKIPPED` when, at the moment it would be
   sent, its event is suspended (`event_suspended`) or its gallery has closed, by the close job or because the
