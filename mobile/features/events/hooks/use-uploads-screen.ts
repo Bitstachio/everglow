@@ -1,8 +1,10 @@
+import { hasEnded } from "../lib/invite-status";
 import { photoPreview } from "../lib/photo-preview";
 import { summarizeQueue } from "../lib/upload-queue-view";
 import { useCallback, useEffect } from "react";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useEventPhotosQuery, useEventQuery } from "../api/queries";
+import { useMayShowPhotos } from "../api/refusals";
 import {
   cancelQueue,
   localFileFor,
@@ -22,7 +24,8 @@ export const useUploadsScreen = () => {
 
   const eventQuery = useEventQuery(eventId);
   const event = eventQuery.data ?? null;
-  const visible = event?.galleryState === "OPEN" && event.status !== "SUSPENDED";
+  const mayShowPhotos = useMayShowPhotos(eventId, event);
+  const visible = mayShowPhotos && event?.galleryState === "OPEN";
   const photosQuery = useEventPhotosQuery(eventId, visible);
   const photos = visible ? (photosQuery.data ?? []) : [];
   const uploaded = new Map(photos.map((photo) => [photo.id, photo]));
@@ -58,6 +61,8 @@ export const useUploadsScreen = () => {
       };
     }),
     summary: summarizeQueue(queue),
+    /** An organizer ended it, and its photos are still there: what was too late says so. */
+    ended: event !== null && hasEnded(event),
     /** Waiting files wait for the connection, and say so. */
     offline: !online,
     onBack: () => (router.canGoBack() ? router.back() : eventId && router.replace(`/events/${eventId}`)),

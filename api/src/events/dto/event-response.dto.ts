@@ -93,8 +93,8 @@ export class EventResponseDto {
     enumName: "GalleryState",
     description:
       "UPCOMING until galleryOpensAt: people can join, nobody can add photos, and the date and gallery length " +
-      "can still change. OPEN while photos can be added and downloaded. CLOSED once galleryClosesAt has " +
-      "passed: the photos are removed and the event itself stays. Separate from status, which is the " +
+      "can still change. OPEN while photos can be added and downloaded; only downloaded once deactivatedAt is " +
+      "set. CLOSED once galleryClosesAt has passed: the photos are removed and the event itself stays. Separate from status, which is the " +
       "moderation state.",
   })
   galleryState: GalleryState;
@@ -112,7 +112,7 @@ export class EventResponseDto {
     description:
       "When the gallery closes: end of the last local day of the window (open day is day 1). Later than the window " +
       "says when the event was suspended and restored: the days it lost are added, and a gallery that had closed " +
-      "meanwhile is open again. Null on a plan that never closes.",
+      "meanwhile is open again. Earlier when an organizer deactivated it: the end of the day after. Null on a plan that never closes.",
   })
   galleryClosesAt: Date | null;
 
@@ -134,7 +134,9 @@ export class EventResponseDto {
   @ApiProperty({
     type: Date,
     nullable: true,
-    description: "When an organizer deactivated the event, closing its gallery early; null otherwise.",
+    description:
+      "When an organizer deactivated the event; null otherwise. From then on nobody can add photos or join, and " +
+      "galleryClosesAt says until when its photos stay.",
   })
   deactivatedAt: Date | null;
 

@@ -1,3 +1,4 @@
+import { calendarDayIn } from "@/lib/time-zone";
 import { formatStorageBytes } from "../utils";
 import { isLastDay } from "./events";
 import type { EventParticipantResponseDto, EventResponseDto, PhotoResponseDto } from "../types";
@@ -43,6 +44,27 @@ export const eventStatus = (event: Pick<EventResponseDto, "status" | "gallerySta
 /** Nobody sees the event's photos, organizers included. An upcoming event isn't gone: its photos are still to come. */
 export const photosGone = (event: Pick<EventResponseDto, "status" | "galleryState">): boolean =>
   event.galleryState === "CLOSED" || event.status === "SUSPENDED";
+
+/** The last day of an event's photos if it is ended `now`, as the API sets it: tomorrow there, or its own last day if sooner. */
+export const lastDayIfEnded = (
+  { galleryClosesAt, timezone }: Pick<EventResponseDto, "galleryClosesAt" | "timezone">,
+  now: Date,
+): Date => {
+  const today = calendarDayIn(now, timezone);
+  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+  const ownLastDay = galleryClosesAt ? calendarDayIn(new Date(galleryClosesAt), timezone) : tomorrow;
+  return ownLastDay < tomorrow ? ownLastDay : tomorrow;
+};
+
+/**
+ * Whether ending an event `now` brings its last day forward. Only then does the API tell the
+ * others: about its own last day, today or tomorrow, they hear anyway.
+ */
+export const closesSoonerIfEnded = (
+  event: Pick<EventResponseDto, "galleryClosesAt" | "timezone">,
+  now: Date,
+): boolean =>
+  !event.galleryClosesAt || lastDayIfEnded(event, now) < calendarDayIn(new Date(event.galleryClosesAt), event.timezone);
 
 export const eventStage = (
   event: Pick<EventResponseDto, "status" | "galleryState">,

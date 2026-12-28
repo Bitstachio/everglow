@@ -32,6 +32,9 @@ Missing originals trigger cleanup; denied access remains a failure.
 
 Each photo is decoded once: the original is rotated and shrunk to the 2048 px box as raw pixels, the large JPEG is encoded from those pixels and the thumbnail is resized from them. Reported `width`/`height` are the large rendition's, after EXIF rotation.
 
+- **Thumbnail size.** 512 px on the long edge, and more when the short edge would otherwise be under 384 px, up to 1536 px. The gallery crops it to a square tile, so a tall screenshot or a panorama needs the extra length to look sharp there.
+- **Transparent pictures** get white behind them in both copies. The original keeps its transparency.
+
 ### HEIC
 
 iPhones take HEIC photos (HEVC inside), and Sharp's prebuilt libvips reads only their header. [`libheif-js`](https://www.npmjs.com/package/libheif-js) decodes the pixels: libheif and its HEVC decoder, compiled to WebAssembly. It is LGPL-3.0, like Sharp's own libvips, and used unmodified.

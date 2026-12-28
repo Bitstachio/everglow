@@ -437,7 +437,7 @@ export type EventInviteResponseDto = {
 export type EventStatus = "ACTIVE" | "UNDER_REVIEW" | "SUSPENDED";
 
 /**
- * UPCOMING until galleryOpensAt: people can join, nobody can add photos, and the date and gallery length can still change. OPEN while photos can be added and downloaded. CLOSED once galleryClosesAt has passed: the photos are removed and the event itself stays. Separate from status, which is the moderation state.
+ * UPCOMING until galleryOpensAt: people can join, nobody can add photos, and the date and gallery length can still change. OPEN while photos can be added and downloaded; only downloaded once deactivatedAt is set. CLOSED once galleryClosesAt has passed: the photos are removed and the event itself stays. Separate from status, which is the moderation state.
  */
 export type GalleryState = "UPCOMING" | "OPEN" | "CLOSED";
 
@@ -504,7 +504,7 @@ export type EventResponseDto = {
    */
   plan: EventPlan;
   /**
-   * UPCOMING until galleryOpensAt: people can join, nobody can add photos, and the date and gallery length can still change. OPEN while photos can be added and downloaded. CLOSED once galleryClosesAt has passed: the photos are removed and the event itself stays. Separate from status, which is the moderation state.
+   * UPCOMING until galleryOpensAt: people can join, nobody can add photos, and the date and gallery length can still change. OPEN while photos can be added and downloaded; only downloaded once deactivatedAt is set. CLOSED once galleryClosesAt has passed: the photos are removed and the event itself stays. Separate from status, which is the moderation state.
    */
   galleryState: GalleryState;
   /**
@@ -512,7 +512,7 @@ export type EventResponseDto = {
    */
   galleryOpensAt: string;
   /**
-   * When the gallery closes: end of the last local day of the window (open day is day 1). Later than the window says when the event was suspended and restored: the days it lost are added, and a gallery that had closed meanwhile is open again. Null on a plan that never closes.
+   * When the gallery closes: end of the last local day of the window (open day is day 1). Later than the window says when the event was suspended and restored: the days it lost are added, and a gallery that had closed meanwhile is open again. Earlier when an organizer deactivated it: the end of the day after. Null on a plan that never closes.
    */
   galleryClosesAt: string | null;
   /**
@@ -524,7 +524,7 @@ export type EventResponseDto = {
    */
   galleryWindowOptions: Array<number>;
   /**
-   * When an organizer deactivated the event, closing its gallery early; null otherwise.
+   * When an organizer deactivated the event; null otherwise. From then on nobody can add photos or join, and galleryClosesAt says until when its photos stay.
    */
   deactivatedAt: string | null;
   limits: EventLimitsResponseDto;
@@ -723,7 +723,7 @@ export type PublicInviteResponseDto = {
    */
   hostName: string | null;
   /**
-   * CLOSED means nobody can join any more.
+   * CLOSED means nobody can join any more: its gallery closed, or an organizer ended the event.
    */
   galleryState: GalleryState;
 };
@@ -1035,7 +1035,7 @@ export type EventDetailResponseDto = {
    */
   galleryClosesAtOnceRestored: string | null;
   /**
-   * When an organizer closed the event early; null otherwise.
+   * When an organizer ended the event early; null otherwise. Its photos can stay until galleryClosesAt.
    */
   deactivatedAt: string | null;
   /**
@@ -3634,7 +3634,7 @@ export type EventsControllerDeactivateError = EventsControllerDeactivateErrors[k
 
 export type EventsControllerDeactivateResponses = {
   /**
-   * The event, now closed
+   * The event, with when its gallery closes
    */
   200: {
     data: EventResponseDto;

@@ -10,6 +10,7 @@ import type { MemberPhotos } from "../types";
 /** What happens to them, and the way back in if there is one now. */
 const bodyKeys = (joining: InviteState) => {
   if (joining === "open") return { leaves: "remove.body", reported: "remove.bodyReported" } as const;
+  if (joining === "ended") return { leaves: "remove.bodyEnded", reported: "remove.bodyReportedEnded" } as const;
   if (joining === "closed") return { leaves: "remove.bodyClosed", reported: "remove.bodyReportedClosed" } as const;
   return { leaves: "remove.bodyOnHold", reported: "remove.bodyReportedOnHold" } as const;
 };

@@ -339,6 +339,21 @@ describe("opened offline from the rolls saved on the phone", () => {
     expect(mockListPhotos).not.toHaveBeenCalled();
   });
 
+  test("puts an event with the closed ones once its closing time has passed", async () => {
+    const { client } = savedClient([
+      buildEvent({ id: "over", title: "Harbour picnic", galleryClosesAt: new Date(Date.now() - 60_000).toISOString() }),
+      buildEvent({ id: "on", title: "Sam & Jo’s wedding", galleryClosesAt: null }),
+    ]);
+    onlineManager.setOnline(false);
+
+    await renderScreen(client);
+
+    const [first, second] = await screen.findAllByTestId("event-card");
+    expect(within(first).getByText("Sam & Jo’s wedding")).toBeOnTheScreen();
+    expect(within(second).getByText("Harbour picnic")).toBeOnTheScreen();
+    expect(within(second).getByText("Closed")).toBeOnTheScreen();
+  });
+
   test("loads the rolls again once the network is back, and the marker goes", async () => {
     const { client } = savedClient([buildEvent({ title: "Sam & Jo’s wedding", galleryClosesAt: null })]);
     mockFindAll.mockResolvedValue({ data: { data: [buildEvent({ title: "Nadia turns 30", galleryClosesAt: null })] } });

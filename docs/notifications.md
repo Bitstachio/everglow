@@ -30,7 +30,7 @@ The app registers the phone it runs on, and the API keeps one `UserDevice` row p
   `locale` and `timezone`.
 - **A token moves between accounts.** If a phone signs in to another account, its row moves to that account, so
   the previous account's pushes stop reaching it. This also covers a sign-out whose `DELETE` never arrived
-  (offline): the next sign-in on that phone takes the token over.
+  (offline) on a phone that could not switch its own push off yet (§7).
 - **At most 10 phones per account.** Registering an eleventh drops the one seen least recently. One account's
   registrations take a transaction-scoped advisory lock on the account first, so concurrent registrations trim one
   after the other and the cap is exact.
@@ -67,7 +67,9 @@ this.notifications.kick();
   minute's run does. Outside a transaction, `notifyNow` does both.
 - **Once per occasion.** Each row has a unique `dedupeKey` built by the type
   (`gallery_closing:1d:<eventId>:<userId>`). Notifying again with the same key is a no-op, so a job that runs twice,
-  or a retried request, does not notify twice.
+  or a retried request, does not notify twice. With `againIfNeverSent`, a row that never reached anyone goes back in
+  the outbox instead: it `FAILED`, or was `SKIPPED` for `no_devices` or `expired`. It keeps its id, so if Expo did send
+  one it never answered for, the phone still shows it once. Only the closing reminder asks for this.
 - **Preferences.** `notify` asks `NotificationPreferencesService` which recipients want the type, except for types
   marked `required` (safety and account notices). It lets everyone through until
   [EV-142](https://linear.app/mehrshadfb/issue/EV-142) builds the settings.
@@ -80,8 +82,8 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
 
 1. Add the value to the `NotificationType` enum in `schema.prisma`, with a migration.
 2. Add its data to `NotificationDataByType` and its entry to `NOTIFICATION_CATALOGUE`, with `needsLiveEvent` saying
-   whether it is still worth sending once its event is suspended or closed (§4). The compiler refuses a type
-   missing from either.
+   whether it is still worth sending once its event is suspended or closed (§4), and `daytimeOnly` whether it waits for
+   the recipient's morning ([below](#pushes-at-night)). The compiler refuses a type missing from either.
 3. Write `isData` for its data. Rows outlive the code that wrote them: a row whose data no longer passes is
    `FAILED` with `invalid_data` and logged as `notification.render_failed`, never sent with broken copy.
 4. Pick its channel (below). A new kind of notification gets a new channel id.
@@ -101,9 +103,9 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
 | `TEST`            | `pnpm run notifications:send-test` (§6). Never sent by the app.                                    | `/`                    | no       | `account`      | none   |
 | `REPORT_TO_CHECK` | A new report in the organizers' queue, grouped per organizer and event ([below](#report-pushes-are-grouped)). Says how many wait and how many photos they hide. EV-33 | `/events/<id>/reports` | no       | `reports`      | 7 days |
 | `PHOTO_HIDDEN`    | No longer queued: `REPORT_TO_CHECK` says it. Rows from before that share its rounds. | `/events/<id>/reports` | no       | `reports`      | 7 days |
-| `PHOTO_REMOVED`   | `REMOVE_PHOTO` (or member removal that deletes the photo). EV-33                                   | `/events/<id>`, or `/` when they are no longer in it | yes      | `account`      | none   |
+| `PHOTO_REMOVED`   | `REMOVE_PHOTO`. Not to someone removed with the photo: they get only `MEMBER_REMOVED`. EV-33                                   | `/events/<id>`, or `/` when they are no longer in it | yes      | `account`      | none   |
 | `MEMBER_REMOVED`  | `REMOVE_MEMBER` on a report. EV-33                                                                 | `/events/<id>`, or `/` when they are no longer in it | yes      | `account`      | none   |
-| `GALLERY_OPENED`  | Once the gallery has opened, at 09:00 where the member is ([below](#when-the-gallery-pushes-go-out)); members who joined at or before `galleryOpensAt`. EV-141. | `/events/<id>`         | no       | `event_opens`  | 1 day, or until the gallery closes |
+| `GALLERY_OPENED`  | Once the gallery has opened, at 09:00 where the member is ([below](#when-the-gallery-pushes-go-out)); members who joined at or before `galleryOpensAt`. EV-141. | `/events/<id>`         | no       | `event_opens`  | 36 hours, or until the gallery closes |
 | `GALLERY_CLOSING` | Gallery with confirmed photos, at 09:00 where the member is the day before its last day, and 7 days before it when `galleryWindowDays` ≥ 14 ([below](#when-the-gallery-pushes-go-out)). EV-72. | `/events/<id>`         | no       | `event_closing` | until the day ends |
 
 ### Report pushes are grouped
@@ -123,6 +125,10 @@ One member can report many photos, so report pushes are grouped, per organizer a
 - **Counted when it is sent,** from what that organizer would find waiting: OPEN, in the organizers' queue,
   theirs to read, and not filed by them ([moderation.md §3](./moderation.md#3-who-handles-a-report)). A photo the reports hide is said in
   the same push, not in one of its own. A report that goes to the platform sends the organizers nothing.
+- **At night only when severe.** Between 21:00 and 09:00 where the organizer is, a push waits for their morning and then
+  counts everything that came in overnight. One that has a severe report (`SEVERE_REPORT_REASONS`) among the new ones
+  goes out at any hour, after the usual waits. Of those, organizers get nudity and violence; child safety and intimate
+  images go to the platform only.
 - **No table.** The outbox rows are the state: when the first report a push is for was filed (`since`), how many
   pushes came before it in the round (`step`), and the lease it is being sent under (`sendingUntil`). A report that
   finds an unsent push joins it. Filing a report and preparing a push take turns on an advisory lock per event, so two
@@ -133,6 +139,19 @@ The waits are `NOTIFICATION_REPORT_FIRST_WAIT_MINUTES` (5) and `NOTIFICATION_REP
 that is not a whole number of at least 1 falls back to the default; a first wait above the maximum stops the API from
 booting. They are read for every push, so a changed setting also applies to rounds in progress. A push already queued
 moves to an earlier time only when another report joins it.
+
+### Pushes at night
+
+Types marked `daytimeOnly` in the catalogue go out from 09:00 until 21:00 where the recipient is: the gallery pushes and
+the report pushes. The sender checks it for every push it is about to send, whatever held it up: an outage, a retry, or
+a sender that was off. At night it puts the push back until the recipient's 09:00, with all its attempts. Where they are
+is found as for the [gallery pushes](#when-the-gallery-pushes-go-out). Two things differ by type:
+
+- **A gallery push** that says something untrue by the morning ("closes tomorrow") is `SKIPPED` as `expired`, and the
+  closing job sends "closes today" then. One that has no morning left before the gallery closes goes out in the evening.
+- **A report push** goes out at any hour for a [severe report](#report-pushes-are-grouped).
+
+The removal notices and `TEST` go out at once. A removal can be undone overnight, and the notice would then be wrong.
 
 ### Languages
 
@@ -169,12 +188,20 @@ the clock of the place they went to, and the dedupe key keeps it to one. Clock c
 
 - **An event moved to today.** Its gallery opens at once, and the push goes out with it
   (`GalleryOpenNotifyService.kick`). For people who are past 21:00 it waits for their next morning.
+- **An event an organizer ends early.** Its photos stay until the end of the next day, so everyone else in it hears
+  "closes tomorrow" at once (`GalleryClosingReminderService.kick`), or after 21:00 "closes today" the next morning. The
+  organizer who ended it gets no closing reminder. When it was about to close anyway and they have had the reminder,
+  they get no second one.
 - **No next morning.** A push that would wait until after the gallery closes goes out in the evening instead, but
   never between midnight and 09:00: at 23:00 on a Vancouver event's last day, a guest in Halifax is left to sleep.
 - **People who join an open event** get no `GALLERY_OPENED`, also when they join before 09:00: they have seen it open.
+  Nor does the organizer who moves an event to today: their row is written as `SKIPPED` (`own_change`).
 - **Late joiners and late photos.** Closing reminders run all day, so someone who joins after 09:00 the day before, or
   a gallery that gets its first photo then, is still reminded that day. After 21:00 that becomes "closes today" the
   next morning. The two share a dedupe key (`gallery_closing:1d:…`), so nobody gets both.
+- **Late phones and outages.** A closing reminder is only queued for someone with a phone registered, so whoever allows
+  notifications after 09:00 gets it at the next pass. One that was given up, refused by every phone, or came up too late
+  is queued again while there is still something to say, so an outage the day before ends in "closes today".
 - **A later closing date.** Restoring a suspended event gives its gallery back the days it lost, and the reminders go
   out again for the new date: the keys of the ones already sent get the old date added, which frees them.
 - **Missed passes.** The opening push is sent up to 48 hours after the gallery opens, so a first day without jobs
@@ -223,14 +250,16 @@ falls back to Expo's default channel.
   channel push (`REPORT_TO_CHECK`, `PHOTO_HIDDEN`) goes only to someone who is an `ORGANIZER` of the event at that
   moment (`not_an_organizer` otherwise), so one queued before a demotion is not sent. Account notices
   (`account` channel) still reach a suspended account and someone who left the event. Otherwise one message per
-  phone, up to 100 per Expo request. At least one phone accepted: `SENT`. Every phone refused: `FAILED`, with Expo's code.
+  phone, up to 100 per Expo request. A `reports` push has high priority on Android, so a sleeping phone gets it at
+  once. At least one phone accepted: `SENT`. Every phone refused: `FAILED`, with Expo's code.
   Each phone's answer is a `NotificationDelivery` row with its ticket.
 - **Events that ended.** A type marked `needsLiveEvent` in the catalogue is `SKIPPED` when, at the moment it would be
   sent, its event is suspended (`event_suspended`) or its gallery has closed, by the close job or because the
   closing time has passed (`gallery_closed`). These are the two gallery types, and the report pushes: organizers can
   decide nothing in a suspended event, and once a gallery closes its reports belong to the platform. A skipped push
   is not sent later if the event is restored. The removal notices and `TEST` still go out. A deleted event has no
-  members left, so its pushes are `not_a_member`.
+  members left, so its pushes are `not_a_member`. In an event an organizer ended early, whose photos stay one more
+  day, a waiting `GALLERY_OPENED` is skipped too (`event_ended`): it asks for photos the event no longer takes.
 - **One bad message.** Expo answers a request with a 400 when one message in it is invalid, failing all of them.
   The sender then splits that request in halves until the bad message is alone: it is `FAILED` with Expo's code,
   and the rest go out. A 429, a 5xx or no answer is not split: the whole request is retried.
@@ -308,6 +337,24 @@ while the gallery is still in the job's window.
 
   It sends a `TEST` notification to every phone the account has registered and prints what Expo answered.
 
+- **Signing out on a real phone.** Do this on an iPhone and on an Android phone before push is switched on. Tests
+  cannot show what Apple and Google do.
+  1. Use a build with an Expo project id: without one the app never registers for push. Sign in, allow
+     notifications, and check that a test push arrives.
+  2. Turn on flight mode and sign out. Wait for the welcome screen, which can take about 3 seconds: closed before
+     that, the app is still signed in. Then close the app completely and turn flight mode off.
+  3. On the iPhone, send a test push to that account before opening the app again: nothing arrives. Android may
+     still show one here, because it needs a network to switch push off.
+  4. Open the app with a network, then send another: nothing arrives on either phone. Close and open the app, and
+     send one more: still nothing.
+  5. Sign in again, to the same account and then to another. A test push arrives each time, without touching any
+     setting.
+  6. Do the same with a session that ended by itself. Use an account with an email and password: Google and Apple
+     sign-ins have no Change Password. Change the password in the app on this phone, so that the app signs you out.
+     Changing it on another phone does not work for this test: the sign-in here can keep working for up to 24 hours
+     ([Credential changes](./credential-changes.md), section 2.1). Send a test push: nothing arrives. Then repeat
+     step 5.
+
 - **Against a real Postgres.** The unit and integration suites mock Prisma, so the claim, `SKIP LOCKED`, the lease
   match on `timestamp(3)`, the single-replica locks and the device cap under concurrency are tested by an opt-in
   suite, `api/test/db/notifications.db.spec.ts`: two senders on separate pools never claim the same row, a pass
@@ -326,11 +373,12 @@ while the gallery is still in the job's window.
 
 The mobile side lives in `mobile/features/notifications/`.
 
-- **Asking.** When someone joins a roll ("Want a reminder before photos are removed?"), and only while the system has not
-  asked yet. Never at launch. The slip carries the arrival note ("You’re in the event") on its edge, and the
-  roll hides its own strip meanwhile. Once the system has asked, the slip never shows again: the person decides in
+- **Asking.** When someone joins an event ("Want a reminder before photos are removed?"), or has just created one, over
+  its invite ("Want to know when your event needs you?"), and only while the system has not asked yet. Never at
+  launch. After a join the slip carries the arrival note ("You’re in the event") on its edge, and the
+  event hides its own strip meanwhile. Once the system has asked, the slip never shows again: the person decides in
   the system settings. Android 13+ reads the same before the prompt and after one refusal, so the app keeps its own
-  note that it has asked. "Not now" holds for 30 days, then a later join offers it again, because iOS shows no
+  note that it has asked. "Not now" holds for 30 days, then the next event they join or create offers it again, because iOS shows no
   Notifications row in Settings until the app has asked. The "Not now" time is kept in the app's documents, not
   the Keychain, so a reinstall (which resets the permission) resets it too. The copy drops the drawing's "when
   people add a batch": no such notification is planned yet.
@@ -346,9 +394,14 @@ The mobile side lives in `mobile/features/notifications/`.
 - **Signing out.** The app unregisters the phone before it clears the session (`lib/before-sign-out.ts`), giving
   up after 3 seconds. It first waits for a registration in flight, so a quick sign-out still removes it, and a
   registration that lands after the account left keeps no id. After deleting the account it skips this: the API
-  removed the phones with the account. If the request never arrives, the phone keeps that account's pushes until
-  someone signs in on it, which moves the token, or until Expo reports it gone. A failing handler never stops the
-  Auth0 sign-out.
+  removed the phones with the account. When the API does not confirm in time, the phone switches its own push
+  off. An iPhone should need no network for that. Android does, so what is left is noted on the phone and tried again when
+  the network is back, when the app comes to the front and at launch. The note goes once push is off or the next
+  account has registered, so it never switches off that account's push. A session that ended by itself does the
+  same; one that only could not be checked (`sessionLeft`) does not. Signing in turns push on again by registering
+  the phone. A failing handler never stops the
+  Auth0 sign-out. After a sign-out or a deleted account, its messages leave the phone's list too. After an expired
+  session they stay for the same person to come back to, and go when someone else signs in.
 - **Tapping.** Opens the notification's `url` once an account is signed in and onboarded and the app is past the
   launch redirect, sign-in and onboarding, so the screen opens on top of Home. Only `/events/<id>`,
   `/events/<id>/invite` and `/events/<id>/uploads` open, without any query string or hash. A notification opens

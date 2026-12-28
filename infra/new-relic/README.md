@@ -53,6 +53,23 @@ plan with `-out`: that file contains the key.
 email, and nothing arrives there until it is confirmed. Afterwards open
 Alerts → Destinations → Everglow alerts and use "Send test notification".
 
+## Add a job or a rule
+
+Name the job in `optional_jobs` in [`main.tf`](main.tf), or add the rule in
+`states.tf` or `events.tf`. Then **apply twice**: first the dashboards, then
+everything.
+
+```sh
+terraform apply -target='module.alerts["staging"].newrelic_one_dashboard.lines'
+terraform apply
+```
+
+For production, write `production` in the first command. In one step the plan
+stops with **"The expression result is null"**: the alert's text links to a new
+dashboard page, and the provider plans no id for a page that doesn't exist yet.
+Terraform warns that `-target` is not for routine use; here it is right. The
+second plan also changes the links of alerts whose page moved.
+
 ## Test each rule once
 
 An alert nobody has seen arrive doesn't count. On staging, and tell the team first:

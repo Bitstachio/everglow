@@ -9,6 +9,7 @@
  */
 import { DateTime } from "luxon";
 import { AccessLevel, DevicePlatform, NotificationType } from "generated/prisma/client";
+import { backgroundWorkDone } from "src/common/shutdown/background-work";
 import { GalleryOpenNotifyService } from "src/events/gallery-open-notify.service";
 import { NotificationPreferencesService } from "src/notifications/notification-preferences.service";
 import { NotificationsService } from "src/notifications/notifications.service";
@@ -42,6 +43,8 @@ describeDb("gallery notices against Postgres", () => {
   const join = async (eventId: string, createdAt: Date): Promise<string> => {
     const userId = await createUser(client, SUB_PREFIX);
     await client.eventAccess.create({ data: { eventId, userId, accessLevel: AccessLevel.PARTICIPANT, createdAt } });
+    // A phone that doesn't say where it is: they are taken to be where the event is.
+    await phoneIn(userId, null, "2025-12-01T12:00:00.000Z");
     return userId;
   };
 
@@ -152,6 +155,38 @@ describeDb("gallery notices against Postgres", () => {
 
     expect(await sentTo(memberId)).toContain(expected);
     expect((await sentTo(memberId)).filter((line) => line.endsWith("opened"))).toHaveLength(1);
+  });
+
+  it("tells the others about an event moved to today, and never the organizer who moved it", async () => {
+    // Noon at the event, so nobody waits for their morning.
+    const offset = new Date().getUTCHours() - 12;
+    const timezone = `Etc/GMT${offset < 0 ? "" : "+"}${offset}`;
+    const today = DateTime.now().setZone(timezone);
+    const { eventId, memberId } = await schedule({ date: today.plus({ days: 2 }).toISODate()!, days: 3, timezone });
+    const hostId = await join(eventId, new Date("2025-12-01T12:00:00.000Z"));
+    await client.eventAccess.updateMany({
+      where: { eventId, userId: hostId },
+      data: { accessLevel: AccessLevel.ORGANIZER },
+    });
+
+    // As EventsService.update does it.
+    await client.$transaction(async (tx) => {
+      await tx.event.update({ where: { id: eventId }, data: gallerySchedule(today.toISODate()!, timezone, 3) });
+      await openings.leaveOut(tx, eventId, hostId);
+    });
+    openings.kick(eventId);
+    await backgroundWorkDone();
+    // A later pass doesn't make up for it either.
+    await openings.notifyOpenedGalleries();
+
+    const rows = await client.notification.findMany({
+      where: { userId: { in: [memberId, hostId] } },
+      select: { userId: true, type: true, status: true, lastError: true },
+    });
+    const type = NotificationType.GALLERY_OPENED;
+    expect(rows).toHaveLength(2);
+    expect(rows).toContainEqual({ userId: memberId, type, status: "PENDING", lastError: null });
+    expect(rows).toContainEqual({ userId: hostId, type, status: "SKIPPED", lastError: "own_change" });
   });
 
   it("follows an upcoming event that is moved to a later day", async () => {

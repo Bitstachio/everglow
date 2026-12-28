@@ -146,6 +146,12 @@ export const createUser = async (client: PrismaClient, subPrefix: string): Promi
   return id;
 };
 
+/** A time zone where it is around noon now, for a test about something else than the hours pushes go out. */
+export const noonZone = (): string => {
+  const west = new Date().getUTCHours() - 12;
+  return `Etc/GMT${west < 0 ? west : `+${west}`}`;
+};
+
 /** An event on the latest FREE plan, open since now unless the overrides say otherwise. */
 export const createEvent = async (
   client: PrismaClient,

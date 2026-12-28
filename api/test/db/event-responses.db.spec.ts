@@ -68,6 +68,7 @@ describeDb("event responses against Postgres", () => {
       plans,
       visibility,
       { kick: jest.fn() } as never,
+      { kick: jest.fn() } as never,
       quietLogger() as never,
     );
     // No event here has a cover.

@@ -49,6 +49,8 @@ jobs:
       MAESTRO_SHA256: 29b675e10cc12080e445e9bfb2e2b4e4dfb9c0f2e30d5884120d258b5e1cd991
       ANDROID_API_LEVEL: "35"
       ANDROID_AVD_PROFILE: pixel_7
+      # scripts/check-emulator-internet.sh uses them too, for a second boot.
+      EMULATOR_OPTIONS: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
       IS_FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
       # Bump to invalidate every cache this workflow keeps.
       CACHE_EPOCH: v1
@@ -204,11 +206,13 @@ jobs:
           arch: x86_64
           profile: ${{ env.ANDROID_AVD_PROFILE }}
           disable-animations: true
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: ${{ env.EMULATOR_OPTIONS }}
           working-directory: mobile
+          # Check the internet first: a run without it failed twice at sign-in and said nothing useful.
           # Skip Chrome's first-run prompt when Auth0 opens a Custom Tab, install the APK, seed the fixture photo, then run Maestro.
           # The photo file gets the photo's own date: Android ignores the date inside when the file is newer.
           script: |
+            ./scripts/check-emulator-internet.sh
             adb shell 'echo "chrome --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line && chmod 644 /data/local/tmp/chrome-command-line' || true
             adb install -r "$APK_PATH"
             TZ=UTC touch -t 200101011200 .maestro/fixtures/smoke-photo.jpg

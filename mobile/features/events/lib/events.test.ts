@@ -1,5 +1,5 @@
 import { buildEvent } from "../testing/fixtures";
-import { groupEvents, hasClosed, isLastDay, eventPhotoCount, eventTime, readsTheSame } from "./events";
+import { clockSays, groupEvents, isLastDay, eventPhotoCount, eventTime, OPEN_ANSWER_MS, readsTheSame } from "./events";
 
 const NOW = new Date("2026-10-16T12:00:00.000Z");
 
@@ -31,13 +31,13 @@ describe("groupEvents", () => {
     expect(groupEvents([second, first]).upcoming.map((event) => event.id)).toEqual(["first", "second"]);
   });
 
-  it("orders closed rolls most recently closed first, preferring the cut date", () => {
+  it("orders closed rolls most recently closed first, by when their photos went", () => {
     const old = buildEvent({ id: "old", galleryState: "CLOSED", galleryClosesAt: "2026-08-02T00:00:00.000Z" });
     const recent = buildEvent({ id: "recent", galleryState: "CLOSED", galleryClosesAt: "2026-09-21T00:00:00.000Z" });
     const cut = buildEvent({
       id: "cut",
       galleryState: "CLOSED",
-      galleryClosesAt: "2026-07-01T00:00:00.000Z",
+      galleryClosesAt: "2026-10-02T00:00:00.000Z",
       deactivatedAt: "2026-10-01T00:00:00.000Z",
     });
 
@@ -66,13 +66,13 @@ describe("eventTime", () => {
     expect(eventTime(event, NOW)).toEqual({ kind: "opensOn", day: event.date });
   });
 
-  it("uses the cut date for a closed roll when present", () => {
+  it("dates a closed roll by when its photos went, not by when an organizer ended it", () => {
     const event = buildEvent({
       galleryState: "CLOSED",
-      galleryClosesAt: "2026-11-01T00:00:00.000Z",
+      galleryClosesAt: "2026-09-22T03:59:59.999Z",
       deactivatedAt: "2026-09-21T00:00:00.000Z",
     });
-    expect(eventTime(event, NOW)).toEqual({ kind: "closedOn", iso: "2026-09-21T00:00:00.000Z" });
+    expect(eventTime(event, NOW)).toEqual({ kind: "closedOn", iso: "2026-09-22T03:59:59.999Z" });
   });
 
   it("reads as closed once the window has passed since the list loaded", () => {
@@ -82,15 +82,34 @@ describe("eventTime", () => {
   });
 });
 
-describe("hasClosed", () => {
-  it("is true only for an open roll whose window has run out", () => {
-    const passed = "2026-10-16T11:59:00.000Z";
-    expect(hasClosed(buildEvent({ galleryState: "OPEN", galleryClosesAt: passed }), NOW)).toBe(true);
-    expect(hasClosed(buildEvent({ galleryState: "OPEN", galleryClosesAt: "2026-10-16T17:00:00.000Z" }), NOW)).toBe(
-      false,
-    );
-    expect(hasClosed(buildEvent({ galleryState: "OPEN", galleryClosesAt: null }), NOW)).toBe(false);
-    expect(hasClosed(buildEvent({ galleryState: "CLOSED", galleryClosesAt: passed }), NOW)).toBe(false);
+describe("clockSays", () => {
+  const CLOSES = NOW.getTime() - 60_000;
+  const event = buildEvent({ galleryState: "OPEN", galleryClosesAt: new Date(CLOSES).toISOString() });
+  const says = (answeredAt: number, now = NOW.getTime(), overrides: Parameters<typeof buildEvent>[0] = {}) =>
+    clockSays({ ...event, ...overrides }, answeredAt, now);
+
+  it("closes an event once its closing time has passed, unless the API has called it open since", () => {
+    expect(says(CLOSES - 1, CLOSES - 1)).toBe("agrees");
+    expect(says(CLOSES - 1, CLOSES)).toBe("closed");
+    expect(says(CLOSES)).toBe("unsure");
+  });
+
+  it("counts that answer for a while only, so photos don't stay on a phone that has gone offline since", () => {
+    expect(says(CLOSES, CLOSES + OPEN_ANSWER_MS - 1)).toBe("unsure");
+    expect(says(CLOSES, CLOSES + OPEN_ANSWER_MS)).toBe("closed");
+  });
+
+  it("asks nothing more once the API has called it closed, or moved its date, or when it never closes", () => {
+    expect(says(CLOSES - 1, NOW.getTime(), { galleryState: "CLOSED" })).toBe("agrees");
+    expect(says(CLOSES - 1, NOW.getTime(), { galleryClosesAt: "2026-10-19T12:00:00.000Z" })).toBe("agrees");
+    expect(says(CLOSES - 1, NOW.getTime(), { galleryClosesAt: null })).toBe("agrees");
+  });
+
+  it("closes an event it only knew as upcoming, and one under review; one that ended early when its day is over", () => {
+    expect(says(CLOSES - 1, NOW.getTime(), { galleryState: "UPCOMING" })).toBe("closed");
+    expect(says(CLOSES - 1, NOW.getTime(), { status: "UNDER_REVIEW" })).toBe("closed");
+    const ended = { deactivatedAt: "2026-10-16T09:00:00.000Z", galleryClosesAt: "2026-10-16T23:59:59.999Z" };
+    expect(says(CLOSES - 1, NOW.getTime(), ended)).toBe("agrees");
   });
 });
 

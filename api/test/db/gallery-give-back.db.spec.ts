@@ -9,7 +9,14 @@
  * else in the database happened.
  */
 import { randomUUID } from "node:crypto";
-import { AccessLevel, Prisma, ReportQueue, ReportReason, ReportTargetType } from "generated/prisma/client";
+import {
+  AccessLevel,
+  DevicePlatform,
+  Prisma,
+  ReportQueue,
+  ReportReason,
+  ReportTargetType,
+} from "generated/prisma/client";
 import { reportingDay } from "src/common/utils/reporting-day";
 import { eventForPhotoVisibilityInclude } from "src/moderation/moderation.types";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
@@ -423,6 +430,13 @@ describeDbSuite("gallery give back")("giving a gallery its days back against Pos
     };
 
     it("goes out again for the new date, once, to people who had it for the old one", async () => {
+      await a.userDevice.createMany({
+        data: [hostId, guestId].map((userId) => ({
+          userId,
+          token: `ExponentPushToken[${userId}]`,
+          platform: DevicePlatform.IOS,
+        })),
+      });
       const galleryClosesAt = new Date(`${daysFromNow(2).toISOString().slice(0, 10)}T23:59:59.999Z`);
       const eventId = await suspendedEvent({ suspendedAt: null, galleryClosesAt, galleryWindowDays: 7 });
       await runUpTo(galleryClosesAt);

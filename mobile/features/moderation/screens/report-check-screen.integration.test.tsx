@@ -1,11 +1,12 @@
 // Integration tests compose the real screens with their data hooks.
 // eslint-disable-next-line no-restricted-imports
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
 import { act, fireEvent, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { readRemembering } from "@/features/events/api/refusals";
 import { buildEvent, buildParticipant, buildPhoto } from "@/features/events/testing/fixtures";
 import type { ReportResponseDto } from "../types";
 import ReportCheckScreen from "./report-check-screen";
@@ -83,10 +84,12 @@ const report = (overrides: Partial<ReportResponseDto> = {}): ReportResponseDto =
 const listed = (items: ReportResponseDto[]) =>
   Promise.resolve({ data: { data: { items, nextCursor: null }, meta: {} } });
 
-const renderWithClient = (ui: React.ReactElement) => {
-  const client = new QueryClient({
+const newClient = () =>
+  new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false, gcTime: 0 } },
   });
+
+const renderWithClient = (ui: React.ReactElement, client = newClient()) => {
   return renderWithI18n(
     <SafeAreaProvider initialMetrics={initialMetrics}>
       <QueryClientProvider client={client}>{ui}</QueryClientProvider>
@@ -358,6 +361,18 @@ test("a decision someone else already made just goes back", async () => {
   await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
 });
 
+test("shows a photo again once the API answers with the event's photos after refusing them", async () => {
+  const client = newClient();
+  const refused = Promise.reject(createApiError("Forbidden", { status: 403, code: "FORBIDDEN" }));
+  await readRemembering(client, "photos", "event-1", new AbortController().signal, refused).catch(() => {});
+  mockListReports.mockImplementation(() => listed([report({ reason: "SPAM" })]));
+
+  await renderWithClient(<ReportCheckScreen />, client);
+
+  expect(await screen.findByRole("button", { name: "Remove the photo" })).toBeOnTheScreen();
+  expect(screen.queryByText("This photo can’t be shown.")).not.toBeOnTheScreen();
+});
+
 describe("a photo without copies (HEIC)", () => {
   const heic = buildPhoto({ id: "photo-144", addedById: "u-marcus", contentType: "image/heic", displayUrl: null });
   const original = [{ uri: heic.url, cacheKey: "photo:photo-144:original" }];
@@ -384,6 +399,31 @@ describe("a photo without copies (HEIC)", () => {
     expect(photo.props.source).toEqual(original);
     expect(photo.props.blurRadius).toBe(40);
   });
+});
+
+test("a reported photo goes with the event's closing time when there is no network, on the ticket and in the list", async () => {
+  jest.useFakeTimers({ advanceTimers: true });
+  const closesAt = mockEvent.galleryClosesAt;
+  mockEvent.galleryClosesAt = new Date(Date.now() + 30_000).toISOString();
+  mockListReports.mockImplementation(() => listed([report()]));
+  try {
+    await renderWithClient(
+      <>
+        <ReportCheckScreen />
+        <ReportsScreen />
+      </>,
+    );
+    const pictures = () => screen.queryAllByTestId(/^report-(check|row)-photo$/, { includeHiddenElements: true });
+    await waitFor(() => expect(pictures()).toHaveLength(2));
+
+    await act(async () => onlineManager.setOnline(false));
+    await act(async () => void (await jest.advanceTimersByTimeAsync(60_000)));
+    expect(pictures()).toHaveLength(0);
+  } finally {
+    mockEvent.galleryClosesAt = closesAt;
+    await act(async () => onlineManager.setOnline(true));
+    jest.useRealTimers();
+  }
 });
 
 describe("a reported photo that doesn't load", () => {

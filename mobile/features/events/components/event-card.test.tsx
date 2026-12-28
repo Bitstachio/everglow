@@ -282,6 +282,19 @@ describe("photos picked for the event that aren't in it", () => {
   });
 });
 
+test("an event an organizer ended doesn't say Open, and still counts down to when its photos go", async () => {
+  const event = buildEvent({
+    title: "Weekend",
+    deactivatedAt: new Date(NOW.getTime() - 60_000).toISOString(),
+    galleryClosesAt: new Date(NOW.getTime() + 5.5 * 60 * 60 * 1000).toISOString(),
+  });
+  await renderWithI18n(<EventCard event={event} now={NOW} />);
+
+  expect(screen.getByText("Ended")).toBeOnTheScreen();
+  expect(screen.queryByText("Open")).toBeNull();
+  expect(screen.getByRole("button", { name: "Weekend, Ended, 5h 30m left" })).toBeOnTheScreen();
+});
+
 test("the name and the status share a line, so both stop growing with the phone's text size", async () => {
   await renderWithI18n(<EventCard event={buildEvent({ title: "Weekend" })} now={NOW} />);
 

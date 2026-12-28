@@ -1797,7 +1797,7 @@
         ]
       },
       "delete": {
-        "description": "Organizers only, and only once the event is closed: deactivate it first, or wait for its gallery to close. Otherwise 403 EVENT_STILL_ACTIVE. Moderation has to finish first: 403 EVENT_UNDER_REVIEW while the event is under review, and 403 EVENT_HAS_OPEN_REPORTS while any report about it, its photos or its members is open. A suspended event, closed or not, is the platform's: 403 EVENT_SUSPENDED.",
+        "description": "Organizers only, and only once the event's gallery has closed, or once it was deactivated and no photo is left in it, uploads in progress included. Otherwise 403 EVENT_STILL_ACTIVE. Moderation has to finish first: 403 EVENT_UNDER_REVIEW while the event is under review, and 403 EVENT_HAS_OPEN_REPORTS while any report about it, its photos or its members is open. A suspended event, closed or not, is the platform's: 403 EVENT_SUSPENDED.",
         "operationId": "EventsController_remove",
         "parameters": [
           {
@@ -1833,7 +1833,7 @@
     },
     "/api/v2/events/{eventId}/deactivate": {
       "post": {
-        "description": "Organizers only. Closes the gallery now: uploads, joins and invite links stop, the photos are hidden at once and removed within the hour, and the event stops counting toward the caller's active events. It can't be undone. An event that has already closed is returned unchanged.",
+        "description": "Organizers only. Uploads, joins and invite links stop now, and the event stops counting toward its creator's active events. The photos can be seen and saved until the end of the next day in the event's timezone, or until the gallery's own close time if that is sooner. The other members get the notification that the gallery closes, unless they had it already or the event is under review. With a photoCount of 0, while upcoming or while suspended, the gallery closes at once. It can't be undone. An event that was deactivated before or has closed is returned unchanged.",
         "operationId": "EventsController_deactivate",
         "parameters": [
           {
@@ -1847,7 +1847,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The event, now closed",
+            "description": "The event, with when its gallery closes",
             "content": {
               "application/json": {
                 "schema": {
@@ -5676,7 +5676,7 @@
           "OPEN",
           "CLOSED"
         ],
-        "description": "UPCOMING until galleryOpensAt: people can join, nobody can add photos, and the date and gallery length can still change. OPEN while photos can be added and downloaded. CLOSED once galleryClosesAt has passed: the photos are removed and the event itself stays. Separate from status, which is the moderation state."
+        "description": "UPCOMING until galleryOpensAt: people can join, nobody can add photos, and the date and gallery length can still change. OPEN while photos can be added and downloaded; only downloaded once deactivatedAt is set. CLOSED once galleryClosesAt has passed: the photos are removed and the event itself stays. Separate from status, which is the moderation state."
       },
       "EventLimitsResponseDto": {
         "type": "object",
@@ -5792,7 +5792,7 @@
             ]
           },
           "galleryState": {
-            "description": "UPCOMING until galleryOpensAt: people can join, nobody can add photos, and the date and gallery length can still change. OPEN while photos can be added and downloaded. CLOSED once galleryClosesAt has passed: the photos are removed and the event itself stays. Separate from status, which is the moderation state.",
+            "description": "UPCOMING until galleryOpensAt: people can join, nobody can add photos, and the date and gallery length can still change. OPEN while photos can be added and downloaded; only downloaded once deactivatedAt is set. CLOSED once galleryClosesAt has passed: the photos are removed and the event itself stays. Separate from status, which is the moderation state.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/GalleryState"
@@ -5808,7 +5808,7 @@
             "format": "date-time",
             "type": "string",
             "nullable": true,
-            "description": "When the gallery closes: end of the last local day of the window (open day is day 1). Later than the window says when the event was suspended and restored: the days it lost are added, and a gallery that had closed meanwhile is open again. Null on a plan that never closes."
+            "description": "When the gallery closes: end of the last local day of the window (open day is day 1). Later than the window says when the event was suspended and restored: the days it lost are added, and a gallery that had closed meanwhile is open again. Earlier when an organizer deactivated it: the end of the day after. Null on a plan that never closes."
           },
           "galleryWindowDays": {
             "type": "number",
@@ -5826,7 +5826,7 @@
             "format": "date-time",
             "type": "string",
             "nullable": true,
-            "description": "When an organizer deactivated the event, closing its gallery early; null otherwise."
+            "description": "When an organizer deactivated the event; null otherwise. From then on nobody can add photos or join, and galleryClosesAt says until when its photos stay."
           },
           "limits": {
             "$ref": "#/components/schemas/EventLimitsResponseDto"
@@ -6230,7 +6230,7 @@
             "description": "The host's display name; null when no organizer is left or their profile is gone."
           },
           "galleryState": {
-            "description": "CLOSED means nobody can join any more.",
+            "description": "CLOSED means nobody can join any more: its gallery closed, or an organizer ended the event.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/GalleryState"
@@ -6942,7 +6942,7 @@
             "format": "date-time",
             "type": "string",
             "nullable": true,
-            "description": "When an organizer closed the event early; null otherwise."
+            "description": "When an organizer ended the event early; null otherwise. Its photos can stay until galleryClosesAt."
           },
           "coverVersion": {
             "type": "string",

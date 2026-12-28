@@ -2064,7 +2064,7 @@ describe("ReportsService", () => {
         expect(notifications.notify).not.toHaveBeenCalled();
       });
 
-      it("sends MEMBER_REMOVED with the report id to the removed member, and PHOTO_REMOVED too on a photo report", async () => {
+      it("sends MEMBER_REMOVED with the report id to the removed member, and nothing else on a report about their photo", async () => {
         setup(reportFor(AccessLevel.ORGANIZER, { targetType: ReportTargetType.MEMBER, photoId: null }));
 
         await service.resolveReport(reportId, callerId, "REMOVE_MEMBER");
@@ -2077,10 +2077,7 @@ describe("ReportsService", () => {
 
         await service.resolveReport(reportId, callerId, "REMOVE_MEMBER");
 
-        expect(pushes()).toEqual([
-          [NotificationType.PHOTO_REMOVED, [uploaderId], { eventId, photoId }],
-          [NotificationType.MEMBER_REMOVED, [uploaderId], { eventId, reportId }],
-        ]);
+        expect(pushes()).toEqual([[NotificationType.MEMBER_REMOVED, [uploaderId], { eventId, reportId }]]);
       });
 
       it("sends no push on a dismissal, severe or not", async () => {

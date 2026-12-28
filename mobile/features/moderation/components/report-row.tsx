@@ -2,7 +2,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { Monochrome } from "@/components/ui/monochrome";
 import { RetryingPhoto } from "@/components/ui/retrying-photo";
-import { photoPreview } from "@/features/events/lib/photo-preview";
+import { photoPreview, REPORT_BLUR } from "@/features/events/lib/photo-preview";
 import type { PhotoResponseDto } from "@/features/events/types";
 import { Pressable, Text, View } from "react-native";
 import type { EventParticipantResponseDto } from "../types";
@@ -36,7 +36,7 @@ export const ReportRow = ({ title, edge, photo, person, blurred, onPress }: Repo
           testID="report-row-photo"
           className="h-full w-full"
           contentFit="cover"
-          blurRadius={blurred ? 24 : 0}
+          blurRadius={blurred ? REPORT_BLUR.row : 0}
         />
       ) : person ? (
         <Monochrome className="h-full w-full">

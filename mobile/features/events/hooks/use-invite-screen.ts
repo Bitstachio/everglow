@@ -7,7 +7,8 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Share } from "react-native";
 import { useRegenerateInviteMutation } from "../api/mutations";
-import { useEventQuery } from "../api/queries";
+import { useEventQuery, useListedEvent } from "../api/queries";
+import { useIsRefused } from "../api/refusals";
 import { formatEventDay } from "../lib/event-clock";
 import {
   isFullOfPeople,
@@ -43,13 +44,17 @@ export const useInviteScreen = () => {
   // Which invite the reset slip will reset: the one on the table unless the organizer picks the other.
   const [resetKind, setResetKind] = useState<InviteKind>("participant");
 
-  const event = eventQuery.data;
-  const isLoading = eventQuery.isLoading;
+  // The event as Home listed it has its invites too, so the code shows at once, and with no network.
+  const listedEvent = useListedEvent(eventId);
+  // Not theirs any more (403) or gone (404): no copy stands in, the one loaded before included.
+  const refused = useIsRefused("event", eventId);
+  const event = refused ? null : (eventQuery.data ?? listedEvent);
+  const isLoading = !event;
   const loadFailure = useLoadFailure(eventQuery, !!event);
 
   // Only organizers hold the invites; the API lists invites for no one else.
   const isOrganizer = event?.accessLevel === "ORGANIZER";
-  const notOrganizer = event !== undefined && !isOrganizer;
+  const notOrganizer = event !== null && !isOrganizer;
   useEffect(() => {
     if (notOrganizer && eventId) router.replace(`/events/${eventId}`);
   }, [notOrganizer, eventId, router]);
@@ -87,7 +92,7 @@ export const useInviteScreen = () => {
           stamp: t(`${state}.stamp`),
           stampLine: t(`${state}.stampLine`),
           body: neverOpened(event) ? ("closed.bodyNeverOpened" as const) : (`${state}.body` as const),
-          date: state === "closed" ? formatEventDay(event, closedOn(event)) : undefined,
+          date: state === "closed" || state === "ended" ? formatEventDay(event, closedOn(event)) : undefined,
         }
       : null;
 
@@ -120,6 +125,7 @@ export const useInviteScreen = () => {
   return {
     invite,
     invitationUrl,
+    justCreated,
     /** Said beside Share: the invite works, but lets no one in for now. */
     full: event && isFullOfPeople(event) ? t("full", { count: event.usage.members }) : null,
     state,
