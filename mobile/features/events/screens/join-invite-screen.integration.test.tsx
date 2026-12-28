@@ -194,7 +194,10 @@ describe("06.4 The envelope", () => {
     await userEvent.setup().press(join);
     expect(mockJoin).not.toHaveBeenCalled();
 
-    await waitFor(() => expect(screen.getByTestId("invite-paper")).toHaveProp("pointerEvents", "auto"));
+    // The view that fades has to stay out of it: on a phone it can keep "none" after its fade.
+    const paper = screen.getByTestId("invite-paper");
+    expect(paper).not.toHaveProp("pointerEvents");
+    await waitFor(() => expect(paper.parent).toHaveProp("pointerEvents", "auto"));
     await userEvent.setup().press(join);
     expect(mockJoin).toHaveBeenCalledTimes(1);
   });

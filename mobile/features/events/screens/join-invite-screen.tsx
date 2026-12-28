@@ -33,13 +33,10 @@ const InvitePaper = ({ afterDark, children }: { afterDark: boolean; children: Re
   const [fades] = useState(() => afterDark && !isLaunchScreenUp());
   const isThere = useAfter(FADE_MS, fades) || !fades;
   return (
-    <View className="flex-1 bg-ground">
-      <Animated.View
-        testID="invite-paper"
-        entering={fades ? FADE_IN : undefined}
-        pointerEvents={isThere ? "auto" : "none"}
-        style={{ flex: 1 }}
-      >
+    // Not on the view that fades: Reanimated draws every frame with the props that view had at the start, so its
+    // last frame can bring "none" back for good.
+    <View pointerEvents={isThere ? "auto" : "none"} className="flex-1 bg-ground">
+      <Animated.View testID="invite-paper" entering={fades ? FADE_IN : undefined} style={{ flex: 1 }}>
         <PaperScreen>{children}</PaperScreen>
       </Animated.View>
     </View>
