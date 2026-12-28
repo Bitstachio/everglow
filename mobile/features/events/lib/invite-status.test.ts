@@ -1,5 +1,13 @@
 import { buildEvent } from "../testing/fixtures";
-import { closedOn, inviteAccessLevel, inviteCount, inviteState, inviteUrl, neverOpened } from "./invite-status";
+import {
+  closedOn,
+  hasEnded,
+  inviteAccessLevel,
+  inviteCount,
+  inviteState,
+  inviteUrl,
+  neverOpened,
+} from "./invite-status";
 
 test("each envelope carries the invite for its access level", () => {
   const event = buildEvent();
@@ -21,10 +29,20 @@ test("an envelope admits people only while the roll is open and in good standing
   expect(inviteState(buildEvent({ galleryState: "CLOSED", status: "UNDER_REVIEW" }))).toBe("closed");
 });
 
-test("a closed roll closed when an organizer cut it, or when its window ran out", () => {
+test("an event an organizer ended lets no one in, while its photos stay for a last day", () => {
+  const ended = buildEvent({ deactivatedAt: "2026-09-20T10:00:00.000Z" });
+  expect(hasEnded(ended)).toBe(true);
+  expect(inviteState(ended)).toBe("ended");
+  expect(inviteState({ ...ended, status: "SUSPENDED" })).toBe("suspended");
+  expect(hasEnded({ ...ended, galleryState: "CLOSED" })).toBe(false);
+  expect(inviteState({ ...ended, galleryState: "CLOSED" })).toBe("closed");
+});
+
+test("a closed roll closed when its photos went, not when an organizer ended it the day before", () => {
   const event = buildEvent({ galleryClosesAt: "2026-09-21T10:00:00.000Z" });
   expect(closedOn(event)).toBe("2026-09-21T10:00:00.000Z");
-  expect(closedOn({ ...event, deactivatedAt: "2026-09-15T10:00:00.000Z" })).toBe("2026-09-15T10:00:00.000Z");
+  const endedBefore = { ...event, deactivatedAt: "2026-09-20T10:00:00.000Z" };
+  expect(closedOn(endedBefore)).toBe("2026-09-21T10:00:00.000Z");
   expect(closedOn({ ...event, galleryClosesAt: null })).toBe(event.updatedAt);
 });
 

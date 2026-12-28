@@ -17,6 +17,9 @@ import {
   ReportStatus,
   ReportTargetType,
 } from "generated/prisma/client";
+import { AbilityFactory } from "src/casl/ability.factory";
+import { EventsService } from "src/events/events.service";
+import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { GalleryCloseService } from "src/photos/gallery-close.service";
 import { EventPlanService } from "src/plans/event-plan.service";
 import {
@@ -58,7 +61,7 @@ describeDb("gallery close against Postgres", () => {
     return eventId;
   };
 
-  const report = (eventId: string, photoId: string, status: ReportStatus) =>
+  const report = (eventId: string, photoId: string, status: ReportStatus, reason: ReportReason = ReportReason.SPAM) =>
     a.report.create({
       data: {
         eventId,
@@ -67,7 +70,7 @@ describeDb("gallery close against Postgres", () => {
         targetType: ReportTargetType.PHOTO,
         photoId,
         reportedUserId: uploaderId,
-        reason: ReportReason.SPAM,
+        reason,
         status,
         ...(status === ReportStatus.OPEN ? {} : { resolvedAt: new Date() }),
       },
@@ -122,6 +125,80 @@ describeDb("gallery close against Postgres", () => {
       expect(purgedKeys.some((key) => key.endsWith(id))).toBe(true);
     }
     expect(purgedKeys.some((key) => key.endsWith(reported))).toBe(false);
+  });
+
+  describe("an event ended with a photoCount of 0", () => {
+    const visibility = new PhotoVisibilityService(a as never);
+    const reminders = { kick: jest.fn() };
+    const events = new EventsService(
+      a as never,
+      new AbilityFactory(a as never),
+      {} as never,
+      {} as never,
+      new EventPlanService(a as never),
+      visibility,
+      {} as never,
+      reminders as never,
+      quietLogger() as never,
+    );
+    const inTwoWeeks = () => new Date(Date.now() + 14 * 24 * HOUR_MS);
+
+    /** An event whose one finished photo waits for Everglow, and one upload that never finished. */
+    const withReportedPhoto = async (galleryClosesAt: Date) => {
+      const eventId = await closedGallery({ galleryClosesAt });
+      const reported = await createPhoto(a, eventId, uploaderId);
+      const pending = await createPhoto(a, eventId, uploaderId, { status: PhotoStatus.PENDING });
+      const { id } = await report(eventId, reported, ReportStatus.OPEN, ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE);
+      await a.report.update({ where: { id }, data: { queue: ReportQueue.PLATFORM } });
+      return { eventId, reported, pending, reportId: id };
+    };
+    /** What the close job left of it: the rows, and what it had S3 delete. */
+    const leftOf = async ({ eventId, reported, pending, reportId }: Awaited<ReturnType<typeof withReportedPhoto>>) => {
+      const purged = purge.purgeObjects.mock.calls.flatMap(([keys]: [string[]]) => keys);
+      const wentFromS3 = (id: string) => purged.some((key) => key.endsWith(id));
+      return {
+        photos: (await photosLeft(eventId)).map((id) => (id === reported ? "reported" : "pending")),
+        purged: { reported: wentFromS3(reported), pending: wentFromS3(pending) },
+        closed: (await a.event.findUniqueOrThrow({ where: { id: eventId } })).galleryClosedAt !== null,
+        report: await a.report.findUniqueOrThrow({
+          where: { id: reportId },
+          select: { status: true, queue: true, photoId: true, escalationReasons: true },
+        }),
+      };
+    };
+
+    it("closes at once, and the job keeps a reported photo as it does on schedule", async () => {
+      const ended = await withReportedPhoto(inTwoWeeks());
+      const onSchedule = await withReportedPhoto(new Date(Date.now() - HOUR_MS));
+
+      const event = await events.deactivate(ended.eventId, reporterId);
+      expect(event.galleryClosesAt).toEqual(event.deactivatedAt);
+      expect(reminders.kick).not.toHaveBeenCalled();
+      await service.closeDueGalleries(new Date());
+
+      const left = await leftOf(ended);
+      expect(left).toMatchObject({
+        photos: ["reported"],
+        purged: { reported: false, pending: true },
+        closed: true,
+        report: { status: ReportStatus.OPEN, queue: ReportQueue.PLATFORM, photoId: ended.reported },
+      });
+      const normal = await leftOf(onSchedule);
+      expect(left).toEqual({ ...normal, report: { ...normal.report, photoId: ended.reported } });
+      // Later runs leave it alone too.
+      await service.closeDueGalleries(new Date(Date.now() + 48 * HOUR_MS));
+      expect(await photosLeft(ended.eventId)).toEqual([ended.reported]);
+    });
+
+    it("keeps the photos a day when the organizer still sees one", async () => {
+      const { eventId } = await withReportedPhoto(inTwoWeeks());
+      await createPhoto(a, eventId, uploaderId);
+
+      const event = await events.deactivate(eventId, reporterId);
+
+      expect(event.galleryClosesAt!.getTime()).toBeGreaterThan(event.deactivatedAt!.getTime() + 24 * HOUR_MS - 1);
+      expect(reminders.kick).toHaveBeenCalledWith(eventId);
+    });
   });
 
   it.each<[string, { underReviewAt?: Date; suspendedAt?: Date }]>([

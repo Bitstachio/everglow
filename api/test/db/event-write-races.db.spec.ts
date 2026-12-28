@@ -65,6 +65,7 @@ const serviceOn = (client: PrismaClient, prisma: unknown = client) =>
     new EventPlanService(client as never),
     { countVisibleByUploader: jest.fn(() => Promise.resolve(new Map())) } as never,
     { kick: jest.fn() } as never,
+    { kick: jest.fn() } as never,
     quietLogger() as never,
   );
 
@@ -191,6 +192,7 @@ describeDbSuite("event write races")("event write races against Postgres", () =>
     ["suspended", { suspendedAt: new Date() }, "EVENT_SUSPENDED"],
     ["put under review", { underReviewAt: new Date() }, "EVENT_UNDER_REVIEW"],
     ["closed", { galleryClosesAt: new Date(Date.now() - 1000) }, "EVENT_GALLERY_CLOSED"],
+    ["ended, with a day left to save its photos", { deactivatedAt: new Date() }, "EVENT_GALLERY_CLOSED"],
   ])("lets nobody into an event that was %s first", async (_, data, code) => {
     const [hostId, joinerId] = [await newUser(), await newUser()];
     const eventId = await newEvent([hostId]);

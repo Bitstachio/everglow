@@ -392,6 +392,17 @@ describe("Refusals", () => {
     expect(stampText("Removed")).toBeOnTheScreen();
   });
 
+  test("an event that was ended names no day while its photos still have one to go", async () => {
+    const galleryClosesAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    mockPreview.mockImplementation(() =>
+      previewed({ state: "EVENT_GALLERY_CLOSED", galleryState: "CLOSED", galleryClosesAt }),
+    );
+    await renderScreen();
+
+    expect(await screen.findByText("This event has closed.")).toBeOnTheScreen();
+    expect(screen.queryByText(/its photos were removed/)).toBeNull();
+  });
+
   test("06.11 the roll has closed, with the day its photos went", async () => {
     mockPreview.mockImplementation(() => previewed({ state: "EVENT_GALLERY_CLOSED", galleryState: "CLOSED" }));
     await renderScreen();

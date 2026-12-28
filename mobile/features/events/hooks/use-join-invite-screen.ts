@@ -211,7 +211,11 @@ export const useJoinInviteScreen = () => {
     organizer: data?.host?.name ? firstName(data.host.name) : null,
     memberLimit: data?.memberLimit ?? null,
     neverOpened: data ? neverOpened(data) : false,
-    closedOn: data?.galleryClosesAt ? formatEventDay(data, data.galleryClosesAt) : null,
+    // One that was ended keeps its photos for a last day, so its closing can still be ahead.
+    closedOn:
+      data?.galleryClosesAt && new Date(data.galleryClosesAt) <= new Date()
+        ? formatEventDay(data, data.galleryClosesAt)
+        : null,
     loadFailure,
     retryingLoad: preview.isFetching,
     isJoining: busy,

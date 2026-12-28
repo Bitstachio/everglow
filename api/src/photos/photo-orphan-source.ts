@@ -15,6 +15,7 @@ import { isPhotoS3Key, PHOTO_S3_KEY_PREFIX } from "./photos.constants";
 @Injectable()
 export class PhotoOrphanSource implements OrphanSource, OnModuleInit {
   readonly prefix = PHOTO_S3_KEY_PREFIX;
+  readonly kind = "photos";
 
   constructor(
     private readonly prisma: PrismaService,

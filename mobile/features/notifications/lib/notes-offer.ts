@@ -13,7 +13,7 @@ const askedFile = () => new File(Paths.document, "notes-asked.json");
  */
 const notNowFile = () => new File(Paths.document, "notes-not-now.json");
 
-/** How long "Not now" holds before a later join offers notes again. */
+/** How long "Not now" holds before joining or creating an event offers notes again. */
 export const NOTES_OFFER_AGAIN_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 
 const readNotNow = (): number | null => {
@@ -35,7 +35,7 @@ const hasAsked = (): boolean => {
   }
 };
 
-/** Whether a join may offer notes: the system hasn't asked, and "Not now" was never said, or long enough ago. */
+/** Whether joining or creating an event may offer notes: the system hasn't asked, and "Not now" was never said, or long enough ago. */
 export const mayOfferNotes = (now: Date = new Date()): boolean => {
   if (hasAsked()) return false;
   const at = readNotNow();
@@ -46,7 +46,7 @@ export const rememberAsked = (): void => {
   try {
     askedFile().write(JSON.stringify({ asked: true }));
   } catch {
-    // Can't write: the next join may offer it again.
+    // Can't write: the next event may offer it again.
   }
 };
 
@@ -54,6 +54,6 @@ export const rememberNotNow = (now: Date = new Date()): void => {
   try {
     notNowFile().write(JSON.stringify({ at: now.toISOString() }));
   } catch {
-    // Can't write: the next join may offer it again.
+    // Can't write: the next event may offer it again.
   }
 };

@@ -1,11 +1,28 @@
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { NotificationType, Prisma, Report } from "generated/prisma/client";
+import {
+  NotificationDeliveryStatus,
+  NotificationStatus,
+  NotificationType,
+  Prisma,
+  Report,
+} from "generated/prisma/client";
 import { PrismaService } from "src/prisma/prisma.service";
 import { NOTIFICATION_CATALOGUE, NotificationDataByType, NotificationDefinition } from "./notification-catalogue";
 import { NotificationPreferencesService } from "./notification-preferences.service";
 import { NotificationSenderService } from "./notification-sender.service";
+import { NEVER_SENT_REASONS } from "./notifications.constants";
 import { planReportPushes, reportPushWaitsFrom } from "./report-push-rounds";
+
+export interface NotifyOptions {
+  /** Not sent before this; at once when left out. */
+  sendAt?: Date;
+  /**
+   * Queue it again for people whose earlier one for this occasion never
+   * reached them: it failed, or it was skipped with a NEVER_SENT_REASONS.
+   */
+  againIfNeverSent?: boolean;
+}
 
 /**
  * The one way a feature sends a notification (docs/notifications.md §3).
@@ -31,15 +48,15 @@ export class NotificationsService {
 
   /**
    * Queues one notification per recipient, to go out at once or not before
-   * `sendAt`. Returns how many are new: duplicates and people who opted out
-   * are not.
+   * `sendAt`. Returns how many were queued: duplicates and people who opted
+   * out are not.
    */
   async notify<T extends NotificationType>(
     tx: Prisma.TransactionClient,
     type: T,
     userIds: string[],
     data: NotificationDataByType[T],
-    { sendAt }: { sendAt?: Date } = {},
+    { sendAt, againIfNeverSent = false }: NotifyOptions = {},
   ): Promise<number> {
     const unique = [...new Set(userIds)];
     if (unique.length === 0) return 0;
@@ -48,17 +65,74 @@ export class NotificationsService {
     const recipients = definition.required ? unique : await this.preferences.filterRecipients(tx, type, unique, data);
     if (recipients.length === 0) return 0;
 
-    const { count } = await tx.notification.createMany({
-      data: recipients.map((userId) => ({
+    const rows = recipients.map((userId) => ({
+      userId,
+      type,
+      data: data as Prisma.InputJsonValue,
+      dedupeKey: definition.dedupeKey(userId, data),
+      ...(sendAt && { nextAttemptAt: sendAt }),
+    }));
+    const again = againIfNeverSent ? await this.queueAgain(tx, rows, data as Prisma.InputJsonValue, sendAt) : 0;
+    const { count } = await tx.notification.createMany({ data: rows, skipDuplicates: true });
+    return count + again;
+  }
+
+  /**
+   * Puts the rows with these keys that never reached anyone back in the
+   * outbox, as if they were queued now. One that any phone's push service
+   * took stays as it is. The row keeps its id, which is what the push is
+   * replaced by on the phone: should Expo have sent one it never answered
+   * for, the phone still shows it once.
+   */
+  private async queueAgain(
+    tx: Prisma.TransactionClient,
+    rows: { dedupeKey: string }[],
+    data: Prisma.InputJsonValue,
+    sendAt = new Date(),
+  ): Promise<number> {
+    const { count } = await tx.notification.updateMany({
+      where: {
+        dedupeKey: { in: rows.map(({ dedupeKey }) => dedupeKey) },
+        OR: [
+          { status: NotificationStatus.FAILED },
+          { status: NotificationStatus.SKIPPED, lastError: { in: [...NEVER_SENT_REASONS] } },
+        ],
+        deliveries: { none: { status: { not: NotificationDeliveryStatus.FAILED } } },
+      },
+      data: {
+        status: NotificationStatus.PENDING,
+        data,
+        attempts: 0,
+        nextAttemptAt: sendAt,
+        createdAt: new Date(),
+        lastError: null,
+      },
+    });
+    return count;
+  }
+
+  /**
+   * Leaves out the person whose own change this occasion is: it takes their
+   * place in the outbox, already skipped, so no later `notify` tells them.
+   */
+  async leaveOut<T extends NotificationType>(
+    tx: Prisma.TransactionClient,
+    type: T,
+    userId: string,
+    data: NotificationDataByType[T],
+  ): Promise<void> {
+    const definition = NOTIFICATION_CATALOGUE[type] as NotificationDefinition<NotificationDataByType[T]>;
+    await tx.notification.createMany({
+      data: {
         userId,
         type,
         data: data as Prisma.InputJsonValue,
         dedupeKey: definition.dedupeKey(userId, data),
-        ...(sendAt && { nextAttemptAt: sendAt }),
-      })),
+        status: "SKIPPED",
+        lastError: "own_change",
+      },
       skipDuplicates: true,
     });
-    return count;
   }
 
   /**
