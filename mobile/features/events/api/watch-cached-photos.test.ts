@@ -1,5 +1,5 @@
 /* eslint-disable no-restricted-syntax -- Native File/Directory APIs require constructable filesystem test doubles. */
-import { QueryClient } from "@tanstack/react-query";
+import { InfiniteQueryObserver, QueryClient } from "@tanstack/react-query";
 import type * as AccountCleared from "@/lib/account-cleared";
 import { createApiError } from "@/lib/api/errors";
 import { buildEvent, buildPhoto } from "../testing/fixtures";
@@ -233,12 +233,15 @@ test("one photo that was deleted or hidden takes only its own pictures", async (
 });
 
 test("on an iPhone the blurred pictures from the reports go too", async () => {
-  const blurred = `file://${pathOf("photo:lake-2:thumbnail-SDImageBlurTransformer(24.000000)")}`;
-  mockFiles.set(blurred, "picture");
+  // As the library names them on disk for a blur of 24 and of 40.
+  const blurred = ["thumbnail-SDImageBlurTransformer(12.000000)", "display-SDImageBlurTransformer(20.000000)"].map(
+    (name) => `file://${pathOf(`photo:lake-2:${name}`)}`,
+  );
+  blurred.forEach((path) => mockFiles.set(path, "picture"));
   await events(open("party"));
   await settle();
 
-  expect(mockFiles.has(blurred)).toBe(false);
+  expectOnlyLakeGone();
 });
 
 test("photos beyond the last page that loaded, or outside the filter, stay", async () => {
@@ -291,6 +294,127 @@ test("offline after the closing time, the phone's clock is enough, at the start 
   mockAppStateChanged("active");
   await settle();
   expect(picturesOf("party")).toEqual([]);
+});
+
+test("coming back to the app after the closing time, an answer that it is still open wins", async () => {
+  jest.setSystemTime(Date.parse("2026-10-21T12:00:00.000Z"));
+  mockAppStateChanged("active");
+  await jest.advanceTimersByTimeAsync(300);
+  const later = { galleryClosesAt: "2026-11-20T15:30:00.000Z" };
+  await events(open("lake", later), open("party", later));
+  await settle();
+  expect(pictures()).toHaveLength(20);
+
+  // Coming back once more, the new closing time counts.
+  mockAppStateChanged("active");
+  await settle();
+  expect(pictures()).toHaveLength(20);
+});
+
+test("the same when the app starts, with an answer that takes a while", async () => {
+  closeApp();
+  jest.setSystemTime(Date.parse("2026-10-21T12:00:00.000Z"));
+  openApp();
+  await jest.advanceTimersByTimeAsync(4000);
+  await events(open("lake", { galleryClosesAt: "2026-11-20T15:30:00.000Z" }));
+  await settle();
+
+  expect(picturesOf("lake")).toHaveLength(9);
+  expect(picturesOf("party")).toEqual([]);
+});
+
+test("a suspended event that is restored in time keeps its pictures", async () => {
+  await events(open("lake", { status: "SUSPENDED" }), open("party"));
+  await jest.advanceTimersByTimeAsync(1000);
+  await answer(eventsKeys.detail("lake"), open("lake"));
+  await settle();
+
+  expect(pictures()).toHaveLength(20);
+});
+
+test("a deleted photo goes, however often the event answers that it is open", async () => {
+  await answer(eventsKeys.photos("lake"), photosOf("lake").slice(1));
+  await answer(eventsKeys.detail("lake"), open("lake"));
+  await events(open("lake"), open("party"));
+  await settle();
+
+  expect(picturesOf("lake")).toHaveLength(6);
+});
+
+test("an answer from before the event closed doesn't bring its pictures back", async () => {
+  let answerLate: (event: EventResponseDto) => void = () => {};
+  const late = client.fetchQuery({
+    queryKey: eventsKeys.detail("lake"),
+    queryFn: () => new Promise<EventResponseDto>((resolve) => (answerLate = resolve)),
+  });
+  await events(open("lake", { galleryState: "CLOSED" }), open("party"));
+  answerLate(open("lake"));
+  await late;
+  await settle();
+
+  expectOnlyLakeGone();
+});
+
+test("only the API's answers count, not an older one the app changes itself", async () => {
+  await answer(eventsKeys.detail("lake"), open("lake", { status: "SUSPENDED" }));
+  await events(open("lake"), open("party"));
+  client.setQueryData<EventResponseDto>(eventsKeys.detail("lake"), (event) => event && { ...event, photoCount: 2 });
+  await settle();
+
+  expect(pictures()).toHaveLength(20);
+});
+
+/** The gallery with its first photo loaded and more to come, as the page shows it. */
+const openGallery = async (eventId: string, pages: PhotoResponseDto[][]) => {
+  const observer = new InfiniteQueryObserver(client, {
+    queryKey: eventsKeys.gallery(eventId),
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => ({
+      items: pages[pageParam]!,
+      nextCursor: pageParam + 1 < pages.length ? `${pageParam + 1}` : null,
+      signedAt: 0,
+    }),
+    getNextPageParam: ({ nextCursor }) => (nextCursor ? Number(nextCursor) : undefined),
+  });
+  const close = observer.subscribe(() => {});
+  await jest.advanceTimersByTimeAsync(1);
+  return { observer, close };
+};
+
+test("the next page of an older gallery says nothing about a photo first seen in another list", async () => {
+  const added = buildPhoto({ id: "lake-new", eventId: "lake", createdAt: "2026-09-30T12:00:00.000Z" });
+  const [newest, middle, oldest] = photosOf("lake");
+  const pages = [[newest!], [middle!], [oldest!]];
+  const { observer, close } = await openGallery("lake", pages);
+  await answer(eventsKeys.gallery("lake", { addedByIds: ["user-2"] }), page([added]));
+  putPictures(added.id);
+
+  await observer.fetchNextPage();
+  await settle();
+  expect(picturesOf("lake")).toHaveLength(12);
+
+  // Read whole again, it would have the photo if it were still there.
+  await observer.refetch();
+  await settle();
+  expect(picturesOf("lake")).toHaveLength(9);
+  expect(picturesOf("lake").some((path) => path.includes(added.id))).toBe(false);
+  close();
+});
+
+test("a photo that came while a list was being read isn't missing from it", async () => {
+  const added = buildPhoto({ id: "lake-new", eventId: "lake", createdAt: "2026-09-30T12:00:00.000Z" });
+  let answerLate: (photos: PhotoResponseDto[]) => void = () => {};
+  const late = client.fetchQuery({
+    queryKey: eventsKeys.photos("lake"),
+    queryFn: () => new Promise<PhotoResponseDto[]>((resolve) => (answerLate = resolve)),
+  });
+  await answer(eventsKeys.gallery("lake"), page([added, ...photosOf("lake")]));
+  putPictures(added.id);
+  answerLate(photosOf("lake"));
+  await late;
+  await settle();
+
+  expect(picturesOf("lake")).toHaveLength(12);
 });
 
 test("a photo that is back before its pictures are deleted keeps them", async () => {

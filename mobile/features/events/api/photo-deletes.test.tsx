@@ -11,6 +11,8 @@ import { useDeletePhotosMutation, useDeletingPhotos } from "./photo-deletes";
 
 const mockRemove = jest.fn();
 
+const mockPhotosGone = jest.fn();
+jest.mock("../lib/cached-photos", () => ({ photosGone: (ids: string[]) => mockPhotosGone(ids) }));
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
 jest.mock("@/lib/api/generated", () => ({
   photosControllerRemove: ({ path }: { path: { photoId: string } }) => mockRemove(path.photoId),
@@ -94,6 +96,8 @@ test("takes the photos that went out of the lists and counts, and answers with t
     await told();
   });
   expect(refused).toEqual([photos[0]]);
+  // Their pictures leave the phone.
+  expect(mockPhotosGone).toHaveBeenLastCalledWith(["photo-1", "photo-2"]);
   expect(listed()).toEqual(["photo-0", ...photos.slice(3).map((photo) => photo.id)]);
   expect(client.getQueryData<EventResponseDto>(eventsKeys.detail("event-1"))?.photoCount).toBe(28);
   expect(client.getQueryData<EventParticipantResponseDto[]>(eventsKeys.participants("event-1"))?.[0]?.photoCount).toBe(

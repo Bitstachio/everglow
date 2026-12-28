@@ -1,17 +1,18 @@
-import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import type { Query, QueryClient, QueryKey } from "@tanstack/react-query";
 import { AppState } from "react-native";
 import { onAccountCleared } from "@/lib/account-cleared";
 import { getErrorCode } from "@/lib/api/errors";
 import {
   CLEAN_UP_DELAY_MS,
   closedEventsGone,
-  eventPhotosGone,
-  eventsWithCachedPhotos,
+  eventGone,
+  eventOpen,
+  eventsMissingFrom,
   forgetCachedPhotos,
+  nextStep,
   photosGone,
+  photosListed,
   photosMissingFrom,
-  rememberClosing,
-  rememberPhotos,
 } from "../lib/cached-photos";
 import type { EventResponseDto, PhotoResponseDto } from "../types";
 import type { Gallery } from "./gallery";
@@ -28,65 +29,69 @@ const PHOTOS_ID = idOf(eventsKeys.photos(""));
 /** An event ended early keeps its photos until it closes, and one under review keeps them too. */
 const keepsPhotos = (event: EventResponseDto) => event.galleryState === "OPEN" && event.status !== "SUSPENDED";
 
-const eventAnswered = (event: EventResponseDto) => {
-  if (keepsPhotos(event)) rememberClosing(event.id, event.galleryClosesAt);
-  else eventPhotosGone(event.id);
+const eventAnswered = (event: EventResponseDto, readFrom: number) => {
+  if (keepsPhotos(event)) eventOpen(event.id, event.galleryClosesAt, readFrom);
+  else eventGone(event.id);
 };
 
-const photosAnswered = (
-  queryClient: QueryClient,
-  eventId: string,
-  key: QueryKey,
-  list: Gallery | PhotoResponseDto[],
-) => {
-  const photos = Array.isArray(list) ? list : list.pages.flatMap((page) => page.items);
-  const event =
+const closesAtOf = (queryClient: QueryClient, eventId: string) =>
+  (
     queryClient.getQueryData<EventResponseDto>(eventsKeys.detail(eventId)) ??
     queryClient
       .getQueriesData<EventResponseDto[]>({ queryKey: eventsKeys.all })
       .flatMap(([, events]) => events ?? [])
-      .find(({ id }) => id === eventId);
-  rememberPhotos(eventId, event?.galleryClosesAt ?? null, photos);
+      .find(({ id }) => id === eventId)
+  )?.galleryClosesAt ?? null;
+
+const photosAnswered = (queryClient: QueryClient, eventId: string, query: Query, readFrom: number) => {
+  const list = query.state.data as Gallery | PhotoResponseDto[];
+  const closesAt = closesAtOf(queryClient, eventId);
+  // The next page: the ones before it were read earlier, and say nothing new.
+  if (!Array.isArray(list) && query.state.fetchMeta?.fetchMore) {
+    photosListed(eventId, closesAt, list.pages.at(-1)?.items ?? [], readFrom);
+    return;
+  }
+  const photos = Array.isArray(list) ? list : list.pages.flatMap((page) => page.items);
+  photosListed(eventId, closesAt, photos, readFrom);
 
   // A filtered list leaves out photos that are still there.
-  const filters = key[2] as Record<string, unknown> | undefined;
+  const filters = query.queryKey[2] as Record<string, unknown> | undefined;
   if (filters && Object.values(filters).some((value) => value !== null)) return;
   const complete = Array.isArray(list) || !list.pages.at(-1)?.nextCursor;
   const loadedBackTo = complete ? null : photos.at(-1)?.createdAt;
   if (loadedBackTo === undefined) return;
-  photosGone(photosMissingFrom(eventId, new Set(photos.map(({ id }) => id)), loadedBackTo));
+  photosGone(photosMissingFrom(eventId, new Set(photos.map(({ id }) => id)), loadedBackTo, readFrom));
 };
 
-/** Learns from the answers the app gets anyway. It never asks for anything itself. */
-const watchAnswers = (queryClient: QueryClient) =>
-  queryClient.getQueryCache().subscribe((change) => {
+/**
+ * Learns from the answers the app gets anyway, and only from those: what the
+ * app itself puts in a list (`manual`) may be older. It never asks for anything.
+ */
+const watchAnswers = (queryClient: QueryClient) => {
+  const readsFrom = new WeakMap<Query, number>();
+  return queryClient.getQueryCache().subscribe((change) => {
     if (change.type !== "updated") return;
     const { action, query } = change;
     const id = idOf(query.queryKey);
     if (id !== LIST_ID && id !== DETAIL_ID && id !== PHOTOS_ID) return;
     const eventId = (query.queryKey[0] as ApiKey)?.path?.eventId;
 
-    if (action.type === "error") {
-      if (eventId && NO_ACCESS_CODES.has(getErrorCode(action.error) ?? "")) eventPhotosGone(eventId);
-      return;
-    }
-    if (action.type !== "success" || !query.state.data) return;
+    if (action.type === "fetch") readsFrom.set(query, nextStep());
+    if (action.type === "error" && eventId && NO_ACCESS_CODES.has(getErrorCode(action.error) ?? "")) eventGone(eventId);
+    if (action.type !== "success" || action.manual || !query.state.data) return;
+    const readFrom = readsFrom.get(query) ?? 0;
 
     if (id === PHOTOS_ID) {
-      if (eventId)
-        photosAnswered(queryClient, eventId, query.queryKey, query.state.data as Gallery | PhotoResponseDto[]);
+      if (eventId) photosAnswered(queryClient, eventId, query, readFrom);
     } else if (id === DETAIL_ID) {
-      eventAnswered(query.state.data as EventResponseDto);
-    } else if (!action.manual) {
-      // Only what the API answered says an event is missing.
-      const events = new Map((query.state.data as EventResponseDto[]).map((event) => [event.id, event]));
-      for (const known of eventsWithCachedPhotos()) {
-        const event = events.get(known);
-        if (event) eventAnswered(event);
-        else eventPhotosGone(known);
-      }
+      eventAnswered(query.state.data as EventResponseDto, readFrom);
+    } else {
+      const events = query.state.data as EventResponseDto[];
+      events.forEach((event) => eventAnswered(event, readFrom));
+      eventsMissingFrom(new Set(events.map((event) => event.id)), readFrom).forEach((missing) => eventGone(missing));
     }
   });
+};
 
 /**
  * Deletes the pictures of photos that are gone from this phone

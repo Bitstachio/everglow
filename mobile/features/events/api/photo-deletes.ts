@@ -4,6 +4,7 @@ import { onAccountCleared } from "@/lib/account-cleared";
 import { isApiError } from "@/lib/api/errors";
 import { moderationKeys } from "@/features/moderation/api/keys";
 import { runPooled } from "@/lib/run-pooled";
+import { photosGone } from "../lib/cached-photos";
 import { eventWithoutPhotos, participantsWithoutPhotos, without } from "../lib/photo-deletes";
 import type { EventParticipantResponseDto, EventResponseDto, PhotoResponseDto } from "../types";
 import type { Gallery } from "./gallery";
@@ -111,6 +112,7 @@ export const useDeletePhotosMutation = (eventId: string) => {
     mutationFn: (photos) => deletePhotos(photos, countOut),
     onSuccess: (refused, asked) => {
       const gone = without(asked, refused);
+      photosGone(gone.map(({ id }) => id));
 
       notifyManager.batch(() => {
         setDeleting(({ photos, counted }) => ({ photos: without(photos, asked), counted: without(counted, asked) }));
