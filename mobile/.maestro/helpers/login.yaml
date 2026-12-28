@@ -12,7 +12,7 @@ appId: ${APP_ID}
 # opening the page again helps. So a try that gets stuck starts again from the app, up to
 # the password; the password itself is sent once.
 - retry:
-    maxRetries: 2
+    maxRetries: 3
     commands:
       # On a second try the browser page is still open over the app.
       - runFlow:
