@@ -821,7 +821,7 @@ export const eventsControllerUpdate = <ThrowOnError extends boolean = false>(
 /**
  * Deactivate an event
  *
- * Organizers only. Uploads, joins and invite links stop now, and the event stops counting toward its creator's active events. The photos can be seen and saved until the end of the next day in the event's timezone, or until the gallery's own close time if that is sooner; the other members get a notification. Without photos, while upcoming or while suspended, the gallery closes at once. It can't be undone. An event that was deactivated before or has closed is returned unchanged.
+ * Organizers only. Uploads, joins and invite links stop now, and the event stops counting toward its creator's active events. The photos can be seen and saved until the end of the next day in the event's timezone, or until the gallery's own close time if that is sooner. The other members get the notification that the gallery closes, unless they had it already or the event is under review. With a photoCount of 0, while upcoming or while suspended, the gallery closes at once. It can't be undone. An event that was deactivated before or has closed is returned unchanged.
  */
 export const eventsControllerDeactivate = <ThrowOnError extends boolean = false>(
   options: Options<EventsControllerDeactivateData, ThrowOnError>,
