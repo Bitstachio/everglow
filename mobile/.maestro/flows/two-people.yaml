@@ -43,6 +43,8 @@ onFlowComplete:
 - extendedWaitUntil:
     visible: "Copy( text)?"
     timeout: 60000
+# The window slides in, and a tap before it is still lands beside it.
+- waitForAnimationToEnd
 - tapOn: "Copy( text)?"
 - extendedWaitUntil:
     visible: "Share link"
@@ -72,9 +74,19 @@ onFlowComplete:
 - tapOn:
     text: "Join and add photos"
     retryTapIfNoChange: true
+# An iPhone can't refuse notifications beforehand, so the app offers a reminder over the event.
+- extendedWaitUntil:
+    visible: "Not now|Photo [0-9]+, by .*"
+    timeout: 60000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Not now"
+    commands:
+      - tapOn: "Not now"
 - extendedWaitUntil:
     visible: "Photo [0-9]+, by .*"
-    timeout: 60000
+    timeout: 30000
 
 # On Ada's photo he can open the report form, but has no way to delete the photo.
 - tapOn: "Photo [0-9]+, by .*"
