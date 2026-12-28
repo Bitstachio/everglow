@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
   eventsControllerFindAll,
@@ -11,9 +11,10 @@ import {
   publicInvitesControllerFindOne,
 } from "@/lib/api/generated";
 import { unwrapEnvelope } from "@/lib/api/envelope";
-import { getErrorCode, isApiError, isTimeoutError } from "@/lib/api/errors";
+import { isApiError, isTimeoutError } from "@/lib/api/errors";
 import type { GalleryPage } from "./gallery";
 import { eventsKeys } from "./keys";
+import { isRefusal, readRemembering } from "./refusals";
 import type {
   EventBanResponseDto,
   EventParticipantResponseDto,
@@ -37,22 +38,39 @@ export const useEventsQuery = (userId: string | undefined) =>
     },
   });
 
+/**
+ * Changes one event in Home's list, which stands in for the event while the
+ * API can't be reached, also after a restart. `null` takes it off the list.
+ */
+export const setListedEvent = (queryClient: QueryClient, eventId: string, event: EventResponseDto | null) => {
+  for (const [queryKey] of queryClient.getQueriesData<EventResponseDto[]>({ queryKey: eventsKeys.all }))
+    queryClient.setQueryData<EventResponseDto[]>(
+      queryKey,
+      (events) => events?.flatMap((listed) => (listed.id === eventId ? (event ?? []) : listed)),
+      // The other events are as old as they were.
+      { updatedAt: queryClient.getQueryState(queryKey)?.dataUpdatedAt },
+    );
+};
+
+const readEvent = async (eventId: string, signal: AbortSignal): Promise<EventResponseDto> => {
+  const { data } = await eventsControllerFindOne({ path: { eventId }, signal, throwOnError: true });
+  return unwrapEnvelope(data);
+};
+
 export const useEventQuery = (eventId: string | undefined, enabled = true) =>
   useQuery({
     queryKey: eventsKeys.detail(eventId ?? ""),
     enabled: Boolean(eventId) && enabled,
-    queryFn: async ({ signal }): Promise<EventResponseDto> => {
-      const { data } = await eventsControllerFindOne({
-        path: { eventId: eventId! },
-        signal,
-        throwOnError: true,
-      });
-      return unwrapEnvelope(data);
+    queryFn: async ({ signal, client }) => {
+      try {
+        return await readRemembering(client, "event", eventId!, signal, readEvent(eventId!, signal));
+      } catch (error) {
+        // Home's copy must not stand in for it, also after a restart.
+        if (isRefusal(error) && !signal.aborted) setListedEvent(client, eventId!, null);
+        throw error;
+      }
     },
   });
-
-/** The API's refusals of someone who isn't in the event any more, or once it's gone. */
-const NO_ACCESS_CODES = new Set(["FORBIDDEN", "NOT_FOUND"]);
 
 /**
  * Asked when a request about an event failed after its page was left: whether
@@ -63,7 +81,7 @@ const NO_ACCESS_CODES = new Set(["FORBIDDEN", "NOT_FOUND"]);
 export const useCantOpenEvent = () => {
   const queryClient = useQueryClient();
   return (eventId: string, error: unknown) => {
-    if (NO_ACCESS_CODES.has(getErrorCode(error) ?? "")) return true;
+    if (isRefusal(error)) return true;
     const answeredAt = queryClient.getQueryState(eventsKeys.detail(eventId))?.dataUpdatedAt ?? 0;
     const lists = queryClient
       .getQueryCache()

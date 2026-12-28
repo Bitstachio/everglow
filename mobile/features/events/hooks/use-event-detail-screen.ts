@@ -4,7 +4,7 @@ import { useGalleryQuery, type GalleryPage, type SignedPhoto } from "../api/gall
 import { useDeletingPhotos } from "../api/photo-deletes";
 import { uploadingPhotos, summarizeQueue } from "../lib/upload-queue-view";
 import { useAuth } from "@/context/auth-context";
-import { getErrorMessage, isApiError } from "@/lib/api/errors";
+import { getErrorMessage } from "@/lib/api/errors";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { NOTICE_MS, useNotice } from "@/hooks/use-notice";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import { useLeaveEventMutation } from "../api/mutations";
 import { useDeleteEvent } from "./use-delete-event";
 import { useEventParticipantsQuery, useEventQuery, useListedEvent } from "../api/queries";
+import { isRefusal, useIsRefused } from "../api/refusals";
 import { deleteWaitsFor, isDeletable } from "../lib/delete-event";
 import { closedOn, hasEnded, inviteState } from "../lib/invite-status";
 import { asksAboutPhotos, leaveMenuState } from "../lib/leave-event";
@@ -96,8 +97,9 @@ export const useEventDetailScreen = () => {
   const eventQuery = useEventQuery(eventId, !leavingEventPreview);
   const listedEvent = useListedEvent(eventId);
   // Home's copy stands in until the event answers, and while it can't be reached. Once the
-  // server says it's gone (404) or not yours (403), nothing does, the copy loaded before included.
-  const eventRevoked = isApiError(eventQuery.error) && [403, 404].includes(eventQuery.error.status ?? 0);
+  // server says it's gone (404) or not yours (403), nothing does, the copy loaded before included,
+  // until it answers with the event again.
+  const eventRevoked = useIsRefused("event", eventId);
   const loadedEvent = eventQuery.data ?? listedEvent;
   // One sheet over the roll whose content changes, so one modal never opens
   // from another: iOS drops a modal presented while another is closing.
@@ -158,8 +160,8 @@ export const useEventDetailScreen = () => {
   const blockMutation = useBlockMutation();
   const block = useOneAtATime();
 
-  // Access taken away (403) or the roll gone (404): its frames go too.
-  const photosRevoked = isApiError(photosQuery.error) && [403, 404].includes(photosQuery.error.status ?? 0);
+  // Access taken away (403) or the roll gone (404): its frames go too, until the server answers with them again.
+  const photosRevoked = useIsRefused("photos", eventId);
   // Offline, another filter's photos can't come: say so instead of showing the last filter's as if they matched.
   const filterOffline = photosQuery.isPlaceholderData && photosQuery.fetchStatus === "paused";
   const pages = (hasPhotos && !photosRevoked && !filterOffline && photosQuery.data?.pages) || NO_PAGES;
@@ -257,7 +259,7 @@ export const useEventDetailScreen = () => {
       error: photosQuery.error,
       fetchStatus: photosQuery.fetchStatus,
     },
-    !hasPhotos || photosRevoked || leavingEventPreview || pages.length > 0,
+    !hasPhotos || isRefusal(photosQuery.error) || leavingEventPreview || pages.length > 0,
   );
 
   const { refreshing, onRefresh } = usePullRefresh(async () => {
@@ -385,9 +387,9 @@ export const useEventDetailScreen = () => {
     eventId: eventId ?? "",
     userId: user?.id,
     // Leaving keeps the frames on screen until Home replaces the roll, but nothing can act on them.
-    // Nor on the last filter's photos while the next one's load.
-    enabled:
-      hasPhotos && !leavingEventPreview && !eventQuery.isError && !photosRevoked && !photosQuery.isPlaceholderData,
+    // Nor on the last filter's photos while the next one's load. A refresh that fails behind them takes
+    // nothing away: only an event or photos the server refuses do.
+    enabled: hasPhotos && !leavingEventPreview && !eventRevoked && !photosRevoked && !photosQuery.isPlaceholderData,
     canDeleteOthers: role === "organizer",
     canDelete: stage !== "underReview",
     frames,

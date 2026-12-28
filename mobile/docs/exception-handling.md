@@ -46,7 +46,8 @@ On every failed response:
    answers 401 at once, and that must not replace the Deleted screen.
 2. If the code is **`ACCOUNT_SUSPENDED`**, call the handler registered via
    `setSuspendedHandler` (auth context reloads the account and opens the
-   suspended screen, once).
+   suspended screen, once). That screen asks for the account again when the app
+   comes to the front or reconnects, and opens Home once it is restored.
    A login that can't be renewed never gets this far unless Auth0 refused it: the
    request interceptor fails the request first, with `createConnectionError`
    offline or `createSignInCheckError` online. Both are `isConnectionError`

@@ -22,6 +22,13 @@ Home's copy also stays when the event can't be reached, with the reason where
 the photos would be; a 403 or 404 replaces it with "You can't open this event". Only an
 event Home doesn't list waits behind a spinner, which has a Back button.
 
+A reload that fails behind photos already on screen takes nothing away: the
+open photo, a selection and a save or share under way go on. Only a 403 or 404,
+for the event or for its photos, ends them. That refusal is remembered
+(`api/refusals.ts`) until the API answers with the event or the photos again,
+since React Query keeps only the last error and the data from before it. A
+refused event also leaves Home's list, so Home's copy can't stand in for it.
+
 Applying a filter keeps the last photos on screen, with a spinner in place of
 the count, until the new ones arrive. Nothing can be opened or selected until
 then, since a photo may be about to go. Offline it says there is no connection
@@ -291,6 +298,11 @@ loading its photo has no deadline until it becomes current, and a
 neighbour whose photo fails waits, then renews once it is current, since
 renewal always targets the open frame. Each visit to a frame gets its own
 automatic renewal. Cache keys stay stable across renewal.
+
+A failed photo keeps its thumbnail in view, with one line along its top: what
+went wrong, or No connection, and Try again. Each time the phone's network
+comes back it also tries once by itself; if that fails too, it waits for the
+next time or for Try again. A photo that isn't open then waits until it is.
 
 On iOS, ordinary viewer dismissal keeps the selected photo, attribution and
 filmstrip intact until the native fade finishes. Revoked access still clears
