@@ -28,6 +28,8 @@ Prefer wrapping generated helpers in feature `api/` hooks rather than calling th
 - `onlineManager` follows NetInfo. Offline, queries pause instead of failing, so a screen that must say it is offline reads `useIsOnline()` (`hooks/use-is-online.ts`) as well as connection errors
 - Whether this phone may still show an event's photos and invites is one rule, worked out from the last answers and never kept anywhere else. **Refused:** a 403 or 404 about the event or its photos counts until the API answers with them again, whatever fails in between (`api/refusals.ts` in `features/events`). **Closed:** once its closing time has passed, `useEventQuery`, `useListedEvent` and Home give the event as closed until the API answers (`clockSays` in `features/events/lib/events.ts`), and ask again every minute while the page is open. An answer from after the closing time that it is still open counts for five minutes, since the phone's clock may be ahead. A page that shows an event's photos asks `useMayShowPhotos`. A change the app makes to an event itself keeps `updatedAt`, because only the API's answers count
 - Offline, mutations fail at once with a connection error (`networkMode: "always"`), so the screen can say so. They are not sent later
+- A change that fails with a connection error may still have been made. Load again what it changes, say "We couldn’t confirm …" instead of "Couldn’t …", and don't show what may no longer be true, such as the code of an invite that was being reset
+- Once the API has said yes, don't wait for Home's list: refresh it in the background, so the sheet closes at once on a slow network
 
 ### Saved for the next launch
 
