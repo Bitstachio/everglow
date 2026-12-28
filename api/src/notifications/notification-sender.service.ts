@@ -429,6 +429,8 @@ export class NotificationSenderService {
         body: rendered.body,
         sound: "default" as const,
         channelId: channel,
+        // A report waits for someone to act; the others can wait until the phone wakes.
+        ...(channel === "reports" && { priority: "high" as const }),
         ...(ttlSeconds === undefined ? {} : { ttl: ttlSeconds }),
         // Replaces the copy sent before. Not collapseId on Android: FCM keeps only 4 for a phone that is off.
         ...(platform === DevicePlatform.IOS ? { collapseId: replaceKey } : { tag: replaceKey }),
