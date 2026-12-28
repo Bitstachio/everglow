@@ -68,6 +68,17 @@ const ACCOUNT_DELETED_ROUTE = "/account-deleted" as const;
  */
 export const IDENTITY_WAIT_MS = 1000;
 
+/**
+ * Whether a saved session opens although Everglow didn't confirm it. When nothing
+ * answered it does, as offline. When Everglow answered with an error (a 500, a
+ * 429), only the session of the person Auth0 names opens.
+ */
+const opensUnconfirmed = (
+  error: unknown,
+  { identity }: SessionSnapshot,
+  signedIn: SignedInIdentity | null | undefined,
+) => isConnectionError(error) || (!!signedIn && identity?.sub === signedIn.sub);
+
 /** How often a profile opened from the phone is asked for again while the app stays open. */
 export const PROFILE_RELOAD_INTERVAL_MS = 30_000;
 
@@ -317,9 +328,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       return profile;
     } catch (err) {
       // Offline, Auth0 may not say who is signed in; the session on this phone
-      // is still theirs, and so is what it saved. The same goes when Everglow fails.
+      // is still theirs, and so is what it saved.
       const saved = isApiError(err) ? readSessionSnapshot({ sub: signedIn?.sub }) : null;
-      const profile = saved && openSavedSession(saved, signedIn ?? null);
+      const opens = saved && opensUnconfirmed(err, saved, signedIn);
+      const profile = opens ? openSavedSession(saved, signedIn ?? null) : null;
       if (!profile) throw err;
       return profile;
     }
@@ -455,7 +467,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     });
   }, [pendingStep, retryConnection]);
 
-  // The way out when the login can't be checked again and again. Ends like a 401,
+  // The way out when the login can't be checked, or Everglow fails, again and again. Ends like a 401,
   // so unfinished uploads wait for the same person, unlike after signing out.
   const signInAgain = useCallback(() => {
     setPendingStep(null);

@@ -625,14 +625,17 @@ describe("a login that can't be checked at launch", () => {
     expect(mockClearLocalCredentials).not.toHaveBeenCalled();
   });
 
-  test("never leaves the person stuck: they can sign in again, and unfinished uploads stay", async () => {
+  test.each([
+    ["a login that can't be checked", unchecked, "Sign in again"],
+    ["a problem at Everglow", broken, "Use another account"],
+  ])("%s never leaves the person stuck: they can sign in, and unfinished uploads stay", async (_what, failure, way) => {
     const reasons: string[] = [];
     const stop = onAccountCleared((reason) => reasons.push(reason));
     try {
-      mockGetUserProfile.mockRejectedValue(unchecked());
+      mockGetUserProfile.mockRejectedValue(failure());
       await renderProvider();
 
-      fireEvent.press(await screen.findByRole("button", { name: "Sign in again" }));
+      fireEvent.press(await screen.findByRole("button", { name: way }));
 
       await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: "/login", params: { signedOut: "1" } }));
       expect(mockClearLocalCredentials).toHaveBeenCalledTimes(1);
@@ -691,6 +694,26 @@ describe("a launch that Everglow answers with a 500", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
     expect(mockClearLocalCredentials).not.toHaveBeenCalled();
     expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["a 429, with a login Auth0 refused", 429, null, ada],
+    ["a 500, with a login Auth0 refused", 500, null, ada],
+    ["a 408, with a login Auth0 refused", 408, null, ada],
+    ["a 500, with a login Auth0 couldn't name", 500, undefined, null],
+    ["a 500, with a saved session that names nobody", 500, ada, null],
+  ])("%s, shows the page and not what is saved", async (_what, status, signedIn, savedFor) => {
+    mockStoredIdentity.mockResolvedValue(signedIn);
+    mockGetUserProfile.mockRejectedValue(toApiError({ response: { status } }));
+    // On hold, so it never opens before Everglow was asked.
+    const onHold = { ...profile, suspendedAt: "2026-10-01" };
+    mockReadSnapshot.mockReturnValue({ ...savedSession(), identity: savedFor, profile: onHold });
+
+    const { result } = await renderAuth();
+
+    expect(await screen.findByRole("header", { name: "Everglow has\na problem." })).toBeOnTheScreen();
+    expect(result.current.user).toBeNull();
+    expect(queryClient.getQueryData(["events"])).toBeUndefined();
   });
 
   test("opens the account saved on the phone, also one that is on hold", async () => {
