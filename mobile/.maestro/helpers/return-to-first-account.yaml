@@ -16,23 +16,31 @@ appId: ${APP_ID}
     file: sign-up.yaml
     env:
       NAME: "Ben Smoke"
-- runFlow:
-    when:
-      visible:
-        id: "events-profile-button"
+# Signing in can bring the second account back: when a step failed halfway its sign-in, the browser
+# still knows it and doesn't ask. Signing out ends that too. So look who came in, until the
+# profile stays open: that is the first account's.
+- repeat:
+    times: 3
+    while:
+      notVisible:
+        id: "account-settings"
     commands:
+      - runFlow:
+          when:
+            visible:
+              id: "login-submit"
+          file: login.yaml
+          env:
+            NAME: "Ben Smoke"
       - tapOn:
           id: "events-profile-button"
       - extendedWaitUntil:
           visible:
-            id: "account-settings-back"
+            id: "account-settings"
           timeout: 30000
       - runFlow:
           when:
             visible: "Ben Smoke"
           file: sign-out.yaml
-- runFlow:
-    when:
-      visible:
-        id: "login-submit"
-    file: login.yaml
+- assertVisible:
+    id: "account-settings"

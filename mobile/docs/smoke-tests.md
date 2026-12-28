@@ -50,7 +50,7 @@ pnpm preview smoke               # builds the app for Chrome and runs the flows,
 pnpm preview smoke event-upload  # one flow
 ```
 
-It needs Google Chrome and [Maestro](./e2e.md), but no simulator, account or staging. The flows are the same files, without `join-paste-invalid`, which opens a link that only a phone can. The login page, the photo picker and the API are made up ([`smoke.ts`](../scripts/preview/smoke.ts)). The login runs twice: with the email and the password on two pages, as on staging, and with both on one. When a flow fails, its pictures are in `.preview/out/smoke/`. A line such as `no answer: POST /events` means that the made-up API needs that request too. `not deleted: Smoke-…` means that the flow left its event behind, which also fails the run.
+It needs Google Chrome and [Maestro](./e2e.md), but no simulator, account or staging. The flows are the same files, without `join-paste-invalid`, which opens a link that only a phone can. The login page, the photo picker and the API are made up ([`smoke.ts`](../scripts/preview/smoke.ts)). The login runs twice: with the email and the password on two pages, as on staging, and with both on one. One more run, `clean-up`, checks that `helpers/return-to-first-account.yaml` ends on the first account when the browser still knows the second. When a flow fails, its pictures are in `.preview/out/smoke/`. A line such as `no answer: POST /events` means that the made-up API needs that request too. `not deleted: Smoke-…` means that the flow left its event behind, which also fails the run.
 
 It finds a wrong name, a missing step or a wrong order. It can't check the real Auth0 page, the phone's own popups, keyboard and photo picker, or staging, so a change to the flows still needs one run on GitHub.
 
