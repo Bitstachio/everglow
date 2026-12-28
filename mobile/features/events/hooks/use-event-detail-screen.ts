@@ -17,8 +17,8 @@ import { useTranslation } from "react-i18next";
 import { useLeaveEventMutation } from "../api/mutations";
 import { useDeleteEvent } from "./use-delete-event";
 import { useEventParticipantsQuery, useEventQuery, useListedEvent } from "../api/queries";
-import { deleteWaitsFor } from "../lib/delete-event";
-import { closedOn, inviteState } from "../lib/invite-status";
+import { deleteWaitsFor, isDeletable } from "../lib/delete-event";
+import { closedOn, hasEnded, inviteState } from "../lib/invite-status";
 import { asksAboutPhotos, leaveMenuState } from "../lib/leave-event";
 import { handOverLeftEvent } from "../lib/left-event";
 import {
@@ -220,9 +220,10 @@ export const useEventDetailScreen = () => {
   const stage = event ? eventStage(event, stageFrameCount) : "open";
   const leftBytes = event ? eventStorageLeftBytes(event) : null;
   // After joining, or opening an invite you're already on (06.6, 06.7).
-  const takesPhotos = stage === "empty" || stage === "open" || stage === "upcoming";
+  const ended = event !== null && hasEnded(event);
+  const takesPhotos = (stage === "empty" || stage === "open" || stage === "upcoming") && !ended;
   const arrivalNote = useArrivalNote(role === "viewer" && takesPhotos);
-  const isFull = leftBytes !== null && leftBytes <= 0 && (stage === "open" || stage === "empty");
+  const isFull = leftBytes !== null && leftBytes <= 0 && takesPhotos && stage !== "upcoming";
 
   useEffect(() => {
     if (eventId && user?.id) writeLastVisit(user.id, eventId);
@@ -316,7 +317,7 @@ export const useEventDetailScreen = () => {
   // Frames you added, as the people list counts them.
   const leaveFrameCount = participants.find((participant) => participant.userId === user?.id)?.photoCount ?? 0;
   const leaveInvite = event ? inviteState(event) : "open";
-  const leaveCountsAsYours = event !== null && event.creatorId === user?.id && leaveInvite !== "closed";
+  const leaveCountsAsYours = event !== null && event.creatorId === user?.id && leaveInvite !== "closed" && !ended;
 
   const onConfirmLeave = () => {
     if (!eventId || !event || !leave.start()) return;
@@ -561,7 +562,11 @@ export const useEventDetailScreen = () => {
     closedJustNow,
     sheet: shownSheet,
     arrivalNote: notesAskOpen ? null : arrivalNote,
-    notesAsk: { justJoined: arrival === "joined", edge: arrivalNote, onVisibleChange: setNotesAskOpen },
+    notesAsk: {
+      after: arrival === "joined" ? ("joined" as const) : null,
+      edge: arrivalNote,
+      onVisibleChange: setNotesAskOpen,
+    },
     isLeaving: leaveEventMutation.isPending,
     leavePhotos,
     leaveFrameCount,
@@ -643,8 +648,8 @@ export const useEventDetailScreen = () => {
     onChooseLeavePhotos: setLeavePhotos,
     onConfirmLeave,
     onCut,
-    // Only an organizer's closed roll can be deleted; Leave is separate (see leaveMenuState).
-    canDeleteEvent: role === "organizer" && event?.galleryState === "CLOSED" && event.status !== "SUSPENDED",
+    // Leave is separate (see leaveMenuState).
+    canDeleteEvent: role === "organizer" && event !== null && isDeletable(event) && event.status !== "SUSPENDED",
     canLeave: leaveState !== "hidden",
     deleteWaits: event ? deleteWaitsFor(event, reports.groups) : null,
     onDeleteEvent: () => {

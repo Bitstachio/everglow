@@ -68,7 +68,7 @@ const send = async (from: string, href: Href, button: string, request: jest.Mock
   return answer;
 };
 const sendJoin = () => send("/events", "/join/k8Qm2", "Join and add photos", mockJoin);
-const sendEnd = () => send("/events/event-1", "/events/event-1/end-early", "End and remove 148 photos", mockDeactivate);
+const sendEnd = () => send("/events/event-1", "/events/event-1/end-early", "End now", mockDeactivate);
 
 const joined = { data: { data: mockEvent } };
 const ended = { data: { data: buildEvent({ id: "event-1", galleryState: "CLOSED" }) } };

@@ -8,13 +8,15 @@ type EventUploadStatusProps = {
   queue: UploadSummary;
   /** No network: what waits, or didn't take, says so. */
   offline: boolean;
+  /** An organizer ended the event, and its photos are still there. */
+  ended: boolean;
   /** How far above the foot of the page it sits. */
   bottom: number;
   onOpen: () => void;
 };
 
 /** One line over the shutter while the event's upload queue has something to say. */
-export const EventUploadStatus = ({ queue, offline, bottom, onOpen }: EventUploadStatusProps) => {
+export const EventUploadStatus = ({ queue, offline, ended, bottom, onOpen }: EventUploadStatusProps) => {
   const { t } = useTranslation("event");
   const needsAttention = uploadsNeedAttention(queue);
 
@@ -46,7 +48,9 @@ export const EventUploadStatus = ({ queue, offline, bottom, onOpen }: EventUploa
       };
     }
     if (queue.noRoom > 0) return { text: t("queue.line.noRoom", { count: queue.noRoom }), action: open };
-    if (queue.closed > 0) return { text: t("queue.line.closed", { count: queue.closed }), action: open };
+    if (queue.closed > 0) {
+      return { text: t(ended ? "queue.line.ended" : "queue.line.closed", { count: queue.closed }), action: open };
+    }
     if (queue.rejected > 0) return { text: t("queue.line.cantAdd", { count: queue.rejected }), action: open };
     return null;
   })();

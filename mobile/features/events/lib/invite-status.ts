@@ -10,15 +10,26 @@ const ACCESS_LEVELS: Record<InviteKind, InviteAccessLevel> = { participant: "PAR
 export const inviteAccessLevel = (kind: InviteKind): InviteAccessLevel => ACCESS_LEVELS[kind];
 
 /**
- * Whether the invite still admits anyone. A closed roll can't be joined
- * (05.6); one under review is on hold until Everglow decides (05.7); a
- * suspended one stays shut. The API refuses joins in all three.
+ * An organizer ended it early, and its photos are still here for a last day.
+ * Nobody can add photos or join any more; everyone can look and save.
  */
-export type InviteState = "open" | "closed" | "onHold" | "suspended";
+export const hasEnded = (event: Pick<EventResponseDto, "deactivatedAt" | "galleryState">): boolean =>
+  event.deactivatedAt !== null && event.galleryState === "OPEN";
 
-export const inviteState = (event: Pick<EventResponseDto, "galleryState" | "status">): InviteState => {
+/**
+ * Whether the invite still admits anyone. A closed roll can't be joined
+ * (05.6), nor one an organizer ended whose photos are still there; one under
+ * review is on hold until Everglow decides (05.7); a suspended one stays shut.
+ * The API refuses joins in all four.
+ */
+export type InviteState = "open" | "ended" | "closed" | "onHold" | "suspended";
+
+export const inviteState = (
+  event: Pick<EventResponseDto, "deactivatedAt" | "galleryState" | "status">,
+): InviteState => {
   if (event.galleryState === "CLOSED") return "closed";
   if (event.status === "SUSPENDED") return "suspended";
+  if (hasEnded(event)) return "ended";
   if (event.status === "UNDER_REVIEW") return "onHold";
   return "open";
 };
@@ -30,9 +41,9 @@ export const inviteState = (event: Pick<EventResponseDto, "galleryState" | "stat
 export const isFullOfPeople = (event: Pick<EventResponseDto, "limits" | "usage">): boolean =>
   event.limits.members !== null && event.usage.members >= event.limits.members;
 
-/** When a closed roll's photos went: cut short by an organizer, or at the end of its window. */
-export const closedOn = (event: Pick<EventResponseDto, "deactivatedAt" | "galleryClosesAt" | "updatedAt">): string =>
-  event.deactivatedAt ?? event.galleryClosesAt ?? event.updatedAt;
+/** When a closed roll's photos went. One an organizer ended can keep them for a last day, so not when it was ended. */
+export const closedOn = (event: Pick<EventResponseDto, "galleryClosesAt" | "updatedAt">): string =>
+  event.galleryClosesAt ?? event.updatedAt;
 
 /**
  * An organizer ended it before it opened: it closed ahead of the day it was set

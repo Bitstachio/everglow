@@ -54,7 +54,9 @@ test that counts the tiles drawn or built:
 - A tile is memoized on what it draws, and the handlers it gets never change.
 
 Nine screens of photos stay mounted. Pictures come from the memory cache when
-a tile is built again, and fade in only the first time they are shown.
+a tile is built again, and fade in only the first time they are shown. On an
+iPhone that cache has a limit (`limitImageMemory` in `lib/image-cache.ts`); what
+goes is read from the disk cache, never downloaded again.
 
 Opening a photo requests its screen-sized copy (below). Swiping, the thumbnail strip, and the header’s screen-reader adjustment
 actions move the same viewer. The strip and grid use stable thumbnail cache

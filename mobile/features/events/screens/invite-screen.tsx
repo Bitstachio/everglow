@@ -12,6 +12,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import QRCode from "react-native-qrcode-svg";
 import { EventInvite } from "../components/event-invite";
+import { NotesAsk } from "@/features/notifications/components/notes-ask";
 import { eventLoadFailed } from "../lib/event-load-failed";
 import { useInviteScreen } from "../hooks/use-invite-screen";
 
@@ -21,6 +22,7 @@ const InviteScreen = () => {
   const {
     invite,
     invitationUrl,
+    justCreated,
     shut,
     full,
     isLoading,
@@ -147,6 +149,7 @@ const InviteScreen = () => {
           </View>
         </DialogCard>
       </BottomSheet>
+      <NotesAsk after={justCreated ? "created" : null} />
     </PaperScreen>
   );
 };

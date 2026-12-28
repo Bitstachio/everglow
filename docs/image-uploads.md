@@ -158,6 +158,8 @@ What the event cover (§5) did, as the recipe for the next one:
    ```ts
    @Injectable()
    export class EventCoverOrphanSource extends ImageOrphanSource {
+     readonly kind = "covers";
+
      constructor(
        registry: OrphanSourceRegistry,
        private readonly prisma: PrismaService,

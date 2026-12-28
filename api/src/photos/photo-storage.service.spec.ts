@@ -76,6 +76,7 @@ describe("PhotoStorageService", () => {
       galleryOpensAt: new Date(Date.now() - 24 * 60 * 60 * 1000),
       galleryClosesAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       galleryClosedAt: null,
+      deactivatedAt: null,
     };
     const galleryUsageQuery = {
       where: { eventId, status: { in: [PhotoStatus.PENDING, PhotoStatus.READY] } },

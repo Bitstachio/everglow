@@ -82,6 +82,22 @@ To change a setting later, merge the change, and for production then use Manual 
 
 The switch for asking production's database every minute is in [`infra/new-relic/`](../../infra/new-relic/README.md#the-two-switches).
 
+## Before you restore a database
+
+First switch off the jobs that delete for good. They trust the database, and an older copy is wrong about everything that changed since. Set these to `false` in Render, for that environment, and wait until the API runs with them off:
+
+| Setting | What an older copy can make the job delete |
+| --- | --- |
+| `PHOTO_ORPHAN_RECONCILER_ENABLED` | Photos the copy doesn't know |
+| `PHOTO_PENDING_CLEANUP_ENABLED` (on unless set to `false`) | Photos whose upload the copy still calls unfinished |
+| `GALLERY_CLOSE_ENABLED` | Photos of a gallery that has a later closing date by now |
+| `MODERATION_EVIDENCE_JOB_ENABLED` | Evidence of a report that was put on hold since |
+| `ACCOUNT_DELETION_RECONCILER_ENABLED` | Accounts and files from an old to-do list |
+
+Don't merge a change to `render/*.yaml` meanwhile: a sync puts the old values back. Emails that a job is off or didn't run are expected.
+
+**Switch them on again** once the newest data is back, or you have checked that nothing newer is missing: photos, closing dates, holds and account deletions. Turn on `PHOTO_ORPHAN_RECONCILER_ENABLED` last, when the database names every photo that should stay. Its safety stop ([alerting.md §3](./alerting.md#3-events-to-alert-on), `storage.orphan_reconcile.stopped`) is no replacement for switching it off: it doesn't catch a recent copy. With 30,000 files and a copy a few hours old, the job would delete up to 100 good files a day without stopping.
+
 ## What happens when you merge
 
 1. A pull request lands on `main` (with API changes, or a manual workflow run).

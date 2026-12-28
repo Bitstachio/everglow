@@ -3,6 +3,8 @@ import { ImageOrphanSource } from "./image-orphan-source";
 import { buildImageS3Key, IMAGE_ORPHAN_MIN_AGE_MS, IMAGE_UPLOAD_CONFIRM_WINDOW_SECONDS } from "./images.constants";
 
 class ThingImageOrphanSource extends ImageOrphanSource {
+  readonly kind = "things";
+
   constructor(registry: OrphanSourceRegistry) {
     super("thing-images/", registry);
   }
@@ -28,6 +30,7 @@ describe("ImageOrphanSource", () => {
     source.onModuleInit();
 
     expect(registry.getAll()).toEqual([source]);
+    expect(source.policy).toBe("stops-kind");
   });
 
   // Uploads are stateless: an object waiting for its confirm has no row yet,
