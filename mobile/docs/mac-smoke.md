@@ -96,6 +96,8 @@ The repository is public, so its workflow artifacts are too. Maestro writes ever
 | ambiguous | Element not found, assertion timeout, Auth0 web view still loading, empty output, any other failure that is not clearly deterministic                                                                                                       | Retry the Maestro run once |
 | clear     | Wrong email or password, the app's "Couldn’t sign in" alert, a Keychain `OSStatus` error, required Auth0 fields, account being deleted, Auth0 not configured, onboarding failed, flow parse error, Maestro invocation error, `pnpm` missing | Fail immediately           |
 
+Each run gives Maestro's own driver five minutes to start (`MAESTRO_DRIVER_STARTUP_TIMEOUT` in `scripts/run-maestro-smoke.ts`, for both phones), because GitHub's machines are sometimes several times slower than usual.
+
 A clear pattern wins when the same log also contains a driver error, so a rejected password is not retried. A second failure fails the job even if it still looks transient. The class is printed on its own line, for example `Maestro login smoke attempt 1 failed (flake). Retrying once without rebuilding.` or `Maestro login smoke passed on attempt 2 after a flake failure.`
 
 A retry usually lands on Auth0's "Authorize App" consent page instead of the login form, because the first attempt's Auth0 web session survives `clearState`. `helpers/login.yaml` handles that page (see [Login helper](./e2e.md#login-helper)).
