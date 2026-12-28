@@ -1,5 +1,12 @@
 import { useCallback } from "react";
-import { useIsMutating, useMutation, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import {
+  onlineManager,
+  useIsMutating,
+  useMutation,
+  useQueryClient,
+  type QueryClient,
+  type QueryKey,
+} from "@tanstack/react-query";
 import {
   eventsControllerConfirmCoverUpload,
   eventsControllerCreate,
@@ -397,20 +404,54 @@ export const useRemoveEventCoverMutation = (eventId: string) => {
   });
 };
 
+/**
+ * Takes an invite that may have been reset off the event and off Home's copy
+ * of it, so a code that may no longer work isn't shown or shared, also after a
+ * restart. It is back as soon as the API has answered about the event.
+ */
+const holdBackInvite = async (queryClient: QueryClient, eventId: string, accessLevel: InviteAccessLevel) => {
+  const eventKey = eventsKeys.detail(eventId);
+  // An answer from before the reset would bring the old code back.
+  await Promise.all([eventKey, eventsKeys.all].map((queryKey) => queryClient.cancelQueries({ queryKey })));
+  const withoutInvite = (event: EventResponseDto) => ({
+    ...event,
+    invites: event.invites.filter((invite) => invite.accessLevel !== accessLevel),
+  });
+  const listed = queryClient
+    .getQueriesData<EventResponseDto[]>({ queryKey: eventsKeys.all })
+    .flatMap(([, events]) => events ?? [])
+    .find((event) => event.id === eventId);
+  if (listed) setListedEvent(queryClient, eventId, withoutInvite(listed));
+  // Opened from Home's copy, the page may not have had the event's own answer yet.
+  const shown = queryClient.getQueryData<EventResponseDto>(eventKey) ?? listed;
+  if (shown)
+    queryClient.setQueryData(eventKey, withoutInvite(shown), {
+      // Not the API's answer about the event, which is as old as it was.
+      updatedAt: queryClient.getQueryState(eventKey)?.dataUpdatedAt ?? 0,
+    });
+};
+
 /** A new link and QR for one invite; the old ones stop working and the other invite keeps its own. */
 export const useRegenerateInviteMutation = (eventId: string) => {
   const queryClient = useQueryClient();
 
-  return useMutation<EventResponseDto, Error, InviteAccessLevel>({
+  return useMutation<EventResponseDto, Error, InviteAccessLevel, { wasOnline: boolean }>({
     mutationFn: async (accessLevel) => {
       const { data } = await eventsControllerRegenerateInvite({ path: { eventId, accessLevel }, throwOnError: true });
       return unwrapEnvelope(data);
     },
     onSuccess: async (event) => {
-      queryClient.setQueryData(eventsKeys.detail(eventId), event);
+      await showSaved<EventResponseDto>(queryClient, eventsKeys.detail(eventId), () => event);
       // Home's copy too: its old code mustn't show if the reload gets no answer.
       setListedEvent(queryClient, eventId, event);
-      await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.all });
+    },
+    // Tapped offline, it was never asked for, and the code still works.
+    onMutate: () => ({ wasOnline: onlineManager.isOnline() }),
+    onError: async (error, accessLevel, tapped) => {
+      if (!tapped?.wasOnline || !isConnectionError(error)) return;
+      await holdBackInvite(queryClient, eventId, accessLevel);
+      void invalidateEventCaches(queryClient, eventId);
     },
   });
 };

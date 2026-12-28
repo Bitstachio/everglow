@@ -1,7 +1,9 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import type { PropsWithChildren } from "react";
-import { buildEvent } from "../testing/fixtures";
+import { createConnectionError } from "@/lib/api/errors";
+import type { EventResponseDto } from "../types";
+import { buildEvent, deferred } from "../testing/fixtures";
 import { eventsKeys } from "./keys";
 import { useRegenerateInviteMutation } from "./mutations";
 
@@ -12,7 +14,9 @@ jest.mock("@/lib/api/generated", () => ({
 }));
 
 const setup = () => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false, networkMode: "always" } },
+  });
   const wrapper = ({ children }: PropsWithChildren) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
@@ -59,4 +63,61 @@ test("leaves the cached roll alone when the reset fails", async () => {
   expect(failure).toEqual(new Error("Too many requests"));
 
   expect(client.getQueryData(eventsKeys.detail("event-1"))).toBe(event);
+});
+
+describe("a reset without an answer", () => {
+  const event = buildEvent();
+  const others = event.invites.filter((invite) => invite.accessLevel !== "VIEWER");
+  const reset = async (client: QueryClient, wrapper: ReturnType<typeof setup>["wrapper"]) => {
+    mockRegenerate.mockRejectedValue(createConnectionError(new Error("timeout")));
+    const { result } = await renderHook(() => useRegenerateInviteMutation("event-1"), { wrapper });
+    await act(() => result.current.mutateAsync("VIEWER").catch(() => {}));
+  };
+  afterEach(() => onlineManager.setOnline(true));
+
+  test("holds that invite back on the event and on Home's copy, and asks for the event", async () => {
+    const { client, wrapper } = setup();
+    client.setQueryData(eventsKeys.detail("event-1"), event, { updatedAt: 1000 });
+    client.setQueryData(eventsKeys.list("user-1"), [event]);
+
+    await reset(client, wrapper);
+
+    expect(client.getQueryData<EventResponseDto>(eventsKeys.detail("event-1"))?.invites).toEqual(others);
+    expect(client.getQueryData<EventResponseDto[]>(eventsKeys.list("user-1"))?.[0]?.invites).toEqual(others);
+    expect(client.getQueryState(eventsKeys.detail("event-1"))).toMatchObject({
+      isInvalidated: true,
+      dataUpdatedAt: 1000,
+    });
+  });
+
+  test("holds it back on a page opened from Home's copy, before the event's own answer", async () => {
+    const { client, wrapper } = setup();
+    client.setQueryData(eventsKeys.list("user-1"), [event]);
+
+    await reset(client, wrapper);
+
+    expect(client.getQueryData<EventResponseDto>(eventsKeys.detail("event-1"))?.invites).toEqual(others);
+  });
+
+  test("an answer from before the reset doesn't bring the code back", async () => {
+    const { client, wrapper } = setup();
+    client.setQueryData(eventsKeys.detail("event-1"), event);
+    const early = deferred<EventResponseDto>();
+    void client.fetchQuery({ queryKey: eventsKeys.detail("event-1"), queryFn: () => early.promise }).catch(() => {});
+
+    await reset(client, wrapper);
+    await act(async () => early.resolve(event));
+
+    expect(client.getQueryData<EventResponseDto>(eventsKeys.detail("event-1"))?.invites).toEqual(others);
+  });
+
+  test("tapped offline, it was never asked for and the code stays", async () => {
+    const { client, wrapper } = setup();
+    client.setQueryData(eventsKeys.detail("event-1"), event);
+    onlineManager.setOnline(false);
+
+    await reset(client, wrapper);
+
+    expect(client.getQueryData(eventsKeys.detail("event-1"))).toBe(event);
+  });
 });

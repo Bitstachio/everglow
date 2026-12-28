@@ -2,7 +2,7 @@ import { useAuth } from "@/context/auth-context";
 import { useIsOnline } from "@/hooks/use-is-online";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
-import { getErrorMessage } from "@/lib/api/errors";
+import { getErrorMessage, isConnectionError } from "@/lib/api/errors";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -45,6 +45,8 @@ export const useInviteScreen = () => {
   const [resetVisible, setResetVisible] = useState(false);
   // Which invite the reset slip will reset: the one on the table unless the organizer picks the other.
   const [resetKind, setResetKind] = useState<InviteKind>("participant");
+  // The link of an invite whose reset got no answer. It is held back until the event has answered.
+  const [unconfirmedUrl, setUnconfirmedUrl] = useState<string | null>(null);
 
   // The event as Home listed it has its invites too, so the code shows at once, and with no network.
   const listedEvent = useListedEvent(eventId);
@@ -114,6 +116,8 @@ export const useInviteScreen = () => {
 
   const onConfirmReset = async () => {
     if (!resetting.start()) return;
+    const oldUrl = event && inviteUrl(event, resetKind);
+    setUnconfirmedUrl(null);
     try {
       await regenerate.mutateAsync(inviteAccessLevel(resetKind));
       setResetVisible(false);
@@ -121,7 +125,14 @@ export const useInviteScreen = () => {
       setKind(resetKind);
     } catch (error) {
       setResetVisible(false);
-      Alert.alert(t("reset.failedTitle"), getErrorMessage(error));
+      // Tapped offline, it was never asked for.
+      if (!isOnline || !isConnectionError(error)) {
+        Alert.alert(t("reset.failedTitle"), getErrorMessage(error));
+        return;
+      }
+      setKind(resetKind);
+      setUnconfirmedUrl(oldUrl);
+      Alert.alert(t("reset.unconfirmed"), t("reset.unconfirmedBody"));
     } finally {
       resetting.finish();
     }
@@ -135,6 +146,10 @@ export const useInviteScreen = () => {
     full: event && isFullOfPeople(event) ? t("full", { count: event.usage.members }) : null,
     state,
     shut,
+    /** The invite may have been reset, so its code waits for the event's answer. An open event always has both. */
+    heldBack: isOpen && isOrganizer && !invitationUrl,
+    /** The event answered after all: the reset never happened. */
+    notReset: invitationUrl !== null && invitationUrl === unconfirmedUrl,
     kind,
     isLoading,
     loadFailure,
