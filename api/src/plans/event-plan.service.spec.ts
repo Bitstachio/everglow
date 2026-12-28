@@ -36,6 +36,7 @@ describe("EventPlanService", () => {
     galleryOpensAt: new Date(Date.now() - DAY_MS),
     galleryClosesAt: new Date(Date.now() + DAY_MS),
     galleryClosedAt: null,
+    deactivatedAt: null,
   };
 
   beforeEach(async () => {
@@ -182,6 +183,8 @@ describe("EventPlanService", () => {
   describe("gallery state", () => {
     const upcoming = { ...event, galleryOpensAt: new Date(Date.now() + DAY_MS) };
     const pastCloseTime = { ...event, galleryClosesAt: new Date(Date.now() - 60 * 1000) };
+    /** By an organizer, with a day left to save its photos. */
+    const ended = { ...event, deactivatedAt: new Date(Date.now() - 60 * 1000) };
     const closedByTheJob = { ...event, galleryClosedAt: new Date() };
 
     /** The code a check refused the event with, or null when it let it through. */
@@ -206,14 +209,16 @@ describe("EventPlanService", () => {
     it.each([
       ["its close time has passed", pastCloseTime],
       ["the close job has run", closedByTheJob],
+      ["an organizer ended the event", ended],
     ])("refuses photos once %s", (_, closed) => {
       expect(refusalOf(() => service.assertGalleryOpen(closed))).toBe("EVENT_GALLERY_CLOSED");
     });
 
-    it("lets people join an upcoming or open event, but not a closed one", () => {
+    it("lets people join an upcoming or open event, but not a closed or ended one", () => {
       expect(refusalOf(() => service.assertGalleryNotClosed(upcoming))).toBeNull();
       expect(refusalOf(() => service.assertGalleryNotClosed(event))).toBeNull();
       expect(refusalOf(() => service.assertGalleryNotClosed(pastCloseTime))).toBe("EVENT_GALLERY_CLOSED");
+      expect(refusalOf(() => service.assertGalleryNotClosed(ended))).toBe("EVENT_GALLERY_CLOSED");
     });
   });
 
@@ -224,12 +229,13 @@ describe("EventPlanService", () => {
       await expect(service.accountLimitsFor(userId)).resolves.toEqual({ plan: "FREE", maxActiveEvents: 2 });
     });
 
-    it("counts every event the account created that hasn't closed, upcoming ones included", () => {
+    it("counts every event the account created that hasn't ended or closed, upcoming ones included", () => {
       const now = new Date("2026-10-01T12:00:00.000Z");
 
       // No condition on galleryOpensAt: an event counts from the moment it is created.
       expect(activeEventsCreatedBy(userId, now)).toEqual({
         creatorId: userId,
+        deactivatedAt: null,
         galleryClosedAt: null,
         OR: [{ galleryClosesAt: null }, { galleryClosesAt: { gt: now } }],
       });

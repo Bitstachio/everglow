@@ -24,6 +24,27 @@ export interface OrganizerQueueSummary {
   hiddenPhotos: number;
 }
 
+/**
+ * Whether one of the reports waiting for this organizer, filed at or after
+ * `since`, is severe: those push at any hour (docs/notifications.md §3).
+ */
+export const hasSevereArrival = async (
+  db: Prisma.TransactionClient,
+  organizerId: string,
+  eventId: string,
+  since: Date,
+): Promise<boolean> => {
+  const severe = await db.report.count({
+    where: {
+      AND: [
+        waitingForOrganizer(organizerId, eventId),
+        { createdAt: { gte: since }, reason: { in: [...SEVERE_REPORT_REASONS] } },
+      ],
+    },
+  });
+  return severe > 0;
+};
+
 /** What a push to this organizer about the event's reports can say: counts only, never who or what. */
 export const summarizeOrganizerQueue = async (
   db: Prisma.TransactionClient,

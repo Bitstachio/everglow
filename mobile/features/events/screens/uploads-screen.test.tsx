@@ -6,6 +6,7 @@ import type { UploadItem } from "../lib/upload-queue";
 import UploadsScreen from "./uploads-screen";
 
 let mockOffline = false;
+let mockEnded = false;
 const mockBack = jest.fn();
 const mockCancelRest = jest.fn();
 const mockRetry = jest.fn();
@@ -23,6 +24,7 @@ jest.mock("../hooks/use-uploads-screen", () => ({
       .requireActual<typeof import("../lib/upload-queue-view")>("../lib/upload-queue-view")
       .summarizeQueue({ items: mockEntries, running: false, closed: null }),
     offline: mockOffline,
+    ended: mockEnded,
     onBack: mockBack,
     onCancelRest: mockCancelRest,
     onRetry: mockRetry,
@@ -62,6 +64,17 @@ const title = () => screen.getAllByRole("header").at(-1);
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockEnded = false;
+});
+
+test.each([
+  ["closed", false, "Didn’t take · event closed"],
+  ["ended", true, "Didn’t take · event ended"],
+])("a photo that was too late says that the event %s", async (_, ended, text) => {
+  mockEnded = ended;
+  mockEntries = [entry("IMG_2231", { kind: "failed", reason: "closed" })];
+  await renderScreen();
+  expect(screen.getByLabelText(`IMG_2231, ${text}`)).toBeOnTheScreen();
 });
 
 test("shows each file's progress, and can cancel the rest or go back", async () => {

@@ -98,3 +98,43 @@ variable "apple_private_key" {
   default     = ""
   sensitive   = true
 }
+
+variable "resend_api_key" {
+  description = "Resend API key for this tenant's emails, with sending access only. Leave empty to let Auth0 send them, which is for testing. Set in the gitignored tfvars, never committed."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "email_from_address" {
+  description = "Address our emails come from. Its domain must be verified in Resend."
+  type        = string
+  default     = "no-reply@mail.everglow.social"
+
+  validation {
+    condition     = can(regex("^[^@<>\\s]+@[a-z0-9-]+(\\.[a-z0-9-]+)+$", var.email_from_address))
+    error_message = "email_from_address must be a plain address, such as no-reply@mail.example.com. The name goes in email_from_name."
+  }
+}
+
+variable "email_from_name" {
+  description = "Name our emails come from."
+  type        = string
+  default     = "Everglow"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9][A-Za-z0-9 ]*$", var.email_from_name))
+    error_message = "email_from_name may have letters, numbers and spaces only."
+  }
+}
+
+variable "signup_email_code" {
+  description = "Ask for a code from the email before someone can create an account with a password. Also sends a code instead of a link for a forgotten password."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.signup_email_code || var.environment == "dev" || var.resend_api_key != ""
+    error_message = "signup_email_code also needs resend_api_key on staging and production: Auth0's own emails are for testing, and nobody can sign up without the code."
+  }
+}

@@ -1,3 +1,4 @@
+import { hasEnded } from "../lib/invite-status";
 import { photoPreview } from "../lib/photo-preview";
 import { summarizeQueue } from "../lib/upload-queue-view";
 import { useCallback, useEffect } from "react";
@@ -58,6 +59,8 @@ export const useUploadsScreen = () => {
       };
     }),
     summary: summarizeQueue(queue),
+    /** An organizer ended it, and its photos are still there: what was too late says so. */
+    ended: event !== null && hasEnded(event),
     /** Waiting files wait for the connection, and say so. */
     offline: !online,
     onBack: () => (router.canGoBack() ? router.back() : eventId && router.replace(`/events/${eventId}`)),

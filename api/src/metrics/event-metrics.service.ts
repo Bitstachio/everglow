@@ -34,6 +34,7 @@ const LIMIT_FIELDS = {
   galleryOpensAt: true,
   galleryClosesAt: true,
   galleryClosedAt: true,
+  deactivatedAt: true,
 } satisfies Prisma.EventSelect;
 
 type ClosedDay = EventStepsDto & { day: string; live: number; guests: number; photos: number };

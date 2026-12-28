@@ -36,6 +36,11 @@
     "cancel": "Keep it",
     "failedTitle": "Couldn’t reset the invite"
   },
+  "ended": {
+    "stamp": "Ended",
+    "stampLine": "No new guests",
+    "body": "An organizer ended this event, so no one new can join. Its photos stay until <value>{{date}}</value>."
+  },
   "closed": {
     "stamp": "Closed",
     "stampLine": "No new guests",

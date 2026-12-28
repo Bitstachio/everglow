@@ -36,6 +36,7 @@
     "status": {
       "upcoming": "Upcoming",
       "open": "Open",
+      "ended": "Ended",
       "closed": "Closed",
       "underReview": "On hold",
       "suspended": "Suspended"

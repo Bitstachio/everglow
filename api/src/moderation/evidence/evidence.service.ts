@@ -14,7 +14,7 @@ import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS, ALERT_SEVERITY } from "src/common/logging/alert-events.constants";
 import { deleteObjectWithDerivatives } from "src/photos/photo-object-deletion";
 import { PrismaService } from "src/prisma/prisma.service";
-import { S3Service } from "src/sdk/aws/s3/s3.service";
+import { S3Service, S3SourceGoneError } from "src/sdk/aws/s3/s3.service";
 import { STALE_REPORT_SAMPLE_SIZE } from "../moderation.constants";
 import { OPEN_REPORT_REMINDER_DAYS, daysBefore } from "../report-deadlines";
 
@@ -74,6 +74,9 @@ export interface EvidenceJobResult {
 }
 
 type QuarantineCandidate = { id: string; reportId: string; objectS3Key: string | null };
+
+/** What became of an evidence copy: made (or no longer wanted), to be tried again, or impossible as the original is gone. */
+type QuarantineOutcome = "done" | "failed" | "gone";
 
 type EvidenceImage = Pick<ReportEvidence, "id" | "reportId" | "evidenceS3Key" | "objectS3Key" | "sha256">;
 
@@ -143,7 +146,8 @@ export class EvidenceService {
    * no evidence copy yet, and says which keys may be deleted. A key whose copy
    * failed must be kept: it stays an object no row points at, the orphan
    * reconciler leaves it alone (findKeysAwaitingQuarantine), and the daily job
-   * retries the copy. Never throws.
+   * retries the copy. One that is gone from storage already has nothing left
+   * to keep, so its derived copies may go. Never throws.
    */
   async preserveBeforeDelete(keys: string[]): Promise<PreservedKeys> {
     if (keys.length === 0) return { deletable: [], retained: [] };
@@ -165,7 +169,7 @@ export class EvidenceService {
 
     const retained = new Set<string>();
     for (const candidate of candidates) {
-      if (!(await this.quarantine(candidate))) retained.add(candidate.objectS3Key!);
+      if ((await this.quarantine(candidate)) === "failed") retained.add(candidate.objectS3Key!);
     }
 
     return { deletable: keys.filter((key) => !retained.has(key)), retained: [...retained] };
@@ -520,7 +524,8 @@ export class EvidenceService {
   /**
    * Copies again what a delete couldn't, then deletes the original once
    * nothing references it any more: the delete that wanted it gone already
-   * happened, and only the copy was holding it back.
+   * happened, and only the copy was holding it back. An original that is gone
+   * from storage is given up; its derived copies go, as that delete wanted.
    */
   private async retryFailedCopies(batchSize: number, result: EvidenceJobResult): Promise<void> {
     const failed = await this.prisma.reportEvidence.findMany({
@@ -535,7 +540,11 @@ export class EvidenceService {
       const waiting = { id: candidate.id, ...FAILED_EVIDENCE_COPIES };
       if ((await this.prisma.reportEvidence.count({ where: waiting })) === 0) continue;
       result.retried += 1;
-      if (!(await this.quarantine(candidate))) continue;
+      const outcome = await this.quarantine(candidate);
+      if (outcome === "gone" && !(await this.isInUse(candidate.objectS3Key!))) {
+        await this.deleteOriginal(candidate.objectS3Key!);
+      }
+      if (outcome !== "done") continue;
       result.quarantined += 1;
       await this.finishRemoval(candidate);
 
@@ -546,6 +555,10 @@ export class EvidenceService {
   /** Deletes an original that was only kept for its evidence copy, unless something still needs it. */
   private async deleteUnusedOriginal(key: string): Promise<void> {
     if (await this.isStillReferenced(key)) return;
+    await this.deleteOriginal(key);
+  }
+
+  private async deleteOriginal(key: string): Promise<void> {
     try {
       // A photo original kept its derived copies while it was retained; they go with it now.
       await deleteObjectWithDerivatives(this.s3Service, key);
@@ -605,13 +618,20 @@ export class EvidenceService {
   }
 
   // The original is a live photo or cover again only if a row points at it.
-  private async isStillReferenced(key: string): Promise<boolean> {
-    const [photo, cover, waiting] = await Promise.all([
+  private async isInUse(key: string): Promise<boolean> {
+    const [photo, cover] = await Promise.all([
       this.prisma.photo.count({ where: { s3Key: key } }),
       this.prisma.event.count({ where: { coverS3Key: key } }),
+    ]);
+    return photo + cover > 0;
+  }
+
+  private async isStillReferenced(key: string): Promise<boolean> {
+    const [inUse, waiting] = await Promise.all([
+      this.isInUse(key),
       this.prisma.reportEvidence.count({ where: { objectS3Key: key, evidenceS3Key: null } }),
     ]);
-    return photo + cover + waiting > 0;
+    return inUse || waiting > 0;
   }
 
   /**
@@ -691,8 +711,8 @@ export class EvidenceService {
     }
   }
 
-  private async quarantine(candidate: QuarantineCandidate): Promise<boolean> {
-    if (!candidate.objectS3Key) return true;
+  private async quarantine(candidate: QuarantineCandidate): Promise<QuarantineOutcome> {
+    if (!candidate.objectS3Key) return "done";
 
     const evidenceS3Key = buildEvidenceS3Key(candidate.reportId, candidate.objectS3Key);
     try {
@@ -704,14 +724,15 @@ export class EvidenceService {
       });
       if (count === 0) {
         await this.discardLateCopy(candidate, evidenceS3Key);
-        return true;
+        return "done";
       }
       this.logger.info(
         { event: "report.evidence.quarantined", reportId: candidate.reportId, audit: true },
         "Reported object copied to evidence",
       );
-      return true;
+      return "done";
     } catch (error) {
+      if (error instanceof S3SourceGoneError && (await this.giveUpCopy(candidate))) return "gone";
       this.logger.error(
         { err: error as Error, event: ALERT_EVENTS.REPORT_EVIDENCE_COPY_FAILED, reportId: candidate.reportId },
         "Reported object could not be copied to evidence; keeping the original",
@@ -719,7 +740,27 @@ export class EvidenceService {
       await this.prisma.reportEvidence
         .update({ where: { id: candidate.id }, data: { quarantineFailedAt: new Date() } })
         .catch(() => undefined);
-      return false;
+      return "failed";
     }
+  }
+
+  /**
+   * Ends the retries of a copy whose original is gone from storage, with one
+   * last alert. The row keeps the original's key, which tells the reports about
+   * the same photo or cover together. False when the row no longer waits for
+   * this very object, which may have moved (AccountDeletionOutboxService), or
+   * can't be saved: then it is a failure like any other.
+   */
+  private async giveUpCopy({ id, reportId, objectS3Key }: QuarantineCandidate): Promise<boolean> {
+    const { count } = await this.prisma.reportEvidence
+      .updateMany({ where: { id, objectS3Key, evidenceS3Key: null }, data: { quarantineFailedAt: null } })
+      .catch(() => ({ count: 0 }));
+    if (count === 0) return false;
+
+    this.logger.error(
+      { event: ALERT_EVENTS.REPORT_EVIDENCE_COPY_FAILED, reportId, audit: true },
+      "Reported object is gone from storage, so it has no evidence copy; not trying again",
+    );
+    return true;
   }
 }

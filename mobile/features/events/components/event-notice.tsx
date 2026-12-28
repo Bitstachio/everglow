@@ -3,7 +3,7 @@ import { EdgePrint } from "@/components/ui/edge-print";
 import { Text, View } from "react-native";
 
 type EventNoticeProps = {
-  /** "Under review" or "Suspended by Everglow". */
+  /** "Ended early", "Under review" or "Suspended by Everglow". */
   edge: string;
   body: string;
   /** Suspension is a safety matter, so its edge is in pencil (07.11). */
@@ -12,7 +12,7 @@ type EventNoticeProps = {
   more?: { title: string; onPress: () => void };
 };
 
-/** A note from Everglow while it holds the roll (07.10, 07.11), in plain words. */
+/** Why nobody can add photos: it ended early, or Everglow holds the roll (07.10, 07.11), in plain words. */
 export const EventNotice = ({ edge, body, pencil = false, more }: EventNoticeProps) => (
   <View accessible={!more} className="mx-5 mt-5 gap-2 border-b border-t border-outline-soft py-4">
     <EdgePrint tone={pencil ? "pencil" : "text"}>{edge}</EdgePrint>
