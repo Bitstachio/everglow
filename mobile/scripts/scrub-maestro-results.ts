@@ -11,6 +11,10 @@
  * `UPLOADED` lists the files that are kept. Everything else is deleted first, so a
  * file that a later Maestro version adds stays out until it is listed.
  *
+ * A picture can't be redacted, so one that may show an invite or the second account
+ * is deleted (`removePrivatePictures`). The code in an invite link is replaced in
+ * text files like a secret: it isn't known before the run, but its shape is.
+ *
  * Text files have each secret, whole or typed in parts, replaced with `***`. A
  * binary file that contains a secret is deleted, because rewriting bytes inside
  * it would corrupt it. The directory is scanned again afterwards, and the script
@@ -92,6 +96,68 @@ export const removeUnlistedFiles = (dir: string): number => {
   return removed;
 };
 
+/** An invite's code in its link: `/join?code=<code>`, also URL-encoded, or `/join/<code>`. */
+const INVITE_CODE =
+  /((?:join|invite)(?:\/|%2F)?(?:\?|%3F)?(?:code)?(?:=|%3D|\/|%2F)?)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
+
+/** Whether a text holds an invite's link. */
+export const hasInviteLink = (text: string): boolean => text.search(INVITE_CODE) >= 0;
+
+/** The flow in which a second account signs in and joins an event with its invite. */
+export const TWO_PEOPLE_FLOW = "Two people: invite, join, share";
+
+/** Pages of the app that never show an email, a password, or an invite's link or QR code. */
+const SAFE_PAGES = new Set(["event-stats", "event-people", "report-ticket", "photo-viewer-close", "home-new-event"]);
+
+type ScreenNode = { attributes?: Record<string, string>; children?: ScreenNode[] };
+
+const idsIn = (node: ScreenNode): string[] => [
+  node.attributes?.["resource-id"] ?? "",
+  ...(node.children ?? []).flatMap(idsIn),
+];
+
+/** By letters and digits only: a flow's folder has its name, but not always each other character. */
+const sameFlow = (folder: string, flow: string): boolean =>
+  folder.replace(/[^a-z0-9]/gi, "") === flow.replace(/[^a-z0-9]/gi, "");
+
+/** Whether the picture of a failed step may be kept, by the screen's texts and ids that Maestro saved with it. */
+const mayKeepPicture = (picture: string, flow: string): boolean => {
+  const saved = path.join(path.dirname(picture), "../screen-hierarchy", `${path.parse(picture).name}.json`);
+  const text = fs.existsSync(saved) ? fs.readFileSync(saved, "utf8") : "";
+  let ids: string[];
+  try {
+    ids = idsIn(JSON.parse(text) as ScreenNode);
+  } catch {
+    ids = [];
+  }
+  if (hasInviteLink(text) || ids.includes("invite-close")) return false;
+  // Clipboard: Android shows what was just copied over any page.
+  return !sameFlow(flow, TWO_PEOPLE_FLOW) || (ids.some((id) => SAFE_PAGES.has(id)) && !/clipboard/i.test(ids.join()));
+};
+
+/**
+ * Deletes the pictures of failed steps that may show what can't be redacted: an invite
+ * in any flow, and in the flow with two people everything but a few pages of the app.
+ * Run it before `removeUnlistedFiles`, which deletes the saved texts it reads.
+ */
+export const removePrivatePictures = (dir: string): number => {
+  const pictures = listFiles(dir).filter((file) => /\/screenshots\/[^/]+\.png$/.test(file.split(path.sep).join("/")));
+  const hidden = pictures.filter((file) => !mayKeepPicture(file, path.basename(path.resolve(file, "../.."))));
+  for (const file of hidden) fs.rmSync(file, { force: true });
+  return hidden.length;
+};
+
+/** Renames folders with a colon, from a flow's name: GitHub refuses to upload a path with one. */
+export const removeColons = (dir: string): void => {
+  if (!fs.existsSync(dir)) return;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const renamed = path.join(dir, entry.name.replaceAll(":", ""));
+    if (entry.name.includes(":")) fs.renameSync(path.join(dir, entry.name), renamed);
+    removeColons(renamed);
+  }
+};
+
 const isText = (buffer: Buffer): boolean => !buffer.includes(0);
 
 const containsAny = (buffer: Buffer, forms: string[]): boolean => forms.some((form) => buffer.includes(form));
@@ -102,20 +168,20 @@ export type ScrubResult = {
   remaining: string[];
 };
 
-/** Scrubs every file under `dir`. Empty secret values are ignored. */
+/** Scrubs every file under `dir`, and the code of any invite link. Empty secret values are ignored. */
 export const scrubDirectory = (dir: string, secrets: string[]): ScrubResult => {
   const forms = secrets.filter(Boolean).flatMap(secretParts).flatMap(secretForms);
   // Longest first, so a form that contains another is replaced whole.
   forms.sort((a, b) => b.length - a.length);
+  const holdsSecret = (buffer: Buffer) => containsAny(buffer, forms) || hasInviteLink(buffer.toString("latin1"));
   const redacted: string[] = [];
   const deleted: string[] = [];
-  if (forms.length === 0) return { redacted, deleted, remaining: [] };
 
   for (const file of listFiles(dir)) {
     const buffer = fs.readFileSync(file);
-    if (!containsAny(buffer, forms)) continue;
+    if (!holdsSecret(buffer)) continue;
     if (isText(buffer)) {
-      let text = buffer.toString("utf8");
+      let text = buffer.toString("utf8").replace(INVITE_CODE, `$1${REDACTED}`);
       for (const form of forms) text = text.split(form).join(REDACTED);
       fs.writeFileSync(file, text);
       redacted.push(file);
@@ -125,7 +191,7 @@ export const scrubDirectory = (dir: string, secrets: string[]): ScrubResult => {
     }
   }
 
-  const remaining = listFiles(dir).filter((file) => containsAny(fs.readFileSync(file), forms));
+  const remaining = listFiles(dir).filter((file) => holdsSecret(fs.readFileSync(file)));
   return { redacted, deleted, remaining };
 };
 
@@ -141,7 +207,9 @@ const main = (): void => {
   if (missing.length > 0) {
     console.log(`Not set, nothing to scrub for: ${missing.join(", ")}`);
   }
+  console.log(`Removed ${removePrivatePictures(dir)} picture(s) that may show an invite or the second account.`);
   console.log(`Removed ${removeUnlistedFiles(dir)} file(s) that are not on the upload list.`);
+  removeColons(dir);
   const { redacted, deleted, remaining } = scrubDirectory(dir, secrets);
   const relative = (file: string) => path.relative(dir, file);
   for (const file of redacted) console.log(`Redacted secrets in ${relative(file)}`);

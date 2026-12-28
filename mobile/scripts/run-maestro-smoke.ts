@@ -33,7 +33,7 @@ import {
   shouldRetryMaestroFailure,
   type MaestroFailureClass,
 } from "./maestro-failure-class";
-import { secretParts } from "./scrub-maestro-results";
+import { hasInviteLink, secretParts } from "./scrub-maestro-results";
 
 export type MaestroSmokeOptions = {
   npmScript: string;
@@ -48,6 +48,7 @@ const mobileRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".
 const resultsDir = path.join(mobileRoot, ".maestro", "results");
 const stagingDir = path.join(mobileRoot, ".maestro", "attempt-staging");
 const MAX_ATTEMPTS = 2;
+const SECRET_NAMES = ["E2E_EMAIL", "E2E_PASSWORD", "E2E_GUEST_EMAIL", "E2E_GUEST_PASSWORD"];
 /** Milliseconds Maestro waits for its own driver on the phone. The default is too short for a slow runner. */
 const MAESTRO_DRIVER_STARTUP_TIMEOUT = "300000";
 
@@ -109,7 +110,7 @@ const debugCommandFiles = (dir: string, sinceMs: number, depth = 3): string[] =>
 /**
  * Text on screen when this attempt's failing command ran, from the screen
  * hierarchy Maestro saved for it. Lines with a secret value (the E2E email typed
- * into the Auth0 form), whole or typed in parts, are left out so they never
+ * into the Auth0 form), whole or typed in parts, or with an invite link are left out so they never
  * reach the log.
  */
 export const screenTextAtFailure = (dir: string, sinceMs: number, secrets: string[]): string[] => {
@@ -120,7 +121,7 @@ export const screenTextAtFailure = (dir: string, sinceMs: number, secrets: strin
       for (const relative of failedHierarchyPaths(JSON.parse(fs.readFileSync(file, "utf8")))) {
         const root = JSON.parse(fs.readFileSync(path.join(path.dirname(file), relative), "utf8")) as unknown;
         for (const line of hierarchyText(root)) {
-          if (!hidden.some((part) => line.includes(part))) text.add(line);
+          if (!hasInviteLink(line) && !hidden.some((part) => line.includes(part))) text.add(line);
         }
       }
     } catch {
@@ -215,7 +216,7 @@ export const runMaestroSmoke = async (options: MaestroSmokeOptions): Promise<voi
         }
         return;
       }
-      const secrets = [process.env.E2E_EMAIL ?? "", process.env.E2E_PASSWORD ?? ""];
+      const secrets = SECRET_NAMES.map((name) => process.env[name] ?? "");
       const screenText = screenTextAtFailure(resultsDir, startedMs, secrets);
       if (screenText.length > 0) {
         console.error(`Screen at failure (attempt ${attempt}): ${screenText.join(" | ").slice(0, 600)}`);
