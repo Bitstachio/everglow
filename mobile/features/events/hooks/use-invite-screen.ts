@@ -120,6 +120,7 @@ export const useInviteScreen = () => {
   return {
     invite,
     invitationUrl,
+    justCreated,
     /** Said beside Share: the invite works, but lets no one in for now. */
     full: event && isFullOfPeople(event) ? t("full", { count: event.usage.members }) : null,
     state,

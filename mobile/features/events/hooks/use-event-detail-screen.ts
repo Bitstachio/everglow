@@ -561,7 +561,11 @@ export const useEventDetailScreen = () => {
     closedJustNow,
     sheet: shownSheet,
     arrivalNote: notesAskOpen ? null : arrivalNote,
-    notesAsk: { justJoined: arrival === "joined", edge: arrivalNote, onVisibleChange: setNotesAskOpen },
+    notesAsk: {
+      after: arrival === "joined" ? ("joined" as const) : null,
+      edge: arrivalNote,
+      onVisibleChange: setNotesAskOpen,
+    },
     isLeaving: leaveEventMutation.isPending,
     leavePhotos,
     leaveFrameCount,

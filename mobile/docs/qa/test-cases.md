@@ -75,6 +75,7 @@ Drawing chapter: _Start a roll_.
 | NEW-07 | P2  | Leave unsaved      | Type a name, close                               | "Not created yet", "Throw this event away?" Throw it away / Keep editing; after a try with no answer, "Leave this page?"              | Not run                                |
 | NEW-08 | P1  | Free plan limit    | With 2 active events you created, tap New event  | Before any typing: "Free plan · 2 of 2 running", "Limit reached.", those events as cards with the day they close, Back to your events | Pass, see note                         |
 | NEW-09 | P3  | Cover upload fails | Create an event with a cover while uploads fail  | "The cover didn’t take": the event is still created, the cover can be added from settings                                             | Not run                                |
+| NEW-10 | P2  | Notifications      | Create a first event on a new phone              | Over its invite: "Want to know when your event needs you?" Turn on notifications asks the system; Not now leaves the invite           | Not run                                |
 
 Note on NEW-08: the limit counts events you **created**, not events you organize (`activeEventsCreatedBy` in the API). After a creator is made a participant, the page still shows that event, though only an organizer can end it. For one they left it says "One event you’re no longer in still counts until it closes."
 
