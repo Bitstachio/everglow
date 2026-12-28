@@ -10,12 +10,14 @@ type UploadQueueRowProps = {
   entry: UploadItem & Omit<PhotoPreview, "uri">;
   /** No network: what waits, or didn't take, says so. */
   offline: boolean;
+  /** An organizer ended the event, and its photos are still there. */
+  ended: boolean;
   onRetry: (key: string) => void;
   onRemove: (key: string) => void;
 };
 
 /** One file of the upload queue. It follows its own progress, so the other rows stay still. */
-export const UploadQueueRow = ({ eventId, entry, offline, onRetry, onRemove }: UploadQueueRowProps) => {
+export const UploadQueueRow = ({ eventId, entry, offline, ended, onRetry, onRemove }: UploadQueueRowProps) => {
   const { t } = useTranslation("event");
   const { status, sizeBytes } = useUploadProgress(eventId, entry);
   const progress =
@@ -45,7 +47,9 @@ export const UploadQueueRow = ({ eventId, entry, offline, onRetry, onRemove }: U
                   : status.reason === "noRoom"
                     ? "queue.row.noRoom"
                     : status.reason === "closed"
-                      ? "queue.row.closed"
+                      ? ended
+                        ? "queue.row.ended"
+                        : "queue.row.closed"
                       : "queue.row.refused",
         );
       case "rejected":

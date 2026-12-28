@@ -2752,7 +2752,7 @@ describe("people and the menu", () => {
     [
       "created it",
       "user-2",
-      "You can’t join again while Everglow is reviewing it. It still counts as one of your events until it closes.",
+      "You can’t join again while Everglow is reviewing it. It still counts as one of your events until it ends.",
     ],
     ["didn't create it", "user-1", "You can’t join again while Everglow is reviewing it."],
   ])("leaving an event on hold, someone who %s", async (_, creatorId, words) => {

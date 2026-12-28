@@ -325,6 +325,7 @@ const EventDetailScreen = () => {
           <EventUploadStatus
             queue={queue}
             offline={screen.queueOffline}
+            ended={hasEnded(event)}
             bottom={insets.bottom + FOOT_SPACE - 52}
             onOpen={screen.onOpenUploads}
           />

@@ -108,7 +108,12 @@ export const useEventSettingsScreen = () => {
   })();
 
   // The API deletes an event only once it has closed (EVENT_STILL_ACTIVE). Delete says
-  // what it still waits for instead of asking the API.
+  // what it still waits for instead of asking the API. One that ended has a date for it:
+  // the day after its photos' last. A suspended one is Everglow's to decide on.
+  const deletableFrom =
+    ended && event.galleryClosesAt && status !== "suspended"
+      ? formatEventDay(event, new Date(new Date(event.galleryClosesAt).getTime() + 1))
+      : null;
   const deleteWaits = event ? deleteWaitsFor(event, reports.groups) : null;
   const openDelete = () => {
     deleteEvent.reset();
@@ -121,20 +126,23 @@ export const useEventSettingsScreen = () => {
     needsYou?: boolean;
     disabled?: boolean;
     onPress?: () => void;
-  } = !isClosed
-    ? { value: t("event:settings.deleteAfter"), disabled: true }
-    : deleteWaits
-      ? {
-          value: deleteWaits.reason,
-          needsYou: deleteWaits.needsYou,
-          disabled: !deleteWaits.opensReports,
-          onPress: deleteWaits.opensReports
-            ? () => {
-                if (eventId) router.navigate({ pathname: "/events/[id]/reports", params: { id: eventId } });
-              }
-            : undefined,
-        }
-      : { ready: true, onPress: openDelete };
+  } =
+    !isClosed && !deletableFrom
+      ? { value: t("event:settings.deleteAfter"), disabled: true }
+      : deleteWaits
+        ? {
+            value: deleteWaits.reason,
+            needsYou: deleteWaits.needsYou,
+            disabled: !deleteWaits.opensReports,
+            onPress: deleteWaits.opensReports
+              ? () => {
+                  if (eventId) router.navigate({ pathname: "/events/[id]/reports", params: { id: eventId } });
+                }
+              : undefined,
+          }
+        : deletableFrom
+          ? { value: t("event:settings.deleteFrom", { day: deletableFrom }), disabled: true }
+          : { ready: true, onPress: openDelete };
 
   // The calendar counts in the event's days: today is the day it is there.
   const now = calendarDayIn(new Date(), event?.timezone);
