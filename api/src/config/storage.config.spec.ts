@@ -1,6 +1,7 @@
 import storageConfig from "./storage.config";
 import {
   DEFAULT_ORPHAN_RECONCILER_BATCH_SIZE,
+  DEFAULT_ORPHAN_RECONCILER_MAX_SHARE_PERCENT,
   DEFAULT_ORPHAN_RECONCILER_MIN_OBJECT_AGE_HOURS,
 } from "src/storage/storage.constants";
 
@@ -9,6 +10,7 @@ describe("storageConfig", () => {
   const MANAGED_VARS = [
     "PHOTO_ORPHAN_RECONCILER_ENABLED",
     "PHOTO_ORPHAN_RECONCILER_BATCH_SIZE",
+    "PHOTO_ORPHAN_RECONCILER_MAX_SHARE_PERCENT",
     "PHOTO_ORPHAN_RECONCILER_MIN_OBJECT_AGE_HOURS",
   ] as const;
 
@@ -52,6 +54,13 @@ describe("storageConfig", () => {
 
       expect(config.orphanReconcilerBatchSize).toBe(DEFAULT_ORPHAN_RECONCILER_BATCH_SIZE);
       expect(config.orphanReconcilerMinObjectAgeHours).toBe(DEFAULT_ORPHAN_RECONCILER_MIN_OBJECT_AGE_HOURS);
+      expect(config.orphanReconcilerMaxSharePercent).toBe(DEFAULT_ORPHAN_RECONCILER_MAX_SHARE_PERCENT);
+    });
+
+    it("reads a raised share", () => {
+      process.env.PHOTO_ORPHAN_RECONCILER_MAX_SHARE_PERCENT = "30";
+
+      expect(storageConfig().orphanReconcilerMaxSharePercent).toBe(30);
     });
 
     it("accepts a zero minimum age but not a zero batch size", () => {

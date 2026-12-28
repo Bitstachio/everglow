@@ -2,6 +2,7 @@ import { registerAs } from "@nestjs/config";
 import { parseIntegerEnv } from "src/common/utils/env.utils";
 import {
   DEFAULT_ORPHAN_RECONCILER_BATCH_SIZE,
+  DEFAULT_ORPHAN_RECONCILER_MAX_SHARE_PERCENT,
   DEFAULT_ORPHAN_RECONCILER_MIN_OBJECT_AGE_HOURS,
 } from "src/storage/storage.constants";
 
@@ -19,6 +20,13 @@ export default registerAs("storage", () => ({
   orphanReconcilerBatchSize: parseIntegerEnv(
     process.env.PHOTO_ORPHAN_RECONCILER_BATCH_SIZE,
     DEFAULT_ORPHAN_RECONCILER_BATCH_SIZE,
+    1,
+  ),
+  // 100 switches the safety stop off, to clear real orphans after a large delete
+  // that S3 refused. Set it back afterwards (docs/alerting.md §3).
+  orphanReconcilerMaxSharePercent: parseIntegerEnv(
+    process.env.PHOTO_ORPHAN_RECONCILER_MAX_SHARE_PERCENT,
+    DEFAULT_ORPHAN_RECONCILER_MAX_SHARE_PERCENT,
     1,
   ),
   // 0 disables the age buffer; anything listed is a candidate, except under a

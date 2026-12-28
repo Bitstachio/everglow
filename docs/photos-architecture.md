@@ -391,6 +391,14 @@ The job is not specific to photos. It lives in `api/src/storage` and walks a reg
 - **Candidates:** keys shaped like `photos/{eventId}/{photoId}` or the older `photos/{uploaderId}/{eventId}/{photoId}` (UUID segments, `isPhotoS3Key()`), with `LastModified` older than `PHOTO_ORPHAN_RECONCILER_MIN_OBJECT_AGE_HOURS` (default **24h**, `0` disables the buffer; a source may set a floor under it, which image prefixes do). Anything else under the prefix is skipped and never deleted.
 - **Lookup:** `OrphanSource.findReferencedKeys()`, for photos one `Photo.findMany({ s3Key: { in } })` per page. `s3Key` is unique, so this is an index probe per key without a round trip per key. A key with a row in **any** status is left alone; `PENDING` rows belong to the stale-PENDING cleanup.
 - **Delete:** `DeleteObject` per orphan, at most `PHOTO_ORPHAN_RECONCILER_BATCH_SIZE` per run (default **100**), shared by all prefixes. The cap bounds the blast radius of a bad run more than the work: when it is hit the summary reports `completed: false` and the next run picks up the rest. Failed deletes count against the cap and are retried next run.
+- **Safety stop:** everything is counted before the first delete, for each kind of file by itself: photos with their copies, covers, avatars, evidence. When one kind has too many without a row, the run deletes nothing at all and logs `storage.orphan_reconcile.stopped`, which alerts and names the kind. Next to an empty database, or one restored to an older copy, good files look orphaned. Real orphans are few: a delete removes its own files, so one is left only when S3 refused or an upload landed late. The limits, for one kind:
+  - **Up to 5 files** always go, so one left-over avatar among a handful doesn't stop the job.
+  - **6 to 20 files** go when they are less than half of the kind.
+  - **More than 20** go when they are also at most `PHOTO_ORPHAN_RECONCILER_MAX_SHARE_PERCENT` of the kind (default **1**) and less than half.
+  - **No file in the whole bucket has a row:** always stops, even for one file.
+  - **`PHOTO_ORPHAN_RECONCILER_MAX_SHARE_PERCENT=100`** switches the stop off completely, to clear real orphans ([alerting.md §3](../api/docs/alerting.md#3-events-to-alert-on)).
+
+  It doesn't catch a database restored to a copy that is a few hours old. Before any restore, switch off this job and the others that delete for good ([deployment.md](../api/docs/deployment.md#before-you-restore-a-database)).
 - **Where:** only in the one environment whose database owns `AWS_S3_BUCKET`, the deployed API that wrote the rows. Every other environment that shares the bucket (local dev, compose, a second dev database) must leave it off, for `photos/` and `derived/photos/` alike.
 - **Enable:** `PHOTO_ORPHAN_RECONCILER_ENABLED=true` (the three variables keep their `PHOTO_` names from
   when `photos/` was the only prefix; renaming an opt-in flag would silently switch the job off where it
