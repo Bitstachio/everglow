@@ -1,6 +1,6 @@
 // Integration tests compose the real screens with their data hooks.
 // eslint-disable-next-line no-restricted-imports
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, focusManager } from "@tanstack/react-query";
 import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
@@ -20,6 +20,8 @@ const mockParticipants = [
   buildParticipant({ userId: "u-organizer", name: "Sam Rivera", username: "sam" }),
   buildParticipant({ userId: "u-marcus", name: "Marcus Bell", username: "marcus", accessLevel: "PARTICIPANT" }),
 ];
+/** The people list fails to load from now on. */
+let mockPeopleFail = false;
 /** Answers with one photo and newly signed links. */
 const mockFindPhoto = jest.fn();
 // Newest first: photo-144 is the roll's 2nd frame.
@@ -32,7 +34,10 @@ jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => 
 jest.mock("@/lib/api/generated", () => ({
   photosControllerFindOne: (options: unknown) => mockFindPhoto(options),
   eventsControllerFindOne: () => Promise.resolve({ data: { data: mockEvent, meta: {} } }),
-  eventsControllerGetParticipants: () => Promise.resolve({ data: { data: mockParticipants, meta: {} } }),
+  eventsControllerGetParticipants: () =>
+    mockPeopleFail
+      ? Promise.reject(new Error("offline"))
+      : Promise.resolve({ data: { data: mockParticipants, meta: {} } }),
   photosControllerListPhotos: () =>
     Promise.resolve({ data: { data: { items: mockPhotos, nextCursor: null }, meta: {} } }),
   // The API filters by `status`; the mock does the same with whatever the test listed.
@@ -586,6 +591,26 @@ test("10.9 removing the frame waits for the confirm", async () => {
 
   await user.press(screen.getByRole("button", { name: "Keep it" }));
   expect(mockResolve).not.toHaveBeenCalled();
+});
+
+test("removing the person after the people list failed to reload asks about their other photos without a number", async () => {
+  mockListReports.mockImplementation(() => listed([report({ reason: "SPAM" })]));
+  await renderWithClient(<ReportCheckScreen />);
+  const remove = await screen.findByRole("button", { name: "Remove Marcus from the event" });
+  mockPeopleFail = true;
+  try {
+    // Coming back to the app loads the lists again.
+    await act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await userEvent.setup().press(remove);
+
+    expect(await screen.findByRole("header", { name: "What about their other photos?" })).toBeOnTheScreen();
+  } finally {
+    mockPeopleFail = false;
+    focusManager.setFocused(undefined);
+  }
 });
 
 test("10.9 removing the person confirms on 11.4's slip and sends what happens to their photos", async () => {
