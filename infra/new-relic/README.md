@@ -63,7 +63,7 @@ An alert nobody has seen arrive doesn't count. On staging, and tell the team fir
 | A job is failing | Put a wrong password into `DATABASE_URL` in Render for 40 minutes. The notification sender comes after at most 30 minutes, then the quarter-hour jobs |
 | Many and most requests fail | Open the app a few times during that test |
 | Reports | Report two test photos as intimate images: two emails, with two report ids |
-| Everything else | Open each page of the two "lines behind the alerts" dashboards. An error there means the query is wrong; an empty table is fine. To see the email, lower the rule's threshold for a moment in New Relic, then run `terraform apply` to put it back |
+| Everything else | Open the dashboards whose names start with "Everglow staging". An error there means the query is wrong; an empty table is fine. To see the email, lower the rule's threshold for a moment in New Relic, then run `terraform apply` to put it back |
 
 Check in the first emails that the lines are apart, the time is right, and both
 links open. Also look at what New Relic adds to them by itself, such as the
@@ -82,9 +82,6 @@ account number or other ids, and write that into
   silent about any other rule that rings before the first is over.
 - **Leave "Correlate and suppress noise" off** for these policies in New Relic.
   It can join two alerts of the same rule, and two reports must stay two emails.
-- **A dashboard holds [25 pages](https://docs.newrelic.com/docs/apis/nerdgraph/examples/nerdgraph-dashboards/#dashboard-limits)**,
-  one per rule here and one per job. With every optional job on we are close to
-  that, and a test fails before it is passed.
 
 ## What it costs
 
