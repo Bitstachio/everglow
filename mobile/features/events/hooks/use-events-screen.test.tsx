@@ -16,11 +16,20 @@ jest.mock("@/lib/api/generated", () => ({
 jest.mock("@/context/auth-context", () => ({
   useAuth: () => ({ user: { id: "user-1", details: { name: "Ada", avatarUrl: null } } }),
 }));
+/** What the screen does each time it comes in front. */
+const mockOnFocus = new Set<() => void>();
 jest.mock("expo-router", () => ({
   useRouter: () => ({ navigate: mockNavigate }),
-  useFocusEffect: (callback: () => void) => {
+  useFocusEffect: (callback: () => (() => void) | undefined) => {
     const { useEffect } = jest.requireActual<typeof import("react")>("react");
-    useEffect(callback, [callback]);
+    useEffect(() => {
+      mockOnFocus.add(callback);
+      const stop = callback();
+      return () => {
+        mockOnFocus.delete(callback);
+        stop?.();
+      };
+    }, [callback]);
   },
 }));
 
@@ -159,6 +168,35 @@ describe("an event that closes while Home is open", () => {
     mockFindAll.mockClear();
     await pass(60 * MINUTE);
     expect(mockFindAll).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    {
+      way: "the app",
+      comeBack: () => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      },
+    },
+    { way: "Home from another page", comeBack: () => mockOnFocus.forEach((onFocus) => onFocus()) },
+  ])("offline, it has moved below as soon as somebody comes back to $way", async ({ comeBack }) => {
+    const event = buildEvent({ galleryClosesAt: new Date(Date.now() + MINUTE / 6).toISOString() });
+    mockFindAll.mockResolvedValue({ data: { data: [event] } });
+    await renderHome();
+    await waitFor(() => expect(screen.getByTestId("live")).toHaveTextContent("1"));
+    try {
+      await act(async () => onlineManager.setOnline(false));
+      // The time passes, but no timer has run yet.
+      jest.setSystemTime(Date.now() + MINUTE / 2);
+      expect(screen.getByTestId("live")).toHaveTextContent("1");
+      await act(async () => comeBack());
+      expect(screen.getByTestId("closed")).toHaveTextContent("1");
+    } finally {
+      await act(async () => {
+        focusManager.setFocused(undefined);
+        onlineManager.setOnline(true);
+      });
+    }
   });
 
   test("shows no alert for a question of its own that fails, only for one the person asked", async () => {
