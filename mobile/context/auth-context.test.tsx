@@ -67,7 +67,7 @@ jest.mock("@/lib/auth0", () => ({
   getSignedInIdentity: () => mockStoredIdentity(),
   clearLocalCredentials: () => mockClearLocalCredentials(),
   isUserCancellation: () => false,
-  loginWithUniversalLogin: () => mockLogin(),
+  loginWithUniversalLogin: (options: unknown) => mockLogin(options),
   logoutFromAuth0: () => mockLogoutFromAuth0(),
 }));
 
@@ -928,6 +928,43 @@ test("a sign-in that Everglow then answers with a 500 is kept, and goes on once 
 
   await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events"));
   expect(mockLogin).toHaveBeenCalledTimes(1);
+});
+
+describe("the sign-in after the can't connect page", () => {
+  const leaveBy = async (failure: Error, way: string) => {
+    mockGetUserProfile.mockRejectedValue(failure);
+    const rendered = await renderAuth();
+    await fireEvent.press(await screen.findByRole("button", { name: way }));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: "/login", params: { signedOut: "1" } }));
+    mockGetUserProfile.mockResolvedValue(profile);
+    return rendered.result;
+  };
+  const asked = () => mockLogin.mock.calls.map(([options]) => options.freshLogin);
+
+  test.each([
+    ["finished", () => Promise.resolve(ben)],
+    ["failed or cancelled", () => Promise.reject(new Error("Closed"))],
+  ])("Use another account shows the login page once, also when that sign-in is %s", async (_how, answer) => {
+    const result = await leaveBy(broken(), "Use another account");
+    mockLogin.mockImplementationOnce(answer);
+
+    await act(() => result.current.login().catch(() => undefined));
+    await act(() => result.current.login());
+
+    expect(asked()).toEqual([true, false]);
+  });
+
+  test("Use another account shows it to someone who signs up too", async () => {
+    const result = await leaveBy(broken(), "Use another account");
+    await act(() => result.current.signup());
+    expect(mockLogin).toHaveBeenCalledWith({ signup: true, freshLogin: true });
+  });
+
+  test("Sign in again is a sign-in like any other", async () => {
+    const result = await leaveBy(createSignInCheckError(new Error("Auth0 is busy")), "Sign in again");
+    await act(() => result.current.login());
+    expect(asked()).toEqual([false]);
+  });
 });
 
 test("signing in says so when Everglow refuses", async () => {

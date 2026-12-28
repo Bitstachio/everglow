@@ -158,6 +158,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const signedOutRef = useRef(false);
   // Set when a session ends on its own, until the next sign-in: where the person lands says why.
   const sessionEndedRef = useRef(false);
+  // Set by "Use another account" for the one sign-in that follows: it shows the login page.
+  const freshLoginRef = useRef(false);
   const userRef = useRef<User | null>(null);
   const checkingSuspensionRef = useRef(false);
   // Goes up each time an account is cleared, so an answer asked for before that is known to be late.
@@ -470,9 +472,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // The way out when the login can't be checked, or Everglow fails, again and again. Ends like a 401,
   // so unfinished uploads wait for the same person, unlike after signing out.
   const signInAgain = useCallback(() => {
+    freshLoginRef.current = pendingStep?.reason === "problem";
     setPendingStep(null);
     void handleSessionExpired(undefined, false, true);
-  }, [handleSessionExpired]);
+  }, [pendingStep, handleSessionExpired]);
 
   const authenticate = useCallback(
     async (options?: { signup?: boolean }) => {
@@ -489,7 +492,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         sessionEndedRef.current = false;
         // A new sign-in starts from nothing saved, in case an earlier account's snapshot outlived it.
         persister.clear();
-        setIdentity(await loginWithUniversalLogin(options));
+        const freshLogin = freshLoginRef.current;
+        freshLoginRef.current = false;
+        setIdentity(await loginWithUniversalLogin({ ...options, freshLogin }));
         // Whoever was signed in before is gone, even if the new profile can't load.
         setUser(null);
         let profile: User | null;
