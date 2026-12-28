@@ -309,6 +309,11 @@ them. Covers and profile pictures stay.
   photo was last seen; the next page, a filter or a renewed link say nothing.
   An answer that the event is open stops a deletion that hasn't started, except
   for a photo that was itself deleted.
+  A photo further down than the loaded pages goes at the next full read, or when
+  the event closes.
+- **Its page doesn't bring them back.** The event's photo list leaves the app's
+  memory too, and its page shows it as closed at once. Otherwise it could open
+  with the old gallery and download the pictures again.
 - **If the app was closed or offline**, the next answer cleans up. Without one,
   the phone's clock does, for events past their closing time, a few seconds
   after the app starts and when someone comes back to it.
