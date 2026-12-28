@@ -236,7 +236,6 @@ const EventDetailScreen = () => {
                   state="error"
                   message={t(screen.morePhotos === "failed" ? "gallery.moreFailed" : "gallery.refreshFailed")}
                   onRetry={screen.onRetryGallery}
-                  retrying={screen.retryingGallery}
                 />
               </View>
             ) : null

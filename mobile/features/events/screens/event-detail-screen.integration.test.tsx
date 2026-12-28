@@ -3577,6 +3577,50 @@ describe("a next page of photos that doesn't come", () => {
     expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
   });
 
+  test("a reload behind that failure says only that it loads, not that a refresh failed", async () => {
+    const next = jest.fn().mockRejectedValueOnce(createConnectionError(new Error("Network request failed")));
+    const client = await renderWithMore(next);
+    await fireEvent(screen.getByTestId("event-gallery"), "endReached");
+    await screen.findByText("Couldn’t load more photos");
+
+    const reload = deferred<unknown>();
+    mockListPhotos.mockReturnValue(reload.promise);
+    await act(async () => void client.invalidateQueries());
+    expect(await screen.findByLabelText("Loading")).toBeOnTheScreen();
+    expect(screen.queryByText(/^Couldn’t/)).not.toBeOnTheScreen();
+    expect(screen.getByLabelText(/^Photo 2/)).toBeOnTheScreen();
+
+    await act(async () => reload.resolve({ data: { data: { items: oneFrame, nextCursor: null } } }));
+    await waitFor(() => expect(screen.queryByLabelText("Loading")).not.toBeOnTheScreen());
+    expect(screen.queryByText(/^Couldn’t/)).not.toBeOnTheScreen();
+  });
+
+  test("refused, it takes the photos away and doesn't speak of more", async () => {
+    await renderWithMore(() => Promise.reject(createApiError("No", { status: 403, code: "FORBIDDEN" })));
+    await fireEvent(screen.getByTestId("event-gallery"), "endReached");
+    await waitFor(() => expect(screen.queryByLabelText(/^Photo 2/)).not.toBeOnTheScreen());
+    expect(screen.queryByText("Couldn’t load more photos")).not.toBeOnTheScreen();
+  });
+
+  test.each([
+    ["loads", async () => ({ data: { data: { items: [older], nextCursor: "after" } } })],
+    ["fails", () => Promise.reject(createConnectionError(new Error("Network request failed")))],
+  ])("an end reached twice offline asks for one page once the phone is back, also when it %s", async (_what, next) => {
+    await renderWithMore(next);
+    try {
+      await act(async () => onlineManager.setOnline(false));
+      await fireEvent(screen.getByTestId("event-gallery"), "endReached");
+      await screen.findByText(/^You’re offline/);
+      // The footer's new height makes the list say it again.
+      await fireEvent(screen.getByTestId("event-gallery"), "endReached");
+    } finally {
+      await act(async () => onlineManager.setOnline(true));
+    }
+    await waitFor(() => expect(mockListPhotos.mock.calls.map(cursorOf)).toContain("next"));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(mockListPhotos.mock.calls.map(cursorOf).filter(Boolean)).toEqual(["next"]);
+  });
+
   test.each([
     ["with nothing else waiting", false],
     ["behind a reload that waits too", true],
@@ -3608,9 +3652,10 @@ test("photos that couldn't be refreshed say so under them, with a Try again that
   const again = deferred<unknown>();
   mockListPhotos.mockReturnValue(again.promise);
   await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Try again" })).toBeBusy());
+  expect(await screen.findByLabelText("Loading")).toBeOnTheScreen();
   await act(async () => again.resolve({ data: { data: { items: oneFrame, nextCursor: null } } }));
-  await waitFor(() => expect(screen.queryByText("Couldn’t refresh the photos")).not.toBeOnTheScreen());
+  await waitFor(() => expect(screen.queryByLabelText("Loading")).not.toBeOnTheScreen());
+  expect(screen.queryByText("Couldn’t refresh the photos")).not.toBeOnTheScreen();
   expect(screen.getByLabelText(/^Photo 1/)).toBeOnTheScreen();
 });
 

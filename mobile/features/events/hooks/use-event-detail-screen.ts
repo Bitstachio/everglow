@@ -279,12 +279,26 @@ export const useEventDetailScreen = () => {
     if (refreshed.isError) showNotice(t("refresh.failed"));
   });
 
+  const loadingMoreRef = useRef(false);
   const loadMore = async () => {
-    if (!photosQuery.hasNextPage || photosQuery.isFetchingNextPage) return;
+    // One at a time: offline it waits, and the list reaches its end again as the footer changes size.
+    if (!photosQuery.hasNextPage || photosQuery.isFetchingNextPage || loadingMoreRef.current) return;
+    loadingMoreRef.current = true;
     // After a reload under way or waiting for the network, not instead of it: the list won't ask again for the same end.
     if (photosQuery.fetchStatus !== "idle") await photosQuery.refetch({ cancelRefetch: false });
     await photosQuery.fetchNextPage({ cancelRefetch: false });
+    loadingMoreRef.current = false;
   };
+
+  /** The next page of photos failed, or waits for the network. The ones above it stay. */
+  const morePhotos =
+    pages.length === 0
+      ? null
+      : photosQuery.hasNextPage && photosQuery.isPaused
+        ? ("offline" as const)
+        : photosQuery.isFetchNextPageError
+          ? ("failed" as const)
+          : null;
 
   const onBack = () => (router.canGoBack() ? router.back() : router.replace("/events"));
 
@@ -531,19 +545,14 @@ export const useEventDetailScreen = () => {
       if (!photosQuery.isFetchNextPageError) void loadMore();
     },
     hasMore: photosQuery.hasNextPage,
-    loadingMore: photosQuery.isFetchingNextPage,
+    // Behind a failure, any reload counts: until it ends, nobody knows what failed.
+    loadingMore: photosQuery.isFetchingNextPage || (pages.length > 0 && photosQuery.isError && photosQuery.isFetching),
     galleryError: photosQuery.isError,
     galleryFailure,
-    /** The next page of photos failed, or waits for the network. The ones above it stay. */
-    morePhotos:
-      pages.length > 0 && photosQuery.hasNextPage && photosQuery.isPaused
-        ? ("offline" as const)
-        : photosQuery.isFetchNextPageError
-          ? ("failed" as const)
-          : null,
+    morePhotos,
     retryingGallery: photosQuery.isFetching,
     onRetryGallery: () => {
-      if (photosQuery.isFetchNextPageError) void loadMore();
+      if (morePhotos === "failed") void loadMore();
       else void photosQuery.refetch();
       if (eventQuery.isError) void eventQuery.refetch();
     },
