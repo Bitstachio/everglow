@@ -14,7 +14,10 @@ import { getDevicePushToken, getExpoPushToken, pushProjectIfAllowed, switchPushO
  */
 const DEVICE_ID_KEY = "push.device-id";
 
-/** Kept in place of the id while the API hasn't answered yet: the phone may be registered, and nothing can remove it there. */
+/**
+ * Kept in place of the id while a registration has begun and the API hasn't
+ * confirmed it: the phone may get pushes, and there is no id to remove.
+ */
 const UNCONFIRMED = "unconfirmed";
 
 /**
@@ -112,6 +115,9 @@ const register = async (userId: string, at: number, given?: DevicePushToken): Pr
   // Before the token: a switch-off after it would end this account's pushes too.
   const switchedOff = await switchOffIfLeft();
   if (!current()) return false;
+  // Before the token too: asking for one can turn push on again even when no answer comes, so a
+  // sign-out from here on has something to switch off.
+  if (!read(DEVICE_ID_KEY)) store(DEVICE_ID_KEY, UNCONFIRMED);
   // A fresh fetch fires the token listeners; they queue behind this and find it registered.
   const devicePushToken = given && !switchedOff ? given : await getDevicePushToken();
   const deviceToken = deviceTokenKey(devicePushToken);
@@ -120,7 +126,6 @@ const register = async (userId: string, at: number, given?: DevicePushToken): Pr
   const token = await getExpoPushToken(projectId, devicePushToken);
   if (!current()) return false;
   const timezone = phoneTimeZone();
-  if (!read(DEVICE_ID_KEY)) store(DEVICE_ID_KEY, UNCONFIRMED);
   const { data } = await devicesControllerRegister({
     body: {
       token,

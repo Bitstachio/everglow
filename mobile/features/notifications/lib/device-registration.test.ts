@@ -47,8 +47,12 @@ const TOKEN = "ExponentPushToken[abc]";
 
 const deferred = <T>() => {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => (resolve = done));
-  return { promise, resolve };
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
 };
 
 beforeEach(async () => {
@@ -332,6 +336,27 @@ describe("an account that left without the API confirming it", () => {
 
     expect(unregister).not.toHaveBeenCalled();
     expect(switchOff).toHaveBeenCalledTimes(1);
+  });
+
+  it("switches off again when the next account signs out before Expo has answered", async () => {
+    await adaSignsOutOffline();
+    expect(switchOff).toHaveBeenCalledTimes(1);
+
+    const answer = deferred<string>();
+    expoToken.mockReturnValueOnce(answer.promise);
+    const registering = registerThisDevice(BEN);
+    await new Promise(setImmediate);
+    expect(expoToken).toHaveBeenCalledTimes(2);
+    // The wait for that answer runs out, and the account is cleared.
+    const signingOut = unregisterThisDevice();
+    resetDeviceRegistration("signedOut");
+    answer.reject(offline);
+    await expect(registering).rejects.toThrow("offline");
+    await signingOut;
+    await finishSwitchOff();
+
+    expect(register).toHaveBeenCalledTimes(1);
+    expect(switchOff).toHaveBeenCalledTimes(2);
   });
 
   it("switches off after a registration that lands once the account has gone", async () => {
