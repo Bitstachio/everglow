@@ -131,7 +131,7 @@ The flow keeps app data (`clearState: false`): it needs a signed-in, onboarded s
 
 `launchApp` grants Photos access, so no permission alert shows. The photo is `.maestro/fixtures/smoke-photo.jpg`, a 15 KB generated image. Its EXIF date, 1 January 2001, is older than every sample photo a simulator or emulator ships with, so its label in the picker is unique. CI adds it before Maestro runs.
 
-**Cleanup.** `helpers/delete-smoke-events.yaml` deletes every event on Home named `Smoke-…`: it opens the event, cuts it if it is still open (only a closed event can be deleted), then deletes it from the event menu. The flow runs it in `onFlowStart`, for events an earlier run left behind, and in `onFlowComplete`, so its own event goes whether the flow passed or failed. If cleanup fails, the flow fails. The E2E account runs on the free plan, which allows a limited number of events at a time, so leftover events would otherwise block the next run. Don't name your own events `Smoke-…` on the E2E account.
+**Cleanup.** `helpers/delete-smoke-events.yaml` deletes every event on Home named `Smoke-…`: it opens the event, deletes its photos and ends it if it is still open (an event can be deleted once it has closed, or once it was ended and has no photos left), then deletes it from the event menu. The flow runs it in `onFlowStart`, for events an earlier run left behind, and in `onFlowComplete`, so its own event goes whether the flow passed or failed. If cleanup fails, the flow fails. The E2E account runs on the free plan, which allows a limited number of events at a time, so leftover events would otherwise block the next run. Don't name your own events `Smoke-…` on the E2E account.
 
 ## Two people: invite, join, share
 

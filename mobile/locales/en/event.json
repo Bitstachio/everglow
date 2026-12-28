@@ -84,6 +84,7 @@
   "notice": {
     "endedEdge": "Ended early",
     "endedBody": "Nobody can add photos or join anymore. Save the ones you want.",
+    "endedBodyEmpty": "Nobody can add photos or join anymore.",
     "reviewEdge": "Under review",
     "reviewBody": "After reports, Everglow is checking this event. Photos and people stay; nothing new until it’s done.",
     "suspendedEdge": "Suspended by Everglow",
@@ -155,13 +156,15 @@
     "deleteEvent": {
       "edge_one": "Closed {{date}} · {{count}} person",
       "edge_other": "Closed {{date}} · {{count}} people",
+      "edgeEnded_one": "Ended early · {{count}} person",
+      "edgeEnded_other": "Ended early · {{count}} people",
       "title": "Delete the event?",
       "body_one": "The event disappears. Its photos were already removed when it closed.",
       "body_other": "The event disappears for all {{count}} people. Its photos were already removed when it closed.",
       "bodyPhotosLeft_one": "The event disappears, and its photos are removed.",
       "bodyPhotosLeft_other": "The event disappears for all {{count}} people, and its photos are removed.",
-      "bodyNeverOpened_one": "The event disappears.",
-      "bodyNeverOpened_other": "The event disappears for all {{count}} people.",
+      "bodyNoPhotos_one": "The event disappears.",
+      "bodyNoPhotos_other": "The event disappears for all {{count}} people.",
       "confirm": "Delete the event",
       "cancel": "Keep it",
       "failed": "Couldn’t delete the event. Try again."
