@@ -6,7 +6,7 @@ import type { LegalDocument } from "@/lib/legal-documents";
 const privacy: LegalDocument = {
   title: "Privacy policy",
   description: "What Everglow collects, why, who can see it, how long we keep it, and the choices you have.",
-  updated: "2026-12-26",
+  updated: "2026-12-28",
   intro: [
     "This policy explains how Everglow collects, uses, shares and protects personal information when you use the Everglow app and everglow.social.",
     "In short: your photos are for the people in your event. We don't sell your personal information, show ads, track you across apps or use your photos to train AI models. You can delete your account at any time, though we keep some records for safety and legal reasons.",
@@ -134,6 +134,7 @@ const privacy: LegalDocument = {
             "**Blocks and bans:** until they are lifted, or the event or account is deleted. A ban can outlast an account (see [Deleting your account](#deleting-your-account)).",
             "**Moderation audit records:** kept without your name for as long as needed to show how safety decisions were made.",
             "**Technical and security logs:** kept for a limited period (generally up to 12 months) for security, abuse prevention and auditing.",
+            "**Backups:** we keep copies of our database for up to 14 days, in case something goes wrong. Information you delete can stay in them until they expire. Photos aren't in these copies.",
             "**Waitlist:** until we notify you of launch, you unsubscribe or you ask us to delete your email.",
           ],
         },
