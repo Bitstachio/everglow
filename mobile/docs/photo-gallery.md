@@ -334,10 +334,39 @@ them. Covers, profile pictures and other events' pictures stay.
 
 Not covered on purpose. The image cache's normal limits remove these files:
 
-- A single photo that was deleted or hidden goes with its event, not before.
+- The picture of a single photo that was deleted or hidden goes with its event,
+  not before. Nothing shows it: the photo is out of the list.
 - An event someone left goes at its closing time, unless the API refuses it
   first. A list without it may be an older one, from before they joined.
 - An app that stays open offline past the closing time cleans up when someone
   next comes back to it.
 - Photos listed in the last second before the app is killed aren't in the record.
 - A download that ends after the clean-up leaves its file.
+
+### Opened without a network
+
+An event the person has opened before shows its photos from the phone, also after
+the app was closed. The pictures come from the image cache, which has them by
+photo id. `lib/saved-photo-lists.ts` keeps the list of them beside it, in the
+app's cache folder: a file for each event, read only when that event opens.
+
+- **What it keeps.** Whose it is, when the API last answered with it, and each
+  photo's id, when and by whom (an id) it was added, its type and whether it has
+  copies. No links, no names, nothing about reports. A photo from the list has a
+  stand-in link (`lib/saved-link.ts`) that never leaves the phone. A picture that
+  isn't cached shows as an empty tile and waits for the API's answer, without
+  counting as a failed load.
+- **How much.** The pages that were loaded when the event was last open, up to the
+  newest 560 photos. With a network only the first page shows until the API
+  answers, so that one request brings it up to date.
+- **When it is written.** A second after the API answers with the event's
+  unfiltered list. That answer replaces the last one, so a photo that was deleted
+  or hidden is out of it. A photo the person deletes goes at once.
+- **When it goes.** With the pictures, for all the reasons above, and also as soon
+  as Home doesn't list the event any more or the API says the account is
+  suspended. At sign-out and when a login ends it goes with everything else
+  (`clearImageCaches`), and it never opens for another account.
+- **How long it lasts.** `SAVED_LIST_LIFETIME_MS` after the API last answered with
+  it, by the phone's clock. A clock set back to before that ends it too. Then the
+  event says there is no connection. A page that stays open keeps what it shows
+  until the closing time.
