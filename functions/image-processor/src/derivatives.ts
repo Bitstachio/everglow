@@ -46,6 +46,9 @@ const ACCEPTED_FORMATS = new Set(["jpeg", "png", "webp", "heif"]);
 
 const INPUT_OPTIONS: SharpOptions = { failOn: "error", limitInputPixels: MAX_INPUT_PIXELS };
 
+/** Behind transparent pictures: most are drawn for a light page, and the app is dark. */
+const TRANSPARENT_BECOMES = "white";
+
 export type Derivatives = {
   thumbWebp: Buffer;
   largeJpeg: Buffer;
@@ -82,7 +85,7 @@ const thumbSize = ({ width, height }: { width: number; height: number }) => {
 
 /**
  * Decode the original once: check its header, then rotate and shrink it to the
- * large box as raw pixels. Every failure here depends only on the bytes, so a
+ * large box as raw pixels, on white where it is transparent. Every failure here depends only on the bytes, so a
  * recognised Sharp error becomes a permanent UndecodablePhotoError.
  */
 const decodeLarge = async (input: Buffer) => {
@@ -98,6 +101,7 @@ const decodeLarge = async (input: Buffer) => {
     }
     const upright = metadata.compression === "hevc" ? await openHeic(input) : sharp(input, INPUT_OPTIONS).rotate();
     return await upright
+      .flatten({ background: TRANSPARENT_BECOMES })
       .resize(LARGE_BOX)
       .raw()
       .toBuffer({ resolveWithObject: true });

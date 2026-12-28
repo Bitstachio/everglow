@@ -80,15 +80,25 @@ void test("does not enlarge a small photo", async () => {
   assert.deepEqual({ width: output.width, height: output.height }, { width: 20, height: 10 });
 });
 
-void test("keeps transparency in the thumb and flattens it in the JPEG", async () => {
-  const input = await sharp({
+void test("puts white behind a transparent picture, in both outputs", async () => {
+  const half = sharp({
     create: { width: 40, height: 30, channels: 4, background: { r: 0, g: 0, b: 255, alpha: 0.5 } },
-  })
-    .png()
-    .toBuffer();
-  const output = await createDerivatives(input);
-  assert.equal((await sharp(output.thumbWebp).metadata()).hasAlpha, true);
-  assert.equal((await sharp(output.largeJpeg).metadata()).hasAlpha, false);
+  });
+  // Black, as dark text on nothing often is: without white behind it, it would vanish.
+  const nothing = sharp({ create: { width: 40, height: 30, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } });
+  for (const [input, expected] of [
+    [await half.clone().png().toBuffer(), [127, 127, 255]],
+    [await half.clone().toColourspace("rgb16").png().toBuffer(), [127, 127, 255]],
+    [await half.clone().webp({ lossless: true }).toBuffer(), [127, 127, 255]],
+    [await nothing.png().toBuffer(), [255, 255, 255]],
+  ] as const) {
+    const output = await createDerivatives(input);
+    for (const bytes of [output.thumbWebp, output.largeJpeg]) {
+      const { hasAlpha, format } = await sharp(bytes).metadata();
+      assert.equal(hasAlpha, false);
+      assertColour(await pixelAt(bytes, 20, 15), [...expected], format, 5);
+    }
+  }
 });
 
 void test("renders an iPhone's HEIC upright, in sRGB and without its metadata", async () => {
