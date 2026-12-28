@@ -1,6 +1,6 @@
 import { ConfigService } from "@nestjs/config";
 import { NotificationStatus, NotificationType, Prisma, PrismaClient, Report } from "generated/prisma/client";
-import { summarizeOrganizerQueue, waitingForOrganizer } from "src/moderation/organizer-queue";
+import { hasSevereArrival, summarizeOrganizerQueue, waitingForOrganizer } from "src/moderation/organizer-queue";
 import { lockForTransaction } from "src/prisma/advisory-lock";
 import { ClaimedNotification } from "./notification-claim";
 import {
@@ -190,11 +190,15 @@ export type PreparedReportPush = { kind: "send"; data: Prisma.JsonObject } | { k
  * unsent pushes about the event, whose reports it counts too. Whatever it
  * decides is written under the event's lock, so a report filed meanwhile
  * never joins a push that is about to be skipped.
+ *
+ * `morning` is the organizer's next 09:00 when it is night where they are.
+ * The push then waits for it, unless a severe report is among the new ones.
  */
 export const prepareReportPush = (
   prisma: Pick<PrismaClient, "$transaction">,
   claim: ClaimedNotification,
   waits: ReportPushWaits,
+  morning: Date | null,
 ): Promise<PreparedReportPush> =>
   prisma.$transaction(async (tx) => {
     const { eventId } = claim.data as { eventId: string };
@@ -243,6 +247,12 @@ export const prepareReportPush = (
     const { waiting, arrived, hiddenPhotos } = await summarizeOrganizerQueue(tx, claim.userId, eventId, since);
     if (waiting === 0) return skip("nothing_waiting");
     if (arrived === 0) return skip("nothing_new");
+    if (morning && !(await hasSevereArrival(tx, claim.userId, eventId, since))) {
+      // A report filed meanwhile brings it forward again, so a severe one does not wait for the morning.
+      const round = { ...own.data, since: since.toISOString(), step };
+      await write({ data: round, nextAttemptAt: morning, claimedUntil: null, attempts: 0 });
+      return { kind: "deferred" };
+    }
 
     const data = {
       ...own.data,

@@ -11,11 +11,11 @@ import {
 } from "src/plans/gallery-notice-hours";
 import { PrismaService } from "src/prisma/prisma.service";
 
-/** What one reminder pass queued. Counts are new outbox rows, not events. */
+/** What one reminder pass queued. Counts are pushes, not events. */
 export interface GalleryClosingReminderResult {
-  /** New `GALLERY_CLOSING` rows for "closes today" and "closes tomorrow". */
+  /** `GALLERY_CLOSING` pushes queued for "closes today" and "closes tomorrow". */
   reminded1d: number;
-  /** New `GALLERY_CLOSING` rows for the 7-day window (14+ day galleries only). */
+  /** `GALLERY_CLOSING` pushes queued for the 7-day window (14+ day galleries only). */
   reminded7d: number;
   /** Galleries considered for "closes today" and "closes tomorrow". */
   events1d: number;
@@ -41,7 +41,10 @@ type ClosingGallery = Pick<Event, "id" | "timezone" | "galleryWindowDays"> & { g
  * Later passes that day reach people who joined since, and galleries that had
  * no photos at 09:00. Whoever was still missed, and everyone in a one-day
  * gallery, hears on the last day itself that it "closes today". The two share
- * a dedupe key, so nobody gets both, and reruns are safe. A
+ * a dedupe key, so nobody gets both, and reruns are safe. Only people with a
+ * phone to send to are counted, and one whose reminder never went out gets it
+ * again, so someone who allows notifications late, or an outage at 09:00,
+ * costs nobody the warning. A
  * deactivated gallery closes at once and is skipped. A gallery whose notify
  * throws is logged and the pass carries on with the rest.
  */
@@ -127,7 +130,8 @@ export class GalleryClosingReminderService {
   private async notifyMembers(gallery: ClosingGallery, window: GalleryClosingWindow, now: Date): Promise<number> {
     const { id: eventId, timezone, galleryClosesAt } = gallery;
     const members = await this.prisma.eventAccess.findMany({
-      where: { eventId },
+      // Whoever has no phone yet is found by a later pass, once they do.
+      where: { eventId, user: { devices: { some: {} } } },
       select: noticeMemberSelect,
     });
     const userIds = membersToNotify(members, gallery, now, now);
@@ -136,11 +140,13 @@ export class GalleryClosingReminderService {
     // "Tomorrow" is no longer true once the day ends, and nothing is once the gallery has closed.
     const until = new Date(Math.min(endOfLocalDay(timezone, now).getTime(), galleryClosesAt.getTime()));
     return this.prisma.$transaction((tx: Prisma.TransactionClient) =>
-      this.notifications.notify(tx, NotificationType.GALLERY_CLOSING, userIds, {
-        eventId,
-        window,
-        until: until.toISOString(),
-      }),
+      this.notifications.notify(
+        tx,
+        NotificationType.GALLERY_CLOSING,
+        userIds,
+        { eventId, window, until: until.toISOString() },
+        { againIfNeverSent: true },
+      ),
     );
   }
 }

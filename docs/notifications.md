@@ -67,7 +67,9 @@ this.notifications.kick();
   minute's run does. Outside a transaction, `notifyNow` does both.
 - **Once per occasion.** Each row has a unique `dedupeKey` built by the type
   (`gallery_closing:1d:<eventId>:<userId>`). Notifying again with the same key is a no-op, so a job that runs twice,
-  or a retried request, does not notify twice.
+  or a retried request, does not notify twice. With `againIfNeverSent`, a row that never reached anyone goes back in
+  the outbox instead: it `FAILED`, or was `SKIPPED` for `no_devices` or `expired`. It keeps its id, so if Expo did send
+  one it never answered for, the phone still shows it once. Only the closing reminder asks for this.
 - **Preferences.** `notify` asks `NotificationPreferencesService` which recipients want the type, except for types
   marked `required` (safety and account notices). It lets everyone through until
   [EV-142](https://linear.app/mehrshadfb/issue/EV-142) builds the settings.
@@ -80,8 +82,8 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
 
 1. Add the value to the `NotificationType` enum in `schema.prisma`, with a migration.
 2. Add its data to `NotificationDataByType` and its entry to `NOTIFICATION_CATALOGUE`, with `needsLiveEvent` saying
-   whether it is still worth sending once its event is suspended or closed (§4). The compiler refuses a type
-   missing from either.
+   whether it is still worth sending once its event is suspended or closed (§4), and `daytimeOnly` whether it waits for
+   the recipient's morning ([below](#pushes-at-night)). The compiler refuses a type missing from either.
 3. Write `isData` for its data. Rows outlive the code that wrote them: a row whose data no longer passes is
    `FAILED` with `invalid_data` and logged as `notification.render_failed`, never sent with broken copy.
 4. Pick its channel (below). A new kind of notification gets a new channel id.
@@ -103,7 +105,7 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
 | `PHOTO_HIDDEN`    | No longer queued: `REPORT_TO_CHECK` says it. Rows from before that share its rounds. | `/events/<id>/reports` | no       | `reports`      | 7 days |
 | `PHOTO_REMOVED`   | `REMOVE_PHOTO` (or member removal that deletes the photo). EV-33                                   | `/events/<id>`, or `/` when they are no longer in it | yes      | `account`      | none   |
 | `MEMBER_REMOVED`  | `REMOVE_MEMBER` on a report. EV-33                                                                 | `/events/<id>`, or `/` when they are no longer in it | yes      | `account`      | none   |
-| `GALLERY_OPENED`  | Once the gallery has opened, at 09:00 where the member is ([below](#when-the-gallery-pushes-go-out)); members who joined at or before `galleryOpensAt`. EV-141. | `/events/<id>`         | no       | `event_opens`  | 1 day, or until the gallery closes |
+| `GALLERY_OPENED`  | Once the gallery has opened, at 09:00 where the member is ([below](#when-the-gallery-pushes-go-out)); members who joined at or before `galleryOpensAt`. EV-141. | `/events/<id>`         | no       | `event_opens`  | 36 hours, or until the gallery closes |
 | `GALLERY_CLOSING` | Gallery with confirmed photos, at 09:00 where the member is the day before its last day, and 7 days before it when `galleryWindowDays` ≥ 14 ([below](#when-the-gallery-pushes-go-out)). EV-72. | `/events/<id>`         | no       | `event_closing` | until the day ends |
 
 ### Report pushes are grouped
@@ -123,6 +125,10 @@ One member can report many photos, so report pushes are grouped, per organizer a
 - **Counted when it is sent,** from what that organizer would find waiting: OPEN, in the organizers' queue,
   theirs to read, and not filed by them ([moderation.md §3](./moderation.md#3-who-handles-a-report)). A photo the reports hide is said in
   the same push, not in one of its own. A report that goes to the platform sends the organizers nothing.
+- **At night only when severe.** Between 21:00 and 09:00 where the organizer is, a push waits for their morning and then
+  counts everything that came in overnight. One that has a severe report (`SEVERE_REPORT_REASONS`) among the new ones
+  goes out at any hour, after the usual waits. Of those, organizers get nudity and violence; child safety and intimate
+  images go to the platform only.
 - **No table.** The outbox rows are the state: when the first report a push is for was filed (`since`), how many
   pushes came before it in the round (`step`), and the lease it is being sent under (`sendingUntil`). A report that
   finds an unsent push joins it. Filing a report and preparing a push take turns on an advisory lock per event, so two
@@ -133,6 +139,19 @@ The waits are `NOTIFICATION_REPORT_FIRST_WAIT_MINUTES` (5) and `NOTIFICATION_REP
 that is not a whole number of at least 1 falls back to the default; a first wait above the maximum stops the API from
 booting. They are read for every push, so a changed setting also applies to rounds in progress. A push already queued
 moves to an earlier time only when another report joins it.
+
+### Pushes at night
+
+Types marked `daytimeOnly` in the catalogue go out from 09:00 until 21:00 where the recipient is: the gallery pushes and
+the report pushes. The sender checks it for every push it is about to send, whatever held it up: an outage, a retry, or
+a sender that was off. At night it puts the push back until the recipient's 09:00, with all its attempts. Where they are
+is found as for the [gallery pushes](#when-the-gallery-pushes-go-out). Two things differ by type:
+
+- **A gallery push** that says something untrue by the morning ("closes tomorrow") is `SKIPPED` as `expired`, and the
+  closing job sends "closes today" then. One that has no morning left before the gallery closes goes out in the evening.
+- **A report push** goes out at any hour for a [severe report](#report-pushes-are-grouped).
+
+The removal notices and `TEST` go out at once. A removal can be undone overnight, and the notice would then be wrong.
 
 ### Languages
 
@@ -175,6 +194,9 @@ the clock of the place they went to, and the dedupe key keeps it to one. Clock c
 - **Late joiners and late photos.** Closing reminders run all day, so someone who joins after 09:00 the day before, or
   a gallery that gets its first photo then, is still reminded that day. After 21:00 that becomes "closes today" the
   next morning. The two share a dedupe key (`gallery_closing:1d:…`), so nobody gets both.
+- **Late phones and outages.** A closing reminder is only queued for someone with a phone registered, so whoever allows
+  notifications after 09:00 gets it at the next pass. One that was given up, refused by every phone, or came up too late
+  is queued again while there is still something to say, so an outage the day before ends in "closes today".
 - **A later closing date.** Restoring a suspended event gives its gallery back the days it lost, and the reminders go
   out again for the new date: the keys of the ones already sent get the old date added, which frees them.
 - **Missed passes.** The opening push is sent up to 48 hours after the gallery opens, so a first day without jobs

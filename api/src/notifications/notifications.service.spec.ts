@@ -61,6 +61,20 @@ describe("NotificationsService", () => {
       );
     });
 
+    it("touches no earlier row unless asked to queue it again", async () => {
+      await service.notify(prisma, NotificationType.TEST, [alice], { nonce: "n1" });
+
+      expect(prisma.notification.updateMany).not.toHaveBeenCalled();
+    });
+
+    it("counts the rows it queued again with the new ones", async () => {
+      prisma.notification.updateMany.mockResolvedValue({ count: 1 });
+      prisma.notification.createMany.mockResolvedValue({ count: 1 });
+
+      const again = { againIfNeverSent: true };
+      expect(await service.notify(prisma, NotificationType.TEST, [alice, bob], { nonce: "n1" }, again)).toBe(2);
+    });
+
     it("leaves out people the preference check drops", async () => {
       preferences.filterRecipients.mockResolvedValue([bob]);
 
