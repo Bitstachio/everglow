@@ -104,10 +104,9 @@ is for zooming, saving and sharing:
   more, then shows its original. A tile left empty, with its original given up
   on too, is asked for again when someone pulls to refresh.
 - **Zooming in** past 1.2× shows the original of the current frame, faded in
-  over the copy (`use-zoomed-original.ts`). On Wi-Fi that isn't metered, it is
-  fetched into the disk cache once someone has stayed on the photo for a second,
-  so the zoom is sharp from the start. On mobile data it is fetched at the zoom,
-  as it is several megabytes. Until it arrives the zoom shows all the copy's
+  over the copy (`use-zoomed-original.ts`). It is fetched at the zoom and not
+  before, on Wi-Fi too: it is several megabytes, and swiping through photos
+  shouldn't download them all. Until it arrives the zoom shows all the copy's
   pixels, so the copy isn't shrunk to the screen (`allowDownscaling`). It sits inside the page that
   carries the zoom, in exactly the copy's place, and the copy stays mounted
   under it, so nothing moves, blinks or loses its place. It goes when another
