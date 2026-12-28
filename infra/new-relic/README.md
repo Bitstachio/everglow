@@ -62,6 +62,7 @@ An alert nobody has seen arrive doesn't count. On staging, and tell the team fir
 | The API does not answer | Suspend the service in Render for 25 minutes. After about 3 minutes "does not answer" arrives, after about 20 "logs nothing", and once it is back, two "Fine again" |
 | A job is failing | Put a wrong password into `DATABASE_URL` in Render for 40 minutes. The notification sender comes after at most 30 minutes, then the quarter-hour jobs |
 | Many and most requests fail | Open the app a few times during that test |
+| Reports | Report two test photos as intimate images: two emails, with two report ids |
 | Everything else | Open each page of the two "lines behind the alerts" dashboards. An error there means the query is wrong; an empty table is fine. To see the email, lower the rule's threshold for a moment in New Relic, then run `terraform apply` to put it back |
 
 Check in the first emails that the lines are apart, the time is right, and both

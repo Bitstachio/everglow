@@ -2,6 +2,8 @@
 # is over. Rules for things that happened are in events.tf.
 #
 # What each alert means in full is in api/docs/alerting.md.
+# api/src/common/logging/alert-rules.spec.ts checks that every event that must
+# alert has a rule in one of the two files.
 #
 #   name    the email's subject, after [Staging] or [Production]
 #   what    what happened

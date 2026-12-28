@@ -41,7 +41,7 @@ A moderator or admin can't be suspended, by themselves or by anyone else (403 `C
 
 **A report about you stays shut to you**: opening it, its evidence, its hold and its authority report answer 403 `CANNOT_HANDLE_OWN_REPORT`. `GET /admin/reports` lists it under `aboutCaller`, with its id and `removalDueAt`. Send the id to another moderator the same day.
 
-**When the other moderator doesn't react**, nothing opens by itself, however late it gets. The report pages when it is filed if it is severe, and an intimate-image one pages again at 36 and 48 hours. Keep more than one moderator in `alert_emails`, so a case about one of them doesn't depend on them passing it on. Before the 48 hours are over:
+**When the other moderator doesn't react**, nothing opens by itself, however late it gets. The report pages when it is filed if it is severe, and an intimate-image one pages again at 36 and 48 hours. Have more than one moderator read the alert emails (`alert_emails` in [`infra/new-relic`](../../infra/new-relic/README.md)), so a case about one of them doesn't depend on them passing it on. Before the 48 hours are over:
 
 1. Reach the other moderator by phone, with the report id.
 2. If you can't, the owner gives someone else the role (the SQL above). They can act at once.
@@ -99,7 +99,7 @@ To go back, unset it and deploy.
 
 ## Every escalated report: within 24 hours
 
-`report.escalated` raises a ticket, and `report.stale` fires once for any report that has waited 24 hours in the platform's queue. A report still OPEN a week after filing comes back in a weekly `report.stale` with `reminder: true` until someone closes it. The alert names only the report: open it in the platform queue to see who filed it and whom it is about.
+`report.escalated` raises a ticket, and `report.stale` fires once for any report that has waited 24 hours in the platform's queue. A report still OPEN a week after filing comes back in a weekly `report.stale` with `reminder: true` until someone closes it. Each escalated report has its own email with the report's id and reason (for `report.stale`, the ids are in the log lines it links to). Open it in the platform queue to see who filed it and whom it is about.
 
 1. Open it with `GET /admin/reports/:reportId`. `escalationReasons` says why it reached you.
 2. Look at the evidence if the reason needs it.
