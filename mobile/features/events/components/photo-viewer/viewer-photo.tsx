@@ -1,10 +1,11 @@
 import { View } from "react-native";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
+import { EdgePrint } from "@/components/ui/edge-print";
 import { Photo } from "@/components/ui/photo";
 import { RetryingPhoto } from "@/components/ui/retrying-photo";
-import { ScreenState } from "@/components/ui/screen-state";
-import { useIsOnline } from "@/hooks/use-is-online";
 import { Spinner } from "@/components/ui/spinner";
+import { MaxTextScale } from "@/constants/text-scale";
 import type { GalleryPhoto } from "../../lib/event-page";
 import { useViewerPhoto, type RenewPhoto } from "./use-viewer-photo";
 import { useZoomedOriginal } from "./use-zoomed-original";
@@ -41,7 +42,7 @@ export const ViewerPhoto = ({
   onRetry: RenewPhoto;
 }) => {
   const { t } = useTranslation(["event", "common"]);
-  const { status, attempt, refreshing, retry, onProgress, onDisplay, onError, source, isCopy, thumbnailUri } =
+  const { status, isOnline, attempt, refreshing, retry, onProgress, onDisplay, onError, source, isCopy, thumbnailUri } =
     useViewerPhoto({ photo: frame.photo, active, onRetry });
   const zoomed = useZoomedOriginal({
     photo: frame.photo,
@@ -49,7 +50,6 @@ export const ViewerPhoto = ({
     wanted: zoomedSize !== null && status === "loaded",
     onRetry,
   });
-  const isOnline = useIsOnline();
 
   return (
     <View className="flex-1">
@@ -126,14 +126,21 @@ export const ViewerPhoto = ({
         </View>
       ) : null}
       {active && status === "failed" ? (
-        <View className="absolute inset-0 justify-center bg-viewer px-5">
-          <ScreenState
-            inline
-            state="error"
-            message={t("viewer.loadFailed")}
-            offline={!isOnline}
-            retrying={refreshing}
-            onRetry={() => void retry()}
+        // Along the top, so the thumbnail still shows and what a save says at the foot doesn't cover it.
+        <View
+          testID="photo-viewer-failed"
+          className="absolute inset-x-0 top-0 min-h-12 flex-row items-center justify-center gap-3 bg-scrim px-5"
+        >
+          <EdgePrint tone="text" accessibilityRole="alert" className="shrink">
+            {isOnline ? t("viewer.loadFailed") : t("common:loadState.offlineEdge")}
+          </EdgePrint>
+          <Button
+            title={t("common:actions.retry")}
+            variant="ghost"
+            fullWidth={false}
+            maxFontSizeMultiplier={MaxTextScale.bar}
+            isLoading={refreshing}
+            onPress={() => void retry()}
           />
         </View>
       ) : null}

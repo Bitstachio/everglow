@@ -1,6 +1,9 @@
 import "../../testing/native-mocks";
 import { act, fireEvent, render, screen, userEvent, within } from "@testing-library/react-native";
 import { Dimensions, PixelRatio, Platform } from "react-native";
+// Whether the phone has a network, which it tells React Query.
+// eslint-disable-next-line no-restricted-imports
+import { onlineManager } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
 import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
@@ -464,6 +467,87 @@ test("a neighbour that fails waits, then renews its link once it is current", as
   } finally {
     warn.mockRestore();
   }
+});
+
+describe("a photo that isn't on the phone, with no network", () => {
+  const goOnline = (online: boolean) => act(async () => onlineManager.setOnline(online));
+  const failPhoto = () =>
+    fireEvent(screen.getByTestId("photo-viewer-photo"), "error", { nativeEvent: { error: "network" } });
+  /** Opens a photo offline; its renewal fails like every other request. */
+  const openOffline = async (input: ComponentProps<typeof PhotoViewer>) => {
+    input.onRetry = jest.fn().mockRejectedValue(new Error("Network Error"));
+    onlineManager.setOnline(false);
+    const view = await render(<PhotoViewer {...input} />);
+    await failPhoto();
+    await screen.findByText("No connection");
+    return view;
+  };
+
+  beforeEach(() => {
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(async () => {
+    await goOnline(true);
+    jest.mocked(console.warn).mockRestore();
+  });
+
+  test("keeps its small picture in view, with a line above it that says why", async () => {
+    await openOffline(props());
+
+    expect(screen.getByTestId("photo-viewer-thumbnail")).toBeOnTheScreen();
+    const line = screen.getByTestId("photo-viewer-failed");
+    expect(within(line).getByRole("alert")).toHaveTextContent("No connection");
+    expect(within(line).getByRole("button", { name: "Try again" })).toBeEnabled();
+    // It takes its own height at the top, not the whole photo.
+    expect(line.props.className).toContain("top-0");
+    expect(line.props.className).not.toMatch(/\binset-0\b|bottom-0/);
+  });
+
+  test("loads by itself when the network is back", async () => {
+    const input = props();
+    await openOffline(input);
+    jest.mocked(input.onRetry).mockClear().mockResolvedValue({
+      url: "https://cdn.example.com/renewed.jpg",
+      thumbnailUrl: "https://cdn.example.com/renewed-thumb.webp",
+      displayUrl: "",
+    });
+
+    await goOnline(true);
+
+    expect(input.onRetry).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("photo-viewer-failed")).not.toBeOnTheScreen();
+    expect(screen.getByTestId("photo-viewer-photo").props.source[0].uri).toBe("https://cdn.example.com/renewed.jpg");
+  });
+
+  test("tries once each time the network is back, never again and again", async () => {
+    const input = props();
+    await openOffline(input);
+    jest.mocked(input.onRetry).mockClear();
+
+    await goOnline(true);
+    expect(await screen.findByText("Couldn’t load this photo.")).toBeOnTheScreen();
+    expect(input.onRetry).toHaveBeenCalledTimes(1);
+
+    await goOnline(false);
+    await goOnline(true);
+    expect(input.onRetry).toHaveBeenCalledTimes(2);
+  });
+
+  test("waits for its turn when another photo is open as the network returns", async () => {
+    const input = props();
+    input.frames = roll(3);
+    input.frame = input.frames[0];
+    const view = await openOffline(input);
+    jest.mocked(input.onRetry).mockClear().mockResolvedValue(undefined);
+    await view.rerender(<PhotoViewer {...input} frame={input.frames[1]} />);
+    await goOnline(true);
+    expect(input.onRetry).not.toHaveBeenCalled();
+
+    await view.rerender(<PhotoViewer {...input} frame={input.frames[0]} />);
+    expect(input.onRetry).toHaveBeenCalledTimes(1);
+    await act(async () => {});
+    expect(screen.queryByTestId("photo-viewer-failed")).not.toBeOnTheScreen();
+  });
 });
 
 test("a neighbour still loading has no deadline until it is current", async () => {
