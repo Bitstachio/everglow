@@ -92,7 +92,7 @@ export const OPEN_ANSWER_MS = 5 * 60 * 1000;
  * page says the same and a new answer puts it right.
  */
 export const clockSays = (
-  { galleryState, galleryClosesAt }: EventResponseDto,
+  { galleryState, galleryClosesAt }: Pick<EventResponseDto, "galleryState" | "galleryClosesAt">,
   answeredAt: number,
   now = Date.now(),
 ): "agrees" | "unsure" | "closed" => {
