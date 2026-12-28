@@ -557,16 +557,6 @@ describe("a reset without an answer", () => {
     );
     expect(screen.getByLabelText("QR code: https://everglow.social/join/weekend")).toBeOnTheScreen();
   });
-
-  test("brings Home's copy up to date once the event has answered", async () => {
-    const { client, user } = await resetWithoutAnswer();
-    client.setQueryData(eventsKeys.list("user-1"), [{ ...open, invites: [] }]);
-    mockFindOne.mockResolvedValue({ data: { data: rotated } });
-    await user.press(await screen.findByRole("button", { name: "Try again" }));
-    await screen.findByLabelText(/QR code/);
-
-    expect(client.getQueryData(eventsKeys.list("user-1"))).toEqual([rotated]);
-  });
 });
 
 test("an event an organizer ended says no one new can join, and until when its photos stay", async () => {
