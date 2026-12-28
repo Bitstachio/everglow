@@ -80,6 +80,20 @@ export const PROFILE_RELOAD_INTERVAL_MS = 30_000;
 const opensWithoutAsking = ({ identity, profile }: SessionSnapshot, signedIn: SignedInIdentity | undefined) =>
   profile.isOnboarded && !profile.suspendedAt && (!signedIn || identity?.sub === signedIn.sub);
 
+/** Calls `ask` when the phone reconnects and when the app comes to the front, until the returned function is called. */
+const onReturn = (ask: () => void) => {
+  const stopOnline = onlineManager.subscribe((online) => {
+    if (online) ask();
+  });
+  const stopFocus = focusManager.subscribe((focused) => {
+    if (focused) ask();
+  });
+  return () => {
+    stopOnline();
+    stopFocus();
+  };
+};
+
 /** A step to repeat, and whether it failed because the login couldn't be checked. */
 type PendingStep = { run: () => Promise<User | null>; signInCheckFailed: boolean };
 
@@ -364,12 +378,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         // asks again. A session that really ended comes through the 401 handler.
         if (!profile) return;
         if (profile.id !== userRef.current?.id) return void startOver();
+        const wasSuspended = !!userRef.current.suspendedAt;
         setUser(profile);
         if (signedIn) setIdentity(signedIn);
         setProfileFromPhone(false);
         // Home is already open; only a change of standing moves the person on.
         if (profile.suspendedAt) openSuspended(profile);
-        else if (!profile.isOnboarded) routeForUser(profile);
+        else if (!profile.isOnboarded || wasSuspended) routeForUser(profile);
       } catch {
         // Still out of reach: the next reconnect tries again.
       } finally {
@@ -377,20 +392,42 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       }
     };
     void reload();
-    const stopOnline = onlineManager.subscribe((online) => {
-      if (online) void reload();
-    });
-    const stopFocus = focusManager.subscribe((focused) => {
-      if (focused) void reload();
-    });
+    const stopAsking = onReturn(() => void reload());
     const timer = setInterval(() => void reload(), PROFILE_RELOAD_INTERVAL_MS);
     return () => {
       stopped = true;
-      stopOnline();
-      stopFocus();
+      stopAsking();
       clearInterval(timer);
     };
   }, [profileFromPhone, openedSub, routeForUser, openSuspended, startOver]);
+
+  // A suspended account is asked about again on return, so one that was restored
+  // opens without a restart. Until the answer says so, nothing on screen changes.
+  const asksIfRestored = !!user?.suspendedAt && !profileFromPhone;
+  useEffect(() => {
+    if (!asksIfRestored) return;
+    let asking = false;
+    let stopped = false;
+    const ask = async () => {
+      if (asking || !onlineManager.isOnline()) return;
+      asking = true;
+      try {
+        const profile = await authService.getUserProfile();
+        if (stopped || signedOutRef.current || !profile || profile.suspendedAt) return;
+        setUser(profile);
+        routeForUser(profile);
+      } catch {
+        // Out of reach: the next return asks again.
+      } finally {
+        asking = false;
+      }
+    };
+    const stopAsking = onReturn(() => void ask());
+    return () => {
+      stopped = true;
+      stopAsking();
+    };
+  }, [asksIfRestored, routeForUser]);
 
   const retryConnection = useCallback(async () => {
     if (!pendingStep) return;
