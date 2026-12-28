@@ -158,7 +158,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const signedOutRef = useRef(false);
   // Set when a session ends on its own, until the next sign-in: where the person lands says why.
   const sessionEndedRef = useRef(false);
-  // Set by "Use another account" for the one sign-in that follows: it shows the login page.
+  // Set by "Use another account" until someone has signed in: the login page shows, whoever the browser remembers.
   const freshLoginRef = useRef(false);
   const userRef = useRef<User | null>(null);
   const checkingSuspensionRef = useRef(false);
@@ -221,7 +221,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   );
 
   const handleSessionExpired = useCallback(
-    async (code?: string, passwordChanged = false, unchecked = false) => {
+    async (code?: string, passwordChanged = false, reason: AccountClearedReason = "sessionExpired") => {
       if (signedOutRef.current) return;
       sessionEndedRef.current = true;
       await clearLocalCredentials();
@@ -233,7 +233,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       const deleted = code === "ACCOUNT_DELETED";
       const deleting = code === "ACCOUNT_DELETION_IN_PROGRESS";
       if (deleted || deleting) signedOutRef.current = true;
-      clearAccount(deleted || deleting ? "signedOut" : unchecked ? "sessionLeft" : "sessionExpired");
+      clearAccount(deleted || deleting ? "signedOut" : reason);
       if (deleted) {
         router.replace(ACCOUNT_DELETED_ROUTE);
         return;
@@ -472,9 +472,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // The way out when the login can't be checked, or Everglow fails, again and again. Ends like a 401,
   // so unfinished uploads wait for the same person, unlike after signing out.
   const signInAgain = useCallback(() => {
-    freshLoginRef.current = pendingStep?.reason === "problem";
+    const switching = pendingStep?.reason === "problem";
+    freshLoginRef.current = switching;
     setPendingStep(null);
-    void handleSessionExpired(undefined, false, true);
+    void handleSessionExpired(undefined, false, switching ? "switchingAccount" : "sessionLeft");
   }, [pendingStep, handleSessionExpired]);
 
   const authenticate = useCallback(
@@ -492,9 +493,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         sessionEndedRef.current = false;
         // A new sign-in starts from nothing saved, in case an earlier account's snapshot outlived it.
         persister.clear();
-        const freshLogin = freshLoginRef.current;
+        const signedIn = await loginWithUniversalLogin({ ...options, freshLogin: freshLoginRef.current });
         freshLoginRef.current = false;
-        setIdentity(await loginWithUniversalLogin({ ...options, freshLogin }));
+        setIdentity(signedIn);
         // Whoever was signed in before is gone, even if the new profile can't load.
         setUser(null);
         let profile: User | null;

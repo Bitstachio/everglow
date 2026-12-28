@@ -508,7 +508,8 @@ test("a deliberate sign-out removes the account's queue and files from the phone
 
 test.each([
   ["an expired session", "sessionExpired"],
-  ["a session left for another account", "sessionLeft"],
+  ["a session left behind", "sessionLeft"],
+  ["a session left for another account", "switchingAccount"],
 ] as const)("%s stops the work but keeps the queue for the same account to retry", async (_what, reason) => {
   activateUploadQueues("account-a", settle);
   mockUpload.mockImplementation(() => new Promise(() => undefined));

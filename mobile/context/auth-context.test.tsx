@@ -66,7 +66,7 @@ jest.mock("@/lib/auth0", () => ({
   hasValidSession: () => mockHasValidSession(),
   getSignedInIdentity: () => mockStoredIdentity(),
   clearLocalCredentials: () => mockClearLocalCredentials(),
-  isUserCancellation: () => false,
+  isUserCancellation: (error: Error) => error.message === "Cancelled",
   loginWithUniversalLogin: (options: unknown) => mockLogin(options),
   logoutFromAuth0: () => mockLogoutFromAuth0(),
 }));
@@ -626,26 +626,30 @@ describe("a login that can't be checked at launch", () => {
   });
 
   test.each([
-    ["a login that can't be checked", unchecked, "Sign in again"],
-    ["a problem at Everglow", broken, "Use another account"],
-  ])("%s never leaves the person stuck: they can sign in, and unfinished uploads stay", async (_what, failure, way) => {
-    const reasons: string[] = [];
-    const stop = onAccountCleared((reason) => reasons.push(reason));
-    try {
-      mockGetUserProfile.mockRejectedValue(failure());
-      await renderProvider();
+    ["a login that can't be checked", unchecked, "Sign in again", "sessionLeft"],
+    ["a problem at Everglow", broken, "Use another account", "switchingAccount"],
+  ])(
+    "%s never leaves the person stuck: they can sign in, and unfinished uploads stay",
+    async (_, failure, way, reason) => {
+      const reasons: string[] = [];
+      const stop = onAccountCleared((reason) => reasons.push(reason));
+      try {
+        mockGetUserProfile.mockRejectedValue(failure());
+        await renderProvider();
 
-      fireEvent.press(await screen.findByRole("button", { name: way }));
+        fireEvent.press(await screen.findByRole("button", { name: way }));
 
-      await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: "/login", params: { signedOut: "1" } }));
-      expect(mockClearLocalCredentials).toHaveBeenCalledTimes(1);
-      // Nothing said the session is over.
-      expect(reasons).toEqual(["sessionLeft"]);
-      expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
-    } finally {
-      stop();
-    }
-  });
+        await waitFor(() =>
+          expect(mockReplace).toHaveBeenCalledWith({ pathname: "/login", params: { signedOut: "1" } }),
+        );
+        expect(mockClearLocalCredentials).toHaveBeenCalledTimes(1);
+        expect(reasons).toEqual([reason]);
+        expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
+      } finally {
+        stop();
+      }
+    },
+  );
 
   test("a retry that nothing answers says that instead", async () => {
     mockGetUserProfile.mockRejectedValueOnce(unchecked()).mockRejectedValue(offline());
@@ -941,16 +945,24 @@ describe("the sign-in after the can't connect page", () => {
   };
   const asked = () => mockLogin.mock.calls.map(([options]) => options.freshLogin);
 
-  test.each([
-    ["finished", () => Promise.resolve(ben)],
-    ["failed or cancelled", () => Promise.reject(new Error("Closed"))],
-  ])("Use another account shows the login page once, also when that sign-in is %s", async (_how, answer) => {
+  test.each([["Cancelled"], ["Failed"]])(
+    "Use another account shows the login page until someone has signed in, also after one that ends as %s",
+    async (how) => {
+      const result = await leaveBy(broken(), "Use another account");
+      mockLogin.mockRejectedValueOnce(new Error(how));
+
+      await act(() => result.current.login().catch(() => undefined));
+      await act(() => result.current.login());
+
+      expect(asked()).toEqual([true, true]);
+    },
+  );
+
+  test("once someone has signed in, the sign-in after that is like any other", async () => {
     const result = await leaveBy(broken(), "Use another account");
-    mockLogin.mockImplementationOnce(answer);
-
-    await act(() => result.current.login().catch(() => undefined));
     await act(() => result.current.login());
-
+    await act(() => result.current.logout());
+    await act(() => result.current.login());
     expect(asked()).toEqual([true, false]);
   });
 
