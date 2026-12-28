@@ -116,7 +116,13 @@ Maestro replaces `report.xml` on each run. Before a retry, the first attempt is 
 
 ### When Everglow crashes
 
-After each attempt the script looks for crashes of Everglow: on iOS in the crash reports on the Mac (`scripts/ios-crash-reports.ts`), on Android in the emulator's event log, where it also sees that Everglow stopped responding (`scripts/android-crash-events.ts`). If there is one, the run fails, even when the retry passes. The job summary shows the error type, on iOS also the top lines of the crash, and nothing else, because the rest can hold private details and the results are public. The log always says how many it found: `Everglow crashes in attempt 1: 0`. If it can't look, the run fails too.
+After each attempt the script looks for crashes of Everglow: on iOS in the crash reports on the Mac (`scripts/ios-crash-reports.ts`), on Android in the emulator's event log (`scripts/android-crash-events.ts`).
+
+- **A crash** fails the run, even when the retry passes.
+- **"Not responding"** (Android only) does not, because GitHub's emulator is sometimes that slow. The run gets a warning, and when the attempt and its retry failed, the summary calls it the likely reason.
+- **If the script can't look**, the run fails, and the summary says that the crash check didn't work.
+
+The job summary shows the error type, on iOS also the top lines of the crash, and nothing else, because the rest can hold private details and the results are public. The log always has a line such as `Everglow in attempt 1: 0 crashes, 0 times not responding`. macOS can write a report half a minute late, so on iOS the script waits up to 40 seconds after the last attempt. A late report of the first attempt is counted in the second.
 
 The emulator hides Android's "isn't responding" and crash dialogs (`hide_error_dialogs`), because one about the launcher covered Everglow and failed two attempts. Android then stops the program instead of asking. That also hides a dialog about Everglow, so don't remove the check without the setting.
 
