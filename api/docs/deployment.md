@@ -96,7 +96,7 @@ First switch off the jobs that delete for good. They trust the database, and an 
 
 Don't merge a change to `render/*.yaml` meanwhile: a sync puts the old values back. Emails that a job is off or didn't run are expected.
 
-**Switch them on again** once the newest data is back, or you have checked that nothing newer is missing: photos, closing dates, holds and account deletions. Turn on `PHOTO_ORPHAN_RECONCILER_ENABLED` last, when the database names every photo that should stay. It stops by itself when too many files look left over ([alerting.md §3](./alerting.md#3-events-to-alert-on), `storage.orphan_reconcile.stopped`), but a few files stay below that limit.
+**Switch them on again** once the newest data is back, or you have checked that nothing newer is missing: photos, closing dates, holds and account deletions. Turn on `PHOTO_ORPHAN_RECONCILER_ENABLED` last, when the database names every photo that should stay. Its safety stop ([alerting.md §3](./alerting.md#3-events-to-alert-on), `storage.orphan_reconcile.stopped`) is no replacement for switching it off: it doesn't catch a recent copy. With 30,000 files and a copy a few hours old, the job would delete up to 100 good files a day without stopping.
 
 ## What happens when you merge
 
