@@ -99,7 +99,7 @@ const pageScript = (signedInAs: string, onePageLogin: boolean) => {
     });
   // Maestro looks for text, not for a label, so each button's label is also there as text nobody sees.
   const label = () =>
-    document.querySelectorAll("[tabindex][data-testid][aria-label]").forEach((button) => {
+    document.querySelectorAll("[tabindex][aria-label]").forEach((button) => {
       const label = button.getAttribute("aria-label") ?? "";
       const text =
         button.querySelector(":scope > span[data-label]") ?? button.appendChild(document.createElement("span"));
