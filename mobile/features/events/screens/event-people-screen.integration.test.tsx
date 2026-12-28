@@ -278,8 +278,11 @@ test.each([
   else expect(line).toBeNull();
 });
 
-test("a closed gallery hides Invite on People", async () => {
-  mockFindOne.mockResolvedValue({ data: { data: buildEvent({ galleryState: "CLOSED" }) } });
+test.each<[string, Parameters<typeof buildEvent>[0]]>([
+  ["a closed gallery", { galleryState: "CLOSED" }],
+  ["an event an organizer ended", { deactivatedAt: "2026-10-01T12:00:00.000Z" }],
+])("%s hides Invite on People", async (_, overrides) => {
+  mockFindOne.mockResolvedValue({ data: { data: buildEvent(overrides) } });
   await renderScreen();
   expect(await screen.findByText("Grace Hopper")).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Invite" })).not.toBeOnTheScreen();

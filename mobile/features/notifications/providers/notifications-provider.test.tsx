@@ -10,7 +10,26 @@ const ROLL = "11111111-1111-4111-8111-111111111111";
 const OTHER_ROLL = "22222222-2222-4222-8222-222222222222";
 let mockPathname = "/events";
 
-jest.mock("expo-notifications", () => ({ setNotificationHandler: jest.fn() }));
+jest.mock("expo-notifications", () => ({
+  setNotificationHandler: jest.fn(),
+  dismissAllNotificationsAsync: jest.fn(() => Promise.resolve()),
+}));
+let mockUser: { id: string } | null = null;
+jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: mockUser }) }));
+/** The app's documents, which stay when the app is closed. */
+const mockFiles = new Map<string, string>();
+jest.mock("expo-file-system", () => ({
+  Paths: { document: "file://documents" },
+  File: jest.fn((directory: string, name: string) => {
+    const uri = `${directory}/${name}`;
+    return {
+      exists: mockFiles.has(uri),
+      textSync: () => mockFiles.get(uri),
+      write: (text: string) => mockFiles.set(uri, text),
+      delete: () => mockFiles.delete(uri),
+    };
+  }),
+}));
 jest.mock("expo-router", () => ({ usePathname: () => mockPathname }));
 jest.mock("../hooks/use-push-registration", () => ({ usePushRegistration: jest.fn() }));
 jest.mock("../hooks/use-notification-taps", () => ({ useNotificationTaps: jest.fn() }));
@@ -34,6 +53,8 @@ const handler = () => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockPathname = "/events";
+  mockUser = null;
+  mockFiles.clear();
 });
 
 test("signing out unregisters this phone, but not after the account was deleted", async () => {
@@ -57,6 +78,77 @@ test("a cleared account takes its registration and unopened taps with it", async
   await unmount();
 });
 
+test("signing out takes the account's messages out of the phone's list, an expired session doesn't", async () => {
+  const { unmount } = await render(<NotificationsProvider />);
+
+  runAccountCleared("sessionExpired");
+  expect(Notifications.dismissAllNotificationsAsync).not.toHaveBeenCalled();
+
+  runAccountCleared("signedOut");
+  expect(Notifications.dismissAllNotificationsAsync).toHaveBeenCalledTimes(1);
+  await unmount();
+});
+
+describe("after an expired session", () => {
+  const signIn = async (id: string) => {
+    mockUser = { id };
+    return render(<NotificationsProvider />);
+  };
+  /** Ada's session ends on its own, and the app is closed before anyone signs in again. */
+  const adasSessionExpires = async () => {
+    const { rerender, unmount } = await signIn("ada");
+    runAccountCleared("sessionExpired");
+    mockUser = null;
+    await rerender(<NotificationsProvider />);
+    await unmount();
+  };
+
+  test.each([
+    ["someone else signs in: the messages go", "ben", 1],
+    ["the same person comes back: the messages stay", "ada", 0],
+  ])("%s", async (_, next, cleared) => {
+    await adasSessionExpires();
+
+    const { unmount } = await signIn(next);
+    expect(Notifications.dismissAllNotificationsAsync).toHaveBeenCalledTimes(cleared);
+    await unmount();
+
+    // Only once: what they get themselves stays at the next launch.
+    const again = await signIn(next);
+    expect(Notifications.dismissAllNotificationsAsync).toHaveBeenCalledTimes(cleared);
+    await again.unmount();
+  });
+
+  test("someone else signs in without the app being closed", async () => {
+    const { rerender, unmount } = await signIn("ada");
+    mockUser = { id: "ben" };
+    await rerender(<NotificationsProvider />);
+    expect(Notifications.dismissAllNotificationsAsync).toHaveBeenCalledTimes(1);
+    await unmount();
+  });
+});
+
+test("signing out forgets whose messages they were", async () => {
+  mockUser = { id: "ada" };
+  const { unmount } = await render(<NotificationsProvider />);
+  expect(mockFiles.size).toBe(1);
+
+  runAccountCleared("signedOut");
+  expect(mockFiles.size).toBe(0);
+  await unmount();
+});
+
+test("the rest of the clean-up doesn't depend on that list", async () => {
+  jest.mocked(Notifications.dismissAllNotificationsAsync).mockRejectedValueOnce(new Error("unavailable"));
+  const { unmount } = await render(<NotificationsProvider />);
+
+  expect(() => runAccountCleared("signedOut")).not.toThrow();
+
+  expect(resetDeviceRegistration).toHaveBeenCalledWith("signedOut");
+  expect(forgetTaps).toHaveBeenCalledTimes(1);
+  await unmount();
+});
+
 test("unmounting undoes the wiring", async () => {
   const { unmount } = await render(<NotificationsProvider />);
   await unmount();
@@ -66,6 +158,7 @@ test("unmounting undoes the wiring", async () => {
 
   expect(unregisterThisDevice).not.toHaveBeenCalled();
   expect(resetDeviceRegistration).not.toHaveBeenCalled();
+  expect(Notifications.dismissAllNotificationsAsync).not.toHaveBeenCalled();
   expect(setHandler).toHaveBeenLastCalledWith(null);
 });
 

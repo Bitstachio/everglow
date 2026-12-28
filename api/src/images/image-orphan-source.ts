@@ -13,6 +13,8 @@ import { buildImageS3KeyPattern, IMAGE_ORPHAN_MIN_AGE_MS } from "./images.consta
  * configured age is 0.
  */
 export abstract class ImageOrphanSource implements OrphanSource, OnModuleInit {
+  abstract readonly kind: string;
+  readonly policy = "stops-kind";
   readonly minObjectAgeMs = IMAGE_ORPHAN_MIN_AGE_MS;
   private readonly keyPattern: RegExp;
 

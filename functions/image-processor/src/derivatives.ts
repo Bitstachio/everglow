@@ -3,8 +3,18 @@ import { toUndecodable, UndecodablePhotoError } from "./errors.js";
 import { decodeHeic } from "./heic.js";
 import { withIccProfile } from "./png-icc.js";
 
-/** Fit inside this box for the gallery tile (client may still cover-crop). */
-const THUMB_MAX_EDGE = 512;
+/** The long edge of a thumbnail of an ordinary photo. */
+const THUMB_LONG_EDGE = 512;
+
+/**
+ * The gallery crops a thumbnail to a square, so its short edge has to fill the
+ * tile: 387 px on a 402 pt iPhone. A 4:3 photo has these 384 px at
+ * THUMB_LONG_EDGE already; a tall screenshot or a panorama is made longer.
+ */
+const THUMB_SHORT_EDGE = 384;
+
+/** How long that may get. Reached at 4:1; beyond it the short edge gives way. */
+const THUMB_MAX_EDGE = 1536;
 
 /** Long edge for tap-to-view / future moderation input. */
 const LARGE_MAX_EDGE = 2048;
@@ -36,6 +46,9 @@ const ACCEPTED_FORMATS = new Set(["jpeg", "png", "webp", "heif"]);
 
 const INPUT_OPTIONS: SharpOptions = { failOn: "error", limitInputPixels: MAX_INPUT_PIXELS };
 
+/** Behind transparent pictures: most are drawn for a light page, and the app is dark. */
+const TRANSPARENT_BECOMES = "white";
+
 export type Derivatives = {
   thumbWebp: Buffer;
   largeJpeg: Buffer;
@@ -61,9 +74,18 @@ const openHeic = async (input: Buffer): Promise<Sharp> => {
   return sharp(icc ? withIccProfile(png, icc) : png);
 };
 
+/** A thumbnail's size, in the shape of the large copy it is made from and never larger. */
+const thumbSize = ({ width, height }: { width: number; height: number }) => {
+  const long = Math.max(width, height);
+  const short = Math.min(width, height);
+  const scale = Math.min(Math.max(THUMB_LONG_EDGE / long, THUMB_SHORT_EDGE / short), THUMB_MAX_EDGE / long, 1);
+  const edge = (pixels: number) => Math.max(1, Math.round(pixels * scale));
+  return { width: edge(width), height: edge(height) };
+};
+
 /**
  * Decode the original once: check its header, then rotate and shrink it to the
- * large box as raw pixels. Every failure here depends only on the bytes, so a
+ * large box as raw pixels, on white where it is transparent. Every failure here depends only on the bytes, so a
  * recognised Sharp error becomes a permanent UndecodablePhotoError.
  */
 const decodeLarge = async (input: Buffer) => {
@@ -78,7 +100,11 @@ const decodeLarge = async (input: Buffer) => {
       throw new UndecodablePhotoError("pixel_limit", `Input image decodes to ${bytes} bytes, over the memory limit`);
     }
     const upright = metadata.compression === "hevc" ? await openHeic(input) : sharp(input, INPUT_OPTIONS).rotate();
-    return await upright.resize(LARGE_BOX).raw().toBuffer({ resolveWithObject: true });
+    return await upright
+      .flatten({ background: TRANSPARENT_BECOMES })
+      .resize(LARGE_BOX)
+      .raw()
+      .toBuffer({ resolveWithObject: true });
   } catch (error) {
     throw toUndecodable(error) ?? error;
   }
@@ -96,12 +122,7 @@ export const createDerivatives = async (input: Buffer): Promise<Derivatives> => 
   const [largeJpeg, thumbWebp] = await Promise.all([
     sharp(data, raw).jpeg({ quality: 80, mozjpeg: true }).toBuffer(),
     sharp(data, raw)
-      .resize({
-        width: THUMB_MAX_EDGE,
-        height: THUMB_MAX_EDGE,
-        fit: "inside",
-        withoutEnlargement: true,
-      })
+      .resize({ ...thumbSize(info), fit: "fill" })
       .webp({ quality: 75 })
       .toBuffer(),
   ]);

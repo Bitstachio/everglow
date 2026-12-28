@@ -514,6 +514,7 @@ describeDbSuite("moderator reports")("a report about a moderator next to other d
           {} as never,
           {} as never,
           {} as never,
+          { kick: jest.fn() } as never,
           logger as never,
         ).removeUserFromEvent(eventId, hostId, reporterId),
     ],

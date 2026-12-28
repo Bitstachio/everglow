@@ -39,17 +39,20 @@ services:
       - key: AUTH0_NATIVE_CLIENT_ID
         value: 1o2ZayFi4wAdnHnYIuDf5ctsFmXnE6XX
 
-      # Jobs that delete or change stored data stay off until their alerts work.
+      # Jobs that delete or change stored data. Staging has a database, a bucket and an Auth0 tenant of its own.
+      # Each one that is on is also in optional_jobs in infra/new-relic/main.tf, for its alerts.
       - key: ACCOUNT_DELETION_RECONCILER_ENABLED
-        value: "false"
+        value: "true"
       - key: PHOTO_ORPHAN_RECONCILER_ENABLED
-        value: "false"
+        value: "true"
       - key: GALLERY_CLOSE_ENABLED
-        value: "false"
+        value: "true"
+      # Off: files here expire after 30 days, and the job would try to copy an expired one again every day,
+      # with an email each time.
       - key: MODERATION_EVIDENCE_JOB_ENABLED
         value: "false"
       - key: PHOTO_HASH_BACKFILL_ENABLED
-        value: "false"
+        value: "true"
 
       # "sync: false" keeps a value out of this file. Render asks for it once, when it creates the
       # service. One added here later has to be set in the dashboard by hand.

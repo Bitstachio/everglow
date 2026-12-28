@@ -10,18 +10,27 @@
  * It creates its own users and events and deletes them afterwards.
  */
 import { NotFoundException } from "@nestjs/common";
-import { AccessLevel, Prisma, PrismaClient } from "generated/prisma/client";
+import {
+  AccessLevel,
+  PhotoStatus,
+  Prisma,
+  PrismaClient,
+  ReportReason,
+  ReportTargetType,
+} from "generated/prisma/client";
 import { AbilityFactory } from "src/casl/ability.factory";
 import { ApiException } from "src/common/errors/api.exception";
 import { removeMemberInTransaction } from "src/events/event-membership";
 import { EventsService } from "src/events/events.service";
 import { EventPlanService } from "src/plans/event-plan.service";
 import { galleryStateOf } from "src/plans/plans.constants";
+import { isForeignKeyViolation } from "src/prisma/prisma.errors";
 import {
   addMember,
   changedAfter,
   cleanUp,
   createEvent,
+  createPhoto,
   createUser,
   describeDbSuite,
   newClient,
@@ -65,6 +74,7 @@ const serviceOn = (client: PrismaClient, prisma: unknown = client) =>
     new EventPlanService(client as never),
     { countVisibleByUploader: jest.fn(() => Promise.resolve(new Map())) } as never,
     { kick: jest.fn() } as never,
+    { kick: jest.fn() } as never,
     quietLogger() as never,
   );
 
@@ -85,11 +95,12 @@ describeDbSuite("event write races")("event write races against Postgres", () =>
     return id;
   };
 
-  const newEvent = async (organizerIds: string[], { closed = false } = {}) => {
+  const newEvent = async (organizerIds: string[], { closed = false, ended = false } = {}) => {
     const id = await createEvent(a, {
       creatorId: organizerIds[0],
       galleryOpensAt: new Date(Date.now() - 2 * HOUR_MS),
       ...(closed && { galleryClosesAt: new Date(Date.now() - HOUR_MS) }),
+      ...(ended && { galleryClosesAt: new Date(Date.now() + 24 * HOUR_MS), deactivatedAt: new Date() }),
     });
     eventIds.push(id);
     for (const userId of organizerIds) await addMember(a, id, userId, AccessLevel.ORGANIZER);
@@ -191,6 +202,7 @@ describeDbSuite("event write races")("event write races against Postgres", () =>
     ["suspended", { suspendedAt: new Date() }, "EVENT_SUSPENDED"],
     ["put under review", { underReviewAt: new Date() }, "EVENT_UNDER_REVIEW"],
     ["closed", { galleryClosesAt: new Date(Date.now() - 1000) }, "EVENT_GALLERY_CLOSED"],
+    ["ended, with a day left to save its photos", { deactivatedAt: new Date() }, "EVENT_GALLERY_CLOSED"],
   ])("lets nobody into an event that was %s first", async (_, data, code) => {
     const [hostId, joinerId] = [await newUser(), await newUser()];
     const eventId = await newEvent([hostId]);
@@ -388,6 +400,78 @@ describeDbSuite("event write races")("event write races against Postgres", () =>
     expect(await failureOf(late.delete(eventId, hostId))).toBe("EVENT_SUSPENDED");
     await suspended;
     expect(await a.event.count({ where: { id: eventId } })).toBe(1);
+  });
+
+  describe("deleting an event that was ended, before its gallery closes", () => {
+    const stillThere = async (eventId: string) => (await a.event.count({ where: { id: eventId } })) === 1;
+
+    it("deletes it when it has no photos", async () => {
+      const hostId = await newUser();
+      const eventId = await newEvent([hostId], { ended: true });
+
+      expect(await failureOf(serviceOn(a).delete(eventId, hostId))).toBe("succeeded");
+      expect(await stillThere(eventId)).toBe(false);
+    });
+
+    it.each<[string, { status?: PhotoStatus; reported?: boolean }]>([
+      ["finished", {}],
+      ["still uploading", { status: PhotoStatus.PENDING }],
+      ["reported", { reported: true }],
+    ])("answers EVENT_STILL_ACTIVE while a photo is left that is %s", async (_, { status, reported }) => {
+      const [hostId, guestId] = [await newUser(), await newUser()];
+      const eventId = await newEvent([hostId], { ended: true });
+      const photoId = await createPhoto(a, eventId, guestId, status && { status });
+      if (reported) {
+        const report = { eventId, eventTitle: "Db test", reporterId: hostId, reportedUserId: guestId, photoId };
+        await a.report.create({
+          data: { ...report, targetType: ReportTargetType.PHOTO, reason: ReportReason.SPAM },
+        });
+      }
+
+      expect(await failureOf(serviceOn(a).delete(eventId, hostId))).toBe("EVENT_STILL_ACTIVE");
+      expect(await stillThere(eventId)).toBe(true);
+    });
+
+    it("waits for a photo that isn't saved yet, and keeps the event", async () => {
+      const hostId = await newUser();
+      const eventId = await newEvent([hostId], { ended: true });
+      let added!: Promise<unknown>;
+      const late = serviceOn(
+        a,
+        changedAfterRead(
+          a,
+          "Event",
+          () =>
+            new Promise<void>((written) => {
+              added = b.$transaction(async (tx) => {
+                await createPhoto(tx as PrismaClient, eventId, hostId, { status: PhotoStatus.PENDING });
+                written();
+                await untilOneWaits(a);
+              });
+            }),
+        ),
+      );
+
+      expect(await failureOf(late.delete(eventId, hostId))).toBe("EVENT_STILL_ACTIVE");
+      await added;
+      expect(await a.photo.count({ where: { eventId } })).toBe(1);
+    });
+
+    it("lets no photo in once it has looked for them", async () => {
+      const hostId = await newUser();
+      const eventId = await newEvent([hostId], { ended: true });
+      let adding!: Promise<unknown>;
+      const deleting = changedAfter(a, "Photo", "findMany", async () => {
+        adding = createPhoto(b, eventId, hostId).then(
+          () => "added",
+          (error: unknown) => (isForeignKeyViolation(error) ? "refused" : error),
+        );
+        await untilOneWaits(b);
+      });
+
+      expect(await failureOf(serviceOn(a, deleting).delete(eventId, hostId))).toBe("succeeded");
+      expect(await adding).toBe("refused");
+    });
   });
 
   it("answers NOT_A_MEMBER to a member who leaves after an organizer removed them", async () => {

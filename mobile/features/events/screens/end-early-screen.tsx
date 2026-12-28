@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { eventLoadFailed } from "../lib/event-load-failed";
 import { useEndEarlyScreen } from "../hooks/use-end-early-screen";
 
-/** End early: what goes and what stays, before an organizer closes the event for everyone. */
+/** End early: what stops and until when the photos stay, before an organizer ends the event for everyone. */
 const EndEarlyScreen = () => {
   const screen = useEndEarlyScreen();
   // A native full-screen modal gives the native SafeAreaView no insets, so pad from the provider's.

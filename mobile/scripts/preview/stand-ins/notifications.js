@@ -17,6 +17,7 @@ module.exports = {
   getLastNotificationResponseAsync: async () => null,
   useLastNotificationResponse: () => null,
   clearLastNotificationResponse: () => {},
+  dismissAllNotificationsAsync: async () => {},
   getDevicePushTokenAsync: async () => {
     throw new Error("The preview has no push");
   },
