@@ -1,10 +1,31 @@
-import { asksAboutPhotos, leaveMenuState } from "./leave-event";
+import { buildParticipant } from "../testing/fixtures";
+import { asksAboutPhotos, knownPhotoCount, leaveMenuState } from "./leave-event";
+
+describe("knownPhotoCount", () => {
+  const data = [buildParticipant({ userId: "ada", photoCount: 3 }), buildParticipant({ userId: "ben", photoCount: 0 })];
+
+  test("reads the people list", () => {
+    expect(knownPhotoCount({ data, isError: false }, "ada")).toBe(3);
+    expect(knownPhotoCount({ data, isError: false }, "ben")).toBe(0);
+  });
+
+  test("is unknown without a list, after a reload that failed, and for someone who isn't on it", () => {
+    expect(knownPhotoCount({ data: undefined, isError: false }, "ada")).toBeNull();
+    expect(knownPhotoCount({ data, isError: true }, "ben")).toBeNull();
+    expect(knownPhotoCount({ data, isError: false }, "cleo")).toBeNull();
+  });
+});
 
 describe("asksAboutPhotos", () => {
   test("asks only when the gallery is open and they added frames", () => {
     expect(asksAboutPhotos(3, false)).toBe(true);
     expect(asksAboutPhotos(0, false)).toBe(false);
     expect(asksAboutPhotos(3, true)).toBe(false);
+  });
+
+  test("asks when nobody knows the count, but not once the event has closed", () => {
+    expect(asksAboutPhotos(null, false)).toBe(true);
+    expect(asksAboutPhotos(null, true)).toBe(false);
   });
 });
 
@@ -25,8 +46,10 @@ describe("leaveMenuState", () => {
     expect(leaveMenuState({ role: "organizer", organizerCount: 1, memberCount: 1 })).toBe("hidden");
   });
 
-  test("an empty roll call still counts the calling organizer as alone", () => {
-    expect(leaveMenuState({ role: "organizer", organizerCount: 0, memberCount: 0 })).toBe("hidden");
+  test("until the people list has loaded, an organizer with others can try to leave", () => {
+    expect(leaveMenuState({ role: "organizer", organizerCount: 0, memberCount: 2 })).toBe("ready");
+    expect(leaveMenuState({ role: "organizer", organizerCount: 0, memberCount: 0 })).toBe("ready");
+    expect(leaveMenuState({ role: "organizer", organizerCount: 0, memberCount: 1 })).toBe("hidden");
   });
 
   test("the last organizer with other members is told to promote first", () => {

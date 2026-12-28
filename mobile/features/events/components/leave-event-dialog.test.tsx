@@ -6,7 +6,7 @@ import { LeaveEventDialog } from "./leave-event-dialog";
 
 const props = {
   rollTitle: "Sam & Jo’s wedding",
-  frameCount: 12,
+  photoCount: 12,
   invite: "open" as const,
   countsAsYours: false,
   photos: "KEEP" as const,
@@ -38,7 +38,7 @@ test("asks what happens to the frames you added, with leaving them selected", as
 });
 
 test("says which frames go in words that fit the count", async () => {
-  const view = await renderWithI18n(<LeaveEventDialog {...props} frameCount={1} />);
+  const view = await renderWithI18n(<LeaveEventDialog {...props} photoCount={1} />);
   expect(screen.getByRole("header", { name: "What about your photo?" })).toBeOnTheScreen();
   expect(
     screen.getByRole("radio", { name: "Leave it in the event. Everyone keeps it until the event closes" }),
@@ -46,24 +46,36 @@ test("says which frames go in words that fit the count", async () => {
   expect(screen.getByRole("radio", { name: /^Delete it/ })).toBeOnTheScreen();
   expect(screen.getByText("It’s removed for everyone. This can’t be undone.")).toBeOnTheScreen();
 
-  await view.rerender(<LeaveEventDialog {...props} frameCount={2} />);
+  await view.rerender(<LeaveEventDialog {...props} photoCount={2} />);
   expect(screen.getByRole("header", { name: "What about your 2 photos?" })).toBeOnTheScreen();
   expect(screen.getByText("Both are removed for everyone. This can’t be undone.")).toBeOnTheScreen();
 });
 
+test("asks without a number when the count isn't known", async () => {
+  await renderWithI18n(<LeaveEventDialog {...props} photoCount={null} />);
+
+  expect(screen.getByRole("header", { name: "What about your photos?" })).toBeOnTheScreen();
+  expect(
+    screen.getByRole("radio", { name: "Leave them in the event. Everyone keeps them until the event closes" }),
+  ).toBeOnTheScreen();
+  expect(
+    screen.getByRole("radio", { name: "Delete them. They’re removed for everyone. This can’t be undone." }),
+  ).toBeOnTheScreen();
+});
+
 test("a roll with no frames of yours, or a closed roll, does not ask", async () => {
-  const view = await renderWithI18n(<LeaveEventDialog {...props} frameCount={0} />);
+  const view = await renderWithI18n(<LeaveEventDialog {...props} photoCount={0} />);
   expect(screen.getByRole("header", { name: "Leave Sam & Jo’s wedding?" })).toBeOnTheScreen();
   expect(screen.queryByRole("radio")).not.toBeOnTheScreen();
   expect(screen.getByText("You can join again with an invite link.")).toBeOnTheScreen();
 
-  await view.rerender(<LeaveEventDialog {...props} invite="closed" frameCount={12} />);
+  await view.rerender(<LeaveEventDialog {...props} invite="closed" photoCount={12} />);
   expect(screen.getByText("It has closed, so you can’t join it again.")).toBeOnTheScreen();
   expect(screen.queryByRole("radio")).not.toBeOnTheScreen();
 });
 
 test("an event that was ended still has your photos, so it asks, and offers no way back", async () => {
-  await renderWithI18n(<LeaveEventDialog {...props} invite="ended" frameCount={12} />);
+  await renderWithI18n(<LeaveEventDialog {...props} invite="ended" photoCount={12} />);
   expect(screen.getAllByRole("radio")).toHaveLength(2);
   expect(screen.getByText("It has ended, so you can’t join it again.")).toBeOnTheScreen();
 });
@@ -90,7 +102,7 @@ test.each([
   expect(screen.getByText(words)).toBeOnTheScreen();
   expect(screen.queryByText(/You can join again/)).toBeNull();
 
-  await view.rerender(<LeaveEventDialog {...props} invite={invite} frameCount={0} />);
+  await view.rerender(<LeaveEventDialog {...props} invite={invite} photoCount={0} />);
   expect(screen.getByText(words)).toBeOnTheScreen();
   expect(screen.queryByText(/You can join again|photo/)).toBeNull();
 });
@@ -100,7 +112,7 @@ test("an event you created says it still counts as yours, with or without photos
   const view = await renderWithI18n(<LeaveEventDialog {...props} countsAsYours />);
   expect(screen.getByText(words)).toBeOnTheScreen();
 
-  await view.rerender(<LeaveEventDialog {...props} countsAsYours frameCount={0} />);
+  await view.rerender(<LeaveEventDialog {...props} countsAsYours photoCount={0} />);
   expect(screen.getByText(words)).toBeOnTheScreen();
 });
 
@@ -113,7 +125,7 @@ test("in a sheet, a refusal and the buttons stay in view while the choices scrol
 });
 
 test("with the largest text a usual word of the event's name stays whole", async () => {
-  await renderWithI18n(<LeaveEventDialog {...props} frameCount={0} />);
+  await renderWithI18n(<LeaveEventDialog {...props} photoCount={0} />);
 
   expect(screen.getByRole("header", { name: "Leave Sam & Jo’s wedding?" })).toHaveProp(
     "maxFontSizeMultiplier",

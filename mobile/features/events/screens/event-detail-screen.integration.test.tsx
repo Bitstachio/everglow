@@ -217,6 +217,8 @@ type DetailSeed = {
   event?: ReturnType<typeof buildEvent>;
   photos?: ReturnType<typeof buildPhoto>[];
   participants?: ReturnType<typeof buildParticipant>[];
+  /** How the people list answers, instead of with `participants`. */
+  people?: () => Promise<unknown>;
   /** What the roll reads as when it's fetched again. */
   refetched?: ReturnType<typeof buildEvent>;
   /** The first page of photos fails with this. */
@@ -240,6 +242,7 @@ const mockDetailResponses = ({
   event = openEvent(),
   photos = [],
   participants = [organizer],
+  people,
   photosError,
 }: DetailSeed = {}) => {
   mockFindPhoto.mockImplementation(async ({ path }: { path: { photoId: string } }) => ({
@@ -249,6 +252,7 @@ const mockDetailResponses = ({
   if (photosError) mockListPhotos.mockRejectedValue(photosError);
   else mockListPhotos.mockResolvedValue({ data: { data: { items: photos, nextCursor: null } } });
   mockGetParticipants.mockResolvedValue({ data: { data: participants } });
+  if (people) mockGetParticipants.mockImplementation(people);
 };
 
 const renderScreen = async (seed: DetailSeed = {}) => {
@@ -3016,6 +3020,72 @@ describe("people and the menu", () => {
     );
   });
 
+  const noAnswer = () => new Promise(() => {});
+  const failing = () => Promise.reject(createConnectionError(new Error("offline")));
+  const openLeave = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.press(await screen.findByRole("button", { name: "Event menu" }));
+    await user.press(screen.getByRole("button", { name: "Leave the event" }));
+  };
+
+  test.each([
+    ["is still loading", noAnswer],
+    ["failed to load", failing],
+  ])("leaving while the people list %s asks about your photos all the same", async (_, people) => {
+    mockUser = { id: "user-2" };
+    await renderScreen({ participants: [organizer, participant], people, photos: oneFrame });
+    const user = userEvent.setup();
+    await openLeave(user);
+
+    expect(screen.getByRole("header", { name: "What about your photos?" })).toBeOnTheScreen();
+    await user.press(screen.getByRole("radio", { name: /Delete them/ }));
+    await user.press(screen.getByRole("button", { name: "Leave the event" }));
+    await waitFor(() =>
+      expect(mockLeave).toHaveBeenCalledWith(expect.objectContaining({ query: { photos: "DELETE" } })),
+    );
+  });
+
+  test("a people list from before your photo landed doesn't mean you have none", async () => {
+    mockUser = { id: "user-2" };
+    await renderScreen({
+      participants: [organizer, { ...participant, photoCount: 0 }],
+      photos: [buildPhoto({ addedById: "user-2" })],
+    });
+    await screen.findByLabelText(/^Photo 1/);
+    await openLeave(userEvent.setup());
+
+    expect(screen.getByRole("header", { name: "What about your photos?" })).toBeOnTheScreen();
+  });
+
+  test.each([
+    ["has closed", { galleryState: "CLOSED" }],
+    ["hasn't opened", { galleryState: "UPCOMING", galleryOpensAt: fromNow(2 * DAY) }],
+  ] as const)("an event that %s has no photos to ask about, whatever the people list does", async (_, state) => {
+    mockUser = { id: "user-2" };
+    await renderScreen({ event: openEvent(state), participants: [organizer, participant], people: noAnswer });
+    const user = userEvent.setup();
+    if (state.galleryState === "CLOSED")
+      await user.press(await screen.findByRole("button", { name: "Leave the event" }));
+    else await openLeave(user);
+
+    expect(screen.getByRole("header", { name: "Leave Weekend meetup?" })).toBeOnTheScreen();
+    expect(screen.queryByRole("radio")).not.toBeOnTheScreen();
+  });
+
+  test("an organizer keeps Leave while the people list hasn't loaded, unless the event says they're alone", async () => {
+    const event = openEvent({ usage: { members: 5, storageBytes: "0" } });
+    await renderScreen({ event, people: failing, photos: oneFrame });
+    await openLeave(userEvent.setup());
+    expect(screen.getByRole("header", { name: "What about your photos?" })).toBeOnTheScreen();
+  });
+
+  test("an organizer who is alone has no Leave while the people list loads", async () => {
+    await renderScreen({ people: noAnswer, photos: oneFrame });
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Event menu" }));
+
+    expect(screen.getByRole("button", { name: "End now" })).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Leave the event" })).not.toBeOnTheScreen();
+  });
+
   test("a closed roll does not ask about frames that are already gone", async () => {
     mockUser = { id: "user-2" };
     await renderScreen({
@@ -3129,7 +3199,7 @@ describe("people and the menu", () => {
   });
 
   test("a co-organizer on an open roll can open the leave slip", async () => {
-    await renderScreen({ participants: [organizer, coOrganizer, participant], photos: oneFrame });
+    await renderScreen({ participants: [organizer, coOrganizer, participant], photos: [] });
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Event menu" }));
     await user.press(screen.getByRole("button", { name: "Leave the event" }));
@@ -3141,7 +3211,7 @@ describe("people and the menu", () => {
 
   // The API doesn't count a co-organizer who is suspended, and the app can't say that they are.
   test("an organizer refused although the event has another is asked to make one more", async () => {
-    await renderScreen({ participants: [organizer, coOrganizer, participant], photos: oneFrame });
+    await renderScreen({ participants: [organizer, coOrganizer, participant], photos: [] });
     mockLeave.mockRejectedValueOnce(createApiError("", { status: 422, code: "LAST_ORGANIZER" }));
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Event menu" }));

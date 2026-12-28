@@ -389,7 +389,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
           onLeave: screen.onLeave,
         }}
         leave={{
-          frameCount: screen.leaveFrameCount,
+          photoCount: screen.leavePhotoCount,
           invite: screen.leaveInvite,
           countsAsYours: screen.leaveCountsAsYours,
           photos: screen.leavePhotos,
