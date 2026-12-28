@@ -1,5 +1,5 @@
 import { ConfigService } from "@nestjs/config";
-import { PrismaClient } from "generated/prisma/client";
+import { PrismaClient, ReportEvidence } from "generated/prisma/client";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
 import { PinoLogger } from "nestjs-pino";
 import { PrismaService } from "src/prisma/prisma.service";
@@ -49,6 +49,27 @@ describe("EvidenceService", () => {
     prisma.reportEvidence.update.mockResolvedValue({} as never);
     prisma.reportEvidence.updateMany.mockResolvedValue({ count: 1 });
   });
+
+  /** The files of the bucket, once a copy was made and the update of its row failed. */
+  const copyWithoutItsRow = async () => {
+    const files = new Set([photoKey]);
+    s3Service.copyObject.mockImplementation((_: string, to: string) => {
+      files.add(to);
+      return Promise.resolve({ sha256: null });
+    });
+    s3Service.headObject.mockImplementation((key: string) => Promise.resolve({ exists: files.has(key) }));
+    s3Service.deleteObject.mockImplementation((key: string) => Promise.resolve(void files.delete(key)));
+    s3Service.deleteObjects.mockImplementation((keys: string[]) => {
+      keys.forEach((key) => files.delete(key));
+      return Promise.resolve({ deleted: keys, failed: [] });
+    });
+    prisma.reportEvidence.findMany.mockResolvedValueOnce([{ id: "ev-1", reportId, objectS3Key: photoKey }] as never);
+    prisma.reportEvidence.updateMany.mockRejectedValueOnce(new Error("db down"));
+    await expect(service.preserveBeforeDelete([photoKey])).resolves.toMatchObject({ retained: [photoKey] });
+    expect(files).toContain(`evidence/${reportId}/${photoKey}`);
+    prisma.reportEvidence.update.mockClear();
+    return files;
+  };
 
   describe("writeSnapshot", () => {
     it("copies the subject's username, since nothing would say who they were once the account is gone", async () => {
@@ -244,25 +265,6 @@ describe("EvidenceService", () => {
     });
 
     describe("a copy whose row was never updated", () => {
-      /** The files of the bucket, once the copy was made and the update of its row failed. */
-      const copyWithoutItsRow = async () => {
-        const files = new Set([photoKey]);
-        s3Service.copyObject.mockImplementation((_: string, to: string) => {
-          files.add(to);
-          return Promise.resolve({ sha256: null });
-        });
-        s3Service.headObject.mockImplementation((key: string) => Promise.resolve({ exists: files.has(key) }));
-        s3Service.deleteObject.mockImplementation((key: string) => Promise.resolve(void files.delete(key)));
-        prisma.reportEvidence.findMany.mockResolvedValueOnce([
-          { id: "ev-1", reportId, objectS3Key: photoKey },
-        ] as never);
-        prisma.reportEvidence.updateMany.mockRejectedValueOnce(new Error("db down"));
-        await expect(service.preserveBeforeDelete([photoKey])).resolves.toMatchObject({ retained: [photoKey] });
-        expect(files).toContain(evidenceS3Key);
-        prisma.reportEvidence.update.mockClear();
-        return files;
-      };
-
       it("goes with the rest of the image's evidence", async () => {
         const files = await copyWithoutItsRow();
         removedImage({ evidenceS3Key: null });
@@ -575,7 +577,7 @@ describe("EvidenceService", () => {
     });
 
     /** The purge finds these, and finds them again once they are locked. The two lookups before it find nothing. */
-    const expire = (reports: Array<{ id: string; evidence: { evidenceS3Key: string } | null }>) =>
+    const expire = (reports: Array<{ id: string; evidence: Partial<ReportEvidence> | null }>) =>
       prisma.report.findMany
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([])
@@ -639,6 +641,56 @@ describe("EvidenceService", () => {
       expect(s3Service.deleteObjects).toHaveBeenCalledWith([key, otherEvidenceKey]);
       expect(prisma.report.deleteMany).not.toHaveBeenCalled();
       expect(result).toMatchObject({ purgedReports: 0, purgedObjects: 0, purgeFailed: 2 });
+    });
+
+    describe("a copy whose row was never updated", () => {
+      const evidenceS3Key = `evidence/${reportId}/${photoKey}`;
+      const evidence = { reportId, evidenceS3Key: null, objectS3Key: photoKey };
+
+      it("is deleted before its report, and only copies that a row named are counted", async () => {
+        const files = await copyWithoutItsRow();
+        expire([{ id: reportId, evidence }]);
+        prisma.report.deleteMany.mockResolvedValue({ count: 1 });
+
+        const result = await service.runEvidenceJob(now);
+
+        expect(files).toEqual(new Set([photoKey]));
+        expect(s3Service.deleteObjects.mock.invocationCallOrder[0]).toBeLessThan(
+          prisma.report.deleteMany.mock.invocationCallOrder[0],
+        );
+        expect(result).toMatchObject({ purgedReports: 1, purgedObjects: 0, purgeFailed: 0 });
+      });
+
+      it.each([
+        {
+          failure: "refuses that file",
+          answer: () => Promise.resolve({ deleted: [], failed: [{ key: evidenceS3Key, code: "InternalError" }] }),
+        },
+        { failure: "doesn't answer", answer: () => Promise.reject(new Error("s3 down")) },
+      ])("keeps its report for the next run when S3 $failure", async ({ answer }) => {
+        await copyWithoutItsRow();
+        s3Service.deleteObjects.mockImplementation(answer);
+        expire([{ id: reportId, evidence }]);
+
+        const result = await service.runEvidenceJob(now);
+
+        expect(prisma.report.deleteMany).not.toHaveBeenCalled();
+        expect(result).toMatchObject({ purgedReports: 0, purgeFailed: 1 });
+      });
+
+      it("stays when a hold came before the report was locked", async () => {
+        const files = await copyWithoutItsRow();
+        prisma.report.findMany
+          .mockResolvedValueOnce([])
+          .mockResolvedValueOnce([])
+          .mockResolvedValueOnce([{ id: reportId }] as never)
+          .mockResolvedValueOnce([]);
+
+        await service.runEvidenceJob(now);
+
+        expect(files).toContain(evidenceS3Key);
+        expect(prisma.report.deleteMany).not.toHaveBeenCalled();
+      });
     });
 
     it("purges a closed report that has no evidence copy without calling S3", async () => {

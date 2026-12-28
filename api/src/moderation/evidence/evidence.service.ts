@@ -59,6 +59,7 @@ export interface EvidenceJobResult {
   quarantined: number;
   /** Closed reports past the retention window, deleted with their evidence. */
   purgedReports: number;
+  /** Evidence copies their rows named. One that no row named is deleted too, but S3 doesn't say whether it was there. */
   purgedObjects: number;
   /** Reports whose evidence objects could not be deleted; the next run retries them. */
   purgeFailed: number;
@@ -93,6 +94,16 @@ const REMOVED_INTIMATE_IMAGE = {
   reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE,
   status: ReportStatus.ACTIONED,
 } satisfies Prisma.ReportWhereInput;
+
+type EvidenceKeys = Pick<ReportEvidence, "reportId" | "evidenceS3Key" | "objectS3Key">;
+
+/**
+ * Where the evidence copy of a report is, or would be. A row that names only
+ * the original can have a copy too: it was made and the update of the row
+ * failed. Its key follows from the report and the original.
+ */
+const copyKeyOf = ({ reportId, evidenceS3Key, objectS3Key }: EvidenceKeys): string | null =>
+  evidenceS3Key ?? (objectS3Key ? buildEvidenceS3Key(reportId, objectS3Key) : null);
 
 /** Whether a report keeps its copy of a removed intimate image: under a running hold, or for a child-safety case. */
 const keepsItsCopy = (report: Pick<Report, "reason" | "holdUntil">, now: Date): boolean =>
@@ -286,19 +297,10 @@ export class EvidenceService {
     );
   }
 
-  /**
-   * Deletes the evidence copy of a report and says whether there was one. A row
-   * that names only the original can have one too: the copy was made and the
-   * update of the row failed. Its key follows from the report and the original.
-   */
-  private async deleteCopy({
-    reportId,
-    evidenceS3Key,
-    objectS3Key,
-  }: Pick<ReportEvidence, "reportId" | "evidenceS3Key" | "objectS3Key">): Promise<boolean> {
-    if (!evidenceS3Key && !objectS3Key) return false;
-    const key = evidenceS3Key ?? buildEvidenceS3Key(reportId, objectS3Key!);
-    if (!evidenceS3Key && !(await this.s3Service.headObject(key)).exists) return false;
+  /** Deletes the evidence copy of a report, one its row doesn't name included, and says whether there was one. */
+  private async deleteCopy(evidence: EvidenceKeys): Promise<boolean> {
+    const key = copyKeyOf(evidence);
+    if (!key || (!evidence.evidenceS3Key && !(await this.s3Service.headObject(key)).exists)) return false;
     await this.s3Service.deleteObject(key);
     return true;
   }
@@ -684,26 +686,26 @@ export class EvidenceService {
         await lockReports(tx, ids);
         const locked = await tx.report.findMany({
           where: { AND: [{ id: { in: ids } }, expired] },
-          select: { id: true, evidence: { select: { evidenceS3Key: true } } },
+          select: { id: true, evidence: { select: { reportId: true, evidenceS3Key: true, objectS3Key: true } } },
         });
 
-        const keys = locked.flatMap((report) =>
-          report.evidence?.evidenceS3Key ? [report.evidence.evidenceS3Key] : [],
-        );
+        const keys = locked.flatMap(({ evidence }) => (evidence && copyKeyOf(evidence)) ?? []);
+        const named = new Set(locked.flatMap(({ evidence }) => evidence?.evidenceS3Key ?? []));
         let failedKeys = new Set<string>();
         if (keys.length > 0) {
           try {
             const outcome = await this.s3Service.deleteObjects(keys);
             failedKeys = new Set(outcome.failed.map((failure) => failure.key));
-            result.purgedObjects += outcome.deleted.length;
+            result.purgedObjects += outcome.deleted.filter((key) => named.has(key)).length;
           } catch {
             failedKeys = new Set(keys);
           }
         }
 
-        const purgeable = locked.filter(
-          (report) => !report.evidence?.evidenceS3Key || !failedKeys.has(report.evidence.evidenceS3Key),
-        );
+        const purgeable = locked.filter(({ evidence }) => {
+          const key = evidence && copyKeyOf(evidence);
+          return !key || !failedKeys.has(key);
+        });
         result.purgeFailed += locked.length - purgeable.length;
         if (purgeable.length === 0) return 0;
 
