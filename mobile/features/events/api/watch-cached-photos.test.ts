@@ -179,6 +179,8 @@ test("the page of an event that closed doesn't open with its photos again", asyn
 
   expect(client.getQueryData(eventsKeys.photos("lake"))).toBeUndefined();
   expect(client.getQueryData(eventsKeys.detail("lake"))).toMatchObject({ galleryState: "CLOSED" });
+  // A suspended one may be back by the time its page opens, so it asks again.
+  expect(client.getQueryState(eventsKeys.detail("lake"))?.isInvalidated).toBe(true);
   expect(client.getQueryData(eventsKeys.photos("party"))).toHaveLength(3);
   expect(client.getQueryData(eventsKeys.detail("party"))).toMatchObject({ galleryState: "OPEN" });
 });

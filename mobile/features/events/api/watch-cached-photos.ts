@@ -36,10 +36,16 @@ const photosOver = (queryClient: QueryClient, eventId: string) => {
 };
 
 const eventAnswered = (queryClient: QueryClient, event: EventResponseDto, readFrom: number) => {
-  if (keepsPhotos(event)) return eventOpen(event.id, event.galleryClosesAt, readFrom);
-  photosOver(queryClient, event.id);
-  // The event's page may still know it as open, from before.
-  queryClient.setQueryData<EventResponseDto>(eventsKeys.detail(event.id), (known) => known && event);
+  if (keepsPhotos(event)) eventOpen(event.id, event.galleryClosesAt, readFrom);
+  else photosOver(queryClient, event.id);
+};
+
+/** The event's page may still know it as open, from before: it shows this first, and asks again when it opens. */
+const showOnItsPage = (queryClient: QueryClient, event: EventResponseDto) => {
+  if (keepsPhotos(event)) return;
+  const queryKey = eventsKeys.detail(event.id);
+  queryClient.setQueryData<EventResponseDto>(queryKey, (known) => known && event);
+  void queryClient.invalidateQueries({ queryKey, refetchType: "none" });
 };
 
 const closesAtOf = (queryClient: QueryClient, eventId: string) =>
@@ -96,7 +102,10 @@ const watchAnswers = (queryClient: QueryClient) => {
       eventAnswered(queryClient, query.state.data as EventResponseDto, readFrom);
     } else {
       const events = query.state.data as EventResponseDto[];
-      events.forEach((event) => eventAnswered(queryClient, event, readFrom));
+      events.forEach((event) => {
+        eventAnswered(queryClient, event, readFrom);
+        showOnItsPage(queryClient, event);
+      });
       eventsMissingFrom(new Set(events.map((event) => event.id)), readFrom).forEach((missing) =>
         photosOver(queryClient, missing),
       );
