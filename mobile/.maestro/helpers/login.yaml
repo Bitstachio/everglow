@@ -44,7 +44,7 @@ appId: ${APP_ID}
             visible: ".*Wants to Use.*"
           commands:
             - tapOn: "Continue"
-      # Chrome's welcome page. The workflow turns it off, but it has been there anyway.
+      # Chrome's welcome page. The workflow turns it off (--disable-fre), but it can still show up.
       - runFlow:
           when:
             platform: Android
