@@ -10,8 +10,10 @@ import { eventsKeys } from "./keys";
 import { useDeletePhotosMutation, useDeletingPhotos } from "./photo-deletes";
 
 const mockRemove = jest.fn();
+const mockForget = jest.fn();
 
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
+jest.mock("../lib/saved-photo-lists", () => ({ forgetSavedPhoto: (...args: string[]) => mockForget(...args) }));
 jest.mock("@/lib/api/generated", () => ({
   photosControllerRemove: ({ path }: { path: { photoId: string } }) => mockRemove(path.photoId),
 }));
@@ -22,6 +24,7 @@ let client: QueryClient;
 
 beforeEach(() => {
   mockRemove.mockReset().mockResolvedValue({});
+  mockForget.mockReset();
   client = new QueryClient({
     defaultOptions: { queries: { gcTime: Infinity }, mutations: { retry: false, gcTime: Infinity } },
   });
@@ -53,6 +56,17 @@ const renderDeletes = async () => {
 const told = () => new Promise((resolve) => setTimeout(resolve, 5));
 
 const listed = () => client.getQueryData<Gallery>(galleryKey)!.pages[0]!.items.map((photo) => photo.id);
+
+test("a photo leaves the list saved on the phone once it is gone, one that stays doesn't", async () => {
+  mockRemove.mockResolvedValueOnce({}).mockRejectedValueOnce(createApiError("Server error", { status: 500 }));
+  const result = await renderDeletes();
+
+  await act(async () => {
+    await result.current.mutation.mutateAsync(photos.slice(0, 2)).catch(() => {});
+    await told();
+  });
+  expect(mockForget.mock.calls).toEqual([["event-1", "photo-0"]]);
+});
 
 test("asks for four at a time, and reads the event again once for all of them", async () => {
   const answers = photos.map(() => deferred<unknown>());
