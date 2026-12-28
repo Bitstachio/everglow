@@ -87,7 +87,7 @@ export const useInviteScreen = () => {
           stamp: t(`${state}.stamp`),
           stampLine: t(`${state}.stampLine`),
           body: neverOpened(event) ? ("closed.bodyNeverOpened" as const) : (`${state}.body` as const),
-          date: state === "closed" ? formatEventDay(event, closedOn(event)) : undefined,
+          date: state === "closed" || state === "ended" ? formatEventDay(event, closedOn(event)) : undefined,
         }
       : null;
 

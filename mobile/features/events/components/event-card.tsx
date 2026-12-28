@@ -10,6 +10,7 @@ import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { describeTime } from "../lib/describe-time";
 import { formatEventDay } from "../lib/event-clock";
 import { eventStatus, type EventStatus } from "../lib/event-page";
+import { hasEnded } from "../lib/invite-status";
 import type { EventResponseDto } from "../types";
 import { getEventCoverCacheKey } from "./event-cover";
 import { ROLE_KEY } from "../lib/role-labels";
@@ -39,15 +40,18 @@ const SCRIM = ["#0E0E0E59", "#0E0E0EE6"] as const;
 const Gradient = styled(LinearGradient, { className: "style" });
 
 // Open is the one tag filled in: it's the state people act on.
-const STATUS_CLASSES: Record<EventStatus, { box: string; text: string }> = {
+type CardStatus = EventStatus | "ended";
+
+const STATUS_CLASSES: Record<CardStatus, { box: string; text: string }> = {
   upcoming: { box: "border border-outline-soft", text: "text-text" },
   open: { box: "bg-leader", text: "text-on-leader" },
+  ended: { box: "border border-outline-soft", text: "text-text" },
   closed: { box: "border border-outline-soft", text: "text-text-2" },
   underReview: { box: "border border-outline-soft", text: "text-text" },
   suspended: { box: "border border-outline-soft", text: "text-text" },
 };
 
-const StatusTag = ({ status }: { status: EventStatus }) => {
+const StatusTag = ({ status }: { status: CardStatus }) => {
   const { t } = useTranslation(["home", "common"]);
   const classes = STATUS_CLASSES[status];
   return (
@@ -104,8 +108,11 @@ export const EventCard = ({ event, onPress, now: clock, savedAt = null, showUnti
   // The badge goes above the name: beside it, a word such as "Neighbourhood" would break in the middle.
   const stacked = width / fontScale < SIDE_BY_SIDE_MIN;
   const closed = event.galleryState === "CLOSED";
-  const status = eventStatus(event);
-  const held = status === "underReview" || status === "suspended";
+  const eventIs = eventStatus(event);
+  // Its photos are still there to save, but it isn't open any more.
+  const status: CardStatus = eventIs === "open" && hasEnded(event) ? "ended" : eventIs;
+  // The timing doesn't say so by itself.
+  const saysStatus = status === "underReview" || status === "suspended" || status === "ended";
 
   const timeText = describeTime(t, event, now);
   const untilText = event.galleryClosesAt
@@ -133,7 +140,7 @@ export const EventCard = ({ event, onPress, now: clock, savedAt = null, showUnti
       accessibilityRole="button"
       accessibilityLabel={t("event.label", {
         title: event.title,
-        status: held ? `${t(`event.status.${status}`)}, ${timingLine}` : timingLine,
+        status: saysStatus ? `${t(`event.status.${status}`)}, ${timingLine}` : timingLine,
       })}
       onPress={onPress}
       className="mx-5 overflow-hidden rounded-paper border border-line bg-sheet active:opacity-80"

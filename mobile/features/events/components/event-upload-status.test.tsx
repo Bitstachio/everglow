@@ -19,6 +19,18 @@ test.each([
   [false, "1 didn’t take"],
 ])("a photo that got no answer, with the phone offline: %s", async (offline, text) => {
   const queue = summarizeQueue({ items: [lost], running: false, closed: null });
-  await renderWithI18n(<EventUploadStatus queue={queue} offline={offline} bottom={0} onOpen={jest.fn()} />);
+  await renderWithI18n(
+    <EventUploadStatus queue={queue} offline={offline} ended={false} bottom={0} onOpen={jest.fn()} />,
+  );
+  expect(screen.getByText(text)).toBeOnTheScreen();
+});
+
+test.each([
+  [false, "1 didn’t make it · event closed"],
+  [true, "1 didn’t make it · event ended"],
+])("a photo that was too late, with the event ended early: %s", async (ended, text) => {
+  const late: UploadItem = { ...lost, status: { kind: "failed", reason: "closed" } };
+  const queue = summarizeQueue({ items: [late], running: false, closed: null });
+  await renderWithI18n(<EventUploadStatus queue={queue} offline={false} ended={ended} bottom={0} onOpen={jest.fn()} />);
   expect(screen.getByText(text)).toBeOnTheScreen();
 });
