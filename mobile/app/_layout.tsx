@@ -8,12 +8,16 @@ import { I18nProvider } from "@/providers/i18n-provider";
 import { QueryProvider } from "@/providers/query-provider";
 import { UploadQueueProvider } from "@/features/events/providers/upload-queue-provider";
 import { NotificationsProvider } from "@/features/notifications/providers/notifications-provider";
+import { limitImageMemory } from "@/lib/image-cache";
 import { AppThemeProvider } from "@/theme/provider";
 import "./global.css";
 
 // The native splash stays up until the launch screen, which looks identical,
 // has painted (components/launch-screen.tsx), so the hand-off has no gap.
 void SplashScreen.preventAutoHideAsync();
+
+// Before the first picture loads.
+limitImageMemory();
 
 // A screen that throws while rendering stays on this placeholder, and the stack
 // stays up. A throw in this layout (providers, navigator) has no stack left.
