@@ -105,6 +105,7 @@
     "loadFailed": "Couldn’t open the event’s settings",
     "opens": "Opens {{when}}",
     "open": "Open",
+    "ended": "Ended",
     "openUntil": "Open · until {{until}}",
     "name": "Name",
     "cover": "Cover",

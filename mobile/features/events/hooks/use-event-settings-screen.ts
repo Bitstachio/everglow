@@ -15,7 +15,7 @@ import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
 import { deleteWaitsFor, isDeletable } from "../lib/delete-event";
 import { calendarDateString, galleryWindow, isSameDay, parseEventDate, startOfDay } from "../lib/new-event";
 import { formatEventDay } from "../lib/event-clock";
-import { closedOn, hasEnded, inviteCount, inviteState } from "../lib/invite-status";
+import { closedOn, endedWithoutPhotos, hasEnded, inviteCount, inviteState } from "../lib/invite-status";
 import { eventStatus, memberRole, storagePair } from "../lib/event-page";
 import { useChangeEventCover } from "./use-change-event-cover";
 import { useDeleteEvent } from "./use-delete-event";
@@ -73,11 +73,13 @@ export const useEventSettingsScreen = () => {
         : status === "underReview"
           ? t("event:band.onHold")
           : event.galleryState === "OPEN"
-            ? event.galleryClosesAt
-              ? t(ended ? "event:settings.endedUntil" : "event:settings.openUntil", {
-                  until: formatEventDay(event, event.galleryClosesAt),
-                })
-              : t("event:settings.open")
+            ? endedWithoutPhotos(event)
+              ? t("event:settings.ended")
+              : event.galleryClosesAt
+                ? t(ended ? "event:settings.endedUntil" : "event:settings.openUntil", {
+                    until: formatEventDay(event, event.galleryClosesAt),
+                  })
+                : t("event:settings.open")
             : t("event:settings.opens", { when: formatEventDay(event, event.date) });
 
   const whenValue = event ? formatDate(event.date) : "";

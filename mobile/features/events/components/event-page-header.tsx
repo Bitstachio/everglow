@@ -5,7 +5,7 @@ import { EdgeValue } from "@/components/ui/edge-print";
 import { bandStock, bandTime, isEventLastDay, storagePair, type Duration, type EventStage } from "../lib/event-page";
 import type { EventParticipantResponseDto, EventResponseDto } from "../types";
 import { formatEventDay } from "../lib/event-clock";
-import { hasEnded } from "../lib/invite-status";
+import { endedWithoutPhotos, hasEnded } from "../lib/invite-status";
 import { formatStorageBytes } from "../utils";
 import { EventHeader } from "./event-header";
 import { EventNotice } from "./event-notice";
@@ -78,7 +78,8 @@ export const EventPageHeader = ({
     const when = formatEventDay(event, closesAt);
     if (stage === "upcoming") return t("sub.upcoming", { opens: formatEventDay(event, event.galleryOpensAt), when });
     // Suspended: its photos are hidden, so nothing is said about them.
-    return t(stage === "suspended" ? "sub.untilOnly" : "sub.until", { when });
+    if (stage === "suspended") return t("sub.untilOnly", { when });
+    return endedWithoutPhotos(event) ? null : t("sub.until", { when });
   };
   const sub = event.galleryClosesAt ? subText(event.galleryClosesAt) : null;
 
