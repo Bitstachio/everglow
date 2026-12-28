@@ -129,10 +129,19 @@ locals {
   since = "{{#timezone createdAt 'America/Toronto'}}{{/timezone}}"
   until = "{{#timezone closedAt 'America/Toronto'}}{{/timezone}}"
 
+  # One email per policy. An issue of "states" sends it twice: closedAt is empty
+  # until the issue is closed, and tells the second email from the first.
   emails = {
-    states       = { policy = "states", on = "ACTIVATED", subject = local.name, body = "Since ${local.since}.\n\n${local.text}" }
-    states_fixed = { policy = "states", on = "CLOSED", subject = "Fine again: ${local.name}", body = "From ${local.since} to ${local.until}. This was the alert:\n\n${local.text}" }
-    events       = { policy = "events", on = "ACTIVATED", subject = local.name, body = "At ${local.since}.\n\n${local.text}" }
+    states = {
+      on      = ["ACTIVATED", "CLOSED"]
+      subject = "{{#if closedAt}}Fine again: {{/if}}${local.name}"
+      body    = "{{#if closedAt}}From ${local.since} to ${local.until}. This was the alert:{{else}}Since ${local.since}.{{/if}}\n\n${local.text}"
+    }
+    events = {
+      on      = ["ACTIVATED"]
+      subject = local.name
+      body    = "At ${local.since}.\n\n${local.text}"
+    }
   }
 }
 
@@ -168,12 +177,9 @@ resource "newrelic_workflow" "email" {
     }
   }
 
-  dynamic "destination" {
-    for_each = { for key, email in local.emails : key => email if email.policy == each.key }
-    content {
-      channel_id            = newrelic_notification_channel.email[destination.key].id
-      notification_triggers = [destination.value.on]
-    }
+  destination {
+    channel_id            = newrelic_notification_channel.email[each.key].id
+    notification_triggers = local.emails[each.key].on
   }
 }
 

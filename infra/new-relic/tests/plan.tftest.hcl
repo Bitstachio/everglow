@@ -117,6 +117,10 @@ run "rules_stay_within_the_limits" {
     error_message = "A dashboard holds 25 pages. Let rules share one with `page`."
   }
   assert {
+    condition     = alltrue([for triggers in output.email_triggers : strcontains(triggers, "ACTIVATED")])
+    error_message = "New Relic refuses an email that doesn't also go out when an alert starts (ACTIVATED)."
+  }
+  assert {
     condition     = length(setsubtract(keys(local.all_jobs), keys(local.jobs))) == 0
     error_message = "Name every optional job in this run."
   }
