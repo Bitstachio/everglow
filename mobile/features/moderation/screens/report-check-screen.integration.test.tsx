@@ -1,6 +1,6 @@
 // Integration tests compose the real screens with their data hooks.
 // eslint-disable-next-line no-restricted-imports
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
@@ -384,6 +384,31 @@ describe("a photo without copies (HEIC)", () => {
     expect(photo.props.source).toEqual(original);
     expect(photo.props.blurRadius).toBe(40);
   });
+});
+
+test("a reported photo goes with the event's closing time when there is no network, on the ticket and in the list", async () => {
+  jest.useFakeTimers({ advanceTimers: true });
+  const closesAt = mockEvent.galleryClosesAt;
+  mockEvent.galleryClosesAt = new Date(Date.now() + 30_000).toISOString();
+  mockListReports.mockImplementation(() => listed([report()]));
+  try {
+    await renderWithClient(
+      <>
+        <ReportCheckScreen />
+        <ReportsScreen />
+      </>,
+    );
+    const pictures = () => screen.queryAllByTestId(/^report-(check|row)-photo$/, { includeHiddenElements: true });
+    await waitFor(() => expect(pictures()).toHaveLength(2));
+
+    await act(async () => onlineManager.setOnline(false));
+    await act(async () => void (await jest.advanceTimersByTimeAsync(60_000)));
+    expect(pictures()).toHaveLength(0);
+  } finally {
+    mockEvent.galleryClosesAt = closesAt;
+    await act(async () => onlineManager.setOnline(true));
+    jest.useRealTimers();
+  }
 });
 
 describe("a reported photo that doesn't load", () => {
