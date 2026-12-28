@@ -969,12 +969,10 @@ export class EventsService {
     // anyway (docs/moderation.md §8).
     if (event.suspendedAt) throw new ApiException("EVENT_SUSPENDED");
 
-    // Only a closed event can be deleted, the way WhatsApp has you exit a group
-    // before deleting it: deactivating comes first, so a delete never takes a
-    // gallery people are still using (docs/event-quotas.md).
-    if (galleryStateOf(event) !== GALLERY_STATES.CLOSED) {
-      throw new ApiException("EVENT_STILL_ACTIVE");
-    }
+    // Only an event that is over can be deleted, the way WhatsApp has you exit
+    // a group before deleting it: deactivating comes first, so a delete never
+    // takes a gallery people are still using (docs/event-quotas.md).
+    if (!isEventOver(event)) throw new ApiException("EVENT_STILL_ACTIVE");
 
     // Collect the photo keys in the same transaction as the delete: the cascade
     // removes every Photo row of the event, so afterwards nothing remembers
@@ -993,14 +991,24 @@ export class EventsService {
       const pending = await lockPendingModeration(tx, eventId);
       // Read again under that row lock, which a suspension or another delete
       // also needs: what it says now still holds when the delete runs.
-      const locked = await tx.event.findUnique({ where: { id: eventId }, select: { suspendedAt: true } });
+      const locked = await tx.event.findUnique({
+        where: { id: eventId },
+        select: { suspendedAt: true, galleryOpensAt: true, galleryClosesAt: true, galleryClosedAt: true },
+      });
       if (!locked) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
       if (locked.suspendedAt) throw new ApiException("EVENT_SUSPENDED");
+
+      // The photos of an event that was ended stay until its gallery closes, so
+      // any row at all, whatever its state, keeps the event until then. A new
+      // one needs the row locked above, so none can arrive after this read.
+      const photos = await tx.photo.findMany({ where: { eventId }, select: { s3Key: true } });
+      if (photos.length > 0 && galleryStateOf(locked) !== GALLERY_STATES.CLOSED) {
+        throw new ApiException("EVENT_STILL_ACTIVE");
+      }
       if (pending) throw new ApiException(pending);
 
       // Deactivated and deleted within the hour, it was never seen by the close job.
       await saveGallerySummary(tx, eventId);
-      const photos = await tx.photo.findMany({ where: { eventId }, select: { s3Key: true } });
       const deleted = await tx.event.delete({ where: { id: eventId } });
       return { photoKeys: photos.map((photo) => photo.s3Key), coverKey: deleted.coverS3Key };
     });
