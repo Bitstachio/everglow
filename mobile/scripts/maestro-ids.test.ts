@@ -14,7 +14,8 @@ test("every id the Maestro flows use is a testID in the app", () => {
   const flows = ["flows", "helpers"].flatMap((folder) => filesIn(`.maestro/${folder}`, /\.yaml$/)).join("\n");
   const app = ["app", "components", "features"].flatMap((folder) => filesIn(folder, /\.tsx?$/)).join("\n");
   const ids = [...flows.matchAll(/^\s*id: "([^"]+)"/gm)].flatMap(([, id]) => id.split("|"));
-  const testIds = new Set([...app.matchAll(/\btestID(?:=|: )"([^"]+)"/g)].map(([, id]) => id));
+  // The iPhone's own share window has an id too.
+  const testIds = new Set(["ActivityListView", ...[...app.matchAll(/\btestID(?:=|: )"([^"]+)"/g)].map(([, id]) => id)]);
 
   expect(ids.length).toBeGreaterThan(0);
   expect([...new Set(ids)].filter((id) => !testIds.has(id))).toEqual([]);

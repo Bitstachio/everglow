@@ -64,12 +64,17 @@ onFlowComplete:
 - extendedWaitUntil:
     visible: "Share link"
     timeout: 30000
-# A missed tap closes the window too, so see on Join that the link is on the clipboard.
-- launchApp:
-    clearState: false
+# A missed tap closes the window too, so see on Join that the link is on the clipboard. Not on
+# Android: its clipboard bubble covers "Join" for some seconds after a copy.
 - runFlow:
-    label: "Check that the invite link was copied"
-    file: ../helpers/paste-invite.yaml
+    when:
+      platform: iOS
+    commands:
+      - launchApp:
+          clearState: false
+      - runFlow:
+          label: "Check that the invite link was copied"
+          file: ../helpers/paste-invite.yaml
 
 # Ben signs in and joins with the link on the clipboard.
 - runFlow: ../helpers/sign-out.yaml
