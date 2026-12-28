@@ -189,6 +189,48 @@ test.each([
   expect(screen.queryByRole("button", { name: /^Report/ })).not.toBeOnTheScreen();
 });
 
+test.each([
+  {
+    what: "a role change",
+    ask: async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.press(await screen.findByRole("button", { name: "Change role" }));
+      await user.press(await screen.findByRole("radio", { name: /^Viewer/ }));
+      await user.press(screen.getByRole("button", { name: "Save" }));
+    },
+    request: mockUpdateAccess,
+    now: [organizer, { ...grace, accessLevel: "VIEWER" }],
+    says: "We couldn’t confirm the role was changed",
+    shows: () => expect(screen.getByRole("button", { name: /Grace Hopper.*Viewer/ })).toBeOnTheScreen(),
+  },
+  {
+    what: "removing someone",
+    ask: async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.press(await screen.findByRole("button", { name: /^Remove/ }));
+      await user.press(await screen.findByRole("button", { name: "Remove Grace" }));
+    },
+    request: mockRemove,
+    now: [organizer],
+    says: "We couldn’t confirm Grace Hopper was removed",
+    shows: () => expect(screen.queryByRole("button", { name: /Grace Hopper/ })).not.toBeOnTheScreen(),
+  },
+])(
+  "$what without an answer says so, and People shows whether it worked",
+  async ({ ask, request, now, says, shows }) => {
+    await renderScreen();
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: /Grace Hopper/ }));
+    request.mockRejectedValue(createConnectionError(new Error("timeout")));
+    mockGetParticipants.mockResolvedValue({ data: { data: now } });
+
+    await ask(user);
+
+    await waitFor(() =>
+      expect(Alert.alert).toHaveBeenCalledWith(says, "Check your connection, then look at People again."),
+    );
+    await waitFor(shows);
+  },
+);
+
 test("a role change refused because you're no longer an organizer takes the organizer's actions away", async () => {
   await renderScreen();
   const user = userEvent.setup();

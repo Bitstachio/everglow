@@ -257,6 +257,7 @@
     "you": "{{name}} (you)",
     "youMark": "you",
     "unknown": "Someone",
+    "unconfirmedBody": "Check your connection, then look at People again.",
     "removed": {
       "title": "Removed",
       "body": "Let someone back in, then send them an invite.",
@@ -273,6 +274,7 @@
   "role": {
     "edge": "{{name}} · @{{username}}",
     "change": "Change role",
+    "unconfirmed": "We couldn’t confirm the role was changed",
     "organizerBody": "Invites, changes roles, removes people, deletes any photo",
     "participantBody": "Adds, saves and deletes their own photos",
     "viewerBody": "Looks and saves",
@@ -281,6 +283,7 @@
   "remove": {
     "edge": "Remove {{name}}",
     "title": "Remove {{name}}?",
+    "unconfirmed": "We couldn’t confirm {{name}} was removed",
     "body": "They leave the event now. Organizers can let them back in from People.",
     "bodyEnded": "They leave the event now. It has ended, so they can’t join again.",
     "bodyClosed": "They leave the event now. It has closed, so they can’t join again.",

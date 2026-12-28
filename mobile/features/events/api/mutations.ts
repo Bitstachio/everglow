@@ -53,6 +53,11 @@ const reloadIfRefused = (queryClient: QueryClient, eventId: string, error: Error
   if (isApiError(error) && [403, 404].includes(error.status ?? 0)) void invalidateEventCaches(queryClient, eventId);
 };
 
+/** It may have been done without the answer, so load what's on screen again. */
+const reloadIfUnanswered = (queryClient: QueryClient, eventId: string, error: Error) => {
+  if (isConnectionError(error)) void invalidateEventCaches(queryClient, eventId);
+};
+
 /**
  * Puts the API's answer to a save in the cache, so the change shows at once and
  * the sheet can close. A fetch that began before the save would bring the old
@@ -218,7 +223,10 @@ export const useRemoveEventParticipantMutation = (eventId: string) => {
       );
       void invalidateEventCaches(queryClient, eventId);
     },
-    onError: (error) => reloadIfRefused(queryClient, eventId, error),
+    onError: (error) => {
+      reloadIfRefused(queryClient, eventId, error);
+      reloadIfUnanswered(queryClient, eventId, error);
+    },
   });
 };
 
@@ -269,7 +277,10 @@ export const useUpdateParticipantAccessMutation = (eventId: string) => {
       );
       void queryClient.invalidateQueries({ queryKey: eventsKeys.participants(eventId) });
     },
-    onError: (error) => reloadIfRefused(queryClient, eventId, error),
+    onError: (error) => {
+      reloadIfRefused(queryClient, eventId, error);
+      reloadIfUnanswered(queryClient, eventId, error);
+    },
   });
 };
 
