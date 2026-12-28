@@ -60,6 +60,19 @@ run "resend_sends_the_emails_with_a_key" {
   }
 }
 
+# From the root, so that it fails when main.tf stops passing a setting on.
+run "a_tenants_settings_reach_its_emails" {
+  command = plan
+  variables {
+    resend_api_key = "none"
+  }
+
+  assert {
+    condition     = module.tenant.email_sender == "Example <no-reply@mail.example.com>"
+    error_message = "A tenant with a key must send its emails through Resend, from its own name and address."
+  }
+}
+
 run "refuses_a_name_in_the_address" {
   command = plan
   variables {
