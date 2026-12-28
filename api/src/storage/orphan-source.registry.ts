@@ -9,6 +9,8 @@ import { ORPHAN_SOURCE_ERRORS } from "./storage.constants";
 export interface OrphanSource {
   /** Key prefix to list, ending with "/" (e.g. `photos/`). Prefixes must not overlap. */
   readonly prefix: string;
+  /** What the files are, for people: `photos`. The safety stop judges prefixes of one kind together. */
+  readonly kind: string;
   /**
    * Floor for the reconciler's minimum object age, for prefixes whose objects
    * exist before anything references them (a stateless upload awaiting its

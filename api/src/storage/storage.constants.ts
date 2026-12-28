@@ -13,16 +13,24 @@ export const DEFAULT_ORPHAN_RECONCILER_BATCH_SIZE = 100;
 // Matches the stale-PENDING photo cleanup age.
 export const DEFAULT_ORPHAN_RECONCILER_MIN_OBJECT_AGE_HOURS = 24;
 
-// The reconciler deletes nothing when more than this share of the objects it
-// looked up have no row. Real orphans are the rare delete or upload that went
-// wrong, far below it. A database restored to yesterday's copy misses a day of
-// uploads, about 3% of a bucket that holds a month of them.
+// The reconciler deletes nothing when more than this share of one kind of file
+// (photos with their copies, covers, avatars, evidence) has no row. Real orphans
+// are the rare delete or upload that went wrong, far below it. A database
+// restored to yesterday's copy misses a day of uploads, about 3% of a bucket
+// that holds a month of them. A copy a few hours old stays below it.
 export const DEFAULT_ORPHAN_RECONCILER_MAX_SHARE_PERCENT = 1;
 
-// Up to this many are fine whatever their share, so a small bucket still gets
-// rid of its few: about seven photos, each with a thumbnail and a display copy.
-// Half of the bucket or more never is.
+// The share that switches the stop off, to clear real orphans after a large
+// delete that S3 refused.
+export const ORPHAN_RECONCILER_STOP_OFF_PERCENT = 100;
+
+// Up to this many of a kind are fine above that share: about seven photos, each
+// with a thumbnail and a display copy.
 export const ORPHAN_RECONCILER_ALWAYS_ALLOWED = 20;
+
+// Half of a kind or more is never fine above this many, so that a lone left-over
+// avatar doesn't stop every run, and a lost table of small numbers still does.
+export const ORPHAN_RECONCILER_ALWAYS_ALLOWED_OF_HALF = 5;
 
 export const ORPHAN_SOURCE_ERRORS = {
   INVALID_PREFIX: (prefix: string) => `Orphan source prefix "${prefix}" must be non-empty and end with "/"`,

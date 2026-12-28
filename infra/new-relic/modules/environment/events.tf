@@ -145,10 +145,11 @@ locals {
     }
     "photos.orphans_stopped" = {
       name  = "The clean-up of left-over photo files stopped itself"
-      what  = "Too many files looked left over, so it deleted none. The log line has the numbers in orphaned and scanned."
+      what  = "Too many files looked left over, so it deleted none. Kind of file: {{tags.kind}}. The log line has the numbers in kinds."
       means = "The database may be empty, or restored to an older copy. The files are probably good."
       first = "Switch PHOTO_ORPHAN_RECONCILER_ENABLED off in Render, then check whether the database misses new photos. The guide has the next steps."
       where = "event = 'storage.orphan_reconcile.stopped'"
+      facet = "kind"
     }
     "notifications.credentials" = {
       name  = "Apple or Google refuses our notifications"

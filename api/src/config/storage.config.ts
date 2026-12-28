@@ -22,8 +22,8 @@ export default registerAs("storage", () => ({
     DEFAULT_ORPHAN_RECONCILER_BATCH_SIZE,
     1,
   ),
-  // Raise it only to clear real orphans after a large delete that failed, and
-  // take it out again (docs/alerting.md §3).
+  // 100 switches the safety stop off, to clear real orphans after a large delete
+  // that S3 refused. Set it back afterwards (docs/alerting.md §3).
   orphanReconcilerMaxSharePercent: parseIntegerEnv(
     process.env.PHOTO_ORPHAN_RECONCILER_MAX_SHARE_PERCENT,
     DEFAULT_ORPHAN_RECONCILER_MAX_SHARE_PERCENT,

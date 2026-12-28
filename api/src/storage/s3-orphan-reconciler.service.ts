@@ -4,7 +4,11 @@ import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
 import { S3ObjectSummary, S3Service } from "src/sdk/aws/s3/s3.service";
 import { OrphanSource, OrphanSourceRegistry } from "./orphan-source.registry";
-import { ORPHAN_RECONCILER_ALWAYS_ALLOWED } from "./storage.constants";
+import {
+  ORPHAN_RECONCILER_ALWAYS_ALLOWED,
+  ORPHAN_RECONCILER_ALWAYS_ALLOWED_OF_HALF,
+  ORPHAN_RECONCILER_STOP_OFF_PERCENT,
+} from "./storage.constants";
 
 export interface S3OrphanReconcileResult {
   /** Objects listed under the registered prefixes. */
@@ -21,6 +25,13 @@ export interface S3OrphanReconcileResult {
   stopped: boolean;
   /** False when orphans are left: more than one run may delete, or the run was stopped. */
   completed: boolean;
+}
+
+/** One kind of file, counted over all its prefixes. */
+interface KindCount {
+  /** Files looked up in the database. */
+  checked: number;
+  orphaned: number;
 }
 
 interface Orphan {
@@ -42,7 +53,7 @@ const HOUR_MS = 60 * 60 * 1000;
  * a source does not recognise is never touched.
  *
  * Everything is counted before anything is deleted: next to an empty database,
- * or one restored to an older copy, good files look orphaned (looksWrong).
+ * or one restored to an older copy, good files look orphaned (suspectKinds).
  */
 @Injectable()
 export class S3OrphanReconcilerService {
@@ -72,14 +83,24 @@ export class S3OrphanReconcilerService {
     // The cap is shared by all sources: it bounds what one run may delete from
     // the bucket, not what it may delete per feature.
     const batch: Orphan[] = [];
+    const kinds = new Map<string, KindCount>();
     for (const source of this.registry.getAll()) {
-      await this.findOrphans(source, minObjectAgeHours * HOUR_MS, batchSize, batch, result);
+      const kind = kinds.get(source.kind) ?? { checked: 0, orphaned: 0 };
+      kinds.set(source.kind, kind);
+      await this.findOrphans(source, minObjectAgeHours * HOUR_MS, batchSize, batch, result, kind);
     }
 
-    result.stopped = this.looksWrong(result, maxSharePercent);
+    const suspects = this.suspectKinds(kinds, maxSharePercent);
+    result.stopped = suspects.length > 0;
     if (result.stopped) {
       this.logger.error(
-        { event: ALERT_EVENTS.S3_ORPHAN_RECONCILE_STOPPED, ...result, maxSharePercent },
+        {
+          event: ALERT_EVENTS.S3_ORPHAN_RECONCILE_STOPPED,
+          kind: suspects.join(", "),
+          kinds: Object.fromEntries(kinds),
+          ...result,
+          maxSharePercent,
+        },
         "Too many S3 objects look orphaned; deleting none of them",
       );
     } else {
@@ -88,23 +109,32 @@ export class S3OrphanReconcilerService {
     }
 
     this.logger.info(
-      { event: "storage.orphan_reconcile.completed", ...result, minObjectAgeHours, audit: true },
+      { event: "storage.orphan_reconcile.completed", ...result, minObjectAgeHours, maxSharePercent, audit: true },
       "Orphaned S3 object reconcile finished",
     );
     return result;
   }
 
   /**
-   * Whether the database is more likely wrong than the files. Deletes remove
-   * their own files, so few are ever left over. Half of the bucket or more
-   * never is: that is an empty database, whatever the bucket's size. Below
-   * that, more than the allowed share is one restored to an older copy.
+   * The kinds of file for which the database is more likely wrong than the
+   * bucket. Deletes remove their own files, so few are ever left over. Each
+   * kind is judged by itself: a thousand good photos say nothing about the
+   * evidence. When not one file in the bucket has a row, the database is empty
+   * and every kind is suspect, however few files there are.
    */
-  private looksWrong({ scanned, skipped, orphaned }: S3OrphanReconcileResult, maxSharePercent: number): boolean {
-    if (orphaned === 0) return false;
-    const checked = scanned - skipped;
-    const allowed = Math.max(ORPHAN_RECONCILER_ALWAYS_ALLOWED, (checked * maxSharePercent) / 100);
-    return orphaned >= checked / 2 || orphaned > allowed;
+  private suspectKinds(kinds: Map<string, KindCount>, maxSharePercent: number): string[] {
+    if (maxSharePercent >= ORPHAN_RECONCILER_STOP_OFF_PERCENT) return [];
+
+    const withOrphans = [...kinds].filter(([, { orphaned }]) => orphaned > 0);
+    const isEmptyDatabase = [...kinds.values()].every(({ checked, orphaned }) => checked === orphaned);
+    return withOrphans
+      .filter(
+        ([, { checked, orphaned }]) =>
+          isEmptyDatabase ||
+          (orphaned >= checked / 2 && orphaned > ORPHAN_RECONCILER_ALWAYS_ALLOWED_OF_HALF) ||
+          orphaned > Math.max(ORPHAN_RECONCILER_ALWAYS_ALLOWED, (checked * maxSharePercent) / 100),
+      )
+      .map(([kind]) => kind);
   }
 
   /** Walks one prefix end to end, counts its orphans and adds them to `batch` until that is full. */
@@ -114,6 +144,7 @@ export class S3OrphanReconcilerService {
     batchSize: number,
     batch: Orphan[],
     result: S3OrphanReconcileResult,
+    kind: KindCount,
   ): Promise<void> {
     const cutoff = new Date(Date.now() - Math.max(minObjectAgeMs, source.minObjectAgeMs ?? 0));
 
@@ -124,9 +155,11 @@ export class S3OrphanReconcilerService {
 
       const candidates = page.objects.filter((object) => this.isCandidate(source, object, cutoff));
       result.skipped += page.objects.length - candidates.length;
+      kind.checked += candidates.length;
 
       const orphans = await this.withoutReference(source, candidates);
       result.orphaned += orphans.length;
+      kind.orphaned += orphans.length;
       batch.push(...orphans.slice(0, batchSize - batch.length).map((object) => ({ source, object })));
 
       continuationToken = page.nextContinuationToken;

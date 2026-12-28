@@ -8,6 +8,8 @@ import { EVENT_COVER_S3_KEY_PREFIX } from "./events.constants";
 /** Registers event-covers/ with the S3 orphan reconciler: a cover object is kept while an event references it. */
 @Injectable()
 export class EventCoverOrphanSource extends ImageOrphanSource {
+  readonly kind = "covers";
+
   constructor(
     registry: OrphanSourceRegistry,
     private readonly prisma: PrismaService,
