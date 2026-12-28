@@ -10,12 +10,31 @@
     "failedTitle": "Couldn’t sign in"
   },
   "connection": {
-    "edge": "No connection",
-    "title": "Can’t reach",
-    "titleDim": "Everglow.",
-    "body": "Check your Wi-Fi or mobile data. If you’re connected, Everglow may be down for a moment.",
-    "signInEdge": "Sign-in",
-    "signIn": "Sign in again"
+    "offline": {
+      "edge": "$t(common:loadState.offlineEdge)",
+      "title": "You’re",
+      "titleDim": "offline.",
+      "body": "$t(common:loadState.offlineBody)"
+    },
+    "unreachable": {
+      "edge": "$t(common:loadState.failedEdge)",
+      "title": "Can’t reach",
+      "titleDim": "Everglow.",
+      "body": "Try again in a moment."
+    },
+    "problem": {
+      "edge": "$t(common:loadState.failedEdge)",
+      "title": "Everglow has",
+      "titleDim": "a problem.",
+      "body": "It isn’t your connection. Try again in a moment."
+    },
+    "signIn": {
+      "edge": "Sign-in",
+      "title": "Can’t reach",
+      "titleDim": "Everglow.",
+      "body": "$t(common:error.signInCheck)"
+    },
+    "signInAgain": "Sign in again"
   },
   "signedOut": {
     "edge": "Signed out",
