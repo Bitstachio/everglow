@@ -20,7 +20,7 @@ import { useEventParticipantsQuery, useEventQuery, useListedEvent } from "../api
 import { isRefusal, useIsRefused } from "../api/refusals";
 import { deleteWaitsFor, isDeletable } from "../lib/delete-event";
 import { closedOn, hasEnded, inviteState } from "../lib/invite-status";
-import { asksAboutPhotos, knownPhotoCount, leaveMenuState } from "../lib/leave-event";
+import { asksAboutPhotos, knownPhotoCount, leaveMenuState, mayBeInEvent } from "../lib/leave-event";
 import { handOverLeftEvent } from "../lib/left-event";
 import {
   DEFAULT_GALLERY_FILTERS,
@@ -318,13 +318,16 @@ export const useEventDetailScreen = () => {
     next?.();
   };
 
-  // Photos you added. An event that hasn't opened has none. A list that says none while one of yours
-  // is on the page is from before it landed, so it doesn't count.
+  // Photos you added. An event that hasn't opened has none, and the list counts none for anyone
+  // while it is suspended. A list that says none while one of yours is on the page, or on its way,
+  // may be from before it landed, so it doesn't count.
   const listedPhotoCount =
     event?.galleryState === "UPCOMING"
       ? 0
-      : knownPhotoCount({ data: participants, isError: participantsQuery.isError }, user?.id);
-  const addedSome = landing || photos.some((photo) => photo.addedById === user?.id);
+      : event?.status === "SUSPENDED"
+        ? null
+        : knownPhotoCount({ data: participants, isError: participantsQuery.isError }, user?.id);
+  const addedSome = queue.items.some(mayBeInEvent) || photos.some((photo) => photo.addedById === user?.id);
   const leavePhotoCount = leftEvent
     ? leftEvent.leavePhotoCount
     : addedSome

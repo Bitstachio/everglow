@@ -1,5 +1,6 @@
 import type { EventParticipantResponseDto } from "../types";
 import type { MemberRole } from "./event-page";
+import type { UploadItem } from "./upload-queue";
 
 /**
  * How many photos someone added, as the people list counts them. Null when
@@ -10,6 +11,19 @@ export const knownPhotoCount = (
   list: { data: EventParticipantResponseDto[] | undefined; isError: boolean },
   userId: string | undefined,
 ): number | null => (list.isError ? null : (list.data?.find((person) => person.userId === userId)?.photoCount ?? null));
+
+/**
+ * Whether a photo in the queue is in the event, or may be without this phone
+ * knowing yet. One with a photo id may have been confirmed by a request whose
+ * answer was lost; one without, that waits or failed, was never sent.
+ */
+export const mayBeInEvent = ({ status, minted }: Pick<UploadItem, "status" | "minted">): boolean => {
+  if (status.kind === "uploaded" || status.kind === "inEvent" || status.kind === "sending") return true;
+  const answerLost =
+    status.kind === "waiting" ||
+    (status.kind === "failed" && (status.reason === "connection" || status.reason === "interrupted"));
+  return minted !== undefined && answerLost;
+};
 
 /**
  * Whether leaving asks what happens to your photos: not with none, and not on a

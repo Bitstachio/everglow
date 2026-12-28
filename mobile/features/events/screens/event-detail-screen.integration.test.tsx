@@ -3145,6 +3145,31 @@ describe("people and the menu", () => {
     expect(screen.getByRole("header", { name: "What about your photos?" })).toBeOnTheScreen();
   });
 
+  test("a suspended event, where the people list counts none for anyone, asks about your photos", async () => {
+    mockUser = { id: "user-2" };
+    await renderScreen({
+      event: openEvent({ status: "SUSPENDED" }),
+      participants: [organizer, { ...participant, photoCount: 0 }],
+    });
+    await openLeave(userEvent.setup());
+
+    expect(screen.getByRole("header", { name: "What about your photos?" })).toBeOnTheScreen();
+  });
+
+  test("a photo that is still being sent may land, so leaving asks although the list says none", async () => {
+    mockUser = { id: "user-2" };
+    mockCreateUploadUrls.mockImplementation(mintSlotPerFile());
+    mockFileSize.mockReturnValue(3);
+    mockUploadAsync.mockReturnValueOnce(new Promise(() => {}));
+    await renderScreen({ participants: [organizer, { ...participant, photoCount: 0 }], photos: oneFrame });
+    const file = { key: "k", name: "IMG_1", uri: "file://a.jpg", contentType: "image/jpeg" as const, sizeBytes: 3 };
+    await act(async () => addToQueue("event-1", [{ ...file, status: { kind: "waiting" } }], async () => undefined));
+    await waitFor(() => expect(getQueue("event-1").items[0]?.status.kind).toBe("sending"));
+    await openLeave(userEvent.setup());
+
+    expect(screen.getByRole("header", { name: "What about your photos?" })).toBeOnTheScreen();
+  });
+
   test.each([
     ["has closed", { galleryState: "CLOSED" }],
     ["hasn't opened", { galleryState: "UPCOMING", galleryOpensAt: fromNow(2 * DAY) }],

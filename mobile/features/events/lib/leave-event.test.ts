@@ -1,5 +1,6 @@
 import { buildParticipant } from "../testing/fixtures";
-import { asksAboutPhotos, knownPhotoCount, leaveMenuState } from "./leave-event";
+import { asksAboutPhotos, knownPhotoCount, leaveMenuState, mayBeInEvent } from "./leave-event";
+import type { UploadItem } from "./upload-queue";
 
 describe("knownPhotoCount", () => {
   const data = [buildParticipant({ userId: "ada", photoCount: 3 }), buildParticipant({ userId: "ben", photoCount: 0 })];
@@ -13,6 +14,24 @@ describe("knownPhotoCount", () => {
     expect(knownPhotoCount({ data: undefined, isError: false }, "ada")).toBeNull();
     expect(knownPhotoCount({ data, isError: true }, "ben")).toBeNull();
     expect(knownPhotoCount({ data, isError: false }, "cleo")).toBeNull();
+  });
+});
+
+describe("mayBeInEvent", () => {
+  const minted = { photoId: "photo-1", seq: 1 };
+  test.each<[string, boolean, Pick<UploadItem, "status" | "minted">]>([
+    ["uploaded", true, { status: { kind: "uploaded", photoId: "photo-1" } }],
+    ["there already from before", true, { status: { kind: "inEvent" } }],
+    ["being sent or confirmed", true, { status: { kind: "sending", bytesSent: 3 }, minted }],
+    ["sent, without an answer", true, { status: { kind: "failed", reason: "connection" }, minted }],
+    ["cut off by the app closing", true, { status: { kind: "failed", reason: "interrupted" }, minted }],
+    ["waiting to ask about it again", true, { status: { kind: "waiting" }, minted }],
+    ["waiting for its first turn", false, { status: { kind: "waiting" } }],
+    ["never sent, for want of a connection", false, { status: { kind: "failed", reason: "connection" } }],
+    ["refused", false, { status: { kind: "failed", reason: "refused" }, minted }],
+    ["too large to send", false, { status: { kind: "rejected", reason: "tooLarge" } }],
+  ])("a photo that is %s: %s", (_, expected, item) => {
+    expect(mayBeInEvent(item)).toBe(expected);
   });
 });
 
