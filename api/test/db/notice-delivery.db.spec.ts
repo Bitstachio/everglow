@@ -13,6 +13,7 @@ import { ApiException } from "src/common/errors/api.exception";
 import { backgroundWorkDone } from "src/common/shutdown/background-work";
 import { EventsService } from "src/events/events.service";
 import { GalleryOpenNotifyService } from "src/events/gallery-open-notify.service";
+import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { NotificationPreferencesService } from "src/notifications/notification-preferences.service";
 import { NotificationSenderService } from "src/notifications/notification-sender.service";
 import { NotificationsService } from "src/notifications/notifications.service";
@@ -77,7 +78,7 @@ describeDbSuite("notice delivery")("gallery notices on their way to a phone, aga
     {} as never,
     {} as never,
     new EventPlanService(client as never),
-    {} as never,
+    new PhotoVisibilityService(client as never),
     openings,
     reminders,
     quietLogger() as never,

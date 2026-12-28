@@ -2,15 +2,7 @@ import { subject } from "@casl/ability";
 import { accessibleBy } from "@casl/prisma";
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { randomUUID } from "crypto";
-import {
-  AccessLevel,
-  Event,
-  EventInvite,
-  PhotoStatus,
-  Prisma,
-  ReportActorRole,
-  ReportEscalation,
-} from "generated/prisma/client";
+import { AccessLevel, Event, EventInvite, Prisma, ReportActorRole, ReportEscalation } from "generated/prisma/client";
 import { EventPlanService, galleryNotClosed } from "src/plans/event-plan.service";
 import {
   calendarDateOf,
@@ -568,8 +560,8 @@ export class EventsService {
    * for a new event (docs/event-quotas.md). From this moment no uploads, joins
    * or invite links, and it no longer counts as active. Its photos stay until
    * the end of the next day, so people can save them, and the others in it are
-   * told. With nothing to save the gallery closes at once: no photos, not open
-   * yet, or suspended, when nobody can see them. It can't be undone.
+   * told. With nothing to save the gallery closes at once: a photoCount
+   * of 0, not open yet, or suspended. It can't be undone.
    *
    * Deactivating an event that was ended or has closed changes nothing, so a
    * retried request succeeds, never gives the photos longer, and a gallery
@@ -584,7 +576,7 @@ export class EventsService {
     const savesPhotos =
       !event.suspendedAt &&
       galleryStateOf(event, now) === GALLERY_STATES.OPEN &&
-      (await this.prisma.photo.count({ where: { eventId, status: PhotoStatus.READY } })) > 0;
+      (await this.photosSeenByOrganizer(event, callerId)) > 0;
     const galleryClosesAt = savesPhotos ? galleryClosesAtOnceEnded(event, now) : now;
     // Conditional, so of two organizers deactivating at once one is recorded.
     const { count } = await this.prisma.event.updateMany({
@@ -599,6 +591,15 @@ export class EventsService {
     return this.prisma.event
       .findUniqueOrThrow({ where: { id: eventId } })
       .catch((error: unknown) => this.rethrowEventGone(error, eventId));
+  }
+
+  /** The event's `photoCount` as its organizer gets it, so ending an event does what the app said it would. */
+  private async photosSeenByOrganizer(event: Event, organizerId: string): Promise<number> {
+    const counts = await this.photoVisibilityService.countVisibleTo(organizerId, [
+      // How many people are in it only matters for what a member sees.
+      { ...event, eventAccesses: [{ accessLevel: AccessLevel.ORGANIZER }], _count: { eventAccesses: 0 } },
+    ]);
+    return counts.get(event.id) ?? 0;
   }
 
   async regenerateInvitationUrl(eventId: string, callerId: string): Promise<Event> {
