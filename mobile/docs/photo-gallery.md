@@ -303,7 +303,12 @@ them. Covers and profile pictures stay.
   `lib/cached-photos.ts` keeps a small record of photo ids per event, with the
   closing time, in the app's cache folder. `api/watch-cached-photos.ts` fills it
   from the answers the app gets anyway and makes no requests. It goes at
-  sign-out, with the pictures.
+  sign-out, with the pictures, and when the app starts with nobody signed in.
+- **What counts as gone.** An event the API says is closed, or leaves out of the
+  list. A photo missing from a full read of the gallery that started after the
+  photo was last seen; the next page, a filter or a renewed link say nothing.
+  An answer that the event is open stops a deletion that hasn't started, except
+  for a photo that was itself deleted.
 - **If the app was closed or offline**, the next answer cleans up. Without one,
   the phone's clock does, for events past their closing time, a few seconds
   after the app starts and when someone comes back to it.
@@ -311,4 +316,6 @@ them. Covers and profile pictures stay.
   the file is deleted directly. Both phones' image libraries treat a missing
   file as not cached and download it again. Neither can drop one picture from
   memory, so the memory cache is emptied once afterwards; what is on screen stays.
-- **A picture kept under another cache key** has to be added to `keysOf`, or it stays.
+- **A picture kept under another cache key** has to be added to `keysOf`, or it
+  stays. An iPhone keeps a blurred picture under a key of its own
+  (`blurredCacheKey`); its radius belongs in `REPORT_BLUR`.
