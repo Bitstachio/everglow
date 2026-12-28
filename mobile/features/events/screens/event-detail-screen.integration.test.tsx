@@ -1088,15 +1088,96 @@ describe("arriving from an envelope (06.6, 06.7)", () => {
 });
 
 describe("closed (07.9)", () => {
-  test("crosses it out when it closes while on screen", async () => {
-    await renderScreen({
-      event: openEvent({ galleryClosesAt: fromNow(-1000) }),
-      refetched: openEvent({ galleryState: "CLOSED", galleryClosesAt: "2026-09-21T10:00:00.000Z" }),
-      photos: oneFrame,
+  describe("at its closing time", () => {
+    const goOnline = (online: boolean) => act(async () => onlineManager.setOnline(online));
+    /** Lets time pass a minute at a time, since React only renders after each `act`. */
+    const pass = async (ms: number) => {
+      for (let left = ms; left >= 0; left -= MINUTE) {
+        await act(async () => void (await jest.advanceTimersByTimeAsync(Math.min(left, MINUTE))));
+        if (left === MINUTE) break;
+      }
+    };
+    const MINUTE = 60 * 1000;
+    const noAnswer = createConnectionError(new Error("Network request failed"));
+    /** The page with its photo, half a minute before the event closes. */
+    const renderClosing = async (overrides: Parameters<typeof buildEvent>[0] = {}) => {
+      const event = openEvent({ galleryClosesAt: fromNow(MINUTE / 2), ...overrides });
+      const client = await renderScreen({ event, photos: oneFrame });
+      expect(await screen.findByLabelText(/^Photo 1/)).toBeOnTheScreen();
+      return { client, event };
+    };
+    const photosAreGone = () => {
+      expect(screen.queryByLabelText(/^Photo 1/)).not.toBeOnTheScreen();
+      expect(screen.queryByTestId("photo-viewer-dialog")).not.toBeOnTheScreen();
+      expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
+      expect(screen.getByRole("button", { name: /^Who was there/ })).toBeOnTheScreen();
+    };
+
+    beforeEach(() => jest.useFakeTimers({ advanceTimers: true }));
+    afterEach(async () => {
+      await goOnline(true);
+      jest.useRealTimers();
     });
 
-    expect(await screen.findByText("Closed Mon, 21 Sep")).toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
+    test("crosses it out while it's on screen", async () => {
+      const { event } = await renderClosing();
+      mockFindOne.mockResolvedValue({ data: { data: { ...event, galleryState: "CLOSED" } } });
+      await pass(MINUTE);
+      photosAreGone();
+    });
+
+    test("takes its photos away with no network, the open one too", async () => {
+      await renderClosing();
+      await fireEvent.press(screen.getByLabelText(/^Photo 1/));
+      expect(screen.getByTestId("photo-viewer-dialog")).toBeOnTheScreen();
+      await goOnline(false);
+      await pass(MINUTE);
+      photosAreGone();
+    });
+
+    test("does the same while its requests fail, and brings them back if the date was moved", async () => {
+      const { event } = await renderClosing();
+      mockFindOne.mockRejectedValue(noAnswer);
+      await pass(MINUTE);
+      photosAreGone();
+      await pass(3 * MINUTE);
+      photosAreGone();
+
+      mockFindOne.mockResolvedValue({ data: { data: { ...event, galleryClosesAt: fromNow(3 * DAY) } } });
+      await pass(MINUTE);
+      expect(await screen.findByLabelText(/^Photo 1/)).toBeOnTheScreen();
+    });
+
+    test("they stay away when the page is left and opened again before the API answers", async () => {
+      const { client } = await renderClosing();
+      await goOnline(false);
+      await pass(MINUTE);
+      await screen.unmount();
+
+      mockFindOne.mockReturnValue(new Promise(() => {}));
+      await goOnline(true);
+      await render(
+        <QueryClientProvider client={client}>
+          <EventDetailScreen />
+        </QueryClientProvider>,
+      );
+      photosAreGone();
+    });
+
+    test("keeps the photos of an event that ended early until its last day is over", async () => {
+      await renderClosing({ deactivatedAt: fromNow(-DAY / 2), galleryClosesAt: fromNow(DAY / 2) });
+      await goOnline(false);
+      await pass(MINUTE);
+      expect(screen.getByLabelText(/^Photo 1/)).toBeOnTheScreen();
+    });
+
+    test("closes an event under review too, and doesn't say its photos were removed", async () => {
+      await renderClosing({ status: "UNDER_REVIEW" });
+      await goOnline(false);
+      await pass(MINUTE);
+      photosAreGone();
+      expect(screen.queryByText(/Photos are removed|photos were removed/i)).not.toBeOnTheScreen();
+    });
   });
 
   test("opens People from Who was there after the photos are gone", async () => {
