@@ -207,10 +207,15 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           working-directory: mobile
           # Skip Chrome's first-run prompt when Auth0 opens a Custom Tab, install the APK, seed the fixture photo, then run Maestro.
+          # A dialog about another program must not cover the app: hide new ones, and restart the launcher to close one of its own.
+          # The test script finds a crash of Everglow in the events log, so that log is made big enough for a whole run.
           # The photo file gets the photo's own date: Android ignores the date inside when the file is newer.
           script: |
             adb shell 'echo "chrome --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line && chmod 644 /data/local/tmp/chrome-command-line' || true
             adb install -r "$APK_PATH"
+            adb shell settings put global hide_error_dialogs 1
+            adb shell am force-stop com.google.android.apps.nexuslauncher
+            adb logcat -b events -G 16M
             TZ=UTC touch -t 200101011200 .maestro/fixtures/smoke-photo.jpg
             adb push .maestro/fixtures/smoke-photo.jpg /sdcard/Pictures/smoke-photo.jpg
             adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/smoke-photo.jpg || true
