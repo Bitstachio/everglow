@@ -38,6 +38,6 @@ import { PhotosService } from "./photos.service";
     PhotoHashBackfillService,
     PhotoHashBackfillScheduler,
   ],
-  exports: [PhotosService, PhotoStorageService, PhotoPurgeService],
+  exports: [PhotosService, PhotoStorageService, PhotoPurgeService, GalleryClosingReminderService],
 })
 export class PhotosModule {}
