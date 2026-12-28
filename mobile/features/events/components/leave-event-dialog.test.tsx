@@ -62,6 +62,12 @@ test("a roll with no frames of yours, or a closed roll, does not ask", async () 
   expect(screen.queryByRole("radio")).not.toBeOnTheScreen();
 });
 
+test("an event that was ended still has your photos, so it asks, and offers no way back", async () => {
+  await renderWithI18n(<LeaveEventDialog {...props} invite="ended" frameCount={12} />);
+  expect(screen.getAllByRole("radio")).toHaveLength(2);
+  expect(screen.getByText("It has ended, so you can’t join it again.")).toBeOnTheScreen();
+});
+
 test("a refusal stays on the slip with the choice you made", async () => {
   await renderWithI18n(
     <LeaveEventDialog

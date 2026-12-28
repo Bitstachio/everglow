@@ -15,7 +15,7 @@ import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
 import { deleteWaitsFor } from "../lib/delete-event";
 import { calendarDateString, galleryWindow, isSameDay, parseEventDate, startOfDay } from "../lib/new-event";
 import { formatEventDay } from "../lib/event-clock";
-import { closedOn, inviteCount, inviteState } from "../lib/invite-status";
+import { closedOn, hasEnded, inviteCount, inviteState } from "../lib/invite-status";
 import { eventStatus, memberRole, storagePair } from "../lib/event-page";
 import { useChangeEventCover } from "./use-change-event-cover";
 import { useDeleteEvent } from "./use-delete-event";
@@ -62,6 +62,7 @@ export const useEventSettingsScreen = () => {
   const scheduleLocked = event ? event.galleryState !== "UPCOMING" : false;
 
   const isClosed = event?.galleryState === "CLOSED";
+  const ended = event !== null && hasEnded(event);
   const status = event ? eventStatus(event) : null;
   const subtitle = !event
     ? ""
@@ -73,7 +74,9 @@ export const useEventSettingsScreen = () => {
           ? t("event:band.onHold")
           : event.galleryState === "OPEN"
             ? event.galleryClosesAt
-              ? t("event:settings.openUntil", { until: formatEventDay(event, event.galleryClosesAt) })
+              ? t(ended ? "event:settings.endedUntil" : "event:settings.openUntil", {
+                  until: formatEventDay(event, event.galleryClosesAt),
+                })
               : t("event:settings.open")
             : t("event:settings.opens", { when: formatEventDay(event, event.date) });
 
@@ -94,7 +97,7 @@ export const useEventSettingsScreen = () => {
   const invitesValue = (() => {
     if (!event) return "";
     const state = inviteState(event);
-    if (state === "closed") return t("event:settings.invitesClosed");
+    if (state === "closed" || state === "ended") return t("event:settings.invitesClosed");
     if (state === "suspended") return t("event:settings.invitesSuspended");
     const held = inviteCount(event);
     const count = t(ENVELOPE_COUNT_KEYS[Math.min(held, ENVELOPE_COUNT_KEYS.length - 1)]);
@@ -284,12 +287,15 @@ export const useEventSettingsScreen = () => {
     onOpenNote: () => openTextSheet("description", noteForm),
     onOpenWhen: canOpenWhen ? openWhen : undefined,
     onOpenFilm: scheduleLocked ? undefined : openFilm,
+    /** Why the date and the duration don't change; an event that was ended has no more use for the reason. */
+    saysScheduleLocked: event?.galleryState === "OPEN" && !ended,
     // While the event runs, it can be ended from here, as from its menu.
-    onEnd: isClosed
-      ? undefined
-      : () => {
-          if (eventId) router.navigate({ pathname: "/events/[id]/end-early", params: { id: eventId } });
-        },
+    onEnd:
+      isClosed || ended
+        ? undefined
+        : () => {
+            if (eventId) router.navigate({ pathname: "/events/[id]/end-early", params: { id: eventId } });
+          },
     deleteRow,
     deleteEvent: {
       ...deleteEvent.slip,

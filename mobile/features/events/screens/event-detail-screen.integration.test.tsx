@@ -1142,6 +1142,34 @@ describe("closed (07.9)", () => {
     expect(screen.queryByText(/^Event ended early/)).toBeNull();
   });
 
+  describe("ended early, with its photos here for a last day", () => {
+    const endedEvent = () =>
+      openEvent({ deactivatedAt: fromNow(-60 * 1000), galleryClosesAt: fromNow(DAY + 60 * 1000), invites: [] });
+
+    test.each([
+      ["the host", "user-1"],
+      ["a guest", "user-2"],
+    ])("%s is told why, and can only save", async (_, userId) => {
+      mockUser = { id: userId };
+      await renderScreen({ event: endedEvent(), photos: [buildPhoto()], participants: [organizer, participant] });
+
+      expect(await screen.findByText("Ended early")).toBeOnTheScreen();
+      expect(screen.getByText("Nobody can add photos or join anymore. Save the ones you want.")).toBeOnTheScreen();
+      expect(screen.getByRole("button", { name: "Save all photos to Photos" })).toBeEnabled();
+      expect(screen.queryByTestId("event-add-photos")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
+    });
+
+    test("the host can't end it again, nor delete it before its photos are gone", async () => {
+      await renderScreen({ event: endedEvent(), photos: [buildPhoto()], participants: [organizer, coOrganizer] });
+      await userEvent.setup().press(await screen.findByRole("button", { name: "Event menu" }));
+
+      expect(await screen.findByRole("button", { name: "Event settings" })).toBeOnTheScreen();
+      expect(screen.queryByTestId("event-menu-end-early")).toBeNull();
+      expect(screen.queryByTestId("event-menu-delete")).toBeNull();
+    });
+  });
+
   test("a roll cut earlier says it was cut early, under the day it closed", async () => {
     await renderScreen({ event: cutEvent(), participants: [organizer, participant] });
     expect(await screen.findByRole("header", { name: cutEvent().title })).toHaveProp(

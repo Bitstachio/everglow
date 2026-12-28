@@ -333,6 +333,23 @@ test("a reset that fails says so and keeps the old code", async () => {
   expect(screen.getByLabelText("QR code: https://everglow.social/join/weekend")).toBeOnTheScreen();
 });
 
+test("an event an organizer ended says no one new can join, and until when its photos stay", async () => {
+  await renderScreen(
+    buildEvent({
+      title: "Lake weekend",
+      deactivatedAt: "2026-09-20T12:00:00.000Z",
+      galleryClosesAt: "2026-09-21T23:59:59.999Z",
+      invites: [],
+    }),
+  );
+
+  expect(await screen.findByText(/An organizer ended/)).toHaveTextContent(
+    "An organizer ended this event, so no one new can join. Its photos stay until Mon, 21 Sep.",
+  );
+  expect(screen.getByText("Ended", { includeHiddenElements: true })).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Share link" })).not.toBeOnTheScreen();
+});
+
 test("05.6 a closed roll says no one new can join, with nothing to share", async () => {
   await renderScreen(
     buildEvent({

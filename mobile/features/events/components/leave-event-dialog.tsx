@@ -28,6 +28,7 @@ const RETURN_KEYS = {
   open: "leave.return",
   onHold: "leave.returnOnHold",
   suspended: "leave.returnSuspended",
+  ended: "leave.returnEnded",
   closed: "leave.bodyClosed",
 } as const;
 

@@ -876,6 +876,18 @@ test.each(["UPCOMING", "OPEN"] as const)(
   },
 );
 
+test("an event an organizer ended can't be ended again, and says until when its photos stay", async () => {
+  await renderScreen(
+    buildEvent({ deactivatedAt: "2026-10-19T12:00:00.000Z", galleryClosesAt: "2026-10-20T23:59:59.999Z", invites: [] }),
+  );
+
+  expect(await screen.findByText("Ended · photos until Tue, 20 Oct")).toBeOnTheScreen();
+  expect(screen.getByLabelText("Invites, Closed")).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "End event now" })).toBeNull();
+  expect(screen.queryByText(/locked once the event opens/)).toBeNull();
+  expect(screen.getByLabelText("Delete the event, After it closes")).toBeDisabled();
+});
+
 test("a film change refused because the roll opened says so and reloads the roll", async () => {
   const event = buildEvent({ galleryState: "UPCOMING", galleryWindowDays: 7, galleryWindowOptions: [3, 7, 14, 30] });
   await renderScreen(event);
