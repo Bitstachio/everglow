@@ -82,6 +82,10 @@ To change a setting later, merge the change, and for production then use Manual 
 
 The switch for asking production's database every minute is in [`infra/new-relic/`](../../infra/new-relic/README.md#the-two-switches).
 
+## Before you restore a database
+
+Switch off `PHOTO_ORPHAN_RECONCILER_ENABLED` in that environment first, and wait until the API runs with it off. The job deletes files that no database row names, and an older copy doesn't know the newest photos. Switch it on again only when the database names every photo that should stay. The job also stops by itself when too many files look left over ([alerting.md §3](./alerting.md#3-events-to-alert-on), `storage.orphan_reconcile.stopped`), but a few files stay below that limit.
+
 ## What happens when you merge
 
 1. A pull request lands on `main` (with API changes, or a manual workflow run).
