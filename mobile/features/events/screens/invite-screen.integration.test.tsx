@@ -43,6 +43,20 @@ jest.mock("@/features/notifications/lib/push", () => ({
   readPushPermission: (...args: unknown[]) => mockReadPushPermission(...args),
 }));
 
+/** The app's documents, where "Not now" is kept. Each test starts without any. */
+const mockFiles = new Map<string, string>();
+jest.mock("expo-file-system", () => ({
+  Paths: { document: "file://documents" },
+  File: jest.fn((directory: string, name: string) => {
+    const uri = `${directory}/${name}`;
+    return {
+      exists: mockFiles.has(uri),
+      textSync: () => mockFiles.get(uri),
+      write: (text: string) => mockFiles.set(uri, text),
+    };
+  }),
+}));
+
 const nadia = buildEvent({
   title: "Nadia turns 30",
   date: "2026-11-07",
@@ -69,6 +83,7 @@ const share = jest.spyOn(Share, "share");
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockFiles.clear();
   share.mockResolvedValue({ action: Share.sharedAction });
   mockReadPushPermission.mockResolvedValue("denied");
 });
