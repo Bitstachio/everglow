@@ -314,6 +314,7 @@ export class NotificationSenderService {
                 galleryOpensAt: true,
                 galleryClosesAt: true,
                 galleryClosedAt: true,
+                deactivatedAt: true,
               },
             },
           },
@@ -330,7 +331,7 @@ export class NotificationSenderService {
       const isForMembers = eventId !== null && isForMembersOnly(claim);
       const access = eventId === null ? undefined : user?.eventAccesses.find((row) => row.eventId === eventId);
       const waitsUntil = access ? this.waitsUntil(claim, user?.devices ?? [], access.event) : null;
-      const over = access && notificationDefinitionOf(claim.type).needsLiveEvent ? whyOver(access.event) : null;
+      const over = access && notificationDefinitionOf(claim.type).needsLiveEvent ? whyOver(claim, access.event) : null;
       if (claim.attempts > maxAttempts) {
         // Claimed again after passes that died mid-send: stop here rather than loop.
         settled.push({ claim, kind: "given_up", reason: "attempts_exhausted" });
@@ -923,9 +924,12 @@ const isForOrganizers = (claim: ClaimedNotification): boolean =>
 
 /** Why an event is no longer live, as a skipped push's reason; null while it is. A closing time in the past counts. */
 const whyOver = (
-  event: Pick<Event, "suspendedAt" | "galleryOpensAt" | "galleryClosesAt" | "galleryClosedAt">,
-): "event_suspended" | "gallery_closed" | null => {
+  claim: ClaimedNotification,
+  event: Pick<Event, "suspendedAt" | "galleryOpensAt" | "galleryClosesAt" | "galleryClosedAt" | "deactivatedAt">,
+): "event_suspended" | "event_ended" | "gallery_closed" | null => {
   if (event.suspendedAt) return "event_suspended";
+  // It asks for photos, which an event an organizer ended no longer takes.
+  if (claim.type === "GALLERY_OPENED" && event.deactivatedAt) return "event_ended";
   return galleryStateOf(event) === GALLERY_STATES.CLOSED ? "gallery_closed" : null;
 };
 

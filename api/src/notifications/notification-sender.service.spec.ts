@@ -61,6 +61,7 @@ describe("NotificationSenderService", () => {
     galleryOpensAt: new Date(Date.now() - 3_600_000),
     galleryClosesAt: new Date(Date.now() + 3_600_000) as Date | null,
     galleryClosedAt: null as Date | null,
+    deactivatedAt: null as Date | null,
   };
 
   /** One person with one phone, in these events, which are all live unless `event` says otherwise. */
@@ -897,6 +898,19 @@ describe("NotificationSenderService", () => {
       expect(expo.send).not.toHaveBeenCalled();
       expect(settledAs()).toMatchObject({ status: NotificationStatus.SKIPPED, lastError: reason });
       expect(result).toMatchObject({ skipped: 1, sent: 0 });
+    });
+
+    it.each([
+      [NotificationType.GALLERY_OPENED, {}, { skipped: 1, sent: 0 }],
+      [NotificationType.GALLERY_CLOSING, { window: "1d" }, { skipped: 0, sent: 1 }],
+    ])("asks for no photos in an event that was ended: a queued %s", async (type, data, expected) => {
+      const eventId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+      claimOnce(claim({ type, data: { eventId, ...data } }));
+      withMember([{ eventId, accessLevel: AccessLevel.ORGANIZER }], { ...liveEvent, deactivatedAt: new Date() });
+      expo.send.mockResolvedValue([{ status: "ok", id: "ticket-a" }]);
+
+      expect(await service.sendPending()).toMatchObject(expected);
+      if (expected.skipped) expect(settledAs()).toMatchObject({ lastError: "event_ended" });
     });
 
     it.each([

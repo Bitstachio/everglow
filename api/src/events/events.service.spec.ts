@@ -21,6 +21,7 @@ import { UpdateEventDto } from "./dto/update-event.dto";
 import { EVENT_ACTIONS, EVENT_SUBJECT } from "./events.abilities";
 import { inviteNotFound } from "./events.invitation";
 import { EventsService } from "./events.service";
+import { GalleryClosingReminderService } from "src/photos/gallery-closing-reminder.service";
 import { GalleryOpenNotifyService } from "./gallery-open-notify.service";
 import { eventAccessWithUserInclude, eventWithCallerAccessInclude } from "./events.types";
 
@@ -51,6 +52,7 @@ describe("EventsService", () => {
   let photoVisibility: { countVisibleByUploader: jest.Mock };
   let imageUploads: { getDownloadUrl: jest.Mock };
   let galleryOpenNotify: { kick: jest.Mock };
+  let closingReminders: { kick: jest.Mock };
   let logger: {
     setContext: jest.Mock;
     info: jest.Mock;
@@ -403,6 +405,7 @@ describe("EventsService", () => {
     photoVisibility = { countVisibleByUploader: jest.fn().mockResolvedValue(new Map()) };
     // Mirrors the real service: a URL per key, null for a member without an avatar.
     galleryOpenNotify = { kick: jest.fn() };
+    closingReminders = { kick: jest.fn() };
     imageUploads = {
       getDownloadUrl: jest.fn((key: string | null) => Promise.resolve(key ? `https://s3.example/${key}?sig=1` : null)),
     };
@@ -420,6 +423,7 @@ describe("EventsService", () => {
         { provide: PhotoVisibilityService, useValue: photoVisibility },
         { provide: ImageUploadService, useValue: imageUploads },
         { provide: GalleryOpenNotifyService, useValue: galleryOpenNotify },
+        { provide: GalleryClosingReminderService, useValue: closingReminders },
         {
           provide: PinoLogger,
           useValue: logger,
@@ -589,7 +593,7 @@ describe("EventsService", () => {
       await expect(service.create(callerId, createEventDto)).resolves.toBeDefined();
     });
 
-    it("counts the creator's events that haven't closed, upcoming ones included, under a per-creator lock", async () => {
+    it("counts the creator's events that haven't ended or closed, upcoming ones included, under a per-creator lock", async () => {
       prisma.user.findUnique.mockResolvedValue(userWithDetails);
       prisma.event.create.mockResolvedValue(createdEvent);
 
@@ -599,6 +603,7 @@ describe("EventsService", () => {
       expect(prisma.event.count).toHaveBeenCalledWith({
         where: {
           creatorId: callerId,
+          deactivatedAt: null,
           galleryClosedAt: null,
           OR: [{ galleryClosesAt: null }, { galleryClosesAt: { gt: expect.any(Date) as Date } }],
         },
@@ -2434,6 +2439,12 @@ describe("EventsService", () => {
   });
 
   describe("deactivate", () => {
+    /** Open where the event is, in Toronto, on 1 October. */
+    const openForTwoWeeks = {
+      timezone: "America/Toronto",
+      galleryOpensAt: new Date("2026-09-25T04:00:00.000Z"),
+      galleryClosesAt: new Date("2026-10-09T03:59:59.999Z"),
+    };
     const deactivated: Event = {
       ...eventCreatedByUser,
       galleryClosesAt: today,
@@ -2451,7 +2462,49 @@ describe("EventsService", () => {
       jest.useRealTimers();
     });
 
-    it("closes the gallery now and records who did it, only while it hasn't closed", async () => {
+    /** What the event was changed to. */
+    const endedAs = () => (prisma.event.updateMany.mock.calls[0][0] as { data: Partial<Event> }).data;
+
+    it("keeps the photos of an open gallery until the end of the next day, and tells the others", async () => {
+      jest.setSystemTime(new Date("2026-10-01T18:00:00.000Z"));
+      prisma.event.findUnique.mockResolvedValue(
+        eventWithCallerAccess({ ...eventCreatedByUser, ...openForTwoWeeks }, [organizerAccess]),
+      );
+      prisma.photo.count.mockResolvedValue(3);
+      prisma.event.updateMany.mockResolvedValue({ count: 1 });
+
+      await service.deactivate(eventId, callerId);
+
+      expect(prisma.photo.count).toHaveBeenCalledWith({ where: { eventId, status: "READY" } });
+      expect(endedAs()).toEqual({
+        galleryClosesAt: new Date("2026-10-03T03:59:59.999Z"),
+        deactivatedAt: new Date("2026-10-01T18:00:00.000Z"),
+        deactivatedById: callerId,
+      });
+      expect(closingReminders.kick).toHaveBeenCalledWith(eventId);
+    });
+
+    it.each<[string, Partial<Event>, number]>([
+      ["without photos", {}, 0],
+      ["that hasn't opened", { galleryOpensAt: new Date("2026-10-05T04:00:00.000Z") }, 3],
+      ["that is suspended", { suspendedAt: new Date("2026-10-01T10:00:00.000Z") }, 3],
+    ])("closes a gallery %s at once, and tells nobody", async (_, state, photos) => {
+      const now = new Date("2026-10-01T18:00:00.000Z");
+      jest.setSystemTime(now);
+      prisma.event.findUnique.mockResolvedValue(
+        eventWithCallerAccess({ ...eventCreatedByUser, ...openForTwoWeeks, ...state }, [organizerAccess]),
+      );
+      prisma.photo.count.mockResolvedValue(photos);
+      prisma.event.updateMany.mockResolvedValue({ count: 1 });
+
+      await service.deactivate(eventId, callerId);
+
+      expect(endedAs()).toMatchObject({ galleryClosesAt: now, deactivatedAt: now });
+      expect(closingReminders.kick).not.toHaveBeenCalled();
+    });
+
+    it("closes the gallery and records who did it, only while nobody has ended it and it hasn't closed", async () => {
+      prisma.photo.count.mockResolvedValue(0);
       prisma.event.updateMany.mockResolvedValue({ count: 1 });
 
       await expect(service.deactivate(eventId, callerId)).resolves.toEqual(deactivated);
@@ -2459,6 +2512,7 @@ describe("EventsService", () => {
       expect(prisma.event.updateMany).toHaveBeenCalledWith({
         where: {
           id: eventId,
+          deactivatedAt: null,
           galleryClosedAt: null,
           OR: [{ galleryClosesAt: null }, { galleryClosesAt: { gt: today } }],
         },
