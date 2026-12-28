@@ -341,17 +341,19 @@ while the gallery is still in the job's window.
   cannot show what Apple and Google do.
   1. Use a build with an Expo project id: without one the app never registers for push. Sign in, allow
      notifications, and check that a test push arrives.
-  2. Turn on flight mode, sign out, close the app completely right away, and turn flight mode off.
+  2. Turn on flight mode and sign out. Wait for the welcome screen, which can take about 3 seconds: closed before
+     that, the app is still signed in. Then close the app completely and turn flight mode off.
   3. On the iPhone, send a test push to that account before opening the app again: nothing arrives. Android may
      still show one here, because it needs a network to switch push off.
   4. Open the app with a network, then send another: nothing arrives on either phone. Close and open the app, and
      send one more: still nothing.
   5. Sign in again, to the same account and then to another. A test push arrives each time, without touching any
      setting.
-  6. Do the same with a session that ended by itself. Change the account's password in the app on this phone, so
-     that the app signs you out. Changing it on another phone does not work for this test: the sign-in here can
-     keep working for up to 24 hours ([Credential changes](./credential-changes.md), section 2.1). Send a test push:
-     nothing arrives. Then repeat step 5.
+  6. Do the same with a session that ended by itself. Use an account with an email and password: Google and Apple
+     sign-ins have no Change Password. Change the password in the app on this phone, so that the app signs you out.
+     Changing it on another phone does not work for this test: the sign-in here can keep working for up to 24 hours
+     ([Credential changes](./credential-changes.md), section 2.1). Send a test push: nothing arrives. Then repeat
+     step 5.
 
 - **Against a real Postgres.** The unit and integration suites mock Prisma, so the claim, `SKIP LOCKED`, the lease
   match on `timestamp(3)`, the single-replica locks and the device cap under concurrency are tested by an opt-in
