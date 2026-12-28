@@ -30,6 +30,7 @@ describe("ImageOrphanSource", () => {
     source.onModuleInit();
 
     expect(registry.getAll()).toEqual([source]);
+    expect(source.policy).toBe("stops-kind");
   });
 
   // Uploads are stateless: an object waiting for its confirm has no row yet,

@@ -59,6 +59,7 @@ export interface EvidenceJobResult {
   quarantined: number;
   /** Closed reports past the retention window, deleted with their evidence. */
   purgedReports: number;
+  /** Evidence copies their rows named. One that no row named is deleted too, but S3 doesn't say whether it was there. */
   purgedObjects: number;
   /** Reports whose evidence objects could not be deleted; the next run retries them. */
   purgeFailed: number;
@@ -93,6 +94,16 @@ const REMOVED_INTIMATE_IMAGE = {
   reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE,
   status: ReportStatus.ACTIONED,
 } satisfies Prisma.ReportWhereInput;
+
+type EvidenceKeys = Pick<ReportEvidence, "reportId" | "evidenceS3Key" | "objectS3Key">;
+
+/**
+ * Where the evidence copy of a report is, or would be. A row that names only
+ * the original can have a copy too: it was made and the update of the row
+ * failed. Its key follows from the report and the original.
+ */
+const copyKeyOf = ({ reportId, evidenceS3Key, objectS3Key }: EvidenceKeys): string | null =>
+  evidenceS3Key ?? (objectS3Key ? buildEvidenceS3Key(reportId, objectS3Key) : null);
 
 /** Whether a report keeps its copy of a removed intimate image: under a running hold, or for a child-safety case. */
 const keepsItsCopy = (report: Pick<Report, "reason" | "holdUntil">, now: Date): boolean =>
@@ -265,13 +276,13 @@ export class EvidenceService {
         await tx.$queryRaw`SELECT 1 FROM "ReportEvidence" WHERE "id" = ${id}::uuid FOR UPDATE`;
         const evidence = await tx.reportEvidence.findUnique({ where: { id }, include: { report: true } });
         if (!evidence || keepsItsCopy(evidence.report, now)) return null;
-        if (evidence.evidenceS3Key) await this.s3Service.deleteObject(evidence.evidenceS3Key);
+        const copyDeleted = await this.deleteCopy(evidence);
         // Without its key the original no longer counts as needed, so a copy that failed is never retried.
         await tx.reportEvidence.update({
           where: { id },
           data: { evidenceS3Key: null, objectS3Key: null, quarantineFailedAt: null },
         });
-        return evidence;
+        return { ...evidence, copyDeleted };
       },
       { timeout: LOCKED_DELETE_TIMEOUT_MS },
     );
@@ -279,9 +290,19 @@ export class EvidenceService {
     // With no copy made, the original may be all there is, kept for this report.
     if (!discarded.evidenceS3Key && discarded.objectS3Key) await this.deleteUnusedOriginal(discarded.objectS3Key);
     this.logger.info(
-      { event: "report.evidence.discarded", reportId, audit: true },
-      "Intimate image's evidence copy deleted; its hash is kept",
+      { event: "report.evidence.discarded", reportId, copyDeleted: discarded.copyDeleted, audit: true },
+      discarded.copyDeleted
+        ? "Intimate image's evidence copy deleted; its hash is kept"
+        : "Evidence cleared, there was no copy to delete; its hash is kept",
     );
+  }
+
+  /** Deletes the evidence copy of a report, one its row doesn't name included, and says whether there was one. */
+  private async deleteCopy(evidence: EvidenceKeys): Promise<boolean> {
+    const key = copyKeyOf(evidence);
+    if (!key || (!evidence.evidenceS3Key && !(await this.s3Service.headObject(key)).exists)) return false;
+    await this.s3Service.deleteObject(key);
+    return true;
   }
 
   private logDiscardFailed(error: unknown, reportId: string): void {
@@ -665,26 +686,26 @@ export class EvidenceService {
         await lockReports(tx, ids);
         const locked = await tx.report.findMany({
           where: { AND: [{ id: { in: ids } }, expired] },
-          select: { id: true, evidence: { select: { evidenceS3Key: true } } },
+          select: { id: true, evidence: { select: { reportId: true, evidenceS3Key: true, objectS3Key: true } } },
         });
 
-        const keys = locked.flatMap((report) =>
-          report.evidence?.evidenceS3Key ? [report.evidence.evidenceS3Key] : [],
-        );
+        const keys = locked.flatMap(({ evidence }) => (evidence && copyKeyOf(evidence)) ?? []);
+        const named = new Set(locked.flatMap(({ evidence }) => evidence?.evidenceS3Key ?? []));
         let failedKeys = new Set<string>();
         if (keys.length > 0) {
           try {
             const outcome = await this.s3Service.deleteObjects(keys);
             failedKeys = new Set(outcome.failed.map((failure) => failure.key));
-            result.purgedObjects += outcome.deleted.length;
+            result.purgedObjects += outcome.deleted.filter((key) => named.has(key)).length;
           } catch {
             failedKeys = new Set(keys);
           }
         }
 
-        const purgeable = locked.filter(
-          (report) => !report.evidence?.evidenceS3Key || !failedKeys.has(report.evidence.evidenceS3Key),
-        );
+        const purgeable = locked.filter(({ evidence }) => {
+          const key = evidence && copyKeyOf(evidence);
+          return !key || !failedKeys.has(key);
+        });
         result.purgeFailed += locked.length - purgeable.length;
         if (purgeable.length === 0) return 0;
 

@@ -2,6 +2,14 @@ import { Injectable } from "@nestjs/common";
 import { ORPHAN_SOURCE_ERRORS } from "./storage.constants";
 
 /**
+ * What the reconciler does with the orphans of one kind of file:
+ * - `stops-run`: deletes them; when they are too many, the run deletes nothing at all.
+ * - `stops-kind`: deletes them; when they are too many, only this kind is kept.
+ * - `never-deletes`: keeps every one and alerts, for files nothing could replace.
+ */
+export type OrphanPolicy = "stops-run" | "stops-kind" | "never-deletes";
+
+/**
  * One S3 prefix the API owns, described well enough for the orphan reconciler
  * to sweep it: which keys under it the API could have minted, and which of a
  * page of those keys the database still references.
@@ -11,6 +19,8 @@ export interface OrphanSource {
   readonly prefix: string;
   /** What the files are, for people: `photos`. The safety stop judges prefixes of one kind together. */
   readonly kind: string;
+  /** The same for every prefix of one kind. */
+  readonly policy: OrphanPolicy;
   /**
    * Floor for the reconciler's minimum object age, for prefixes whose objects
    * exist before anything references them (a stateless upload awaiting its

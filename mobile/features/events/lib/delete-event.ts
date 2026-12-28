@@ -1,9 +1,21 @@
 import { toCheckCount, type ReportGroup } from "@/features/moderation/lib/report-groups";
 import i18n from "@/i18n/instance";
 import type { EventResponseDto } from "../types";
+import { hasEnded } from "./invite-status";
 
 /**
- * Why a closed event can't be deleted yet, for the row that offers it; null when
+ * Whether an organizer can delete it already, moderation aside: once it has
+ * closed, or once it was ended and no photo is left in it. The storage counts
+ * every photo, those still uploading too, as the API does before it deletes.
+ */
+export const isDeletable = (
+  event: Pick<EventResponseDto, "deactivatedAt" | "galleryState" | "status" | "usage">,
+): boolean =>
+  event.galleryState === "CLOSED" ||
+  (hasEnded(event) && event.status !== "SUSPENDED" && Number(event.usage.storageBytes) === 0);
+
+/**
+ * Why an event that is over can't be deleted yet, for the row that offers it; null when
  * it can. The API refuses while a report is open (EVENT_HAS_OPEN_REPORTS) or
  * Everglow reviews the event (EVENT_UNDER_REVIEW). Closing hands every open
  * report to Everglow, so often there is nothing left to check here: `needsYou`

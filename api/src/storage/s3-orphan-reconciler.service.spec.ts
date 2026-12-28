@@ -2,7 +2,7 @@ import { ConfigService } from "@nestjs/config";
 import { Test, TestingModule } from "@nestjs/testing";
 import { PinoLogger } from "nestjs-pino";
 import { ListObjectsResult, S3ObjectSummary, S3Service } from "src/sdk/aws/s3/s3.service";
-import { OrphanSourceRegistry } from "./orphan-source.registry";
+import { OrphanPolicy, OrphanSourceRegistry } from "./orphan-source.registry";
 import { S3OrphanReconcilerService, S3OrphanReconcileResult } from "./s3-orphan-reconciler.service";
 
 describe("S3OrphanReconcilerService", () => {
@@ -11,12 +11,13 @@ describe("S3OrphanReconcilerService", () => {
   let source: {
     prefix: string;
     kind: string;
+    policy: OrphanPolicy;
     minObjectAgeMs?: number;
     isOwnedKey: jest.Mock;
     findReferencedKeys: jest.Mock;
   };
   let s3Service: { listObjects: jest.Mock; deleteObject: jest.Mock };
-  let logger: { setContext: jest.Mock; info: jest.Mock; error: jest.Mock };
+  let logger: { setContext: jest.Mock; info: jest.Mock; warn: jest.Mock; error: jest.Mock };
   let batchSize: number;
   let minAgeHours: number;
   let maxSharePercent: number;
@@ -54,6 +55,7 @@ describe("S3OrphanReconcilerService", () => {
     deleted: 0,
     failed: 0,
     orphaned: (counts.deleted ?? 0) + (counts.failed ?? 0),
+    kept: counts.stopped ? (counts.orphaned ?? 0) : 0,
     stopped: false,
     completed: true,
     ...counts,
@@ -63,6 +65,7 @@ describe("S3OrphanReconcilerService", () => {
   const buildSource = (prefix: string): typeof source => ({
     prefix,
     kind: "files",
+    policy: "stops-run",
     isOwnedKey: jest.fn((key: string) => key.startsWith(prefix) && !key.endsWith(".txt")),
     findReferencedKeys: jest.fn().mockResolvedValue([]),
   });
@@ -76,7 +79,7 @@ describe("S3OrphanReconcilerService", () => {
       listObjects: jest.fn().mockResolvedValue(page([])),
       deleteObject: jest.fn().mockResolvedValue(undefined),
     };
-    logger = { setContext: jest.fn(), info: jest.fn(), error: jest.fn() };
+    logger = { setContext: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -114,6 +117,7 @@ describe("S3OrphanReconcilerService", () => {
     registry.register({
       prefix: GOOD_PREFIX,
       kind: "files",
+      policy: "stops-run",
       isOwnedKey: () => true,
       findReferencedKeys: (keys) => Promise.resolve(keys),
     });
@@ -374,43 +378,114 @@ describe("S3OrphanReconcilerService", () => {
     });
 
     describe("of one kind", () => {
-      /** 30,000 good photos, and `known` and `unknown` files of another kind. */
-      const runWith = async (kind: string, known: number, unknown: number) => {
-        good = 30_000;
-        source.kind = kind;
-        s3Service.listObjects.mockResolvedValue(page(objects(PREFIX, known + unknown)));
+      const FILES = 30_000;
+      const LEFT_OVER_KEY = "left/over";
+
+      /** Good files and one real left-over of a kind that stops the run, and `known` and `unknown` files of another. */
+      const runWith = async (kind: string, policy: OrphanPolicy, known: number, unknown: number) => {
+        good = FILES;
+        Object.assign(source, { kind, policy });
+        registry.register({ ...buildSource("left/"), findReferencedKeys: () => Promise.resolve([]) });
+        s3Service.listObjects.mockImplementation((prefix: string) =>
+          Promise.resolve(page(prefix === PREFIX ? objects(PREFIX, known + unknown) : [object(LEFT_OVER_KEY)])),
+        );
         source.findReferencedKeys.mockImplementation((keys: string[]) => Promise.resolve(keys.slice(0, known)));
         return service.reconcileOrphanedObjects();
       };
+      const stops = () => logger.error.mock.calls as [Record<string, unknown>, string][];
 
       it.each([
-        { situation: "all evidence rows are missing", kind: "evidence", known: 0, unknown: 60 },
-        { situation: "a few rows are all there were", kind: "evidence", known: 0, unknown: 6 },
-        { situation: "half of the avatars have none", kind: "avatars", known: 10, unknown: 10 },
-        { situation: "more than a few covers have none", kind: "covers", known: 500, unknown: 21 },
-      ])("deletes nothing at all and names it: $situation", async ({ kind, known, unknown }) => {
-        const result = await runWith(kind, known, unknown);
+        { situation: "half of them have no row", known: 10, unknown: 10 },
+        { situation: "none of a few has a row", known: 0, unknown: 6 },
+        { situation: "more than a few have none", known: 500, unknown: 21 },
+        { situation: "more than one run may delete have none", known: 0, unknown: 500 },
+      ])("keeps only covers or avatars, names them and cleans up the rest: $situation", async ({ known, unknown }) => {
+        const result = await runWith("covers", "stops-kind", known, unknown);
 
-        expect(result).toMatchObject({ deleted: 0, orphaned: unknown, stopped: true });
+        expect(s3Service.deleteObject.mock.calls).toEqual([[LEFT_OVER_KEY]]);
+        expect(result).toMatchObject({
+          orphaned: unknown + 1,
+          kept: unknown,
+          deleted: 1,
+          stopped: false,
+          completed: true,
+        });
+        expect(stops()).toEqual([
+          [
+            expect.objectContaining({
+              event: "storage.orphan_reconcile.stopped",
+              kind: "covers",
+              kinds: {
+                files: { checked: FILES + 1, orphaned: 1 },
+                covers: { checked: known + unknown, orphaned: unknown },
+              },
+            }),
+            expect.any(String),
+          ],
+        ]);
+      });
+
+      it("deletes nothing at all when it is the photos", async () => {
+        const result = await runWith("photos", "stops-run", 500, 21);
+
         expect(s3Service.deleteObject).not.toHaveBeenCalled();
-        expect(logger.error).toHaveBeenCalledWith(
-          expect.objectContaining({
-            event: "storage.orphan_reconcile.stopped",
-            kind,
-            kinds: { files: { checked: 30_000, orphaned: 0 }, [kind]: { checked: known + unknown, orphaned: unknown } },
-          }),
-          expect.any(String),
-        );
+        expect(result).toMatchObject({ kept: 22, deleted: 0, stopped: true, completed: false });
+        expect(stops()).toEqual([[expect.objectContaining({ kind: "photos" }), expect.any(String)]]);
       });
 
       it.each([
-        { situation: "one of a handful of avatars", known: 4, unknown: 1 },
-        { situation: "the only avatar", known: 0, unknown: 1 },
+        { situation: "one of a handful", known: 4, unknown: 1 },
+        { situation: "the only one", known: 0, unknown: 1 },
         { situation: "a few of a few", known: 5, unknown: 5 },
         { situation: "less than half", known: 21, unknown: 20 },
-      ])("still deletes $situation", async ({ known, unknown }) => {
-        await expect(runWith("avatars", known, unknown)).resolves.toMatchObject({ deleted: unknown, stopped: false });
+      ])("still deletes left-over avatars: $situation", async ({ known, unknown }) => {
+        await expect(runWith("avatars", "stops-kind", known, unknown)).resolves.toMatchObject({
+          deleted: unknown + 1,
+          kept: 0,
+          stopped: false,
+        });
+        expect(logger.error).not.toHaveBeenCalled();
       });
+
+      it.each([
+        { situation: "one of many", known: 60, unknown: 1, share: 1 },
+        { situation: "all of them", known: 0, unknown: 60, share: 1 },
+        { situation: "with the stop switched off", known: 0, unknown: 60, share: 100 },
+      ])("never deletes evidence, reports it once and cleans up the rest: $situation", async (evidence) => {
+        maxSharePercent = evidence.share;
+
+        const result = await runWith("evidence", "never-deletes", evidence.known, evidence.unknown);
+
+        expect(s3Service.deleteObject.mock.calls).toEqual([[LEFT_OVER_KEY]]);
+        expect(result).toMatchObject({ kept: evidence.unknown, deleted: 1, stopped: false, completed: true });
+        expect(stops()).toEqual([]);
+        expect(logger.warn.mock.calls).toEqual([
+          [
+            {
+              event: "storage.orphan_reconcile.kept",
+              kind: "evidence",
+              orphaned: evidence.unknown,
+              keys: Array.from(
+                { length: Math.min(evidence.unknown, 10) },
+                (_, index) => `${PREFIX}${evidence.known + index}`,
+              ),
+            },
+            expect.any(String),
+          ],
+        ]);
+      });
+
+      it.each(["stops-kind", "never-deletes"] as const)(
+        "deletes nothing when no file in the bucket has a row, whatever the kind: %s",
+        async (policy) => {
+          good = 0;
+          source.policy = policy;
+          s3Service.listObjects.mockResolvedValue(page([object(orphanKey)]));
+
+          await expect(service.reconcileOrphanedObjects()).resolves.toMatchObject({ deleted: 0, stopped: true });
+          expect(s3Service.deleteObject).not.toHaveBeenCalled();
+        },
+      );
     });
   });
 

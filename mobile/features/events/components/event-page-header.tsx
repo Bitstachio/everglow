@@ -103,7 +103,10 @@ export const EventPageHeader = ({
         circleStock={isFull}
       />
       {hasEnded(event) && (stage === "open" || stage === "empty") ? (
-        <EventNotice edge={t("notice.endedEdge")} body={t("notice.endedBody")} />
+        <EventNotice
+          edge={t("notice.endedEdge")}
+          body={t(stage === "empty" ? "notice.endedBodyEmpty" : "notice.endedBody")}
+        />
       ) : null}
       {stage === "underReview" ? <EventNotice edge={t("notice.reviewEdge")} body={t("notice.reviewBody")} /> : null}
       {stage === "suspended" ? (

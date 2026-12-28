@@ -378,7 +378,8 @@ The mobile side lives in `mobile/features/notifications/`.
   registration that lands after the account left keeps no id. After deleting the account it skips this: the API
   removed the phones with the account. If the request never arrives, the phone keeps that account's pushes until
   someone signs in on it, which moves the token, or until Expo reports it gone. A failing handler never stops the
-  Auth0 sign-out.
+  Auth0 sign-out. After a sign-out or a deleted account, its messages leave the phone's list too. After an expired
+  session they stay for the same person to come back to, and go when someone else signs in.
 - **Tapping.** Opens the notification's `url` once an account is signed in and onboarded and the app is past the
   launch redirect, sign-in and onboarding, so the screen opens on top of Home. Only `/events/<id>`,
   `/events/<id>/invite` and `/events/<id>/uploads` open, without any query string or hash. A notification opens

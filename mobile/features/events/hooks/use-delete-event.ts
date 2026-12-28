@@ -6,7 +6,7 @@ import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDeleteEventMutation } from "../api/mutations";
 import { formatEventDay } from "../lib/event-clock";
-import { closedOn, neverOpened } from "../lib/invite-status";
+import { closedOn, hasEnded, neverOpened } from "../lib/invite-status";
 import type { EventResponseDto } from "../types";
 
 type DeleteEventOptions = {
@@ -14,18 +14,21 @@ type DeleteEventOptions = {
   onDeleted: () => void;
 };
 
-/** What goes. The photos go within an hour of closing, so an event deleted right after that may still have them. */
+/**
+ * What goes. The photos go within an hour of closing, so an event deleted right after that may
+ * still have them. One that ended but hasn't closed can only be deleted without photos.
+ */
 const bodyKey = (event: EventResponseDto) => {
-  if (neverOpened(event)) return "settings.deleteEvent.bodyNeverOpened";
+  if (neverOpened(event) || hasEnded(event)) return "settings.deleteEvent.bodyNoPhotos";
   return Number(event.usage.storageBytes) > 0 ? "settings.deleteEvent.bodyPhotosLeft" : "settings.deleteEvent.body";
 };
 
 /**
  * Delete a closed roll from its slip, wherever the slip is shown: roll
- * settings, or the roll's menu. A roll can be deleted only once it has closed
- * (EVENT_STILL_ACTIVE before then); refusals such as EVENT_HAS_OPEN_REPORTS
- * and EVENT_UNDER_REVIEW stay in the slip. Once deleted, the app goes Home
- * without refetching the roll.
+ * settings, or the roll's menu. A roll can be deleted only once it has closed,
+ * or was ended and has no photos left (EVENT_STILL_ACTIVE before then); refusals
+ * such as EVENT_HAS_OPEN_REPORTS and EVENT_UNDER_REVIEW stay in the slip. Once
+ * deleted, the app goes Home without refetching the roll.
  */
 export const useDeleteEvent = (event: EventResponseDto | null, { onDeleted }: DeleteEventOptions) => {
   const { t } = useTranslation("event");
@@ -69,7 +72,9 @@ export const useDeleteEvent = (event: EventResponseDto | null, { onDeleted }: De
     isDeletingOrDeleted: mutation.isPending || mutation.isSuccess,
     slip: {
       edge: event
-        ? t("settings.deleteEvent.edge", { date: formatEventDay(event, closedOn(event)), count: event.usage.members })
+        ? hasEnded(event)
+          ? t("settings.deleteEvent.edgeEnded", { count: event.usage.members })
+          : t("settings.deleteEvent.edge", { date: formatEventDay(event, closedOn(event)), count: event.usage.members })
         : "",
       body: event ? t(bodyKey(event), { count: event.usage.members }) : "",
       error,
