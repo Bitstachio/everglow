@@ -117,9 +117,7 @@ run "rules_stay_within_the_limits" {
     error_message = "A dashboard holds 25 pages. Let rules share one with `page`."
   }
   assert {
-    condition = alltrue(flatten([for workflow in values(newrelic_workflow.email) :
-      [for email in workflow.destination : contains(email.notification_triggers, "ACTIVATED")]
-    ]))
+    condition     = alltrue([for triggers in output.email_triggers : strcontains(triggers, "ACTIVATED")])
     error_message = "New Relic refuses an email that doesn't also go out when an alert starts (ACTIVATED)."
   }
   assert {
