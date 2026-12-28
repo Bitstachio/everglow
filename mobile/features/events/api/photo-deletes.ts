@@ -5,6 +5,7 @@ import { isApiError } from "@/lib/api/errors";
 import { moderationKeys } from "@/features/moderation/api/keys";
 import { runPooled } from "@/lib/run-pooled";
 import { eventWithoutPhotos, participantsWithoutPhotos, without } from "../lib/photo-deletes";
+import { forgetSavedPhoto } from "../lib/saved-photo-lists";
 import type { EventParticipantResponseDto, EventResponseDto, PhotoResponseDto } from "../types";
 import type { Gallery } from "./gallery";
 import { eventsKeys } from "./keys";
@@ -92,6 +93,7 @@ export const useDeletePhotosMutation = (eventId: string) => {
   /** Out of the event's counts the moment it is gone; the page shows it gone already. */
   const countOut = (photo: PhotoResponseDto) => {
     const gone = [photo];
+    forgetSavedPhoto(eventId, photo.id);
     notifyManager.batch(() => {
       setDeleting(({ photos, counted }) => ({ photos, counted: without(counted, gone) }));
       queryClient.setQueryData<EventResponseDto>(eventKey, (event) => event && eventWithoutPhotos(event, gone), {

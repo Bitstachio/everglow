@@ -1,10 +1,11 @@
-import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import { hashKey, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { File } from "expo-file-system";
 import { Image } from "expo-image";
 import { AppState, Platform } from "react-native";
 import { z } from "zod";
 import { onAccountCleared } from "@/lib/account-cleared";
-import { cachedPhotosFile } from "@/lib/cached-photos-file";
+import { getErrorCode } from "@/lib/api/errors";
+import { cachedPhotosFile, removeSavedPhotoLists } from "@/lib/cached-photos-file";
 import {
   blurredCacheKey,
   displayCacheKey,
@@ -14,9 +15,18 @@ import {
 } from "../lib/photo-preview";
 import { photosGone } from "../lib/event-page";
 import { clockSays } from "../lib/events";
+import { without } from "../lib/photo-deletes";
+import {
+  expirePhotoLists,
+  forgetPhotoList,
+  isPastSavedPages,
+  keepPhotoListsOf,
+  savePhotoList,
+} from "../lib/saved-photo-lists";
 import type { EventResponseDto, PhotoResponseDto } from "../types";
 import type { Gallery } from "./gallery";
 import { eventsKeys } from "./keys";
+import type { DeletingPhotos } from "./photo-deletes";
 import { isRefusal } from "./refusals";
 
 /** By then the page has let go of the photos, and the app has opened. */
@@ -57,14 +67,19 @@ const PHOTOS_ID = idOf(eventsKeys.photos(""));
  * closed or was suspended or deleted, or the person isn't in it any more.
  * `expo-image` can't say which event a picture belongs to, so this keeps a
  * record of it, beside the pictures. It learns from the answers the app gets
- * anyway, and the last one wins. Returns how to stop.
+ * anyway, and the last one wins. The list of photos an event opens with offline
+ * (`lib/saved-photo-lists.ts`) is saved from the same answers and goes with the
+ * pictures. Returns how to stop.
  */
-export const watchCachedPhotos = (queryClient: QueryClient) => {
+export const watchCachedPhotos = (queryClient: QueryClient, userId: string) => {
   const record = readRecord();
   /** Events whose pictures are about to go. */
   const gone = new Set<string>();
   /** When the API last called an event open: this phone's clock may be ahead (`clockSays`). */
   const openAt = new Map<string, number>();
+  /** Events whose photo list has changed since it was saved. */
+  const listsToSave = new Set<string>();
+  let listsTimer: ReturnType<typeof setTimeout> | undefined;
   let writeTimer: ReturnType<typeof setTimeout> | undefined;
   let cleanUpTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -78,6 +93,18 @@ export const watchCachedPhotos = (queryClient: QueryClient) => {
   };
   const changed = () => {
     writeTimer ??= setTimeout(write, WRITE_DELAY_MS);
+  };
+
+  const saveLists = () => {
+    listsTimer = undefined;
+    for (const eventId of listsToSave) {
+      const list = queryClient.getQueryData<Gallery>(eventsKeys.gallery(eventId));
+      const deleting = queryClient.getQueryData<DeletingPhotos>(eventsKeys.deletingPhotos(eventId))?.photos ?? [];
+      if (!list) continue;
+      const pages = list.pages.map((page) => ({ ...page, items: without(page.items, deleting) }));
+      savePhotoList(eventId, userId, { ...list, pages });
+    }
+    listsToSave.clear();
   };
 
   /** Whether there was a picture to delete. */
@@ -111,6 +138,8 @@ export const watchCachedPhotos = (queryClient: QueryClient) => {
   const photosOver = (eventId: string) => {
     // A page that opened with this list would download the pictures again.
     queryClient.removeQueries({ queryKey: eventsKeys.photos(eventId), type: "inactive" });
+    listsToSave.delete(eventId);
+    forgetPhotoList(eventId);
     if (!record[eventId]) return;
     gone.add(eventId);
     cleanUpTimer ??= setTimeout(() => void cleanUp(), CLEAN_UP_DELAY_MS);
@@ -155,10 +184,27 @@ export const watchCachedPhotos = (queryClient: QueryClient) => {
     const eventId = (query.queryKey[0] as ApiKey)?.path?.eventId;
     if (action.type === "error" && eventId && (id === DETAIL_ID || id === PHOTOS_ID) && isRefusal(action.error))
       photosOver(eventId);
+    // The account may see nothing for now. The pictures stay: it may be back soon.
+    if (action.type === "error" && getErrorCode(action.error) === "ACCOUNT_SUSPENDED") {
+      listsToSave.clear();
+      removeSavedPhotoLists();
+    }
+    // Left, removed or deleted, also when the app takes the event off Home itself.
+    if (action.type === "success" && id === LIST_ID && query.state.data) {
+      const eventIds = new Set((query.state.data as EventResponseDto[]).map((event) => event.id));
+      listsToSave.forEach((listed) => !eventIds.has(listed) && listsToSave.delete(listed));
+      keepPhotoListsOf(eventIds);
+    }
     // What the app itself puts in a list (`manual`) may be older than the last answer.
     if (action.type !== "success" || action.manual || !query.state.data) return;
     if (id === DETAIL_ID) eventAnswered(query.state.data as EventResponseDto);
     if (id === PHOTOS_ID && eventId) photosAnswered(eventId, query.state.data as Gallery | PhotoResponseDto[]);
+    // The page's own list, without a filter. A page further down than what is saved changes nothing.
+    if (eventId && query.queryHash === hashKey(eventsKeys.gallery(eventId))) {
+      if (query.state.fetchMeta?.fetchMore && isPastSavedPages(query.state.data as Gallery)) return;
+      listsToSave.add(eventId);
+      listsTimer ??= setTimeout(saveLists, WRITE_DELAY_MS);
+    }
     if (id === LIST_ID)
       (query.state.data as EventResponseDto[]).forEach((event) => {
         eventAnswered(event);
@@ -171,6 +217,7 @@ export const watchCachedPhotos = (queryClient: QueryClient) => {
     for (const [eventId, { closesAt }] of Object.entries(record))
       if (clockSays({ galleryState: "OPEN", galleryClosesAt: closesAt }, openAt.get(eventId) ?? 0) === "closed")
         photosOver(eventId);
+    expirePhotoLists();
   };
   const opened = setTimeout(lookAtClock, CLEAN_UP_DELAY_MS);
   const subscription = AppState.addEventListener("change", (state) => {
@@ -180,6 +227,7 @@ export const watchCachedPhotos = (queryClient: QueryClient) => {
   const stop = () => {
     gone.clear();
     clearTimeout(writeTimer);
+    clearTimeout(listsTimer);
     clearTimeout(cleanUpTimer);
     clearTimeout(opened);
     subscription.remove();

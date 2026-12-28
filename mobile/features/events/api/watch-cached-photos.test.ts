@@ -79,7 +79,7 @@ const openApp = () => {
   jest.isolateModules(() => {
     const { watchCachedPhotos } = jest.requireActual<typeof WatchCachedPhotos>("./watch-cached-photos");
     const { runAccountCleared } = jest.requireActual<typeof AccountCleared>("@/lib/account-cleared");
-    stop = watchCachedPhotos(client);
+    stop = watchCachedPhotos(client, "user-1");
     clearAccount = () => runAccountCleared("signedOut");
   });
 };
