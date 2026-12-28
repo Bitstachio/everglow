@@ -7,6 +7,7 @@ import {
   getExpoPushToken,
   pushProjectIfAllowed,
   readPushPermission,
+  switchPushOff,
 } from "./push";
 
 jest.mock("expo-notifications", () => ({
@@ -16,6 +17,8 @@ jest.mock("expo-notifications", () => ({
   deleteNotificationChannelAsync: jest.fn(),
   getDevicePushTokenAsync: jest.fn(),
   getExpoPushTokenAsync: jest.fn(),
+  setAutoServerRegistrationEnabledAsync: jest.fn(() => Promise.resolve()),
+  unregisterForNotificationsAsync: jest.fn(() => Promise.resolve()),
   AndroidImportance: { DEFAULT: 3, HIGH: 4 },
   IosAuthorizationStatus: { NOT_DETERMINED: 0, DENIED: 1, AUTHORIZED: 2, PROVISIONAL: 3 },
   PermissionStatus: { DENIED: "denied", GRANTED: "granted", UNDETERMINED: "undetermined" },
@@ -156,4 +159,14 @@ describe("tokens", () => {
       devicePushToken: device,
     });
   });
+});
+
+test("switching push off stops Expo's own registration first, which would bring it back at the next launch", async () => {
+  const stopExpo = jest.mocked(Notifications.setAutoServerRegistrationEnabledAsync);
+  const unregister = jest.mocked(Notifications.unregisterForNotificationsAsync);
+
+  await switchPushOff();
+
+  expect(stopExpo).toHaveBeenCalledWith(false);
+  expect(stopExpo.mock.invocationCallOrder[0]).toBeLessThan(unregister.mock.invocationCallOrder[0]);
 });

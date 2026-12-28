@@ -83,6 +83,18 @@ export const getDevicePushToken = async (): Promise<Notifications.DevicePushToke
   return Notifications.getDevicePushTokenAsync();
 };
 
+/**
+ * Stops every push to this phone, without the API. iOS does it at once; Android
+ * has Google drop the device token, which needs a network and fails without one.
+ * Expo's own registration goes off first: it runs at every launch, and would
+ * give Expo a new device token for the same Expo push token. Getting an Expo
+ * push token (below) turns both on again.
+ */
+export const switchPushOff = async (): Promise<void> => {
+  await Notifications.setAutoServerRegistrationEnabledAsync(false);
+  await Notifications.unregisterForNotificationsAsync();
+};
+
 /** The Expo push token for a device token. Handing it over keeps Expo from fetching (and emitting) it again. */
 export const getExpoPushToken = async (
   projectId: string,
