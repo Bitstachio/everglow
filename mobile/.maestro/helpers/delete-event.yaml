@@ -1,6 +1,6 @@
 # From an event you host: end it if it is still open, then delete it, and land on
-# Home. Only a closed event can be deleted, and one that is ended with photos keeps
-# them until the next day, so its photos are deleted first.
+# Home. One that is ended with photos can't be deleted until they are gone the next
+# day, so its photos are deleted first.
 # Not discovered as a standalone test.
 appId: ${APP_ID}
 ---
