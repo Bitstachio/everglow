@@ -496,6 +496,8 @@ test("with nobody signed in, a session left on the phone is deleted at launch", 
 
   expect(mockRemoveSnapshot).toHaveBeenCalled();
   expect(mockGetUserProfile).not.toHaveBeenCalled();
+  // The clean-up it leaves for later must not land in the next test.
+  await waitFor(() => expect(mockClearImages).toHaveBeenCalled());
 });
 
 test("with nobody signed in, cached pictures and shared files are deleted at launch, without the launch waiting", async () => {
