@@ -62,6 +62,12 @@ describe("IdenticalCopiesService", () => {
     );
     prisma.report.updateManyAndReturn.mockResolvedValue([]);
     prisma.photo.deleteMany.mockResolvedValue({ count: 0 });
+    // Photos, covers and profile pictures: a test queues the copies it is about.
+    prisma.photo.findMany.mockResolvedValue([]);
+    prisma.event.findMany.mockResolvedValue([]);
+    prisma.userDetails.findMany.mockResolvedValue([]);
+    prisma.event.updateMany.mockResolvedValue({ count: 1 });
+    prisma.userDetails.updateMany.mockResolvedValue({ count: 1 });
     s3Service = {
       sha256OfObject: jest.fn().mockResolvedValue(sha256),
       deleteObjects: jest.fn((keys: string[]) => Promise.resolve({ deleted: keys, failed: [] })),
@@ -124,6 +130,8 @@ describe("IdenticalCopiesService", () => {
       it.each([
         ["a child-safety photo the platform removed", {}],
         ["one removed with its uploader", { closedReason: "MEMBER_REMOVED" }],
+        ["a cover removed as a copy", { targetType: "EVENT" }],
+        ["a profile picture removed as a copy", { targetType: "MEMBER" }],
         [
           "one closed long ago but still held",
           { resolvedAt: new Date(now.getTime() - 400 * day), holdUntil: new Date(now.getTime() + day) },
@@ -140,8 +148,8 @@ describe("IdenticalCopiesService", () => {
         ["an open child-safety report", { status: "OPEN", closedReason: null, closedByRole: null, resolvedAt: null }],
         ["a dismissed one", { status: "DISMISSED", closedReason: "DISMISSED" }],
         ["one closed because its event was deleted", { closedReason: "EVENT_DELETED" }],
-        ["one about an event or its cover", { targetType: "EVENT", closedReason: "EVENT_SUSPENDED" }],
-        ["one about a member", { targetType: "MEMBER", closedReason: "MEMBER_REMOVED" }],
+        ["one about an event that was suspended", { targetType: "EVENT", closedReason: "EVENT_SUSPENDED" }],
+        ["one about a member who was removed", { targetType: "MEMBER", closedReason: "MEMBER_REMOVED" }],
         ["one past the retention window and not held", { resolvedAt: new Date(now.getTime() - 400 * day) }],
         ["any other reason", { reason: "NUDITY_OR_SEXUAL" }],
       ])("doesn't count %s", async (_, overrides) => {
@@ -188,6 +196,25 @@ describe("IdenticalCopiesService", () => {
       );
     });
 
+    it("finds a cover and a profile picture as well", async () => {
+      const other = "cd".repeat(32);
+      prisma.reportEvidence.findMany.mockResolvedValue([removed(1, sha256), removed(2, other)] as never);
+      prisma.event.findMany.mockResolvedValue([{ coverSha256: sha256 }] as never);
+      prisma.userDetails.findMany.mockResolvedValue([{ avatarSha256: other }] as never);
+
+      await expect(service.findReportsWithCopiesLeft(now)).resolves.toEqual(["report-1", "report-2"]);
+
+      // A hash without its image says nothing.
+      expect(prisma.event.findMany.mock.calls[0][0]?.where).toEqual({
+        coverSha256: { in: [sha256, other] },
+        coverS3Key: { not: null },
+      });
+      expect(prisma.userDetails.findMany.mock.calls[0][0]?.where).toEqual({
+        avatarSha256: { in: [sha256, other] },
+        avatarS3Key: { not: null },
+      });
+    });
+
     it("reads on past the first page of removed images", async () => {
       const last = "cd".repeat(32);
       const page = Array.from({ length: 500 }, (_, index) => removed(index, sha256));
@@ -213,7 +240,7 @@ describe("IdenticalCopiesService", () => {
   });
 
   describe("removeCopies", () => {
-    it("looks only at actioned intimate-image reports and photos the platform removed for child safety", async () => {
+    it("looks only at actioned intimate-image reports and images the platform removed for child safety", async () => {
       prisma.report.findMany.mockResolvedValue([]);
 
       await expect(service.removeCopies([reportId], now)).resolves.toEqual([]);
@@ -229,9 +256,8 @@ describe("IdenticalCopiesService", () => {
                   { reason: "NON_CONSENSUAL_INTIMATE_IMAGE" },
                   {
                     reason: "CHILD_SAFETY",
-                    targetType: "PHOTO",
                     closedByRole: "PLATFORM",
-                    closedReason: { in: ["PHOTO_REMOVED", "MEMBER_REMOVED"] },
+                    OR: [{ closedReason: "PHOTO_REMOVED" }, { closedReason: "MEMBER_REMOVED", targetType: "PHOTO" }],
                   },
                 ],
               },
@@ -330,6 +356,8 @@ describe("IdenticalCopiesService", () => {
           reportId,
           reason: "NON_CONSENSUAL_INTIMATE_IMAGE",
           count: 2,
+          covers: 0,
+          avatars: 0,
           audit: true,
         },
         expect.any(String),
@@ -393,6 +421,119 @@ describe("IdenticalCopiesService", () => {
           data: expect.objectContaining({ holdUntil, holdReason: "LAW_ENFORCEMENT" }) as unknown,
         }),
       );
+    });
+
+    describe("that are covers and profile pictures", () => {
+      const coverKey = "event-covers/event-9/upload-9";
+      const avatarKey = "avatars/user-9/upload-9";
+      const aCover = { id: "event-9", title: "Roll 9", coverS3Key: coverKey, coverUpdatedById: "organizer-9" };
+      const anAvatar = { userId: "user-9", avatarS3Key: avatarKey };
+      const createdReports = () => prisma.report.create.mock.calls.map(([args]) => args.data);
+
+      beforeEach(() => {
+        prisma.report.create.mockImplementation(
+          (args) => Promise.resolve({ id: `linked-${args.data.targetType}` }) as never,
+        );
+        prisma.report.findMany.mockResolvedValue([removedImage()] as never);
+      });
+
+      it("takes an identical cover off its event, under a report about that event", async () => {
+        prisma.event.findMany.mockResolvedValue([aCover] as never);
+        prisma.report.updateManyAndReturn.mockResolvedValue([{ id: "open-on-cover" }] as never);
+
+        await expect(service.removeCopies([reportId], now)).resolves.toEqual(["linked-EVENT", "open-on-cover"]);
+
+        // Only the very image that was matched: a newer cover stays.
+        expect(prisma.event.updateMany).toHaveBeenCalledWith({
+          where: { id: "event-9", coverS3Key: coverKey, coverSha256: sha256 },
+          data: { coverS3Key: null, coverSha256: null, coverUpdatedById: null },
+        });
+        expect(createdReports()).toEqual([
+          expect.objectContaining({
+            eventId: "event-9",
+            eventTitle: "Roll 9",
+            targetType: "EVENT",
+            reportedUserId: null,
+            status: "ACTIONED",
+            closedReason: "PHOTO_REMOVED",
+            resolvedById: moderatorId,
+          }),
+        ]);
+        expect(evidence.writeSnapshot).toHaveBeenCalledWith(prisma, "linked-EVENT", {
+          objectS3Key: coverKey,
+          subjectUserId: "organizer-9",
+        });
+        // The intimate-image reports on this cover, and no other report about the event.
+        expect(prisma.report.updateManyAndReturn).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: {
+              eventId: "event-9",
+              targetType: "EVENT",
+              status: "OPEN",
+              reason: "NON_CONSENSUAL_INTIMATE_IMAGE",
+              evidence: { is: { objectS3Key: coverKey } },
+            },
+          }),
+        );
+        expect(evidence.preserveBeforeDelete).toHaveBeenCalledWith([coverKey]);
+        expect(s3Service.deleteObjects).toHaveBeenCalledWith([coverKey]);
+      });
+
+      it("takes an identical profile picture off its profile, under a report about that person", async () => {
+        prisma.userDetails.findMany.mockResolvedValue([anAvatar] as never);
+
+        await expect(service.removeCopies([reportId], now)).resolves.toEqual(["linked-MEMBER"]);
+
+        expect(prisma.userDetails.updateMany).toHaveBeenCalledWith({
+          where: { userId: "user-9", avatarS3Key: avatarKey, avatarSha256: sha256 },
+          data: { avatarS3Key: null, avatarSha256: null },
+        });
+        expect(createdReports()).toEqual([
+          expect.objectContaining({
+            eventId: null,
+            eventTitle: "Profile picture",
+            targetType: "MEMBER",
+            reportedUserId: "user-9",
+            status: "ACTIONED",
+            closedReason: "PHOTO_REMOVED",
+          }),
+        ]);
+        expect(evidence.writeSnapshot).toHaveBeenCalledWith(prisma, "linked-MEMBER", {
+          objectS3Key: avatarKey,
+          subjectUserId: "user-9",
+        });
+        expect(evidence.preserveBeforeDelete).toHaveBeenCalledWith([avatarKey]);
+        expect(s3Service.deleteObjects).toHaveBeenCalledWith([avatarKey]);
+      });
+
+      it("writes nothing about an image that was replaced meanwhile", async () => {
+        prisma.event.findMany.mockResolvedValue([aCover] as never);
+        prisma.userDetails.findMany.mockResolvedValue([anAvatar] as never);
+        prisma.event.updateMany.mockResolvedValue({ count: 0 });
+        prisma.userDetails.updateMany.mockResolvedValue({ count: 0 });
+
+        await expect(service.removeCopies([reportId], now)).resolves.toEqual([]);
+
+        expect(prisma.report.create).not.toHaveBeenCalled();
+        expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+      });
+
+      it("holds and pages for each one of a child-safety image, and leaves the event's own reports open", async () => {
+        prisma.report.findMany.mockResolvedValue([removedImage({ reason: "CHILD_SAFETY" })] as never);
+        prisma.event.findMany.mockResolvedValue([aCover] as never);
+        prisma.userDetails.findMany.mockResolvedValue([anAvatar] as never);
+
+        await expect(service.removeCopies([reportId], now)).resolves.toEqual(["linked-EVENT", "linked-MEMBER"]);
+
+        const held = { holdUntil: new Date(now.getTime() + 365 * day), holdReason: "CHILD_SAFETY" };
+        expect(createdReports()).toEqual([expect.objectContaining(held), expect.objectContaining(held)]);
+        expect(prisma.report.updateManyAndReturn).not.toHaveBeenCalled();
+        const pages = logger.warn.mock.calls.map(([fields]) => fields as Record<string, unknown>);
+        expect(pages).toEqual([
+          expect.objectContaining({ event: "report.escalated", reportId: "linked-EVENT", severity: "page" }),
+          expect.objectContaining({ event: "report.escalated", reportId: "linked-MEMBER", severity: "page" }),
+        ]);
+      });
     });
 
     describe("of a child-safety image", () => {
