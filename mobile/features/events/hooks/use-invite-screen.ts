@@ -19,6 +19,7 @@ import {
   inviteState,
   inviteUrl,
   neverOpened,
+  saysPhotosAreRemoved,
   type InviteKind,
 } from "../lib/invite-status";
 
@@ -96,7 +97,11 @@ export const useInviteScreen = () => {
           state,
           stamp: t(`${state}.stamp`),
           stampLine: t(`${state}.stampLine`),
-          body: neverOpened(event) ? ("closed.bodyNeverOpened" as const) : (`${state}.body` as const),
+          body: neverOpened(event)
+            ? ("closed.bodyNeverOpened" as const)
+            : state === "closed" && !saysPhotosAreRemoved(event)
+              ? ("closed.bodyPhotosKept" as const)
+              : (`${state}.body` as const),
           date: state === "closed" || state === "ended" ? formatEventDay(event, closedOn(event)) : undefined,
         }
       : null;

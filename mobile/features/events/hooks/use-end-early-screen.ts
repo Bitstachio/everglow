@@ -60,7 +60,13 @@ export const useEndEarlyScreen = () => {
   const loadFailure = useLoadFailure(eventQuery, event !== null || cutting);
 
   const stays = t("cut.bodyStays", { count: members });
-  const photosLine = photoCount > 0 && event && t("cut.bodyPhotos", { day: formatDate(lastDayIfEnded(event, now)) });
+  // While Everglow reviews the event its photos are kept after that day, only hidden from everyone.
+  const photosLine =
+    photoCount > 0 &&
+    event &&
+    t(event.status === "UNDER_REVIEW" ? "cut.bodyPhotosKept" : "cut.bodyPhotos", {
+      day: formatDate(lastDayIfEnded(event, now)),
+    });
   // As the API: also while Everglow looks at it, but nobody gets a message about one that closes that day anyway.
   const tellsOthers = members > 1 && event !== null && closesSoonerIfEnded(event, now);
   const toldLine = photosLine && tellsOthers && t("cut.bodyTold");

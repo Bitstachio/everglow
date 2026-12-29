@@ -110,6 +110,13 @@ describe("what it says", () => {
       event: openEvent({ galleryClosesAt: "2026-07-14T23:59:59.999Z", status: "UNDER_REVIEW" }),
     });
     expect(await screen.findByText(/We tell everyone who allows notifications\./)).toBeOnTheScreen();
+    // Its photos are kept, hidden, until Everglow has decided.
+    expect(
+      screen.getByText(
+        /The photos stay until Sat, 4 Jul so everyone can save them\. After that nobody can see them\. We tell/,
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(/removed/)).toBeNull();
   });
 
   test("on the event's own last day, the photos stay only that day", async () => {
