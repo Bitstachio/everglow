@@ -338,6 +338,7 @@
     "saved_one": "Saved to Photos.",
     "saved_other": "{{count}} photos saved to Photos.",
     "savedSome": "{{saved}} of {{total}} saved. The rest didn’t save; try again.",
+    "savedBeforeStop": "Stopped. {{saved}} of {{total}} saved.",
     "saveFailed": "Didn’t save. Try again.",
     "localStorage": "Couldn’t keep these photos on this phone. Free up some space, then retry.",
     "gone_one": "That photo was deleted.",
