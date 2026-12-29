@@ -2335,6 +2335,28 @@ export type AppHealthResponseDto = {
   stuck: StuckWorkDto;
 };
 
+export type MinimumVersionDto = {
+  /**
+   * The oldest version that still works. An older one has to update.
+   */
+  minimumVersion: string;
+  /**
+   * Where to get the new version
+   */
+  storeUrl: string;
+};
+
+export type MinimumVersionsResponseDto = {
+  /**
+   * null: every version works
+   */
+  ios: MinimumVersionDto | null;
+  /**
+   * null: every version works
+   */
+  android: MinimumVersionDto | null;
+};
+
 export type LastStaffChangeDto = {
   /**
    * When they changed it.
@@ -5433,3 +5455,33 @@ export type HealthControllerGetDatabaseHealthResponses = {
    */
   200: unknown;
 };
+
+export type AppVersionsControllerGetMinimumVersionsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v2/app/minimum-versions";
+};
+
+export type AppVersionsControllerGetMinimumVersionsErrors = {
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type AppVersionsControllerGetMinimumVersionsError =
+  AppVersionsControllerGetMinimumVersionsErrors[keyof AppVersionsControllerGetMinimumVersionsErrors];
+
+export type AppVersionsControllerGetMinimumVersionsResponses = {
+  /**
+   * The limit for each phone system, or null without one
+   */
+  200: {
+    data: MinimumVersionsResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type AppVersionsControllerGetMinimumVersionsResponse =
+  AppVersionsControllerGetMinimumVersionsResponses[keyof AppVersionsControllerGetMinimumVersionsResponses];

@@ -149,6 +149,7 @@ const platformReport = (key: string, body?: MatrixRoute["body"], whenDeleted: An
 export const ROUTES: MatrixRoute[] = [
   account("GET /", anyone("200")),
   account("GET /health/database", anyone("200")),
+  account("GET /app/minimum-versions", anyone("200")),
 
   // The caller's own account. A suspended one reads and deletes itself, and keeps its devices up to date.
   account(
