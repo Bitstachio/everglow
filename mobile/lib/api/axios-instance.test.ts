@@ -86,24 +86,39 @@ test("a token that can't be renewed while online fails the same way, without bla
   expect(onUnauthorized).not.toHaveBeenCalled();
 });
 
-test.each([
-  ["online", true],
-  ["offline", false],
-])("a request without an answer that started %s may have reached the API: %s", async (_, online) => {
-  onlineManager.setOnline(online);
-  try {
-    const instance = createAxiosInstance();
-    const noAnswer = async (config: InternalAxiosRequestConfig) => {
-      // Whatever the network does meanwhile, how it started counts.
-      onlineManager.setOnline(!online);
-      throw new AxiosError("Network Error", AxiosError.ERR_NETWORK, config, {});
-    };
+describe("a phone that counts as offline", () => {
+  beforeEach(() => onlineManager.setOnline(false));
+  afterEach(() => onlineManager.setOnline(true));
+  const adapter = jest.fn(async (config: InternalAxiosRequestConfig) => {
+    throw new AxiosError("Network Error", AxiosError.ERR_NETWORK, config, {});
+  });
+  const send = (method: string) =>
+    createAxiosInstance()
+      .request({ method, url: "/", adapter })
+      .catch((caught: unknown) => caught);
 
-    const error = await instance.post("/", {}, { adapter: noAnswer }).catch((caught: unknown) => caught);
+  test.each(["post", "patch", "put", "delete"])(
+    "sends no change, so %s surely never reached the API",
+    async (method) => {
+      const error = await send(method);
 
-    expect(isConnectionError(error)).toBe(true);
-    expect(mayHaveReachedApi(error)).toBe(online);
-  } finally {
+      expect(adapter).not.toHaveBeenCalled();
+      expect(isOfflineError(error)).toBe(true);
+      expect(mayHaveReachedApi(error)).toBe(false);
+    },
+  );
+
+  test("still tries to read", async () => {
+    await send("get");
+    expect(adapter).toHaveBeenCalledTimes(1);
+  });
+
+  test("a change that did leave may have reached it, whatever the network does after", async () => {
     onlineManager.setOnline(true);
-  }
+    adapter.mockImplementationOnce(async (config) => {
+      onlineManager.setOnline(false);
+      throw new AxiosError("Network Error", AxiosError.ERR_NETWORK, config, {});
+    });
+    expect(mayHaveReachedApi(await send("post"))).toBe(true);
+  });
 });

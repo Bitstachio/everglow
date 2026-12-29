@@ -11,9 +11,6 @@ type ApiErrorShape = {
   message?: string;
 };
 
-/** Set on a request that started while the phone was offline (`axios-instance.ts`). */
-export type StartedOffline = { startedOffline?: boolean };
-
 export type ApiError = Error & {
   status?: number;
   code?: string;
@@ -98,13 +95,13 @@ export const isConnectionError = (error: unknown): boolean => {
 
 /**
  * Whether a change that failed may have been made all the same: nobody
- * answered, and the request may have left the phone. It can't have when the
- * login couldn't be renewed, or when the phone was offline as it started.
+ * answered, and the request may have left the phone. It surely didn't when the
+ * client never sent it: offline, or without a login (`axios-instance.ts`).
  */
 export const mayHaveReachedApi = (error: unknown): boolean => {
   if (!isConnectionError(error)) return false;
-  const { status, cause } = error as ApiError & { cause?: { neverSent?: boolean; config?: StartedOffline } };
-  return status != null || !(cause?.neverSent || cause?.config?.startedOffline);
+  const { status, cause } = error as ApiError & { cause?: { neverSent?: boolean } };
+  return status != null || !cause?.neverSent;
 };
 
 /** `isConnectionError`, without the ones the network isn't to blame for. Picks the words, not what to do. */
