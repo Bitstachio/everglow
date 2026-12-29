@@ -1,3 +1,4 @@
+import { AUTH0_CUSTOM_SCHEME, env } from "@/lib/env";
 import {
   getAccessToken,
   getSignedInIdentity,
@@ -101,6 +102,26 @@ describe("signing in", () => {
 
     expect(mockAuthorize.mock.calls[0][0].scope.split(" ")).toContain("offline_access");
     expect(mockSaveCredentials).toHaveBeenCalledWith(credentials);
+  });
+
+  test.each([
+    ["signing in", undefined, {}],
+    ["signing up", { signup: true }, { screen_hint: "signup" }],
+    ["signing in with another account", { freshLogin: true }, { prompt: "login" }],
+    ["signing up with another account", { signup: true, freshLogin: true }, { screen_hint: "signup", prompt: "login" }],
+  ])("%s asks Auth0 for the right page, always with the same scope and audience", async (_what, options, extra) => {
+    mockAuthorize.mockResolvedValue({ accessToken: "access", idToken: "auth0|ada", refreshToken: "refresh-1" });
+
+    await loginWithUniversalLogin(options);
+
+    expect(mockAuthorize).toHaveBeenCalledWith(
+      {
+        scope: "openid profile email offline_access",
+        audience: env.EXPO_PUBLIC_AUTH0_AUDIENCE,
+        additionalParameters: extra,
+      },
+      { customScheme: AUTH0_CUSTOM_SCHEME },
+    );
   });
 
   test("closing the page saves nothing", async () => {

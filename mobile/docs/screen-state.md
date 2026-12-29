@@ -27,6 +27,7 @@ Source: [`hooks/use-load-failure.ts`](../hooks/use-load-failure.ts).
 `useLoadFailure(queries, hasContent)` turns one or more TanStack Query results into `{ offline, message, refused }` or `null`:
 
 - Returns `null` while loading normally, when the query succeeded, or when `hasContent` is `true` (so a failed background refresh does not wipe out already-loaded content).
+- `offline` means the phone has no network. When it has one and nothing answers, or the answer is a 502, 503 or 504, the message is "Can’t reach Everglow. Try again in a moment."
 - Treats a paused first load (when the device is offline) as an offline failure instead of spinning forever.
 - Resolves API errors through `getErrorMessage` so screens never display raw server messages.
 
@@ -42,6 +43,6 @@ When `useLoadFailure` returns a value, pass its `message` and `offline` flag str
 | The API answers 403 or 404 for an event               | `ScreenState` with `eventLoadFailed`: no Try again, a button back to Home                                                      |
 | Initial load failed, screen has its own header/chrome | Inline `ScreenState` (`inline`, `state="error"`)                                                                               |
 | Offline or refresh failed, cached data is on screen   | Keep showing the data; show an offline banner or alert for the refresh error                                                   |
-| App cannot reach the API on startup                   | `CantConnectScreen` (`components/cant-connect-screen.tsx`), with "Sign in again" when the login can't be checked               |
+| The API can't be reached, or fails, on startup        | `CantConnectScreen` (`components/cant-connect-screen.tsx`), which says why; "Sign in again" when the login can't be checked    |
 | User action / form submit failed                      | Form field error or alert (see [Exception handling](./exception-handling.md) and [Forms](./forms.md))                          |
 | A screen throws while rendering                       | Route error boundary, which renders this same full-screen error (see [Render crashes](./exception-handling.md#render-crashes)) |

@@ -457,6 +457,17 @@ describeDbSuite("event write races")("event write races against Postgres", () =>
       expect(await a.photo.count({ where: { eventId } })).toBe(1);
     });
 
+    it("keeps it when it is open again by the time it is locked", async () => {
+      const hostId = await newUser();
+      const eventId = await newEvent([hostId], { ended: true });
+      const reopened = changedAfterRead(a, "Event", () =>
+        b.event.update({ where: { id: eventId }, data: { deactivatedAt: null } }),
+      );
+
+      expect(await failureOf(serviceOn(a, reopened).delete(eventId, hostId))).toBe("EVENT_STILL_ACTIVE");
+      expect(await stillThere(eventId)).toBe(true);
+    });
+
     it("lets no photo in once it has looked for them", async () => {
       const hostId = await newUser();
       const eventId = await newEvent([hostId], { ended: true });

@@ -1,6 +1,6 @@
 import { askAgainForBlankImages } from "@/components/ui/retrying-photo";
 import { useAuth } from "@/context/auth-context";
-import { getErrorMessage, isOfflineError } from "@/lib/api/errors";
+import { getErrorMessage, isUnreachableError } from "@/lib/api/errors";
 import { formatSavedAt } from "@/lib/format-date";
 import { usePullRefresh } from "@/hooks/use-pull-refresh";
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
@@ -9,7 +9,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
-import { ASK_AGAIN_MS } from "../api/clock-says";
+import { ASK_AGAIN_MS, watchClock } from "../api/clock-says";
 import { useEventsQuery } from "../api/queries";
 import { filterHomeEvents, sortHomeEventGroups } from "../lib/home-events-filters";
 import { LEAVE_MOTION, LEAVE_SETTLE_MS, takeLeftEvent, type LeftEvent } from "../lib/left-event";
@@ -19,7 +19,6 @@ import { asClosed, clockSays, groupEvents } from "../lib/events";
 import type { Event } from "../types";
 import { useHomeEventsFilters } from "./use-home-events-filters";
 
-const MINUTE_MS = 60 * 1000;
 const NO_EVENTS: Event[] = [];
 
 export const useEventsScreen = () => {
@@ -47,9 +46,7 @@ export const useEventsScreen = () => {
   const now = useMemo(() => new Date(Math.max(clock.getTime(), dataUpdatedAt)), [clock, dataUpdatedAt]);
   const anyCloses = loadedEvents.some((event) => event.galleryState !== "CLOSED" && event.galleryClosesAt !== null);
   useEffect(() => {
-    if (!anyCloses) return;
-    const timer = setInterval(() => setClock(new Date()), MINUTE_MS);
-    return () => clearInterval(timer);
+    if (anyCloses) return watchClock(() => setClock(new Date()));
   }, [anyCloses]);
   const said = loadedEvents.map((event) => clockSays(event, dataUpdatedAt, now.getTime()));
   const events = loadedEvents.map((event, index) => (said[index] === "closed" ? asClosed(event) : event));
@@ -61,7 +58,7 @@ export const useEventsScreen = () => {
   const askQuietly = useCallback(async () => {
     quiet.current = true;
     const { isError: hasFailed, error: failure } = await refetch({ cancelRefetch: false });
-    if (!hasFailed || isOfflineError(failure)) quiet.current = false;
+    if (!hasFailed || isUnreachableError(failure)) quiet.current = false;
   }, [refetch]);
   useEffect(() => {
     if (closedByTheClock && focusManager.isFocused()) void askQuietly();
@@ -76,17 +73,17 @@ export const useEventsScreen = () => {
     }, [asks, askQuietly]),
   );
 
-  // No network, or a connection error, keeps the last-loaded events on screen,
-  // from memory or from the phone at launch. Offline the query
+  // No network, or an Everglow that can't be reached, keeps the last-loaded events
+  // on screen, from memory or from the phone at launch. Offline the query
   // pauses rather than fails, so the network state counts on its own.
-  const isOnline = useIsOnline();
-  const isOffline = !isOnline || (isError && isOfflineError(error));
+  const isOffline = !useIsOnline();
+  const isUnreachable = !isOffline && isError && isUnreachableError(error);
   // With no list to show, a failed or offline load is Home's error state,
-  // never "No events yet". Behind a saved list, offline keeps the list with
-  // its banner, and any other failure is unexpected, so it is an alert.
+  // never "No events yet". Behind a saved list, both of the above keep the list
+  // with a banner, and any other failure is unexpected, so it is an alert.
   const hasSavedList = events.length > 0;
   const loadFailure = useLoadFailure(eventsQuery, hasSavedList);
-  const failed = isError && !isOfflineError(error);
+  const failed = isError && !isUnreachableError(error);
   useEffect(() => {
     if (!failed) return;
     const nobodyAsked = quiet.current;
@@ -107,6 +104,7 @@ export const useEventsScreen = () => {
     useCallback(() => {
       const roll = takeLeftEvent();
       if (roll) setLeaving({ roll, phase: "holding" });
+      setClock(new Date());
       if (user?.id) void refetch({ cancelRefetch: false });
     }, [refetch, user?.id]),
   );
@@ -162,6 +160,8 @@ export const useEventsScreen = () => {
     /** Only while a pull is being answered; the list also refetches quietly on every return to Home. */
     isRefreshing,
     isOffline,
+    /** The phone has a network, but Everglow doesn't answer. */
+    isUnreachable,
     savedAtLabel,
     now,
     profileAvatar: { userId: user?.id ?? "", name: user?.details?.name, uri: user?.details?.avatarUrl },

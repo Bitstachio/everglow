@@ -5,6 +5,14 @@ import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
 import type { EventParticipantResponseDto, EventResponseDto } from "../types";
 import { eventsKeys } from "./keys";
 import {
+  useCreateEventMutation,
+  useDeactivateEventMutation,
+  useDeleteEventMutation,
+  useLeaveEventMutation,
+  useRegenerateInviteMutation,
+  useRemoveEventCoverMutation,
+  useSetEventCoverMutation,
+  useSetNewEventCoverMutation,
   useRemoveEventParticipantMutation,
   useUpdateEventMutation,
   useUpdateParticipantAccessMutation,
@@ -26,12 +34,25 @@ jest.mock("@/lib/api/generated", () => ({
   eventsControllerUpdate: () => mockUpdate(),
   eventsControllerUpdateParticipantAccess: () => mockUpdateAccess(),
   eventsControllerRemoveParticipant: () => mockRemoveParticipant(),
+  eventsControllerCreate: () => answer(mockSaved),
+  eventsControllerRegenerateInvite: () => answer(mockSaved),
+  eventsControllerDeactivate: () => answer(mockEnded),
+  eventsControllerRemove: () => Promise.resolve({}),
+  eventsControllerLeave: () => Promise.resolve({}),
+  eventsControllerRemoveCover: () => Promise.resolve({}),
+}));
+jest.mock("../lib/cover-image", () => ({ prepareCoverImage: () => Promise.resolve({}) }));
+jest.mock("@/lib/api/upload-image", () => ({
+  ...jest.requireActual("@/lib/api/upload-image"),
+  uploadImage: () => Promise.resolve(mockSaved),
 }));
 
 const answer = (data: unknown) => Promise.resolve({ data: { data } });
 const never = () => new Promise(() => {});
 
 const event = buildEvent({ title: "Old name" });
+const mockSaved = event;
+const mockEnded = { ...event, deactivatedAt: "2026-10-01T10:00:00.000Z" };
 const other = buildEvent({ id: "event-2", title: "Other" });
 const me = buildParticipant();
 const grace = buildParticipant({ userId: "user-2", name: "Grace", accessLevel: "PARTICIPANT" });
@@ -128,4 +149,41 @@ test("someone removed is gone at once", async () => {
   expect(await save({ targetUserId: "user-2", photos: "KEEP" })).toBe(true);
 
   expect(people()).toEqual([`user-1 ${me.accessLevel}`]);
+});
+
+test.each<[string, () => { mutateAsync: (input: never) => Promise<unknown> }, unknown]>([
+  ["creating an event", useCreateEventMutation, {}],
+  ["ending it now", useDeactivateEventMutation, "event-1"],
+  ["deleting it", useDeleteEventMutation, "event-1"],
+  ["leaving it", useLeaveEventMutation, { eventId: "event-1", photos: "KEEP" }],
+  ["changing its cover", () => useSetEventCoverMutation("event-1"), {}],
+  ["removing its cover", () => useRemoveEventCoverMutation("event-1"), undefined],
+  ["adding a new event's cover", useSetNewEventCoverMutation, { eventId: "event-1", image: {} }],
+  ["resetting an invite", () => useRegenerateInviteMutation("event-1"), "VIEWER"],
+])("%s is over once the API said yes; Home loads again behind it", async (_what, useSave, input) => {
+  const { save } = await renderSave(useSave);
+
+  expect(await save(input as never)).toBe(true);
+
+  expect(mockFindAll).toHaveBeenCalledTimes(1);
+});
+
+test.each<[string, () => { mutateAsync: (input: never) => Promise<unknown> }, unknown]>([
+  ["deleted", useDeleteEventMutation, "event-1"],
+  ["left", useLeaveEventMutation, { eventId: "event-1", photos: "KEEP" }],
+])("an event they %s is off Home's list before that loads again", async (_what, useSave, input) => {
+  const { save, home } = await renderSave(useSave);
+
+  await save(input as never);
+
+  expect(home()).toEqual(["Other"]);
+});
+
+test("an event ended now says so at once, on its page and on Home", async () => {
+  const { client, save } = await renderSave(useDeactivateEventMutation);
+
+  await save("event-1");
+
+  expect(client.getQueryData(eventsKeys.detail("event-1"))).toEqual(mockEnded);
+  expect(client.getQueryData(eventsKeys.list("user-1"))).toEqual([mockEnded, other]);
 });

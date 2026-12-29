@@ -1,5 +1,6 @@
 import { onlineManager } from "@tanstack/react-query";
 import { useEffect, useState, type ComponentProps } from "react";
+import { isSavedLink } from "@/lib/saved-link";
 import { Photo } from "./photo";
 
 /** One copy of a remote photo. Its URL is presigned, so the cache key names it instead. */
@@ -176,21 +177,22 @@ const RemotePhoto = ({ uri, cacheKey, retryKey, mayBeLate, fallback, insteadOf, 
     };
   }, [failures, retryKey]);
 
-  // Asked for again once the phone has a network.
+  // Asked for again once the phone has a network, and a link to ask with.
   useEffect(() => {
     if (!offline) return;
     const retry = () => {
-      if (onlineManager.isOnline()) setOffline(false);
+      if (onlineManager.isOnline() && !isSavedLink(uri)) setOffline(false);
     };
     retry();
     return onlineManager.subscribe(retry);
-  }, [offline]);
+  }, [offline, uri]);
 
   const onError = () => {
     // Without a network a failed load says nothing about the image: it isn't
     // counted, so the preview neither gives up for the session nor goes on to
-    // download the full photo once the network is back.
-    if (!onlineManager.isOnline()) {
+    // download the full photo once the network is back. Nor does a photo from
+    // the list saved on this phone, until the API's answer brings its link.
+    if (!onlineManager.isOnline() || isSavedLink(uri)) {
       setOffline(true);
       return;
     }

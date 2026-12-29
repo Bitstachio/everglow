@@ -209,7 +209,7 @@ const EventDetailScreen = () => {
               </View>
             ) : null
           }
-          onEndReached={screen.loadMore}
+          onEndReached={screen.onEndReached}
           footer={
             screen.loadingMore ? (
               <Spinner label={t("common:actions.loading")} />
@@ -227,9 +227,16 @@ const EventDetailScreen = () => {
                   <Button title={t("gallery.filter.clear")} variant="ghost" onPress={screen.onClearFilters} />
                 ) : null}
               </View>
+            ) : screen.morePhotos === "offline" ? (
+              <Text className="px-5 font-sans text-body text-text-2">{t("gallery.moreOffline")}</Text>
             ) : screen.galleryError && !screen.filterEmpty ? (
               <View className="px-5">
-                <Button title={t("common:actions.retry")} onPress={screen.onRetryGallery} />
+                <ScreenState
+                  inline
+                  state="error"
+                  message={t(screen.morePhotos === "failed" ? "gallery.moreFailed" : "gallery.refreshFailed")}
+                  onRetry={screen.onRetryGallery}
+                />
               </View>
             ) : null
           }
@@ -389,7 +396,7 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
           onLeave: screen.onLeave,
         }}
         leave={{
-          frameCount: screen.leaveFrameCount,
+          photoCount: screen.leavePhotoCount,
           invite: screen.leaveInvite,
           countsAsYours: screen.leaveCountsAsYours,
           photos: screen.leavePhotos,

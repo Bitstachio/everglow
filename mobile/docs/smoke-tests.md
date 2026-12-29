@@ -115,6 +115,22 @@ A retry usually lands on Auth0's "Authorize App" consent page instead of the log
 
 Maestro replaces `report.xml` on each run. Before a retry, the first attempt is copied to `.maestro/results/attempt-1/`. Logs are `attempt-1.log` and, when a retry ran, `attempt-2.log`. The root `report.xml` is the last attempt. Routine startup text such as `XCTest driver started` does not count as a flake.
 
+### When Everglow crashes
+
+After each attempt the script looks for crashes of Everglow: on iOS in the crash reports on the Mac (`scripts/ios-crash-reports.ts`), on Android in the emulator's event log (`scripts/android-crash-events.ts`).
+
+- **A crash** fails the run, even when the retry passes.
+- **"Not responding"** (Android only) does not, because GitHub's emulator is sometimes that slow. The run gets a warning, and when the attempt and its retry failed, the summary calls it the likely reason.
+- **If the script can't look**, the run fails, and the summary says that the crash check didn't work.
+
+The job summary shows the error type, on iOS also the top lines of the crash, and nothing else, because the rest can hold private details and the results are public. The log always has a line such as `Everglow in attempt 1: 0 crashes, 0 times not responding`. macOS can write a report half a minute late, so on iOS the script waits up to 40 seconds after the last attempt. A late report of the first attempt is counted in the second.
+
+The emulator hides Android's "isn't responding" and crash dialogs (`hide_error_dialogs`), because one about the launcher covered Everglow and failed two attempts. Android then stops the program instead of asking. That also hides a dialog about Everglow, so don't remove the check without the setting.
+
+### When iOS does not open the invite link
+
+Sometimes iOS takes the tap on "Open" and still stays on its home screen. "Join: wrong links" then opens the link once more, as a person would. It does this only from the home screen, so a page of Everglow that never finishes loading still fails. Each time adds a `Smoke test: iOS second opening` warning to the run, so it can be counted like a retry (below).
+
 ### Where retries are recorded
 
 `scripts/maestro-attempt-summary.ts` keeps each attempt's result, failure class and duration in three places:

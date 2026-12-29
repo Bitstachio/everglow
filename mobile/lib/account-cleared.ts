@@ -9,8 +9,10 @@
  * - sessionLeft: like sessionExpired, but nothing said the session is over:
  *   the login couldn't be checked, or the phone had opened someone else's
  *   saved session
+ * - switchingAccount: like sessionExpired, but the next sign-in is meant for
+ *   another account, so its notifications leave this phone too
  */
-export type AccountClearedReason = "signedOut" | "sessionExpired" | "sessionLeft";
+export type AccountClearedReason = "signedOut" | "sessionExpired" | "sessionLeft" | "switchingAccount";
 
 const handlers = new Set<(reason: AccountClearedReason) => void>();
 

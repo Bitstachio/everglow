@@ -1,5 +1,5 @@
 import "../testing/native-mocks";
-import { createApiError, createConnectionError } from "@/lib/api/errors";
+import { createApiError, createConnectionError, createSignInCheckError, toApiError } from "@/lib/api/errors";
 import { clearPendingInvite, takeLandingRoute, takePendingInvite } from "@/lib/pending-invite";
 import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
@@ -269,6 +269,66 @@ describe("06.6 Joining", () => {
 
     expect(await screen.findByText(/All 30 spots are taken\./)).toBeOnTheScreen();
     expect(Alert.alert).not.toHaveBeenCalled();
+  });
+
+  test("without an answer it asks the invite, and opens the event when they are in", async () => {
+    await renderScreen();
+    await screen.findByText("Sam & Jo’s wedding");
+    mockJoin.mockRejectedValue(toApiError({ request: {} }));
+    mockPreview.mockImplementation(() => previewed({ state: "ALREADY_A_MEMBER", eventId: "roll-1" }));
+
+    await press("Join and add photos");
+
+    await waitFor(() =>
+      expect(mockRouter.replace).toHaveBeenNthCalledWith(1, {
+        pathname: "/events/[id]",
+        params: { id: "roll-1", arrival: "joined" },
+      }),
+    );
+    expect(Alert.alert).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    [
+      "couldn't join when the invite says they aren't in",
+      () => previewed(),
+      ["Couldn’t join", "Can’t reach Everglow. Try again in a moment."],
+    ],
+    [
+      "can't confirm it when the invite doesn't answer either",
+      () => Promise.reject(toApiError({ request: {} })),
+      ["We couldn’t confirm you joined", "Check your connection, then try again."],
+    ],
+  ])("without an answer says it %s", async (_when, answer, words) => {
+    await renderScreen();
+    await screen.findByText("Sam & Jo’s wedding");
+    mockJoin.mockRejectedValue(toApiError({ request: {} }));
+    mockPreview.mockImplementation(answer);
+
+    await press("Join and add photos");
+
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith(...words));
+    // Asked once more, not over and over while they wait.
+    expect(mockPreview).toHaveBeenCalledTimes(2);
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Join and add photos" })).toBeEnabled();
+  });
+
+  test("a join that never left the phone isn't asked about again", async () => {
+    await renderScreen();
+    await screen.findByText("Sam & Jo’s wedding");
+    mockPreview.mockClear();
+    mockJoin.mockRejectedValue(createSignInCheckError(new Error("busy")));
+
+    await press("Join and add photos");
+
+    await waitFor(() =>
+      expect(Alert.alert).toHaveBeenCalledWith(
+        "Couldn’t join",
+        expect.stringMatching(/^Everglow can’t check your sign-in right now/),
+      ),
+    );
+    expect(mockPreview).not.toHaveBeenCalled();
   });
 
   test("says so when joining fails for another reason, and stays on the envelope", async () => {

@@ -2,18 +2,21 @@ import { useFocusEffect } from "expo-router";
 import { useReduceMotion } from "@/hooks/use-reduce-motion";
 import { useAccessAlert } from "@/hooks/use-access-alert";
 import { NOTICE_MS } from "@/hooks/use-notice";
+import { useQueryClient } from "@tanstack/react-query";
 import { onAccountCleared } from "@/lib/account-cleared";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Share from "react-native-share";
 import { messageForApiErrorCode } from "@/lib/api/error-messages";
-import { getErrorMessage } from "@/lib/api/errors";
+import { getErrorMessage, isConnectionError } from "@/lib/api/errors";
 import { lift, tick } from "@/lib/haptics";
 import { keepScreenOn } from "@/lib/keep-screen-on";
 import { readAllGalleryPhotos, type SignedPhoto } from "../api/gallery";
+import { eventsKeys } from "../api/keys";
 import { useRefreshEventAfterUpload } from "../api/mutations";
 import { useDeletePhotosMutation, useRefusedWhileAway } from "../api/photo-deletes";
 import { useRenewEventPhoto } from "../api/queries";
+import { isRefusal } from "../api/refusals";
 import {
   isGonePhotoError,
   prepareSharedPhotos,
@@ -66,6 +69,7 @@ export const useEventGallery = ({
 }: Props) => {
   const { t } = useTranslation("event");
   const showAccessAlert = useAccessAlert();
+  const queryClient = useQueryClient();
   const renewPhoto = useRenewEventPhoto(eventId);
   const deletePhotos = useDeletePhotosMutation(eventId);
   const refusedWhileAway = useRefusedWhileAway(eventId);
@@ -125,10 +129,10 @@ export const useEventGallery = ({
   }, [scope]);
 
   // Photos refused after the page closed came back while nobody looked: say so now.
-  const { count: refusedAway, clear: clearRefusedAway } = refusedWhileAway;
+  const { count: refusedAway, unconfirmed: awayUnconfirmed, clear: clearRefusedAway } = refusedWhileAway;
   useEffect(() => {
     if (!enabled || refusedAway === 0) return;
-    showNotice(t("gallery.deleteFailed", { count: refusedAway }));
+    showNotice(t(awayUnconfirmed ? "gallery.deleteUnconfirmed" : "gallery.deleteFailed", { count: refusedAway }));
     clearRefusedAway();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each count held
   }, [enabled, refusedAway]);
@@ -228,6 +232,10 @@ export const useEventGallery = ({
     setDeleteTargets((asked) => (asked?.every((photo) => photo.id === id) ? asked : null));
   }, []);
 
+  /** Says what failed, or that the API couldn't be reached when that is why. */
+  const showFailure = (error: unknown, message: string) =>
+    showNotice(isConnectionError(error) ? getErrorMessage(error) : message);
+
   /** Starts a job unless another is under way, and ends it however it goes. */
   const run = (kind: Busy, work: (task: Task) => Promise<void>, onFailure: (error: unknown, task: Task) => void) => {
     const task = start(kind);
@@ -248,6 +256,7 @@ export const useEventGallery = ({
     const pending = rest.length ? rest : ids;
     const failed: string[] = [];
     const gone: string[] = [];
+    let failure: unknown;
     let done = 0;
     // A frame saved on its own counts only while a save of several is unfinished.
     const remembers = kind === "batch" || unsaved.length > 0;
@@ -273,7 +282,10 @@ export const useEventGallery = ({
         if (remembers) saved.current.add(photo.id);
       } catch (error) {
         if (isGonePhotoError(error)) gone.push(photo.id);
-        else failed.push(photo.id);
+        else {
+          failed.push(photo.id);
+          failure = error;
+        }
       }
       if (task.active()) setProgress({ kind: "save", done: tried, total: photos.length });
     }
@@ -297,7 +309,7 @@ export const useEventGallery = ({
     if (total === 0) showNotice(t("result.gone", { count: gone.length }));
     else if (done === total) showNotice(t("result.saved", { count: done }));
     else if (done === 0) {
-      if (!stopped) showNotice(t("result.saveFailed"));
+      if (!stopped) showFailure(failure, t("result.saveFailed"));
     } else showNotice(t("result.savedSome", { saved: done, total }));
   };
   const save = (ids: string[], kind: "frame" | "batch") => {
@@ -352,13 +364,13 @@ export const useEventGallery = ({
       (task) => sharePhotos(task, ids),
       (error, task) => {
         if (task.scopeGone() || isAbort(error)) return;
-        showNotice(t("gallery.shareFailed"));
+        showFailure(error, t("gallery.shareFailed"));
       },
     );
   };
 
   const readAll = async (task: Task, action: "save" | "select") => {
-    const photos = await readAllGalleryPhotos(eventId, task.signal, filters, timeZone);
+    const photos = await readAllGalleryPhotos(queryClient, eventId, task.signal, filters, timeZone);
     if (!task.active()) return;
     photos.forEach((item) => bulk.current.set(item.photo.id, item));
     const all = photos.map((item) => item.photo);
@@ -374,6 +386,10 @@ export const useEventGallery = ({
       (task) => readAll(task, action),
       (error, task) => {
         if (task.active()) showNotice(getErrorMessage(error, t("gallery.loadFailed")));
+        if (!isRefusal(error)) return;
+        // Perhaps not theirs any more: the page asks for both again, and shows them or says why not.
+        for (const queryKey of [eventsKeys.detail(eventId), eventsKeys.photos(eventId)])
+          void queryClient.invalidateQueries({ queryKey });
       },
     );
 
@@ -402,11 +418,12 @@ export const useEventGallery = ({
     const unsubscribe = onAccountCleared(() => {
       signedOut = true;
     });
-    const refused = await deletePhotos.mutateAsync(targets);
+    const result = await deletePhotos.mutateAsync(targets);
+    const { refused, unconfirmed } = result;
     unsubscribe();
     if (signedOut) return;
     if (!scopeRef.current) {
-      if (refused.length) refusedWhileAway.hold(refused.length);
+      if (refused.length) refusedWhileAway.hold(result);
       return;
     }
     // Not under another filter: the photos may not be on the page there.
@@ -415,7 +432,7 @@ export const useEventGallery = ({
     // The message about a photo that couldn't go isn't replaced by one about a photo that did.
     if (refused.length) {
       refusedAt.current = Date.now();
-      showNotice(t("gallery.deleteFailed", { count: refused.length }));
+      showNotice(t(unconfirmed ? "gallery.deleteUnconfirmed" : "gallery.deleteFailed", { count: refused.length }));
     } else if (Date.now() - refusedAt.current >= NOTICE_MS) {
       showNotice(t("gallery.deleted", { count: targets.length }));
     }

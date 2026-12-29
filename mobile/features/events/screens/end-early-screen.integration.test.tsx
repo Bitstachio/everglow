@@ -10,7 +10,7 @@ import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
 // eslint-disable-next-line no-restricted-imports
 import { eventsKeys } from "../api/keys";
 import { pressTwice } from "@/testing/press-twice";
-import { createApiError, createConnectionError } from "@/lib/api/errors";
+import { createApiError, createConnectionError, toApiError } from "@/lib/api/errors";
 
 const mockFindOne = jest.fn();
 const mockGetParticipants = jest.fn();
@@ -145,6 +145,18 @@ test("cuts through the deactivate call, refreshes the roll and goes back to it",
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
+test("goes back once the API said yes, without waiting for the event to load again", async () => {
+  await renderScreen();
+  await screen.findByRole("button", { name: "End now" });
+  mockFindOne.mockReturnValue(new Promise(() => {}));
+  mockDeactivate.mockResolvedValue({ data: { data: openEvent({ deactivatedAt: "2026-07-03T15:00:00.000Z" }) } });
+  await userEvent.setup().press(screen.getByRole("button", { name: "End now" }));
+
+  await waitFor(() => expect(mockBack).toHaveBeenCalled());
+  await act(async () => {});
+  expect(mockBack).toHaveBeenCalledTimes(1);
+});
+
 test("while the cut is on its way it can't be dismissed", async () => {
   await renderScreen();
   const pending = deferred<unknown>();
@@ -245,10 +257,10 @@ test("an event that fails to load says so in place and retries, instead of going
   expect(mockBack).not.toHaveBeenCalled();
 });
 
-test("offline, it says you're offline, and the X leaves", async () => {
+test("when Everglow can't be reached it says so, and the X leaves", async () => {
   await renderFailing(createConnectionError(new Error("Network request failed")));
 
-  expect(await screen.findByRole("header", { name: "You’re offline" })).toBeOnTheScreen();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Can’t reach Everglow. Try again in a moment.");
   await userEvent.setup().press(screen.getByRole("button", { name: "Close" }));
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
@@ -278,7 +290,7 @@ describe("ending that fails", () => {
     await waitFor(() => expect(mockDeactivate).toHaveBeenCalledTimes(1));
     return { answer, client };
   };
-  const noAnswer = createConnectionError(new Error("timeout"));
+  const noAnswer = toApiError({ request: {} });
 
   test.each([
     [
@@ -300,6 +312,12 @@ describe("ending that fails", () => {
     await act(async () => answer.reject(error));
     expect(alert.mock.calls).toEqual(messages);
     alert.mockRestore();
+  });
+
+  test("a request that never left the phone gives the reason, not a maybe", async () => {
+    const { answer } = await confirm();
+    await act(async () => answer.reject(createConnectionError(new Error("offline"))));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Can’t reach Everglow. Try again in a moment.");
   });
 
   test("no answer is said on the page, and the event is loaded again", async () => {
