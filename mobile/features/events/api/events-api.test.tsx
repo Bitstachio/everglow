@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import type { PropsWithChildren } from "react";
-import { createApiError } from "@/lib/api/errors";
+import { createApiError, toApiError } from "@/lib/api/errors";
 import { useEventsQuery, useInvitePreviewQuery } from "./queries";
 import { useJoinEventMutation } from "./mutations";
 import { eventsKeys } from "./keys";
@@ -165,6 +165,14 @@ describe("useInvitePreviewQuery", () => {
     mockPreview.mockRejectedValue(createApiError("Not found", { status: 404, code: "NOT_FOUND" }));
     const { result } = await renderHook(() => useInvitePreviewQuery("gone"), { wrapper: setupClient().wrapper });
     await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(mockPreview).toHaveBeenCalledTimes(1);
+  });
+
+  test("doesn't ask again after a preview nothing answered in time", async () => {
+    const timedOut = toApiError({ request: {}, code: "ECONNABORTED", message: "timeout of 10000ms exceeded" });
+    mockPreview.mockRejectedValue(timedOut);
+    const { result } = await renderHook(() => useInvitePreviewQuery("k8Qm2"), { wrapper: setupClient().wrapper });
+    await waitFor(() => expect(result.current.error).toBe(timedOut));
     expect(mockPreview).toHaveBeenCalledTimes(1);
   });
 

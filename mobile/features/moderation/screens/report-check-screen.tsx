@@ -230,7 +230,7 @@ const ReportCheckScreen = () => {
         {screen.subject ? (
           <RemovePersonDialog
             name={screen.subject.name || t("check.left")}
-            frameCount={screen.subject.photoCount}
+            photoCount={screen.subjectPhotoCount}
             reportedFrame={screen.kind === "frame"}
             joining={screen.joining}
             onConfirm={screen.onConfirmRemovePerson}
