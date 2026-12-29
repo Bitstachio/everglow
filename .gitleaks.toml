@@ -8,6 +8,25 @@ description = "A key that lets an AI agent use the issue tracker. Revoke it on t
 regex = '''everglow_agent_[0-9a-f]{64}'''
 keywords = ["everglow_agent_"]
 
+[[rules]]
+id = "postgres-url-password"
+description = "A Postgres address with its password. Change the password."
+regex = '''(?i)\bpostgres(?:ql)?://[^\s"'`/:@]*:([^\s"'`/]+)@[^\s"'`/?#\\)@]*'''
+secretGroup = 1
+keywords = ["postgres://", "postgresql://"]
+
+[[rules.allowlists]]
+description = "This machine, our compose service, and the names reserved for examples"
+regexTarget = "match"
+regexes = [
+  '''(?i)@(?:localhost|127\.0\.0\.1|\[::1\]|db)(?::\d+)?[.,;:>\]]*$''',
+  '''(?i)@(?:[a-z0-9-]+\.)*(?:example\.(?:com|net|org)|example|test|invalid)(?::\d+)?[.,;:>\]]*$''',
+]
+
+[[rules.allowlists]]
+description = "A placeholder instead of the password"
+regexes = ['''^(?:<[^<>]+>|\$\{[A-Za-z_][\w.]*\}|(?:YOUR_)?PASSWORD|\*+|\.{3}|…)$''']
+
 # False alarms, each for one rule, in exact files, and only for a value of that shape.
 # A real secret never goes here: revoke it first, because it stays in the public history.
 
