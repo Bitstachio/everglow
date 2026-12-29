@@ -1,6 +1,6 @@
 import { useNotice } from "@/hooks/use-notice";
 import { useAuth } from "@/context/auth-context";
-import { getErrorMessage, isApiError } from "@/lib/api/errors";
+import { getErrorMessage, isApiError, mayHaveReachedApi } from "@/lib/api/errors";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useBlockMutation } from "@/features/moderation/api/mutations";
@@ -75,6 +75,12 @@ export const useEventPeopleScreen = () => {
     event !== null && participantsQuery.data !== undefined,
   );
 
+  /** Without an answer it may have worked: the list is loaded again, and says. */
+  const sayFailed = (error: unknown, unconfirmed: string) => {
+    if (mayHaveReachedApi(error)) Alert.alert(unconfirmed, t("event:people.unconfirmedBody"));
+    else Alert.alert(getErrorMessage(error));
+  };
+
   const applyAccess = (accessLevel: AccessLevel) => {
     if (!person || !roleSave.start()) return;
     updateAccessMutation.mutate(
@@ -82,9 +88,9 @@ export const useEventPeopleScreen = () => {
       {
         onSuccess: () => closeSheet(),
         onError: (error) => {
-          // Not theirs to change any more, so trying again can't work.
-          if (isApiError(error) && error.status === 403) closeSheet();
-          Alert.alert(getErrorMessage(error));
+          // Not theirs to change any more, so trying again can't work; or it may have changed, and the list says.
+          if (mayHaveReachedApi(error) || (isApiError(error) && error.status === 403)) closeSheet();
+          sayFailed(error, t("event:role.unconfirmed"));
         },
         onSettled: roleSave.finish,
       },
@@ -217,7 +223,7 @@ export const useEventPeopleScreen = () => {
           },
           onError: (error) => {
             closeSheet();
-            Alert.alert(getErrorMessage(error));
+            sayFailed(error, t("event:remove.unconfirmed", { name: name || t("event:people.unknown") }));
           },
           onSettled: removing.finish,
         },

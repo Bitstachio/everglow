@@ -129,10 +129,10 @@ export const useEventGallery = ({
   }, [scope]);
 
   // Photos refused after the page closed came back while nobody looked: say so now.
-  const { count: refusedAway, clear: clearRefusedAway } = refusedWhileAway;
+  const { count: refusedAway, unconfirmed: awayUnconfirmed, clear: clearRefusedAway } = refusedWhileAway;
   useEffect(() => {
     if (!enabled || refusedAway === 0) return;
-    showNotice(t("gallery.deleteFailed", { count: refusedAway }));
+    showNotice(t(awayUnconfirmed ? "gallery.deleteUnconfirmed" : "gallery.deleteFailed", { count: refusedAway }));
     clearRefusedAway();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each count held
   }, [enabled, refusedAway]);
@@ -418,11 +418,12 @@ export const useEventGallery = ({
     const unsubscribe = onAccountCleared(() => {
       signedOut = true;
     });
-    const refused = await deletePhotos.mutateAsync(targets);
+    const result = await deletePhotos.mutateAsync(targets);
+    const { refused, unconfirmed } = result;
     unsubscribe();
     if (signedOut) return;
     if (!scopeRef.current) {
-      if (refused.length) refusedWhileAway.hold(refused.length);
+      if (refused.length) refusedWhileAway.hold(result);
       return;
     }
     // Not under another filter: the photos may not be on the page there.
@@ -431,7 +432,7 @@ export const useEventGallery = ({
     // The message about a photo that couldn't go isn't replaced by one about a photo that did.
     if (refused.length) {
       refusedAt.current = Date.now();
-      showNotice(t("gallery.deleteFailed", { count: refused.length }));
+      showNotice(t(unconfirmed ? "gallery.deleteUnconfirmed" : "gallery.deleteFailed", { count: refused.length }));
     } else if (Date.now() - refusedAt.current >= NOTICE_MS) {
       showNotice(t("gallery.deleted", { count: targets.length }));
     }

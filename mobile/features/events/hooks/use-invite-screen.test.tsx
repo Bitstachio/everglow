@@ -18,6 +18,7 @@ let mockRegenerating = false;
 jest.mock("../api/mutations", () => ({
   useRegenerateInviteMutation: () => ({ mutateAsync: mockRegenerate, isPending: mockRegenerating }),
 }));
+jest.mock("../api/invite-resets", () => ({ useIsResettingInvite: () => mockRegenerating }));
 jest.mock("@/context/auth-context", () => ({
   useAuth: () => ({ user: { id: "user-1", details: { name: "Ada Lovelace" } } }),
 }));
