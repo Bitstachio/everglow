@@ -30,7 +30,7 @@ export const PhotoMenu = ({
   onBlock,
 }: {
   frame: GalleryPhoto | null;
-  name: string;
+  name: string | null;
   isOwn: boolean;
   canDelete: boolean;
   onDelete: () => void;

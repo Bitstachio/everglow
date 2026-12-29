@@ -18,7 +18,7 @@ import { useTranslation } from "react-i18next";
 import { useLeaveEventMutation } from "../api/mutations";
 import { useDeleteEvent } from "./use-delete-event";
 import { useEventParticipantsQuery, useEventQuery, useListedEvent } from "../api/queries";
-import { isRefusal, useIsRefused } from "../api/refusals";
+import { useIsRefused } from "../api/refusals";
 import { deleteWaitsFor, isDeletable } from "../lib/delete-event";
 import { closedOn, hasEnded, inviteState } from "../lib/invite-status";
 import { asksAboutPhotos, knownPhotoCount, leaveMenuState, mayBeInEvent } from "../lib/leave-event";
@@ -138,6 +138,7 @@ export const useEventDetailScreen = () => {
     hasPhotos && !leavingEventPreview,
     appliedFilters,
     event?.timezone,
+    user?.id,
   );
   const participantsQuery = useEventParticipantsQuery(eventId, !leavingEventPreview);
   const reports = useOrganizerReports(event, { enabled: !leavingEventPreview });
@@ -207,9 +208,10 @@ export const useEventDetailScreen = () => {
   const reloading = eventQuery.isFetching || photosQuery.isFetching;
   const total = (reloading ? sameNumbersTotal(numbering, photos) : null) ?? galleryCount;
   if (numbering.photos !== photos || numbering.total !== total) setNumbering({ photos, total });
+  const hasPeople = !!(leftEvent ?? participantsQuery.data);
   const frames = useMemo(
-    () => galleryPhotos(photos, participants, user?.id, lastVisit, you, total),
-    [photos, participants, user?.id, lastVisit, you, total],
+    () => galleryPhotos(photos, hasPeople ? participants : null, user?.id, lastVisit, you, total),
+    [photos, hasPeople, participants, user?.id, lastVisit, you, total],
   );
   // Uploading photos are always the caller's; hide them when filtering them out.
   const uploading =
@@ -261,7 +263,7 @@ export const useEventDetailScreen = () => {
       error: photosQuery.error,
       fetchStatus: photosQuery.fetchStatus,
     },
-    !hasPhotos || isRefusal(photosQuery.error) || leavingEventPreview || pages.length > 0,
+    !hasPhotos || leavingEventPreview || pages.length > 0,
   );
 
   const { refreshing, onRefresh } = usePullRefresh(async () => {
@@ -288,8 +290,10 @@ export const useEventDetailScreen = () => {
     if (!photosQuery.hasNextPage || photosQuery.isFetchingNextPage || loadingMoreRef.current) return;
     loadingMoreRef.current = true;
     // After a reload under way or waiting for the network, not instead of it: the list won't ask again for the same end.
-    if (photosQuery.fetchStatus !== "idle") await photosQuery.refetch({ cancelRefetch: false });
-    await photosQuery.fetchNextPage({ cancelRefetch: false });
+    const { data } =
+      photosQuery.fetchStatus === "idle" ? photosQuery : await photosQuery.refetch({ cancelRefetch: false });
+    // Not behind the list saved on this phone: one more page would make all of it count as loaded, and it may be old.
+    if (data?.pages.every(({ signedAt }) => signedAt > 0)) await photosQuery.fetchNextPage({ cancelRefetch: false });
     loadingMoreRef.current = false;
   };
 
@@ -557,9 +561,12 @@ export const useEventDetailScreen = () => {
   return {
     ...gallery,
     loadMore: () => void loadMore(),
-    /** Not after a failure: the list reaches its end again as the footer changes size, and would ask forever. */
+    /**
+     * Only after a page that loaded, and not after a failure: the list reaches its end again as the
+     * footer changes size, and would ask forever.
+     */
     onEndReached: () => {
-      if (!photosQuery.isFetchNextPageError) void loadMore();
+      if (pages.length > 0 && !photosQuery.isFetchNextPageError) void loadMore();
     },
     hasMore: photosQuery.hasNextPage,
     // Behind a failure, any reload counts: until it ends, nobody knows what failed.

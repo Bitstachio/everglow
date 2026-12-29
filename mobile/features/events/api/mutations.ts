@@ -16,7 +16,7 @@ import {
   eventsControllerUpdateParticipantAccess,
 } from "@/lib/api/generated";
 import { unwrapEnvelope } from "@/lib/api/envelope";
-import { isApiError, isConnectionError } from "@/lib/api/errors";
+import { createApiError, getErrorCode, getErrorMessage, isApiError, mayHaveReachedApi } from "@/lib/api/errors";
 import { isConflict, retryOnceOnConflict, uploadImage } from "@/lib/api/upload-image";
 import type { CropRect, PickedImage } from "@/lib/prepare-image";
 import { prepareCoverImage, type CoverImage } from "../lib/cover-image";
@@ -24,8 +24,9 @@ import { moderationKeys } from "@/features/moderation/api/keys";
 import { profileKeys } from "@/features/profile/api/keys";
 import { extractInvitationToken } from "../lib/invite";
 import { forgetQueue } from "../lib/upload-queue";
+import { resetInviteKey } from "./invite-resets";
 import { eventsKeys } from "./keys";
-import { fetchRemovedPeople, setListedEvent } from "./queries";
+import { fetchInvitePreview, fetchRemovedPeople, setListedEvent } from "./queries";
 import { forgetRefusal } from "./refusals";
 import type { AccessLevel, InviteAccessLevel, MemberPhotos } from "@/lib/api/generated";
 import type {
@@ -55,6 +56,11 @@ const reloadIfRefused = (queryClient: QueryClient, eventId: string, error: Error
   if (isApiError(error) && [403, 404].includes(error.status ?? 0)) void invalidateEventCaches(queryClient, eventId);
 };
 
+/** It may have been done without the answer, so load what's on screen again. */
+const reloadIfUnanswered = (queryClient: QueryClient, eventId: string, error: Error) => {
+  if (mayHaveReachedApi(error)) void invalidateEventCaches(queryClient, eventId);
+};
+
 /**
  * Puts the API's answer to a save in the cache, so the change shows at once and
  * the sheet can close. A fetch that began before the save would bring the old
@@ -78,32 +84,40 @@ export const useCreateEventMutation = () => {
       return unwrapEnvelope(data);
     },
     // The new roll opens from the cache, and counts toward the account's active rolls.
-    onSuccess: async (event) => {
+    onSuccess: (event) => {
       queryClient.setQueryData(eventsKeys.detail(event.id), event);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: eventsKeys.all }),
-        queryClient.invalidateQueries({ queryKey: profileKeys.limits() }),
-      ]);
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.all });
+      void queryClient.invalidateQueries({ queryKey: profileKeys.limits() });
     },
   });
 };
 
+const tokenOf = ({ invitationUrl }: JoinEventDto) => extractInvitationToken(invitationUrl) ?? invitationUrl;
+
 export const useJoinEventMutation = () => {
   const queryClient = useQueryClient();
 
-  return useMutation<EventResponseDto, Error, JoinEventDto>({
+  return useMutation<EventResponseDto | Pick<EventResponseDto, "id">, Error, JoinEventDto>({
     mutationFn: async (body) => {
-      const { data } = await eventsControllerJoin({ body, throwOnError: true });
-      return unwrapEnvelope(data);
+      try {
+        const { data } = await eventsControllerJoin({ body, throwOnError: true });
+        return unwrapEnvelope(data);
+      } catch (error) {
+        if (!mayHaveReachedApi(error)) throw error;
+        // They may be in without the answer. The invite says, and which event it is.
+        const invite = await fetchInvitePreview(tokenOf(body)).catch(() => null);
+        if (!invite) throw error;
+        // They aren't in, so this is certain: no longer an error that may have worked.
+        if (invite.state !== "ALREADY_A_MEMBER" || !invite.eventId) throw createApiError(getErrorMessage(error));
+        return { id: invite.eventId };
+      }
     },
     onSuccess: async (event, body) => {
       // The invite's preview no longer holds: the caller is in the event now.
-      queryClient.removeQueries({
-        queryKey: eventsKeys.invitePreview(extractInvitationToken(body.invitationUrl) ?? body.invitationUrl),
-      });
+      queryClient.removeQueries({ queryKey: eventsKeys.invitePreview(tokenOf(body)) });
       // The event opens from this answer at once and loads again behind it. It also ends the
       // refusal of the event and its photos, if they were removed from it before.
-      await showSaved<EventResponseDto>(queryClient, eventsKeys.detail(event.id), () => event);
+      if ("title" in event) await showSaved<EventResponseDto>(queryClient, eventsKeys.detail(event.id), () => event);
       forgetRefusal(queryClient, "event", event.id);
       forgetRefusal(queryClient, "photos", event.id);
       void queryClient.invalidateQueries({ queryKey: eventsKeys.detail(event.id) });
@@ -136,13 +150,18 @@ export const useDeleteEventMutation = () => {
 
   return useMutation<void, Error, string>({
     mutationFn: async (eventId) => {
-      await eventsControllerRemove({ path: { eventId }, throwOnError: true });
+      await eventsControllerRemove({ path: { eventId }, throwOnError: true }).catch((error: unknown) => {
+        // Gone already, as after a first try whose answer was lost: that is what they asked for.
+        if (getErrorCode(error) !== "NOT_FOUND") throw error;
+      });
     },
-    onSuccess: async () => {
+    onSuccess: (_data, eventId) => {
       // Only Home's list: the roll's own queries would refetch to a 404 on the
       // screens still open over it. They go with those screens, to garbage collection.
-      await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
+      setListedEvent(queryClient, eventId, null);
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
+    onError: (error, eventId) => reloadIfUnanswered(queryClient, eventId, error),
   });
 };
 
@@ -155,12 +174,15 @@ export const useDeactivateEventMutation = () => {
       const { data } = await eventsControllerDeactivate({ path: { eventId }, throwOnError: true });
       return unwrapEnvelope(data);
     },
-    onSuccess: async (_data, eventId) => {
-      await invalidateEventCaches(queryClient, eventId);
+    // The event says that it ended at once; its photos, people and reports load again behind it.
+    onSuccess: async (event, eventId) => {
+      await showSaved<EventResponseDto>(queryClient, eventsKeys.detail(eventId), () => event);
+      setListedEvent(queryClient, eventId, event);
+      void invalidateEventCaches(queryClient, eventId);
     },
     // It may have ended without the answer.
     onError: (error, eventId) => {
-      if (isConnectionError(error)) void invalidateEventCaches(queryClient, eventId);
+      if (mayHaveReachedApi(error)) void invalidateEventCaches(queryClient, eventId);
     },
   });
 };
@@ -182,11 +204,12 @@ export const useLeaveEventMutation = () => {
       // Frames still uploading can no longer land on the roll.
       forgetQueue(eventId);
       // Membership is gone: refetching these active queries now only returns 403.
-      // Cancel and evict them before refreshing Home and navigating away.
+      // Cancel and evict them before navigating away. Home refreshes behind that.
       const keys = [eventsKeys.detail(eventId), eventsKeys.photos(eventId), eventsKeys.participants(eventId)];
       await Promise.all(keys.map((queryKey) => queryClient.cancelQueries({ queryKey })));
       keys.forEach((queryKey) => queryClient.removeQueries({ queryKey }));
-      await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
+      setListedEvent(queryClient, eventId, null);
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
   });
 };
@@ -210,7 +233,10 @@ export const useRemoveEventParticipantMutation = (eventId: string) => {
       );
       void invalidateEventCaches(queryClient, eventId);
     },
-    onError: (error) => reloadIfRefused(queryClient, eventId, error),
+    onError: (error) => {
+      reloadIfRefused(queryClient, eventId, error);
+      reloadIfUnanswered(queryClient, eventId, error);
+    },
   });
 };
 
@@ -227,7 +253,7 @@ export const useLetBackInMutation = (eventId: string) => {
       try {
         await eventsControllerLiftBan({ path: { eventId, userId }, throwOnError: true });
       } catch (error) {
-        if (!isConnectionError(error)) throw error;
+        if (!mayHaveReachedApi(error)) throw error;
         const removed = await fetchRemovedPeople(eventId).catch(() => null);
         if (!removed || removed.some((person) => person.userId === userId)) throw error;
       }
@@ -261,7 +287,10 @@ export const useUpdateParticipantAccessMutation = (eventId: string) => {
       );
       void queryClient.invalidateQueries({ queryKey: eventsKeys.participants(eventId) });
     },
-    onError: (error) => reloadIfRefused(queryClient, eventId, error),
+    onError: (error) => {
+      reloadIfRefused(queryClient, eventId, error);
+      reloadIfUnanswered(queryClient, eventId, error);
+    },
   });
 };
 
@@ -320,7 +349,7 @@ const useRefreshEventAfterCoverError = (eventId: string) => {
   const queryClient = useQueryClient();
 
   return async (error: unknown) => {
-    if (isConnectionError(error)) void invalidateEventCaches(queryClient, eventId);
+    if (mayHaveReachedApi(error)) void invalidateEventCaches(queryClient, eventId);
     if (!isConflict(error) && !(isApiError(error) && error.status === 403)) return;
     await invalidateEventCaches(queryClient, eventId);
   };
@@ -351,9 +380,9 @@ export const useSetEventCoverMutation = (eventId: string) => {
   return useMutation<EventResponseDto, Error, { photo: PickedImage; crop: CropRect }>({
     mutationKey: setCoverKey(eventId),
     mutationFn: async ({ photo, crop }) => uploadEventCover(eventId, await prepareCoverImage(photo, crop)),
-    onSuccess: async (event) => {
+    onSuccess: (event) => {
       queryClient.setQueryData(eventsKeys.detail(eventId), event);
-      await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
     onError: refreshEventAfterCoverError,
   });
@@ -368,32 +397,74 @@ export const useRemoveEventCoverMutation = (eventId: string) => {
     mutationFn: async () => {
       await retryOnceOnConflict(() => eventsControllerRemoveCover({ path: { eventId }, throwOnError: true }));
     },
-    onSuccess: async () => {
+    onSuccess: () => {
       const eventKey = eventsKeys.detail(eventId);
       queryClient.setQueryData<EventResponseDto>(eventKey, (event) => event && { ...event, coverUrl: null }, {
         // Not the API's answer about the event, which is as old as it was.
         updatedAt: queryClient.getQueryState(eventKey)?.dataUpdatedAt,
       });
-      await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
     onError: refreshEventAfterCoverError,
   });
+};
+
+/**
+ * Takes an invite that may have been reset off the event and off Home's copy
+ * of it, so a code that may no longer work isn't shown or shared, also after a
+ * restart. It is back as soon as the API has answered about the event.
+ */
+const holdBackInvite = async (queryClient: QueryClient, eventId: string, accessLevel: InviteAccessLevel) => {
+  const eventKey = eventsKeys.detail(eventId);
+  // An answer from before the reset would bring the old code back.
+  await Promise.all([eventKey, eventsKeys.all].map((queryKey) => queryClient.cancelQueries({ queryKey })));
+  let before: EventResponseDto["invites"] = [];
+  const change = (edit: (event: EventResponseDto) => EventResponseDto) => {
+    const listed = queryClient
+      .getQueriesData<EventResponseDto[]>({ queryKey: eventsKeys.all })
+      .flatMap(([, events]) => events ?? [])
+      .find((event) => event.id === eventId);
+    // Opened from Home's copy, the page may not have had the event's own answer yet.
+    const shown = queryClient.getQueryData<EventResponseDto>(eventKey) ?? listed;
+    if (listed) setListedEvent(queryClient, eventId, edit(listed));
+    if (shown)
+      queryClient.setQueryData(eventKey, edit(shown), {
+        // Not the API's answer about the event, which is as old as it was.
+        updatedAt: queryClient.getQueryState(eventKey)?.dataUpdatedAt ?? 0,
+      });
+  };
+  const isHeld = (invite: EventResponseDto["invites"][number]) => invite.accessLevel === accessLevel;
+  change((event) => {
+    before = event.invites;
+    return { ...event, invites: event.invites.filter((invite) => !isHeld(invite)) };
+  });
+  /** Gives the code back, unless the event has answered with one since. */
+  return () => change((event) => (event.invites.some(isHeld) ? event : { ...event, invites: before }));
 };
 
 /** A new link and QR for one invite; the old ones stop working and the other invite keeps its own. */
 export const useRegenerateInviteMutation = (eventId: string) => {
   const queryClient = useQueryClient();
 
-  return useMutation<EventResponseDto, Error, InviteAccessLevel>({
+  return useMutation<EventResponseDto, Error, InviteAccessLevel, { giveBack: () => void }>({
+    mutationKey: resetInviteKey(eventId),
     mutationFn: async (accessLevel) => {
       const { data } = await eventsControllerRegenerateInvite({ path: { eventId, accessLevel }, throwOnError: true });
       return unwrapEnvelope(data);
     },
     onSuccess: async (event) => {
-      queryClient.setQueryData(eventsKeys.detail(eventId), event);
+      await showSaved<EventResponseDto>(queryClient, eventsKeys.detail(eventId), () => event);
       // Home's copy too: its old code mustn't show if the reload gets no answer.
       setListedEvent(queryClient, eventId, event);
-      await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.all });
+    },
+    // From the tap on: the app may be closed before the answer, and Home's copy is there after a restart.
+    onMutate: async (accessLevel) => ({ giveBack: await holdBackInvite(queryClient, eventId, accessLevel) }),
+    onError: async (error, accessLevel, held) => {
+      // What loaded while it was on its way may have brought the code back.
+      if (mayHaveReachedApi(error)) await holdBackInvite(queryClient, eventId, accessLevel);
+      else held?.giveBack();
+      void invalidateEventCaches(queryClient, eventId);
     },
   });
 };
@@ -408,13 +479,13 @@ export const useSetNewEventCoverMutation = () => {
   return useMutation<EventResponseDto, Error, NewEventCover>({
     mutationKey: setNewCoverKey,
     mutationFn: ({ eventId, image }) => uploadEventCover(eventId, image),
-    onSuccess: async (event) => {
+    onSuccess: (event) => {
       queryClient.setQueryData(eventsKeys.detail(event.id), event);
-      await queryClient.invalidateQueries({ queryKey: eventsKeys.all });
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
     // It may have been added without the answer.
     onError: (error, { eventId }) => {
-      if (isConnectionError(error)) void invalidateEventCaches(queryClient, eventId);
+      if (mayHaveReachedApi(error)) void invalidateEventCaches(queryClient, eventId);
     },
   });
 };

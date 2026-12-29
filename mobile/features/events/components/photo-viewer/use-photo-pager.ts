@@ -89,6 +89,9 @@ export const usePhotoPager = ({
   // The photo zoomed in on, until another one is current. Its id and not a flag,
   // so the next photo can't take over the last one's zoom.
   const zoomedPhotoId = useSharedValue<string | null>(null);
+  // Goes up by one each time a photo at rest is zoomed in on, not while it stays zoomed.
+  const zoomIns = useSharedValue(0);
+  const zoomedIn = useSharedValue(false);
   const metrics = useSharedValue({ count, stride, width, height, reduceMotion, frameId, aspect });
 
   useEffect(() => {
@@ -143,6 +146,7 @@ export const usePhotoPager = ({
     if (before.frameId === null) {
       // Opening the viewer lands on the frame, at rest, without sliding.
       zoomedPhotoId.set(null);
+      zoomedIn.set(false);
       scale.set(1);
       x.set(0);
       y.set(0);
@@ -153,6 +157,7 @@ export const usePhotoPager = ({
     } else if (before.frameId !== frameId) {
       // A new frame always starts unzoomed.
       zoomedPhotoId.set(null);
+      zoomedIn.set(false);
       scale.set(1);
       x.set(0);
       y.set(0);
@@ -162,7 +167,7 @@ export const usePhotoPager = ({
       scheduleOnUI(shiftBy, target - pageOffset(before.index, before.stride), target);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- follow and shiftBy only read shared values
-  }, [frameId, index, stride, scale, x, y, dismiss, dismissX, dismissY, zoomedPhotoId]);
+  }, [frameId, index, stride, scale, x, y, dismiss, dismissX, dismissY, zoomedPhotoId, zoomedIn]);
 
   // Report the frame under the middle of the screen as a swipe passes halfway.
   useAnimatedReaction(
@@ -174,8 +179,17 @@ export const usePhotoPager = ({
     },
   );
 
+  const zoomIn = () => {
+    "worklet";
+    if (zoomedIn.value) return;
+    zoomedIn.set(true);
+    zoomIns.set(zoomIns.value + 1);
+    zoomedPhotoId.set(metrics.value.frameId);
+  };
+
   const resetZoom = () => {
     "worklet";
+    zoomedIn.set(false);
     const spring = { ...snapSpring(metrics.value.reduceMotion), reduceMotion: ReduceMotion.Never };
     scale.set(withSpring(1, spring));
     x.set(withSpring(0, spring));
@@ -286,7 +300,7 @@ export const usePhotoPager = ({
     .onUpdate((event) => {
       const next = pinchScale(startScale.value, event.scale);
       scale.set(next);
-      if (needsOriginal(next)) zoomedPhotoId.set(metrics.value.frameId);
+      if (needsOriginal(next)) zoomIn();
       x.set(focalTranslate(focal.value.x, startX.value, startScale.value, next));
       y.set(focalTranslate(focal.value.y, startY.value, startScale.value, next));
     })
@@ -317,7 +331,7 @@ export const usePhotoPager = ({
       const { width: across, height: tall, reduceMotion: still } = metrics.value;
       const spring = { ...snapSpring(still), reduceMotion: ReduceMotion.Never };
       scale.set(withSpring(DOUBLE_TAP_ZOOM, spring));
-      zoomedPhotoId.set(metrics.value.frameId);
+      zoomIn();
       const photo = fittedSize(across, tall, metrics.value.aspect);
       x.set(withSpring(doubleTapTranslate(event.x - across / 2, across, photo.width, DOUBLE_TAP_ZOOM), spring));
       y.set(withSpring(doubleTapTranslate(event.y - tall / 2, tall, photo.height, DOUBLE_TAP_ZOOM), spring));
@@ -331,7 +345,7 @@ export const usePhotoPager = ({
     chromeStyle,
     gesture: Gesture.Race(doubleTap, Gesture.Simultaneous(pinch, pan)),
     stripStyle,
-    zoom: { scale, x, y, dismissX, dismissY, dismiss, photoId: zoomedPhotoId },
+    zoom: { scale, x, y, dismissX, dismissY, dismiss, photoId: zoomedPhotoId, zoomIns },
     zoomedSize: zoomedSize(width, height, PixelRatio.get()),
     /** A photo has loaded, so its shape is known: a zoom stops at its own edges. */
     onPhotoAspect: (photoId: string, value: number) =>
@@ -360,15 +374,18 @@ export const usePhotoPageStyle = (zoom: Zoom, active: boolean) =>
     };
   }, [active]);
 
-/** Whether this photo has been zoomed in on since it became the current one. */
-export const usePhotoZoomed = (zoom: Zoom, photoId: string) => {
-  const [zoomed, setZoomed] = useState(false);
+/**
+ * The latest zoom-in on this photo, as a number that goes up with each one; 0
+ * until it is zoomed in on after it became the current one.
+ */
+export const usePhotoZoomIn = (zoom: Zoom, photoId: string) => {
+  const [zoomIn, setZoomIn] = useState(0);
   useAnimatedReaction(
-    () => zoom.photoId.value === photoId,
+    () => (zoom.photoId.value === photoId ? zoom.zoomIns.value : 0),
     (current, last) => {
-      if (current !== (last ?? false)) scheduleOnRN(setZoomed, current);
+      if (current !== (last ?? 0)) scheduleOnRN(setZoomIn, current);
     },
     [photoId],
   );
-  return zoomed;
+  return zoomIn;
 };

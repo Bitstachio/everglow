@@ -25,7 +25,7 @@ export const setUpNotifications = (): (() => void) => {
     forgetTaps();
     // After an expired session the same person can come back to theirs; keepShownOnlyFor
     // clears them when someone else signs in.
-    if (reason === "signedOut") forgetShown();
+    if (reason === "signedOut" || reason === "switchingAccount") forgetShown();
   });
   return () => {
     Notifications.setNotificationHandler(null);

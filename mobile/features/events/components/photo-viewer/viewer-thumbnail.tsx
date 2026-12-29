@@ -20,13 +20,14 @@ export const ViewerThumbnail = memo(
     onMove: (id: string) => void;
   }) => {
     const { t } = useTranslation("event");
+    const unsigned = frame.namePending ? null : t("gallery.unknownUploader");
+    const name = frame.by ?? (frame.deleted ? t("photo.deletedAccount") : unsigned);
     return (
       <Pressable
         accessibilityRole="imagebutton"
-        accessibilityLabel={t("photo.labelBy", {
-          number: frame.number,
-          name: frame.by ?? (frame.deleted ? t("photo.deletedAccount") : t("gallery.unknownUploader")),
-        })}
+        accessibilityLabel={
+          name ? t("photo.labelBy", { number: frame.number, name }) : t("photo.label", { number: frame.number })
+        }
         accessibilityState={{ selected }}
         onPress={() => onMove(frame.photo.id)}
         style={{

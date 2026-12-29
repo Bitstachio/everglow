@@ -16,7 +16,7 @@ import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
 import type { EventResponseDto } from "../types";
 import { pressTwice } from "@/testing/press-twice";
 import { settleSheet } from "@/testing/settle-sheet";
-import { createApiError, createConnectionError } from "@/lib/api/errors";
+import { createApiError, createConnectionError, toApiError } from "@/lib/api/errors";
 import { formatDate } from "@/lib/format-date";
 
 const mockFindOne = jest.fn();
@@ -854,6 +854,38 @@ describe("a closed roll", () => {
 
     expect(await screen.findByText(/reports waiting for a decision/)).toBeOnTheScreen();
     expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  test("a delete without an answer isn't said to have failed, and the event is loaded again", async () => {
+    mockRemove.mockRejectedValue(toApiError({ request: {} }));
+    await renderScreen(closed());
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Delete the event" }));
+    await settleSheet("delete-event-dialog");
+    mockFindOne.mockClear();
+    await user.press(screen.getByTestId("delete-event-confirm"));
+
+    expect(
+      await screen.findByText("We couldn’t confirm the event was deleted. Check your connection."),
+    ).toBeOnTheScreen();
+    await waitFor(() => expect(mockFindOne).toHaveBeenCalled());
+  });
+
+  test("trying again goes Home when the first try had deleted it after all", async () => {
+    mockRemove.mockRejectedValueOnce(toApiError({ request: {} }));
+    mockRemove.mockRejectedValue(createApiError("Not found", { status: 404, code: "NOT_FOUND" }));
+    await renderScreen(closed());
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Delete the event" }));
+    const { onDismiss } = (await screen.findByTestId("delete-event-dialog")).props as { onDismiss: () => void };
+    await settleSheet("delete-event-dialog");
+    await user.press(screen.getByTestId("delete-event-confirm"));
+    await screen.findByText(/We couldn’t confirm the event was deleted/);
+    await user.press(screen.getByTestId("delete-event-confirm"));
+
+    await waitFor(() => expect(screen.queryByTestId("delete-event-dialog")).toBeNull());
+    await act(async () => onDismiss());
+    expect(mockReplace).toHaveBeenCalledWith("/events");
   });
 });
 

@@ -10,7 +10,15 @@
 
 import type { MaestroFailureClass } from "./maestro-failure-class";
 
-export type MaestroAttempt = {
+/** What the phone wrote down about the app. */
+export type PhoneFindings = {
+  /** One entry per crash: the error type, then the top lines of the code. */
+  crashes: string[][];
+  /** How often the app stopped responding (Android only). */
+  freezes: number;
+};
+
+export type MaestroAttempt = Partial<PhoneFindings> & {
   /** 1-based */
   attempt: number;
   passed: boolean;
@@ -19,6 +27,10 @@ export type MaestroAttempt = {
   durationMs: number;
   /** whether another attempt followed this one */
   retried: boolean;
+  /** Why the look for crashes failed, as a code. Left out when it worked. */
+  crashCheckFailed?: string;
+  /** The invite link had to be opened twice, because the phone stayed on its home screen. */
+  secondOpening?: boolean;
 };
 
 export type MaestroRun = {
@@ -38,6 +50,30 @@ const formatDuration = (ms: number): string => {
   return minutes > 0 ? `${minutes}m ${seconds % 60}s` : `${seconds}s`;
 };
 
+const crashesIn = (attempts: MaestroAttempt[]): string[][] => attempts.flatMap(({ crashes }) => crashes ?? []);
+
+/** Why the crash check fails the run, whatever the flows did, or null when it doesn't. */
+const crashVerdict = (attempts: MaestroAttempt[]): string | null => {
+  const crashes = crashesIn(attempts).length;
+  if (crashes > 0) return `Everglow crashed (${crashes}). The run fails even if a later attempt passed.`;
+  const failed = attempts.find(({ crashCheckFailed }) => crashCheckFailed);
+  if (!failed) return null;
+  return `The crash check didn't work in attempt ${failed.attempt} (${failed.crashCheckFailed}), so a crash may have been missed.`;
+};
+
+/** One sentence per attempt in which the app stopped responding. GitHub's emulator is sometimes slow enough for that. */
+const freezeNotes = (attempts: MaestroAttempt[]): string[] =>
+  attempts
+    .filter(({ freezes }) => freezes)
+    .map(({ attempt, passed }) => {
+      const after = passed
+        ? "The attempt still passed."
+        : attempts[attempts.length - 1].passed
+          ? "The retry passed."
+          : "This is the likely reason that the attempt failed.";
+      return `Everglow stopped responding in attempt ${attempt}. ${after}`;
+    });
+
 /**
  * The failure class of the attempt a later pass recovered from, or null when
  * the first attempt passed, the run failed, or it never retried. A clear
@@ -45,7 +81,7 @@ const formatDuration = (ms: number): string => {
  */
 const rescuedFrom = (attempts: MaestroAttempt[]): MaestroFailureClass | null => {
   const last = attempts[attempts.length - 1];
-  if (!last?.passed || attempts.length < 2) return null;
+  if (!last?.passed || attempts.length < 2 || crashVerdict(attempts) !== null) return null;
   return attempts[0].failureClass;
 };
 
@@ -55,12 +91,15 @@ const withArticle = (failureClass: MaestroFailureClass, text: string = failureCl
 
 const outcome = (attempts: MaestroAttempt[]): "passed" | "passed after retry" | "failed" => {
   const last = attempts[attempts.length - 1];
-  if (!last?.passed) return "failed";
+  if (!last?.passed || crashVerdict(attempts) !== null) return "failed";
   return attempts.length > 1 ? "passed after retry" : "passed";
 };
 
 const attemptResult = (attempt: MaestroAttempt): string => {
-  if (attempt.passed) return "passed";
+  if (attempt.passed) {
+    if (attempt.crashes?.length) return "passed, but the app crashed";
+    return attempt.crashCheckFailed ? "passed, but the crash check didn't work" : "passed";
+  }
   const next = attempt.retried ? "retried" : attempt.failureClass === "clear" ? "not retried" : "no retries left";
   return `failed (${attempt.failureClass}), ${next}`;
 };
@@ -74,6 +113,22 @@ const rescueWarning = (attempts: MaestroAttempt[], artifact?: string, suite = "S
   if (from === null) return null;
   const where = artifact ? ` Attempt 1 is in attempt-1/ of the ${artifact} artifact.` : "";
   return `::warning title=${suite.replaceAll(":", "%3A")} retry::Login smoke passed on attempt ${attempts.length} after ${withArticle(from)} failure.${where}`;
+};
+
+/** Annotations: an error when the crash check fails the run, and a warning for each freeze and each second opening. */
+const phoneNotes = (attempts: MaestroAttempt[], suite = "Smoke test: iOS"): string[] => {
+  const title = suite.replaceAll(":", "%3A");
+  const verdict = crashVerdict(attempts);
+  return [
+    ...(verdict === null ? [] : [`::error title=${title} crash::${verdict}`]),
+    ...freezeNotes(attempts).map((note) => `::warning title=${title} not responding::${note}`),
+    ...attempts
+      .filter(({ secondOpening }) => secondOpening)
+      .map(
+        ({ attempt }) =>
+          `::warning title=${title} second opening::Attempt ${attempt} had to open the invite link a second time.`,
+      ),
+  ];
 };
 
 /**
@@ -98,10 +153,14 @@ const summaryMarkdown = ({
   const from = rescuedFrom(attempts);
   if (from !== null)
     lines.push(`- Rescued by a retry after ${withArticle(from, `\`${from}\``)} failure. Investigate it as a flake.`);
+  const verdict = crashVerdict(attempts);
+  if (verdict !== null) lines.push(`- ${verdict}`);
+  lines.push(...freezeNotes(attempts).map((note) => `- ${note}`));
   lines.push("", "| Attempt | Result | Duration |", "| ------- | ------ | -------- |");
   for (const attempt of attempts) {
     lines.push(`| ${attempt.attempt} | ${attemptResult(attempt)} | ${formatDuration(attempt.durationMs)} |`);
   }
+  for (const crash of crashesIn(attempts)) lines.push("", "**Everglow crashed**", "", "```text", ...crash, "```");
   return `${lines.join("\n")}\n`;
 };
 
@@ -117,4 +176,13 @@ const attemptsRecord = ({ device, runtime, artifact, attempts }: MaestroRun) => 
   attempts,
 });
 
-export { attemptsRecord, formatDuration, rescueWarning, rescuedFrom, summaryMarkdown, withArticle };
+export {
+  attemptsRecord,
+  crashVerdict,
+  formatDuration,
+  phoneNotes,
+  rescueWarning,
+  rescuedFrom,
+  summaryMarkdown,
+  withArticle,
+};

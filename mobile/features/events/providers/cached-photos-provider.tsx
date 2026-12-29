@@ -12,6 +12,6 @@ export const CachedPhotosProvider = () => {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const userId = user?.id;
-  useEffect(() => (userId ? watchCachedPhotos(queryClient) : undefined), [userId, queryClient]);
+  useEffect(() => (userId ? watchCachedPhotos(queryClient, userId) : undefined), [userId, queryClient]);
   return null;
 };

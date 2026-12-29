@@ -1,6 +1,6 @@
 import { Image } from "expo-image";
 import { Platform } from "react-native";
-import { removeCachedPhotosFile } from "./cached-photos-file";
+import { removeCachedPhotosFiles } from "./cached-photos-file";
 
 /**
  * How many bytes of decoded pictures an iPhone keeps in memory. Without a
@@ -32,6 +32,6 @@ export const clearImageCaches = () => {
       // No native image module (tests, web): nothing cached to clear.
     }
   }
-  // The record of what was in there.
-  removeCachedPhotosFile();
+  // The record of what was in there, and the lists of photos.
+  removeCachedPhotosFiles();
 };
