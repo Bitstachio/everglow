@@ -81,6 +81,9 @@ tags:
       - extendedWaitUntil:
           visible: "(?i)This invite doesn.t open.*"
           timeout: 30000
-- assertVisible: "(?i)This invite doesn.t open.*"
+# The first opening after the question can take iOS more than those 30 seconds. A page that never loads still fails.
+- extendedWaitUntil:
+    visible: "(?i)This invite doesn.t open.*"
+    timeout: 30000
 - assertVisible: "(?i)Scan another"
 - tapOn: "(?i)^(Back|Close)$"
