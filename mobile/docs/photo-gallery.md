@@ -22,12 +22,25 @@ Home's copy also stays when the event can't be reached, with the reason where
 the photos would be; a 403 or 404 replaces it with "You can't open this event". Only an
 event Home doesn't list waits behind a spinner, which has a Back button.
 
+A reload that fails behind photos already on screen takes nothing away: the
+open photo, a selection and a save or share under way go on. Only a 403 or 404,
+for the event or for its photos, ends them. That refusal is remembered
+(`api/refusals.ts`) until the API answers with the event or the photos again,
+since React Query keeps only the last error and the data from before it. A
+refused event also leaves Home's list, so Home's copy can't stand in for it.
+
 Applying a filter keeps the last photos on screen, with a spinner in place of
 the count, until the new ones arrive. Nothing can be opened or selected until
 then, since a photo may be about to go. Offline it says there is no connection
 instead. A filter that fails to load says so, with Try again and Clear filters
 and no count; "No matching photos" is only for a filter that was answered. The refresh spinner follows a pull only (`usePullRefresh`): reloads
 after an upload, a deletion or a return to the app are silent.
+
+When the next page of photos doesn't load, the grid says so under the photos,
+and Try again asks for that page. Only that button asks again after a failure:
+the list reaches its end anew each time the footer changes size, so asking then
+would never stop. Offline, the footer says that more photos load once the phone
+is back, and they do.
 
 The contact sheet fetches 60 photos first, then 100 at a time, a screen
 before the scroll reaches the end. Select all and Save all deliberately
@@ -286,7 +299,51 @@ neighbour whose photo fails waits, then renews once it is current, since
 renewal always targets the open frame. Each visit to a frame gets its own
 automatic renewal. Cache keys stay stable across renewal.
 
+A failed photo keeps its thumbnail in view, with one line along its top: what
+went wrong, or No connection, and Try again. Each time the phone's network
+comes back it also tries once by itself; if that fails too, it waits for the
+next time or for Try again. A photo that isn't open then waits until it is.
+
 On iOS, ordinary viewer dismissal keeps the selected photo, attribution and
 filmstrip intact until the native fade finishes. Revoked access still clears
 the viewer immediately. Changing photos or closing the viewer clears its menu
 and any deferred menu action, so the next photo starts with fresh controls.
+
+### When an event's photos are gone
+
+When an event closes, its pictures leave the phone too, a few seconds after the
+app learns it: thumbnails, screen-sized copies and originals. The same goes for
+a suspended event, and for one the API refuses with a 403 or 404. An event that
+ended early keeps its photos until its closing time, and one under review keeps
+them. Covers, profile pictures and other events' pictures stay.
+
+- **How it knows.** `expo-image` can't say which event a picture belongs to, so
+  `api/watch-cached-photos.ts` keeps a record in the app's cache folder: per
+  event, the closing time and the photo ids. It fills from the answers the app
+  gets anyway, and the last answer wins. It goes with the pictures at sign-out
+  and when the app starts with nobody signed in (`clearImageCaches`).
+- **Without an answer**, the phone's clock says when an event is past its closing
+  time: a few seconds after the app starts, and when someone comes back to it.
+  It is the rule of the event's page (`clockSays`): a phone's clock may be ahead,
+  so an answer from after that time that the event is still open counts for five
+  minutes. Such an answer also stops a deletion that hasn't run yet.
+- **Its page doesn't bring them back.** The photo list leaves the app's memory,
+  and the page takes "closed" over from Home's list. The page also asks once
+  more, because the list may be the older answer.
+- **How it deletes.** `expo-image` can find a cached file but not delete it, so
+  the file is deleted directly. Both phones' image libraries treat a missing
+  file as not cached. Neither can drop one picture from memory, so the memory
+  cache is emptied once afterwards; what is on screen stays.
+- **A picture kept under another cache key** has to be added to `keysOf`. An
+  iPhone keeps a blurred picture under a key of its own (`blurredCacheKey`); its
+  radius belongs in `REPORT_BLUR`.
+
+Not covered on purpose. The image cache's normal limits remove these files:
+
+- A single photo that was deleted or hidden goes with its event, not before.
+- An event someone left goes at its closing time, unless the API refuses it
+  first. A list without it may be an older one, from before they joined.
+- An app that stays open offline past the closing time cleans up when someone
+  next comes back to it.
+- Photos listed in the last second before the app is killed aren't in the record.
+- A download that ends after the clean-up leaves its file.

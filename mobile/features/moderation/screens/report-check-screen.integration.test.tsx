@@ -1,11 +1,12 @@
 // Integration tests compose the real screens with their data hooks.
 // eslint-disable-next-line no-restricted-imports
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
 import { act, fireEvent, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { readRemembering } from "@/features/events/api/refusals";
 import { buildEvent, buildParticipant, buildPhoto } from "@/features/events/testing/fixtures";
 import type { ReportResponseDto } from "../types";
 import ReportCheckScreen from "./report-check-screen";
@@ -20,6 +21,8 @@ const mockParticipants = [
   buildParticipant({ userId: "u-organizer", name: "Sam Rivera", username: "sam" }),
   buildParticipant({ userId: "u-marcus", name: "Marcus Bell", username: "marcus", accessLevel: "PARTICIPANT" }),
 ];
+/** The people list fails to load from now on. */
+let mockPeopleFail = false;
 /** Answers with one photo and newly signed links. */
 const mockFindPhoto = jest.fn();
 // Newest first: photo-144 is the roll's 2nd frame.
@@ -32,7 +35,10 @@ jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => 
 jest.mock("@/lib/api/generated", () => ({
   photosControllerFindOne: (options: unknown) => mockFindPhoto(options),
   eventsControllerFindOne: () => Promise.resolve({ data: { data: mockEvent, meta: {} } }),
-  eventsControllerGetParticipants: () => Promise.resolve({ data: { data: mockParticipants, meta: {} } }),
+  eventsControllerGetParticipants: () =>
+    mockPeopleFail
+      ? Promise.reject(new Error("offline"))
+      : Promise.resolve({ data: { data: mockParticipants, meta: {} } }),
   photosControllerListPhotos: () =>
     Promise.resolve({ data: { data: { items: mockPhotos, nextCursor: null }, meta: {} } }),
   // The API filters by `status`; the mock does the same with whatever the test listed.
@@ -83,10 +89,12 @@ const report = (overrides: Partial<ReportResponseDto> = {}): ReportResponseDto =
 const listed = (items: ReportResponseDto[]) =>
   Promise.resolve({ data: { data: { items, nextCursor: null }, meta: {} } });
 
-const renderWithClient = (ui: React.ReactElement) => {
-  const client = new QueryClient({
+const newClient = () =>
+  new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false, gcTime: 0 } },
   });
+
+const renderWithClient = (ui: React.ReactElement, client = newClient()) => {
   return renderWithI18n(
     <SafeAreaProvider initialMetrics={initialMetrics}>
       <QueryClientProvider client={client}>{ui}</QueryClientProvider>
@@ -339,7 +347,7 @@ test("tells when a photo was added on the event's clock, and doesn't cut the lab
 
 test("a failed decision says so and stays", async () => {
   mockListReports.mockImplementation(() => listed([report()]));
-  mockResolve.mockRejectedValue(createApiError("Network error. Please check your connection."));
+  mockResolve.mockRejectedValue(createApiError("Can’t reach Everglow. Try again in a moment."));
   await renderWithClient(<ReportCheckScreen />);
 
   await removeTheFrame();
@@ -356,6 +364,18 @@ test("a decision someone else already made just goes back", async () => {
   await removeTheFrame();
 
   await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+});
+
+test("shows a photo again once the API answers with the event's photos after refusing them", async () => {
+  const client = newClient();
+  const refused = Promise.reject(createApiError("Forbidden", { status: 403, code: "FORBIDDEN" }));
+  await readRemembering(client, "photos", "event-1", new AbortController().signal, refused).catch(() => {});
+  mockListReports.mockImplementation(() => listed([report({ reason: "SPAM" })]));
+
+  await renderWithClient(<ReportCheckScreen />, client);
+
+  expect(await screen.findByRole("button", { name: "Remove the photo" })).toBeOnTheScreen();
+  expect(screen.queryByText("This photo can’t be shown.")).not.toBeOnTheScreen();
 });
 
 describe("a photo without copies (HEIC)", () => {
@@ -384,6 +404,31 @@ describe("a photo without copies (HEIC)", () => {
     expect(photo.props.source).toEqual(original);
     expect(photo.props.blurRadius).toBe(40);
   });
+});
+
+test("a reported photo goes with the event's closing time when there is no network, on the ticket and in the list", async () => {
+  jest.useFakeTimers({ advanceTimers: true });
+  const closesAt = mockEvent.galleryClosesAt;
+  mockEvent.galleryClosesAt = new Date(Date.now() + 30_000).toISOString();
+  mockListReports.mockImplementation(() => listed([report()]));
+  try {
+    await renderWithClient(
+      <>
+        <ReportCheckScreen />
+        <ReportsScreen />
+      </>,
+    );
+    const pictures = () => screen.queryAllByTestId(/^report-(check|row)-photo$/, { includeHiddenElements: true });
+    await waitFor(() => expect(pictures()).toHaveLength(2));
+
+    await act(async () => onlineManager.setOnline(false));
+    await act(async () => void (await jest.advanceTimersByTimeAsync(60_000)));
+    expect(pictures()).toHaveLength(0);
+  } finally {
+    mockEvent.galleryClosesAt = closesAt;
+    await act(async () => onlineManager.setOnline(true));
+    jest.useRealTimers();
+  }
 });
 
 describe("a reported photo that doesn't load", () => {
@@ -534,21 +579,19 @@ test("a serious report still goes to Everglow when the photo or the person is go
   expect(screen.queryByRole("button", { name: "Close the report" })).not.toBeOnTheScreen();
 });
 
-test("10.8 offline, the list says so instead of what failed", async () => {
+test("10.8 when Everglow can't be reached, the list says so", async () => {
   mockParams.mockReturnValue({ id: "event-1" });
   mockListReports.mockRejectedValue(createConnectionError(new Error("Network request failed")));
   await renderWithClient(<ReportsScreen />);
 
-  expect(await screen.findByText("No connection")).toBeOnTheScreen();
-  expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Can’t reach Everglow. Try again in a moment.");
 });
 
 test("10.9 a report that can't load isn't called handled", async () => {
   mockListReports.mockRejectedValue(createConnectionError(new Error("Network request failed")));
   await renderWithClient(<ReportCheckScreen />);
 
-  expect(await screen.findByText("No connection")).toBeOnTheScreen();
-  expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Can’t reach Everglow. Try again in a moment.");
   expect(screen.queryByText("Already handled.")).not.toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Keep it, it’s fine" })).not.toBeOnTheScreen();
 });
@@ -586,6 +629,26 @@ test("10.9 removing the frame waits for the confirm", async () => {
 
   await user.press(screen.getByRole("button", { name: "Keep it" }));
   expect(mockResolve).not.toHaveBeenCalled();
+});
+
+test("removing the person after the people list failed to reload asks about their other photos without a number", async () => {
+  mockListReports.mockImplementation(() => listed([report({ reason: "SPAM" })]));
+  await renderWithClient(<ReportCheckScreen />);
+  const remove = await screen.findByRole("button", { name: "Remove Marcus from the event" });
+  mockPeopleFail = true;
+  try {
+    // Coming back to the app loads the lists again.
+    await act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await userEvent.setup().press(remove);
+
+    expect(await screen.findByRole("header", { name: "What about their other photos?" })).toBeOnTheScreen();
+  } finally {
+    mockPeopleFail = false;
+    focusManager.setFocused(undefined);
+  }
 });
 
 test("10.9 removing the person confirms on 11.4's slip and sends what happens to their photos", async () => {

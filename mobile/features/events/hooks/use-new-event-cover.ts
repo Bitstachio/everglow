@@ -44,6 +44,7 @@ export const useNewEventCover = () => {
   return {
     cover,
     isPreparing,
+    menu: picker.menu,
     crop: {
       photo: picked,
       onCancel: () => setPicked(null),
@@ -56,6 +57,7 @@ export const useNewEventCover = () => {
       picker.openMenu({
         title: t("cover.menuTitle"),
         onPick: (source) => void pick(source),
+        // Not saved anywhere yet, so there is nothing to ask.
         remove: cover ? { label: t("cover.remove"), onPress: () => setCover(null) } : undefined,
       });
     },

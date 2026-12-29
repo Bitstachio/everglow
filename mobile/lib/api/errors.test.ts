@@ -1,3 +1,4 @@
+import { onlineManager } from "@tanstack/react-query";
 import { API_ERROR_MESSAGES } from "./error-messages";
 import { createApiError, getErrorCode, getErrorMessage, isApiError, isConnectionError, toApiError } from "./errors";
 
@@ -57,11 +58,27 @@ describe("toApiError", () => {
 
   it("maps network failures without a response", () => {
     const error = toApiError({ request: {} });
-    expect(error.message).toBe("Network error. Please check your connection.");
+    expect(error.message).toBe("Can’t reach Everglow. Try again in a moment.");
   });
 });
 
 describe("getErrorMessage", () => {
+  afterEach(() => onlineManager.setOnline(true));
+
+  it.each([
+    ["no answer", { request: {} }],
+    ["a 502", { response: { status: 502 } }],
+    ["a 503", { response: { status: 503 } }],
+    ["a 504", { response: { status: 504 } }],
+  ])("after %s says you're offline only when the phone has no network", (_what, failure) => {
+    const error = toApiError(failure);
+    expect(getErrorMessage(error, "Couldn’t save it.")).toBe("Can’t reach Everglow. Try again in a moment.");
+    onlineManager.setOnline(false);
+    expect(getErrorMessage(error, "Couldn’t save it.")).toBe(
+      "You’re offline. Check your Wi-Fi or mobile data, then try again.",
+    );
+  });
+
   it("uses the fallback for non-ApiError throws", () => {
     expect(getErrorMessage(new Error("internal stack hint"), "Please try again.")).toBe("Please try again.");
     expect(getErrorMessage("nope", "Please try again.")).toBe("Please try again.");

@@ -2,7 +2,7 @@ import { render } from "@testing-library/react-native";
 import * as Notifications from "expo-notifications";
 import { runAccountCleared } from "@/lib/account-cleared";
 import { runBeforeSignOut } from "@/lib/before-sign-out";
-import { resetDeviceRegistration, unregisterThisDevice } from "../lib/device-registration";
+import { forgetThisDevice, resetDeviceRegistration, unregisterThisDevice } from "../lib/device-registration";
 import { forgetTaps } from "../lib/notification-taps";
 import { NotificationsProvider } from "./notifications-provider";
 
@@ -36,6 +36,7 @@ jest.mock("../hooks/use-notification-taps", () => ({ useNotificationTaps: jest.f
 jest.mock("../lib/device-registration", () => ({
   unregisterThisDevice: jest.fn(() => Promise.resolve()),
   resetDeviceRegistration: jest.fn(),
+  forgetThisDevice: jest.fn(),
 }));
 jest.mock("../lib/notification-taps", () => ({ forgetTaps: jest.fn() }));
 
@@ -62,6 +63,7 @@ test("signing out unregisters this phone, but not after the account was deleted"
 
   await runBeforeSignOut({ reason: "accountDeleted" });
   expect(unregisterThisDevice).not.toHaveBeenCalled();
+  expect(forgetThisDevice).toHaveBeenCalledTimes(1);
 
   await runBeforeSignOut({ reason: "signedOut" });
   expect(unregisterThisDevice).toHaveBeenCalledTimes(1);

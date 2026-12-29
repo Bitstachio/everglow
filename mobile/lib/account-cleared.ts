@@ -6,8 +6,11 @@
  * - signedOut: a deliberate sign-out or a deleted account; nothing may remain
  * - sessionExpired: the session ended on its own; stop work in memory, but the
  *   same person can sign back in and pick up what was left on this phone
+ * - sessionLeft: like sessionExpired, but nothing said the session is over:
+ *   the login couldn't be checked, or the phone had opened someone else's
+ *   saved session
  */
-export type AccountClearedReason = "signedOut" | "sessionExpired";
+export type AccountClearedReason = "signedOut" | "sessionExpired" | "sessionLeft";
 
 const handlers = new Set<(reason: AccountClearedReason) => void>();
 

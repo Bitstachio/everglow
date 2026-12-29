@@ -187,12 +187,11 @@ test("a failed load says so in place and tries again", async () => {
   expect(await screen.findByText("Leila Haddad")).toBeOnTheScreen();
 });
 
-test("offline, it says so", async () => {
+test("when Everglow can't be reached, it says so", async () => {
   mockList.mockRejectedValueOnce(createConnectionError(new Error("Network request failed")));
   await renderScreen();
 
-  expect(await screen.findByText("No connection")).toBeOnTheScreen();
-  expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Can’t reach Everglow. Try again in a moment.");
 });
 
 test("a second quick tap doesn't unblock the person who moves up", async () => {

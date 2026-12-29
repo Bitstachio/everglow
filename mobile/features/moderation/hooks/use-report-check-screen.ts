@@ -4,8 +4,10 @@ import {
   useEventPhotosQuery,
   useEventQuery,
 } from "@/features/events/api/queries";
+import { useMayShowPhotos } from "@/features/events/api/refusals";
 import { formatEventMoment } from "@/features/events/lib/event-clock";
 import { inviteState } from "@/features/events/lib/invite-status";
+import { knownPhotoCount } from "@/features/events/lib/leave-event";
 import { useAuth } from "@/context/auth-context";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
@@ -58,7 +60,8 @@ export const useReportCheckScreen = () => {
   const photoId = group?.photoId ?? null;
   const photosQuery = useEventPhotosQuery(eventId, kind === "frame");
   const photos = photosQuery.data ?? [];
-  const photo = photoId ? (photos.find((item) => item.id === photoId) ?? null) : null;
+  const mayShowPhotos = useMayShowPhotos(eventId, eventQuery.data);
+  const photo = (mayShowPhotos && photos.find((item) => item.id === photoId)) || null;
   const number = photoId ? photoNumbers(photos.map((item) => item.id)).get(photoId) : undefined;
   const subject = (participantsQuery.data ?? []).find((person) => person.userId === group?.userId) ?? null;
   // Someone who left the roll, or deleted their account, is no longer in the roll call.
@@ -168,6 +171,7 @@ export const useReportCheckScreen = () => {
     withEverglow,
     photo,
     subject,
+    subjectPhotoCount: knownPhotoCount(participantsQuery, subject?.userId),
     revealed,
     // With one report the count says nothing the title doesn't.
     /** Every reason on the reports the API lists for organizers. */

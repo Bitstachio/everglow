@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import type { PropsWithChildren } from "react";
-import { createApiError } from "@/lib/api/errors";
+import { createApiError, toApiError } from "@/lib/api/errors";
 import { useEventsQuery, useInvitePreviewQuery } from "./queries";
 import { useJoinEventMutation } from "./mutations";
 import { eventsKeys } from "./keys";
@@ -96,6 +96,22 @@ test("joining unwraps the result and invalidates all event lists, leaving unrela
   expect(client.getQueryState(["profile"])?.isInvalidated).toBe(false);
 });
 
+test("joining again ends the refusal of the event and of its photos, and asks for the photos anew", async () => {
+  const { client, wrapper } = setupClient();
+  const event = buildEvent();
+  const gallery = eventsKeys.gallery(event.id);
+  // Loaded before they were removed.
+  client.setQueryData(gallery, { pages: [], pageParams: [] });
+  for (const what of ["event", "photos"] as const) client.setQueryData(eventsKeys.refused(what, event.id), true);
+  mockJoin.mockResolvedValue({ data: { data: event } });
+  const { result } = await renderHook(() => useJoinEventMutation(), { wrapper });
+  await act(async () => void (await result.current.mutateAsync({ invitationUrl: "token" })));
+
+  expect(client.getQueryData(eventsKeys.refused("event", event.id))).toBe(false);
+  expect(client.getQueryData(eventsKeys.refused("photos", event.id))).toBe(false);
+  expect(client.getQueryState(gallery)?.isInvalidated).toBe(true);
+});
+
 test("a failed join preserves existing event caches", async () => {
   const { client, wrapper } = setupClient();
   const events = [buildEvent()];
@@ -149,6 +165,14 @@ describe("useInvitePreviewQuery", () => {
     mockPreview.mockRejectedValue(createApiError("Not found", { status: 404, code: "NOT_FOUND" }));
     const { result } = await renderHook(() => useInvitePreviewQuery("gone"), { wrapper: setupClient().wrapper });
     await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(mockPreview).toHaveBeenCalledTimes(1);
+  });
+
+  test("doesn't ask again after a preview nothing answered in time", async () => {
+    const timedOut = toApiError({ request: {}, code: "ECONNABORTED", message: "timeout of 10000ms exceeded" });
+    mockPreview.mockRejectedValue(timedOut);
+    const { result } = await renderHook(() => useInvitePreviewQuery("k8Qm2"), { wrapper: setupClient().wrapper });
+    await waitFor(() => expect(result.current.error).toBe(timedOut));
     expect(mockPreview).toHaveBeenCalledTimes(1);
   });
 
