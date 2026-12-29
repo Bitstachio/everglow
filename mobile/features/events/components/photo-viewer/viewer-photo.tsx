@@ -23,6 +23,7 @@ export const ViewerPhoto = ({
   label,
   active,
   full,
+  zoomIn,
   zoomedSize,
   fadeMs,
   pageStyle,
@@ -36,8 +37,10 @@ export const ViewerPhoto = ({
   active: boolean;
   /** Load the photo as well as the thumbnail. */
   full: boolean;
-  /** How many times the screen's size to draw the original at; null until someone zooms in. */
-  zoomedSize: number | null;
+  /** The latest zoom-in, a number that goes up with each one; 0 until someone zooms in. */
+  zoomIn: number;
+  /** How many times the screen's size to draw the original at. */
+  zoomedSize: number;
   /** How long a sharper picture takes to fade in over the one under it. */
   fadeMs: number;
   /** Where a zoom or a drag has the pictures. */
@@ -53,8 +56,7 @@ export const ViewerPhoto = ({
     useViewerPhoto({ photo: frame.photo, active, onRetry });
   const zoomed = useZoomedOriginal({
     photo: frame.photo,
-    showingCopy: active && isCopy && status === "loaded",
-    wanted: zoomedSize !== null && status === "loaded",
+    zoomIn: status === "loaded" ? zoomIn : 0,
     onRetry,
   });
 
@@ -89,18 +91,7 @@ export const ViewerPhoto = ({
           onError={onError}
         />
       ) : null}
-      {zoomed.ahead && zoomed.source ? (
-        // Out of sight: it only puts the original in the disk cache, for the zoom.
-        <Photo
-          testID="photo-viewer-ahead"
-          source={zoomed.source}
-          priority="low"
-          className="absolute h-px w-px opacity-0"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        />
-      ) : null}
-      {zoomedSize !== null && zoomed.source ? (
+      {zoomed.source ? (
         // Laid out larger and scaled back down to the same place, so it keeps
         // the detail the zoom shows and moves with the page's own transform.
         // Not with `scale`: it scales depth too, and inside the page's own zoom
@@ -117,7 +108,7 @@ export const ViewerPhoto = ({
           }}
         >
           <Photo
-            key={zoomed.source.uri}
+            key={zoomed.key}
             testID="photo-viewer-zoomed"
             source={zoomed.source}
             transition={{ duration: fadeMs, effect: "cross-dissolve" }}

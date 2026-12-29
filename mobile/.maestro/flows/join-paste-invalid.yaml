@@ -65,5 +65,22 @@ tags:
 - extendedWaitUntil:
     visible: "(?i)This invite doesn.t open.*"
     timeout: 30000
+    optional: true
+# iOS twice took the tap on "Open", but Everglow did not come up. Then open the link once more, as a person would.
+# Only from the iPhone's home screen: a page of Everglow that never finishes loading must still fail here.
+- runFlow:
+    when:
+      platform: iOS
+      visible: "^Dock$"
+      notVisible: "(?i)Open in .*Everglow.*|This invite doesn.t open.*"
+    commands:
+      # The run counts this step by its label (scripts/run-maestro-smoke.ts).
+      - openLink:
+          link: "everglowmobile://join/00000000-0000-0000-0000-000000000000"
+          label: "Open the invite link a second time"
+      - extendedWaitUntil:
+          visible: "(?i)This invite doesn.t open.*"
+          timeout: 30000
+- assertVisible: "(?i)This invite doesn.t open.*"
 - assertVisible: "(?i)Scan another"
 - tapOn: "(?i)^(Back|Close)$"

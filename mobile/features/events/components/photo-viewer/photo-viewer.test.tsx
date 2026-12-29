@@ -13,14 +13,13 @@ import { buildPhoto } from "../../testing/fixtures";
 import { giveUpOnImage } from "@/components/ui/retrying-photo";
 import { PhotoViewer } from "./photo-viewer";
 import { PAGE_GAP, zoomedSize } from "./paging";
-import { STAY_MS } from "./use-zoomed-original";
 
 // iOS keeps the closing modal's contents mounted until its native fade ends.
 // The default Jest mock removes them as soon as visible becomes false.
-const mockNetwork = jest.fn();
-jest.mock("@react-native-community/netinfo", () => ({ fetch: () => mockNetwork() }));
-const WIFI = { type: "wifi", details: { isConnectionExpensive: false } };
-beforeEach(() => mockNetwork.mockResolvedValue(WIFI));
+// Wi-Fi: the original waits for a zoom there too.
+jest.mock("@react-native-community/netinfo", () => ({
+  fetch: async () => ({ type: "wifi", details: { isConnectionExpensive: false } }),
+}));
 
 jest.mock("react-native/Libraries/Modal/Modal", () => {
   const { View } = jest.requireActual<typeof import("react-native")>("react-native");
@@ -598,8 +597,15 @@ const rollWithCopies = (name: string, count: number) =>
 const copyOf = (id: string) => ({ uri: `https://cdn.example.com/${id}-display.jpg`, cacheKey: `photo:${id}:display` });
 const originalOf = (id: string) => ({ uri: `https://cdn.example.com/${id}.jpg`, cacheKey: `photo:${id}:original` });
 const shownSource = () => screen.getByTestId("photo-viewer-photo").props.source[0];
+// What Android says of a file that isn't there, and what an iPhone says of a bad network.
 // A new one each time: the event keeps the object it is given.
-const imageError = () => ({ nativeEvent: { error: "HTTP 403" } });
+const imageError = () => ({
+  nativeEvent: {
+    error:
+      "Failed to load resource\nThere was 1 root cause:\ncom.bumptech.glide.load.HttpException(Forbidden, status code: 403)",
+  },
+});
+const networkError = () => ({ nativeEvent: { error: "The request timed out." } });
 
 const pinchTo = (scale: number) =>
   act(async () => {
@@ -663,13 +669,47 @@ test("a new photo's missing copy is asked for again on the next visit, since it 
   expect(shownSource()).toEqual(copyOf("young-1"));
 });
 
-test("a photo whose thumbnail never came goes straight to its original", async () => {
-  giveUpOnImage("photo:unprocessed-1:thumbnail");
+test("on a bad network the copy is asked for again, then Try again shows, and no original is loaded", async () => {
+  const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
   const input = props();
-  input.frames = rollWithCopies("unprocessed", 1);
+  input.frames = rollWithCopies("bad-network", 1);
   input.frame = input.frames[0];
   await render(<PhotoViewer {...input} />);
-  expect(shownSource()).toEqual(originalOf("unprocessed-1"));
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "error", networkError());
+  await act(async () => {});
+  expect(input.onRetry).toHaveBeenCalledTimes(1);
+  expect(shownSource()).toEqual(copyOf("bad-network-1"));
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "error", networkError());
+  expect(screen.getByText("Couldn’t load this photo.")).toBeOnTheScreen();
+  await userEvent.press(screen.getByRole("button", { name: "Try again" }));
+  expect(shownSource()).toEqual(copyOf("bad-network-1"));
+  warn.mockRestore();
+});
+
+test.each([
+  ["the network", networkError, copyOf],
+  ["a missing copy", imageError, originalOf],
+])("a neighbour that fails because of %s loads no original until it is opened", async (reason, error, opened) => {
+  const name = `next-${reason.replaceAll(" ", "-")}`;
+  const input = props();
+  input.frames = rollWithCopies(name, 2);
+  input.frame = input.frames[0];
+  const view = await render(<PhotoViewer {...input} />);
+  const neighbour = () => screen.getByTestId(`photo-original-${name}-2`, { includeHiddenElements: true });
+  await fireEvent(neighbour(), "error", error());
+  expect(neighbour().props.source[0]).toEqual(copyOf(`${name}-2`));
+  await view.rerender(<PhotoViewer {...input} frame={input.frames[1]} />);
+  await act(async () => {});
+  expect(shownSource()).toEqual(opened(`${name}-2`));
+});
+
+test("a thumbnail that was given up on doesn't bring the original: a bad network does that too", async () => {
+  giveUpOnImage("photo:no-thumbnail-1:thumbnail");
+  const input = props();
+  input.frames = rollWithCopies("no-thumbnail", 1);
+  input.frame = input.frames[0];
+  await render(<PhotoViewer {...input} />);
+  expect(shownSource()).toEqual(copyOf("no-thumbnail-1"));
 });
 
 test("a photo that never gets copies opens its original, with no thumbnail asked for under it", async () => {
@@ -769,44 +809,26 @@ test("a zoomed original is drawn larger than the screen, in exactly the copy's p
   });
 });
 
-/** Opens a photo that has a copy, on this network, and stays on it for `ms`. */
-const stayOn = async (id: string, network: object, ms: number) => {
-  mockNetwork.mockResolvedValue(network);
+test("on Wi-Fi too, a photo's original waits for a zoom, however long someone looks at it", async () => {
   const input = props();
-  input.frames = rollWithCopies(id, 2);
+  input.frames = rollWithCopies("looked", 2);
   input.frame = input.frames[0];
-  const view = await renderPager(input);
+  await renderPager(input);
   await fireEvent(screen.getByTestId("photo-viewer-photo"), "display");
-  await act(async () => jest.advanceTimersByTime(ms));
-  return { input, view };
-};
-const ahead = () => screen.queryByTestId("photo-viewer-ahead", { includeHiddenElements: true });
+  await act(async () => jest.advanceTimersByTime(60_000));
+  // Not on screen, nor out of sight.
+  expect(JSON.stringify(screen.toJSON())).not.toContain(`"source":[{"uri":"${originalOf("looked-1").uri}"`);
 
-test("on Wi-Fi, the original of a photo someone stays on is fetched before they zoom", async () => {
-  const { input, view } = await stayOn("stayed", WIFI, STAY_MS);
-  expect(ahead()?.props.source[0]).toEqual(originalOf("stayed-1"));
-  // Nothing to see yet, and the zoom then asks for the same file.
-  expect(screen.queryByTestId("photo-viewer-zoomed")).not.toBeOnTheScreen();
   await pinchTo(2);
-  expect(screen.getByTestId("photo-viewer-zoomed").props.source[0]).toEqual(originalOf("stayed-1"));
-
-  await view.rerender(<PhotoViewer {...input} frame={input.frames[1]} />);
-  expect(ahead()).not.toBeOnTheScreen();
-});
-
-test.each([
-  ["swiping past", WIFI, STAY_MS - 100],
-  ["mobile data", { type: "cellular", details: { isConnectionExpensive: true } }, STAY_MS],
-  ["a phone's hotspot", { type: "wifi", details: { isConnectionExpensive: true } }, STAY_MS],
-])("no original is fetched before a zoom: %s", async (_, network, ms) => {
-  await stayOn("waits", network, ms);
-  expect(ahead()).not.toBeOnTheScreen();
-  await pinchTo(2);
-  expect(screen.getByTestId("photo-viewer-zoomed").props.source[0]).toEqual(originalOf("waits-1"));
+  expect(screen.getByTestId("photo-viewer-zoomed").props.source[0]).toEqual(originalOf("looked-1"));
 });
 
 test("a copy keeps all its pixels for the zoom, and an original is sized to the screen", async () => {
-  await stayOn("pixels", WIFI, 0);
+  const input = props();
+  input.frames = rollWithCopies("pixels", 1);
+  input.frame = input.frames[0];
+  await renderPager(input);
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "display");
   expect(screen.getByTestId("photo-viewer-photo").props.allowDownscaling).toBe(false);
   await fireEvent(screen.getByTestId("photo-viewer-photo"), "error", imageError());
   expect(shownSource()).toEqual(originalOf("pixels-1"));
@@ -847,6 +869,53 @@ test("an original that can't be had renews its link once, then leaves the copy a
   expect(shownSource()).toEqual(copyOf("refused-1"));
   expect(screen.queryByLabelText("Loading photo")).not.toBeOnTheScreen();
   expect(screen.queryByText("Couldn’t load this photo.")).not.toBeOnTheScreen();
+});
+
+test("an original that couldn't be had offline is tried once more each time someone zooms in again", async () => {
+  const input = props();
+  input.frames = rollWithCopies("offline", 1);
+  input.frame = input.frames[0];
+  input.onRetry = jest.fn().mockRejectedValue(new Error("Network Error"));
+  await renderPager(input);
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "display");
+  const zoomed = () => screen.getByTestId("photo-viewer-zoomed");
+  const fail = async () => {
+    await fireEvent(zoomed(), "error", imageError());
+    await act(async () => {});
+  };
+
+  await pinchTo(2);
+  const first = zoomed();
+  await fail();
+  // Nothing tries by itself, nor while the photo stays zoomed.
+  await act(async () => jest.advanceTimersByTime(60_000));
+  await pinchTo(1.5);
+  expect(zoomed()).toBe(first);
+  expect(input.onRetry).toHaveBeenCalledTimes(1);
+
+  await pinchTo(0.1);
+  expect(zoomed()).toBe(first);
+  await pinchTo(2);
+  const second = zoomed();
+  expect(second).not.toBe(first);
+  expect(second.props.source[0]).toEqual(originalOf("offline-1"));
+  await fail();
+  expect(zoomed()).toBe(second);
+  expect(input.onRetry).toHaveBeenCalledTimes(2);
+});
+
+test("an original that is there stays when someone zooms out and in again", async () => {
+  const input = props();
+  input.frames = rollWithCopies("kept", 1);
+  input.frame = input.frames[0];
+  await renderPager(input);
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "display");
+  await pinchTo(2);
+  const original = screen.getByTestId("photo-viewer-zoomed");
+  await fireEvent(original, "display");
+  await pinchTo(0.1);
+  await pinchTo(2);
+  expect(screen.getByTestId("photo-viewer-zoomed")).toBe(original);
 });
 
 test("the time reads on a 24-hour clock that starts at 00", async () => {
