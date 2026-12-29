@@ -55,7 +55,7 @@ To create a service:
 
 1. **Migrate its database first.** Render deploys as soon as the service exists, and it runs no migrations.
 2. **Create the Blueprint** in Render's dashboard from this repository, with `api/render/staging.yaml` or `api/render/production.yaml` as the Blueprint Path.
-3. **Enter the values it asks for.** They are the secrets in the table above and the client ids. For `AUTH0_ADMIN_CLIENT_ID`, `not-set` keeps everyone out of `/admin`.
+3. **Enter the values it asks for.** They are the secrets in the table above and the client ids. `AUTH0_ADMIN_CLIENT_ID` can't stay empty in production: the API doesn't start without it. Until there is a dashboard, `not-set` keeps everyone out of `/admin`.
 4. **For production, set Auto Sync to No** in the Blueprint's settings. Otherwise a merge that changes the file can redeploy the service before its migrations have run.
 
 Auto Sync is on for staging: a merged change to `render/staging.yaml` makes Render deploy by itself, without waiting for the migrations. So a PR that adds a migration doesn't also change that file.
@@ -109,6 +109,21 @@ Render starts no deploy for a new commit by itself (`autoDeployTrigger: "off"`),
 
 A staging deploy from `main` that fails opens a GitHub issue labelled `staging-deploy`, with the run, the commit and the step that failed. A later failure adds a comment only when another step fails than last time, and the next deploy that works closes it. A cancelled run changes nothing.
 
+## When an old app has to update
+
+The API can say which app versions still work. An older app then shows one page, "Update Everglow", with a button to its store. Use it only when an old version would do harm or can't work any more.
+
+Four settings, all optional: `IOS_MINIMUM_VERSION` and `ANDROID_MINIMUM_VERSION` (such as `1.2.0`), and `IOS_STORE_URL` and `ANDROID_STORE_URL`. Empty means no limit. The API doesn't start with a version written wrongly, or without its link.
+
+The number is compared with `version` in `mobile/app.json`, not with the release name in Google Play. If `version` wasn't raised for the new build, the limit stops the newest app too.
+
+1. **Wait for the store.** Raise a limit only once people in both Canada and the US can download that version, or they are locked out with nothing to install. With a staged rollout on Google Play, wait until it has reached everyone. Phones too old for the new version can't install it and stay locked out.
+2. **Install the new version from the store** and open it.
+3. **Set the version** for that phone system, and the first time the link to the app's own page in the store. They aren't in `render/*.yaml`, so add them in Render's dashboard.
+4. **Check** `GET /api/v2/app/minimum-versions`, then open the new version again. If it asks to update, empty the setting.
+
+The app asks at each start and each time someone returns to it. Without an answer it opens as usual, so a phone that is offline can still open an old version. To undo a limit, empty the setting: the page goes away at the next return.
+
 ## Behind Render's proxy
 
 A deploy starts the new copy of the API next to the old one, moves traffic over once the new one answers `GET /api/v2`, and then asks the old one to stop (SIGTERM). Render kills it if it is still running 30 seconds later (`maxShutdownDelaySeconds`).
@@ -119,6 +134,14 @@ A deploy starts the new copy of the API next to the old one, moves traffic over 
 - **Idle connections.** The API keeps them open for 120 seconds, longer than [Render's 75](https://render.com/tutorials/when-deploys-go-wrong/runtime-errors), so a request never arrives on a connection the API is just closing.
 
 Migrations run before the new copy starts, so for a few minutes the old code works with the new tables. Add columns and tables in one deploy, and remove or rename what the old code still uses in a later one.
+
+**Going back to a version from before a new enum value** needs one more step: the older code can't read a row that has the value, so every list with such a row in it fails. Change those rows just before the older version starts, and once more when it is live:
+
+| Value                         | Since migration                             | Before going back                                                                                     |
+| ----------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `ReportClosedReason.REPLACED` | `20261228120000_add_report_replaced_reason` | `UPDATE "Report" SET "closedReason" = NULL, "closedByRole" = NULL WHERE "closedReason" = 'REPLACED';` |
+
+Both columns, because the table accepts only both or neither. The reports stay closed, with no recorded reason. The value itself can stay in the database.
 
 Work that no request waits for goes through `trackBackgroundWork` (`src/common/shutdown/background-work.ts`). `runScheduledJob` and the notification sender already do this. Close anything such work uses in `onApplicationShutdown`, after `backgroundWorkDone()`. `onModuleDestroy` is too early: it runs while requests are still being answered.
 

@@ -56,6 +56,7 @@ const EVENTS_BASE_PATH = `/${API_GLOBAL_PREFIX}/events`;
 const COVER_UPLOAD_URL = "https://s3.example/cover-put?sig=1";
 const COVER_URL = "https://s3.example/cover-get?sig=1";
 const COVER_UPLOAD_ID = "9f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f";
+const IMAGE_SHA256 = "5e".repeat(32);
 const COVER_S3_KEY = buildImageS3Key(EVENT_COVER_S3_KEY_PREFIX, TEST_EVENT_ID, COVER_UPLOAD_ID);
 
 type WrappedResponse<T> = {
@@ -135,6 +136,7 @@ describe("EventsController (integration)", () => {
   const s3Service = {
     deleteObjects: jest.fn(),
     deleteObject: jest.fn(),
+    sha256OfObject: jest.fn(),
     headObject: jest.fn(),
     getPresignedUploadUrl: jest.fn(),
     getPresignedDownloadUrl: jest.fn(),
@@ -179,6 +181,9 @@ describe("EventsController (integration)", () => {
     Object.values(s3Service).forEach((mock) => mock.mockReset());
     s3Service.deleteObjects.mockResolvedValue({ deleted: [], failed: [] });
     s3Service.deleteObject.mockResolvedValue(undefined);
+    s3Service.sha256OfObject.mockResolvedValue(IMAGE_SHA256);
+    // Those bytes are of no image the platform removed.
+    prisma.reportEvidence.findMany.mockResolvedValue([]);
     s3Service.getPresignedUploadUrl.mockResolvedValue(COVER_UPLOAD_URL);
     s3Service.getPresignedDownloadUrl.mockResolvedValue(COVER_URL);
   });
@@ -2223,7 +2228,7 @@ describe("EventsController (integration)", () => {
         expect(s3Service.headObject).toHaveBeenCalledWith(COVER_S3_KEY);
         expect(prisma.event.updateMany).toHaveBeenCalledWith({
           where: { id: TEST_EVENT_ID, coverS3Key: null },
-          data: { coverS3Key: COVER_S3_KEY, coverUpdatedById: TEST_USER_ID },
+          data: { coverS3Key: COVER_S3_KEY, coverSha256: IMAGE_SHA256, coverUpdatedById: TEST_USER_ID },
         });
       });
 
@@ -2278,6 +2283,18 @@ describe("EventsController (integration)", () => {
         expect(prisma.event.updateMany).not.toHaveBeenCalled();
       });
 
+      it("returns 422 and discards the bytes of an image the platform removed", async () => {
+        prisma.event.findUnique.mockResolvedValue(organizedEvent(null));
+        s3Service.headObject.mockResolvedValue(uploadedObject());
+        prisma.reportEvidence.findMany.mockResolvedValue([{ sha256: IMAGE_SHA256, reportId: "removal-1" }] as never);
+
+        const response = await request(httpServer).put(coverPath()).set(authHeader()).send(payload).expect(422);
+
+        expectApiError(response.body, "PHOTO_REJECTED_MATCHES_REMOVED_IMAGE");
+        expect(s3Service.deleteObject).toHaveBeenCalledWith(COVER_S3_KEY);
+        expect(prisma.event.updateMany).not.toHaveBeenCalled();
+      });
+
       it.each([
         ["a non-UUID upload id", { uploadId: "../another-event" }],
         ["a client-supplied key", { uploadId: COVER_UPLOAD_ID, key: "event-covers/another-event/x" }],
@@ -2303,7 +2320,7 @@ describe("EventsController (integration)", () => {
         expect(s3Service.deleteObject).toHaveBeenCalledWith(COVER_S3_KEY);
         expect(prisma.event.updateMany).toHaveBeenCalledWith({
           where: { id: TEST_EVENT_ID, coverS3Key: COVER_S3_KEY },
-          data: { coverS3Key: null, coverUpdatedById: null },
+          data: { coverS3Key: null, coverSha256: null, coverUpdatedById: null },
         });
       });
 

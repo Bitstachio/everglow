@@ -230,7 +230,10 @@ export class PlatformEnforcementService {
       });
       if (isRepeat) return false;
 
-      await tx.event.update({ where: { id: eventId }, data: { coverS3Key: null, coverUpdatedById: null } });
+      await tx.event.update({
+        where: { id: eventId },
+        data: { coverS3Key: null, coverSha256: null, coverUpdatedById: null },
+      });
       await recordAdminAction(tx, {
         action: "EVENT_COVER_REMOVED",
         actorId: moderatorId,

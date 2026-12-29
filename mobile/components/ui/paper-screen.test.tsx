@@ -36,6 +36,7 @@ jest.mock("expo-router", () => {
 jest.mock("expo-splash-screen", () => ({ preventAutoHideAsync: jest.fn() }));
 jest.mock("@/app/global.css", () => ({}));
 jest.mock("@/components/route-error-boundary", () => ({}));
+jest.mock("@/components/required-update", () => ({ RequiredUpdate: () => null }));
 jest.mock("@/context/auth-context", () => ({ AuthProvider: (props: object) => mockWrap(props), useAuth: () => ({}) }));
 jest.mock("@/providers/i18n-provider", () => ({ I18nProvider: (props: object) => mockWrap(props) }));
 jest.mock("@/providers/query-provider", () => ({ QueryProvider: (props: object) => mockWrap(props) }));

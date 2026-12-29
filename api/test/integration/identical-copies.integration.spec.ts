@@ -128,6 +128,9 @@ describe("Identical copies of a removed image (integration)", () => {
         event: { title: "Another roll" },
       },
     ] as never);
+    // No cover or profile picture has it.
+    prisma.event.findMany.mockResolvedValue([]);
+    prisma.userDetails.findMany.mockResolvedValue([]);
     prisma.report.create.mockResolvedValue({ id: LINKED_REPORT_ID } as never);
     const discardable = [
       { reportId: TEST_REPORT_ID, key: originalKey },

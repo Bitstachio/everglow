@@ -27,6 +27,12 @@ API requests end after 10 seconds (`axios-instance.ts`), and uploads have limits
 - **iPhone:** the image library stops a picture after 15 seconds without a byte.
 - **Android:** React Native's client has no limit, so five pictures that never get an answer would hold back every other one from the same server. [`modules/network-timeouts`](../modules/network-timeouts/android/src/main/java/social/everglow/network/Timeouts.kt), a small Expo module, gives it one: 15 seconds to connect, and 20 seconds without a byte. A slow picture goes on for as long as bytes keep arriving. It only takes effect in a new native build.
 
+### When this version no longer works
+
+`RequiredUpdate` (`components/required-update.tsx`) lies over the whole app with "Update Everglow" when the API says that this version is too old. It asks `GET /app/minimum-versions` at the start and on each return to the app, behind whatever is on screen, with a limit of 5 seconds. Only a clear answer changes anything: offline, an error or an odd answer leaves the app as it is. Nothing on the phone is cleared, and the page goes away when the limit does.
+
+It compares the version of the installed build (`expo-application`). A development build and `pnpm preview` never ask. How to set a limit is in the [API's deployment guide](../../api/docs/deployment.md#when-an-old-app-has-to-update).
+
 ## React Query (`lib/query/`, `providers/query-provider.tsx`)
 
 - `QueryProvider` wraps the app in `app/_layout.tsx`, above `AuthProvider`, which clears the cache on sign-out and when a 401 ends the session

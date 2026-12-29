@@ -33,6 +33,7 @@ import {
   STALE_REPORT_AFTER_HOURS,
 } from "./moderation.constants";
 import { PhotoVisibilityService } from "./photo-visibility.service";
+import { NOT_REPLACED } from "./replaced-reports";
 import { ReportsService } from "./reports.service";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { buildEvidenceServiceMock, EvidenceServiceMock } from "src/moderation/evidence/testing/evidence-service.mock";
@@ -81,6 +82,7 @@ describe("ReportsService", () => {
       username: "caller",
       name: "Caller",
       avatarS3Key: null,
+      avatarSha256: null,
       createdAt: now,
       updatedAt: now,
     },
@@ -95,6 +97,7 @@ describe("ReportsService", () => {
     creatorId: uploaderId,
     invitationUrl: "invite-token",
     coverS3Key: null,
+    coverSha256: null,
     coverUpdatedById: null,
     underReviewAt: null,
     suspendedAt: null,
@@ -256,6 +259,8 @@ describe("ReportsService", () => {
 
     prisma.user.findUnique.mockResolvedValue(callerWithDetails);
     prisma.report.findFirst.mockResolvedValue(null);
+    // The caller has no OPEN report that a new one would replace.
+    prisma.report.updateManyAndReturn.mockResolvedValue([]);
     prisma.report.count.mockResolvedValue(1);
     prisma.eventAccess.findUnique.mockResolvedValue(access(uploaderId, AccessLevel.PARTICIPANT));
     prisma.eventAccess.findMany.mockResolvedValue([]);
@@ -442,6 +447,25 @@ describe("ReportsService", () => {
       // The winner's request logged the creation; this one must not log it again.
       expect(logger.info).not.toHaveBeenCalled();
       expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it("closes no report without filing the one that replaces it", async () => {
+      prisma.photo.findUnique.mockResolvedValue(photoFor(AccessLevel.PARTICIPANT) as never);
+      prisma.report.updateManyAndReturn.mockResolvedValue([buildReport()]);
+      prisma.report.createManyAndReturn.mockResolvedValue([]);
+      let rolledBack = false;
+      prisma.$transaction.mockImplementation((fn) =>
+        (fn as (tx: unknown) => Promise<unknown>)(prisma).catch((error: unknown) => {
+          rolledBack = true;
+          throw error;
+        }),
+      );
+
+      await expect(service.reportPhoto(photoId, callerId, { reason: ReportReason.CHILD_SAFETY })).rejects.toMatchObject(
+        { response: { code: "REPORT_CHANGED_CONCURRENTLY" } },
+      );
+
+      expect(rolledBack).toBe(true);
     });
 
     it("answers 409 when the insert was skipped and the winning report is already resolved", async () => {
@@ -1417,7 +1441,7 @@ describe("ReportsService", () => {
         expect.objectContaining({
           where: {
             AND: [
-              { eventId, status: "OPEN" },
+              { eventId, OR: [{ status: "OPEN", AND: NOT_REPLACED }, { id: { in: [] } }] },
               expect.anything(),
               { OR: [{ createdAt: { lt: last.createdAt } }, { createdAt: last.createdAt, id: { lt: last.id } }] },
             ],
@@ -1488,6 +1512,18 @@ describe("ReportsService", () => {
       prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
       prisma.eventAccess.deleteMany.mockResolvedValue({ count: 1 });
     };
+    /** The event as it is under its lock, which photos=DELETE looks at: open, and not held by the platform. */
+    const lockedAs = (state: object = {}) =>
+      prisma.$queryRaw.mockResolvedValueOnce([
+        {
+          suspendedAt: null,
+          underReviewAt: null,
+          galleryOpensAt: new Date("2026-01-01T00:00:00.000Z"),
+          galleryClosesAt: null,
+          galleryClosedAt: null,
+          ...state,
+        },
+      ]);
 
     it("answers 404 for a report whose event has been deleted: it is a record, not a queue item", async () => {
       prisma.report.findUnique.mockResolvedValue({ ...buildReport({ eventId: null }), event: null } as never);
@@ -1757,6 +1793,7 @@ describe("ReportsService", () => {
       it("with DELETE closes every OPEN report about them in the event, photos included, since those go too", async () => {
         setup(reportFor(AccessLevel.ORGANIZER, { targetType: ReportTargetType.MEMBER, photoId: null }));
         prisma.photo.findMany.mockResolvedValue([]);
+        lockedAs();
 
         await service.resolveReport(reportId, callerId, "REMOVE_MEMBER", "DELETE");
 
@@ -1859,6 +1896,7 @@ describe("ReportsService", () => {
           { id: "dddddddd-dddd-dddd-dddd-dddddddddddd", s3Key: "photos/d", sizeBytes: 1000 },
         ] as never);
         prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
+        lockedAs();
 
         await service.resolveReport(reportId, callerId, "REMOVE_MEMBER", "DELETE");
 
@@ -1881,6 +1919,46 @@ describe("ReportsService", () => {
           "Report resolved",
         );
       });
+
+      it.each([
+        ["EVENT_UNDER_REVIEW", { underReviewAt: new Date() }],
+        ["EVENT_SUSPENDED", { suspendedAt: new Date() }],
+      ])("with photos=DELETE is refused with %s and changes nothing", async (code, state) => {
+        setup();
+        lockedAs(state);
+
+        await expect(service.resolveReport(reportId, callerId, "REMOVE_MEMBER", "DELETE")).rejects.toMatchObject({
+          response: { code },
+        });
+        expect(prisma.report.updateManyAndReturn).not.toHaveBeenCalled();
+        expect(prisma.eventAccess.deleteMany).not.toHaveBeenCalled();
+        expect(prisma.photo.deleteMany).not.toHaveBeenCalled();
+      });
+
+      it("with photos=DELETE in a closed gallery keeps their photos, and leaves the reports on them open", async () => {
+        setup(reportFor(AccessLevel.ORGANIZER, { targetType: ReportTargetType.MEMBER, photoId: null }));
+        lockedAs({ galleryClosesAt: new Date("2026-01-02T00:00:00.000Z") });
+
+        await service.resolveReport(reportId, callerId, "REMOVE_MEMBER", "DELETE");
+
+        expect(prisma.eventAccess.deleteMany).toHaveBeenCalled();
+        expect(prisma.photo.deleteMany).not.toHaveBeenCalled();
+        const where = prisma.report.updateMany.mock.calls[0][0].where as { AND: object[] };
+        expect(where.AND.at(-1)).toEqual({ eventId, reportedUserId: uploaderId, OR: [{ targetType: "MEMBER" }] });
+      });
+
+      it.each(["REMOVE_PHOTO", "REMOVE_MEMBER"] as const)(
+        "%s still removes the reported photo during a review: its evidence copy is made first",
+        async (action) => {
+          const report = reportFor(AccessLevel.ORGANIZER);
+          setup({ ...report, event: { ...report.event, underReviewAt: now } });
+
+          await service.resolveReport(reportId, callerId, action);
+
+          expect(prisma.photo.deleteMany).toHaveBeenCalledWith({ where: { id: photoId } });
+          expect(evidenceService.preserveBeforeDelete).toHaveBeenCalledWith([s3Key]);
+        },
+      );
 
       it("answers 422 when the reported account no longer exists", async () => {
         setup(

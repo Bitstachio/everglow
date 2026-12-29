@@ -393,6 +393,44 @@ describeDbSuite("event write races")("event write races against Postgres", () =>
     },
   );
 
+  describe("removing a member with their photos while the event changes", () => {
+    const closeTime = () => ({ galleryClosesAt: new Date(Date.now() - HOUR_MS) });
+    const removeAfter = async (change?: () => object) => {
+      const [hostId, memberId] = [await newUser(), await newUser()];
+      const eventId = await newEvent([hostId]);
+      await addMember(a, eventId, memberId, AccessLevel.PARTICIPANT);
+      await createPhoto(a, eventId, memberId);
+      const late = serviceOn(
+        a,
+        changedAfterRead(a, "EventAccess", async () => {
+          if (change) await b.event.update({ where: { id: eventId }, data: change() });
+        }),
+      );
+      const outcome = await failureOf(late.removeUserFromEvent(eventId, hostId, memberId, "DELETE"));
+      const [photos, members] = await Promise.all([
+        a.photo.count({ where: { eventId } }),
+        a.eventAccess.count({ where: { eventId, userId: memberId } }),
+      ]);
+      return { outcome, photos, members };
+    };
+
+    it("deletes them when nothing changed", async () => {
+      expect(await removeAfter()).toEqual({ outcome: "succeeded", photos: 0, members: 0 });
+    });
+
+    it("removes them and keeps their photos when the gallery closed first", async () => {
+      expect(await removeAfter(closeTime)).toEqual({ outcome: "succeeded", photos: 1, members: 0 });
+    });
+
+    it("changes nothing when a review started first", async () => {
+      expect(await removeAfter(() => ({ underReviewAt: new Date() }))).toEqual({
+        outcome: "EVENT_UNDER_REVIEW",
+        photos: 1,
+        members: 1,
+      });
+    });
+  });
+
   it("lets an organizer delete the event while another removes a member", async () => {
     const [first, second, targetId] = [await newUser(), await newUser(), await newUser()];
     const eventId = await newEvent([first, second], { closed: true });

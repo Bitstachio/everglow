@@ -3,6 +3,8 @@ import { Injectable } from "@nestjs/common";
 import { PinoLogger } from "nestjs-pino";
 import { ApiException } from "src/common/errors/api.exception";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
+import { IdenticalCopiesService } from "src/moderation/evidence/identical-copies.service";
+import { PHOTO_HASH_TIMEOUT_MS } from "src/photos/photos.constants";
 import { presignedUrlExpiresAt, S3Service } from "src/sdk/aws/s3/s3.service";
 import {
   buildImageS3Key,
@@ -33,12 +35,19 @@ export interface ImageUpload {
   expiresAt: Date;
 }
 
-/** The column that references the image, as the feature that owns the row sees it. */
+/** What the row says about its image. */
+export interface StoredImage {
+  key: string;
+  /** Hex SHA-256 of the bytes; null when they could not be read, and the hash backfill reads them later. */
+  sha256: string | null;
+}
+
+/** The columns that reference the image, as the feature that owns the row sees them. */
 export interface ImageSlot {
   /** Key the row references now; null when no image is set. */
   currentKey: string | null;
-  /** Writes the new key to the row; null clears it. */
-  save(key: string | null): Promise<void>;
+  /** Writes the new image's key and hash to the row, together; null clears both. */
+  save(image: StoredImage | null): Promise<void>;
 }
 
 /**
@@ -56,6 +65,7 @@ export class ImageUploadService {
   constructor(
     private readonly s3Service: S3Service,
     private readonly evidenceService: EvidenceService,
+    private readonly identicalCopiesService: IdenticalCopiesService,
     private readonly logger: PinoLogger,
   ) {
     this.logger.setContext(this.constructor.name);
@@ -87,7 +97,8 @@ export class ImageUploadService {
   /**
    * Verifies the uploaded object and makes it the slot's image, returning its
    * key. Idempotent: confirming the upload the slot already references is a
-   * no-op, so a retried confirm never deletes the image it just set.
+   * no-op, so a retried confirm never deletes the image it just set. The bytes
+   * of an image the platform removed are refused (docs/moderation.md §7).
    *
    * Object before row, as in a manual photo delete: the previous object is
    * deleted first and the row written last, so a failure at any point leaves a
@@ -100,9 +111,14 @@ export class ImageUploadService {
     if (key === slot.currentKey) return key;
 
     await this.verifyUploadedObject(key, uploadId);
+    const sha256 = await this.hashUploadedObject(key, uploadId);
+    if (sha256) await this.refuseRemovedImage(key, uploadId, sha256);
 
     if (slot.currentKey) await this.deleteReplacedObject(slot.currentKey);
-    await slot.save(key);
+    await slot.save({ key, sha256 });
+    // A removal between the check above and the save looked for copies before
+    // this was one. Asked again now, one of the two always catches it.
+    if (sha256) await this.evidenceService.removeKnownImages([sha256]);
 
     return key;
   }
@@ -164,6 +180,32 @@ export class ImageUploadService {
       await this.discardRejectedObject(key, uploadId);
       throw new ApiException("IMAGE_UPLOAD_REJECTED", { uploadId });
     }
+  }
+
+  /** The hash of what was uploaded. A failed read never blocks the confirm: the hash backfill tries again. */
+  private async hashUploadedObject(key: string, uploadId: string): Promise<string | null> {
+    try {
+      return await this.s3Service.sha256OfObject(key, { timeoutMs: PHOTO_HASH_TIMEOUT_MS });
+    } catch {
+      this.logger.warn(
+        { event: "image.hash_failed", uploadId },
+        "Confirmed image could not be hashed; the hash backfill will hash it",
+      );
+      return null;
+    }
+  }
+
+  /** The same 422 as for an event photo, whatever the image was removed for, so the answer never says which. */
+  private async refuseRemovedImage(key: string, uploadId: string, sha256: string): Promise<void> {
+    const removed = await this.identicalCopiesService.findRemovedImages([sha256]);
+    if (removed.size === 0) return;
+
+    await this.discardRejectedObject(key, uploadId);
+    this.logger.info(
+      { event: "image.upload_refused.removed_image", uploadId, audit: true },
+      "Image upload refused: it matches a removed image",
+    );
+    throw new ApiException("PHOTO_REJECTED_MATCHES_REMOVED_IMAGE");
   }
 
   // The rejection is what the client needs to hear; an object that cannot be
