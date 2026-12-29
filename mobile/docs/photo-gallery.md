@@ -37,6 +37,12 @@ instead. A filter that fails to load says so, with Try again and Clear filters
 and no count; "No matching photos" is only for a filter that was answered. The refresh spinner follows a pull only (`usePullRefresh`): reloads
 after an upload, a deletion or a return to the app are silent.
 
+When the next page of photos doesn't load, the grid says so under the photos,
+and Try again asks for that page. Only that button asks again after a failure:
+the list reaches its end anew each time the footer changes size, so asking then
+would never stop. Offline, the footer says that more photos load once the phone
+is back, and they do.
+
 The contact sheet fetches 60 photos first, then 100 at a time, a screen
 before the scroll reaches the end. Select all and Save all deliberately
 enumerate the whole visible collection; if a later page fails, they keep the
