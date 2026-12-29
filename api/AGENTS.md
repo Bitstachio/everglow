@@ -9,7 +9,7 @@ pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run openapi
 pnpm test && pnpm run test:integration && pnpm run test:db
 ```
 
-Unit tests alone miss most of what fails in CI. The database suite skips itself without a database: [set one up](docs/testing.md#database-suite), or say in the PR that you didn't run it.
+In CI, the integration and database tests fail more often than the unit tests. The database suite skips itself without a database: [set one up](docs/testing.md#database-suite), or say in the PR that you didn't run it.
 
 ## Read before you…
 
