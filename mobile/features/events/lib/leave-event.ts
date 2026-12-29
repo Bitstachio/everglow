@@ -1,10 +1,35 @@
+import type { EventParticipantResponseDto } from "../types";
 import type { MemberRole } from "./event-page";
+import type { UploadItem } from "./upload-queue";
 
 /**
- * Whether leaving asks what happens to your frames: not with none, and not on a
- * closed event, whose photos are already gone.
+ * How many photos someone added, as the people list counts them. Null when
+ * nobody can say: the list hasn't loaded, or its last reload failed, so what is
+ * there may be old. Unknown is not none.
  */
-export const asksAboutPhotos = (frameCount: number, closed: boolean) => !closed && frameCount > 0;
+export const knownPhotoCount = (
+  list: { data: EventParticipantResponseDto[] | undefined; isError: boolean },
+  userId: string | undefined,
+): number | null => (list.isError ? null : (list.data?.find((person) => person.userId === userId)?.photoCount ?? null));
+
+/**
+ * Whether a photo in the queue is in the event, or may be without this phone
+ * knowing yet. One with a photo id may have been confirmed by a request whose
+ * answer was lost, also when a second try was refused; one without, that waits or failed, was never sent.
+ */
+export const mayBeInEvent = ({ status, minted }: Pick<UploadItem, "status" | "minted">): boolean => {
+  if (status.kind === "uploaded" || status.kind === "inEvent" || status.kind === "sending") return true;
+  const answerLost =
+    status.kind === "waiting" ||
+    (status.kind === "failed" && ["connection", "interrupted", "refused"].includes(status.reason));
+  return minted !== undefined && answerLost;
+};
+
+/**
+ * Whether leaving asks what happens to your photos: not with none, and not on a
+ * closed event, whose photos are already gone. It asks when the count is unknown.
+ */
+export const asksAboutPhotos = (photoCount: number | null, closed: boolean) => !closed && photoCount !== 0;
 
 /**
  * What the roll menu does with Leave for the caller.
@@ -13,6 +38,8 @@ export const asksAboutPhotos = (frameCount: number, closed: boolean) => !closed 
  * - `hidden`: last organizer alone — nowhere to hand over; End or Delete instead.
  *
  * The API refuses `LAST_ORGANIZER` either blocked case; the menu stays honest.
+ * Until the people list has loaded nobody knows who else organizes: then it's
+ * `ready`, and the API has the last word.
  */
 export type LeaveMenuState = "ready" | "needOrganizer" | "hidden";
 
@@ -22,15 +49,12 @@ export const leaveMenuState = ({
   memberCount,
 }: {
   role: MemberRole;
-  /** Organizers known on the roll call. */
+  /** Organizers on the people list. None: it hasn't loaded, since the caller is one. */
   organizerCount: number;
-  /** Everyone on the roll call, organizers included. */
+  /** Everyone in the event, organizers included. */
   memberCount: number;
 }): LeaveMenuState => {
   if (role !== "organizer") return "ready";
-  // The caller is an organizer; an empty list still means at least them.
-  const organizers = Math.max(organizerCount, 1);
-  if (organizers > 1) return "ready";
-  const members = Math.max(memberCount, 1);
-  return members <= 1 ? "hidden" : "needOrganizer";
+  if (memberCount === 1) return "hidden";
+  return organizerCount === 1 ? "needOrganizer" : "ready";
 };

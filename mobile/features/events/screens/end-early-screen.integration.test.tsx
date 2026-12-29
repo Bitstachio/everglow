@@ -245,10 +245,10 @@ test("an event that fails to load says so in place and retries, instead of going
   expect(mockBack).not.toHaveBeenCalled();
 });
 
-test("offline, it says you're offline, and the X leaves", async () => {
+test("when Everglow can't be reached it says so, and the X leaves", async () => {
   await renderFailing(createConnectionError(new Error("Network request failed")));
 
-  expect(await screen.findByRole("header", { name: "You’re offline" })).toBeOnTheScreen();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Can’t reach Everglow. Try again in a moment.");
   await userEvent.setup().press(screen.getByRole("button", { name: "Close" }));
   expect(mockBack).toHaveBeenCalledTimes(1);
 });

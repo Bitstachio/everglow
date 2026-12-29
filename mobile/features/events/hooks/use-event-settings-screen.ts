@@ -295,6 +295,7 @@ export const useEventSettingsScreen = () => {
     onOpenName: () => openTextSheet("title", nameForm),
     /** Nothing to press while the cover uploads or is removed; the row says which. */
     onOpenCover: cover.busy ? undefined : cover.handleChangeCover,
+    coverMenu: cover.coverMenu,
     coverCrop: cover.coverCrop,
     onOpenNote: () => openTextSheet("description", noteForm),
     onOpenWhen: canOpenWhen ? openWhen : undefined,
