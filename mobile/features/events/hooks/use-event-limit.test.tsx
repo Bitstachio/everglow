@@ -59,7 +59,7 @@ test("says how many events are running and lists them with the soonest close fir
     edge: "Free plan · 2 of 2 running",
     title: "Limit reached.",
     runs: "A free account runs 2 events at a time.",
-    frees: "Once an event ends, a spot opens.",
+    frees: "End one now to start a new one, or wait until it closes.",
   });
   // Only events you started count; the one that frees a spot comes first.
   expect(result.current?.events.map((event) => event.id)).toEqual(["party", "wedding"]);
@@ -100,9 +100,31 @@ test("reads the numbers from the plan, never from the app", async () => {
     edge: "Free plan · 3 of 3 running",
     title: "Limit reached.",
     runs: "A free account runs 3 events at a time.",
-    frees: "Once an event ends, a spot opens.",
+    frees: "End one now to start a new one, or wait until it closes.",
   });
   expect(result.current?.events.map((event) => event.id)).toEqual(["party", "wedding"]);
+});
+
+test("a plan that runs one event speaks of that one", async () => {
+  mockEvents = [party];
+  const { result } = await run(limits({ limits: { activeEvents: 1 }, usage: { activeEvents: 1 } }));
+
+  expect(result.current).toMatchObject({
+    runs: "A free account runs one event at a time.",
+    frees: "End it now to start a new one, or wait until it closes.",
+  });
+});
+
+test("doesn't offer to end one when none of them is theirs to end", async () => {
+  const demoted = buildEvent({ ...party, accessLevel: "PARTICIPANT" });
+  mockEvents = [demoted, joined];
+  expect((await run(limits())).result.current?.frees).toBe("Once an event ends, a spot opens.");
+
+  mockEvents = [demoted, wedding];
+  expect((await run(limits())).result.current?.frees).toMatch(/^End one now/);
+  // Until the list has loaded, nobody knows.
+  mockEvents = undefined;
+  expect((await run(limits())).result.current?.frees).toMatch(/^End one now/);
 });
 
 test("believes a refused create over limits read earlier", async () => {

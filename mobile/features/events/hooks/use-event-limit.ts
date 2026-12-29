@@ -1,6 +1,7 @@
 import { useAuth } from "@/context/auth-context";
 import { useTranslation } from "react-i18next";
 import { useEventsQuery } from "../api/queries";
+import { memberRole } from "../lib/event-page";
 import { groupEvents } from "../lib/events";
 import { hasEnded } from "../lib/invite-status";
 import type { Event, UserLimitsResponseDto } from "../types";
@@ -39,13 +40,15 @@ export const useEventLimit = (
   const rolls: Event[] = next
     ? [...running.filter((event) => event.id === next.id), ...running.filter((event) => event.id !== next.id)]
     : running;
+  // They can't end one they left, or where they aren't an organizer any more.
+  const canEndOne = !events || running.some((event) => memberRole(event) === "organizer");
   const notInList = events && !isFetching && !isReading ? Math.max(used - running.length, 0) : 0;
 
   return {
     edge: t("full.edge", { plan: t(`full.plans.${limits.plan}`), used, limit }),
     title: t("full.title"),
     runs: t(`full.runs.${limits.plan}`, { count: limit }),
-    frees: t("full.frees"),
+    frees: canEndOne ? t("full.frees", { count: limit }) : t("full.freesLater"),
     left: notInList > 0 ? t("full.left", { count: notInList }) : null,
     events: rolls,
   };
