@@ -318,6 +318,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       // Nobody is signed in: whatever is saved is someone's who left, and
       // must not be there for the next person who opens the app.
       persister.clear();
+      forgetSignedIn();
       // The first screen doesn't wait for these.
       setTimeout(clearSavedFiles, 0);
       return null;

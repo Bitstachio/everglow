@@ -100,7 +100,11 @@ const attemptResult = (attempt: MaestroAttempt): string => {
     if (attempt.crashes?.length) return "passed, but the app crashed";
     return attempt.crashCheckFailed ? "passed, but the crash check didn't work" : "passed";
   }
-  const next = attempt.retried ? "retried" : attempt.failureClass === "clear" ? "not retried" : "no retries left";
+  const next = attempt.retried
+    ? "retried"
+    : ["clear", "lost-device"].includes(attempt.failureClass ?? "")
+      ? "not retried"
+      : "no retries left";
   return `failed (${attempt.failureClass}), ${next}`;
 };
 
@@ -115,12 +119,22 @@ const rescueWarning = (attempts: MaestroAttempt[], artifact?: string, suite = "S
   return `::warning title=${suite.replaceAll(":", "%3A")} retry::Login smoke passed on attempt ${attempts.length} after ${withArticle(from)} failure.${where}`;
 };
 
-/** Annotations: an error when the crash check fails the run, and a warning for each freeze and each second opening. */
+/** One sentence per attempt in which adb lost the emulator. */
+const lostDeviceNotes = (attempts: MaestroAttempt[]): string[] =>
+  attempts
+    .filter(({ failureClass }) => failureClass === "lost-device")
+    .map(({ attempt, retried }) => {
+      const after = retried ? "The whole suite ran once more." : "The suite did not run again.";
+      return `The connection to the emulator was lost in attempt ${attempt}. ${after} See attempt-${attempt}-device-lost.log in the results.`;
+    });
+
+/** Annotations: an error when the crash check fails the run, and a warning for each lost device, freeze and second opening. */
 const phoneNotes = (attempts: MaestroAttempt[], suite = "Smoke test: iOS"): string[] => {
   const title = suite.replaceAll(":", "%3A");
   const verdict = crashVerdict(attempts);
   return [
     ...(verdict === null ? [] : [`::error title=${title} crash::${verdict}`]),
+    ...lostDeviceNotes(attempts).map((note) => `::warning title=${title} device lost::${note}`),
     ...freezeNotes(attempts).map((note) => `::warning title=${title} not responding::${note}`),
     ...attempts
       .filter(({ secondOpening }) => secondOpening)
@@ -155,7 +169,7 @@ const summaryMarkdown = ({
     lines.push(`- Rescued by a retry after ${withArticle(from, `\`${from}\``)} failure. Investigate it as a flake.`);
   const verdict = crashVerdict(attempts);
   if (verdict !== null) lines.push(`- ${verdict}`);
-  lines.push(...freezeNotes(attempts).map((note) => `- ${note}`));
+  lines.push(...[...lostDeviceNotes(attempts), ...freezeNotes(attempts)].map((note) => `- ${note}`));
   lines.push("", "| Attempt | Result | Duration |", "| ------- | ------ | -------- |");
   for (const attempt of attempts) {
     lines.push(`| ${attempt.attempt} | ${attemptResult(attempt)} | ${formatDuration(attempt.durationMs)} |`);

@@ -736,7 +736,9 @@ test("shows the open events as cards instead of the form when the plan's slots a
   expect(await screen.findByText("Free plan · 2 of 2 running")).toBeOnTheScreen();
   expect(screen.getByText("Limit reached.")).toBeOnTheScreen();
   expect(
-    screen.getByText(/A free account runs 2 events at a time\. Once an event ends, a spot opens\./),
+    screen.getByText(
+      "A free account runs 2 events at a time. End one now to start a new one, or wait until it closes.",
+    ),
   ).toBeOnTheScreen();
   expect(await screen.findByLabelText(/Nadia turns 30,/)).toBeOnTheScreen();
   expect(screen.getByLabelText(/Sam & Jo,/)).toBeOnTheScreen();

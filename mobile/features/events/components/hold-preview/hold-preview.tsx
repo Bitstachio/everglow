@@ -10,7 +10,7 @@ import { gaveUpOnImage, RetryingPhoto } from "@/components/ui/retrying-photo";
 import { colorTokens } from "@/theme/tokens";
 import type { GalleryPhoto } from "../../lib/event-page";
 import type { HeldTile } from "../../lib/hold-preview";
-import { photoOptionRows, photoOwnerName, type PhotoOption, type PhotoRights } from "../../lib/photo-options";
+import { photoOptionRows, photoOwnerLabel, type PhotoOption, type PhotoRights } from "../../lib/photo-options";
 import { displayCacheKey, photoPreview, thumbnailCacheKey } from "../../lib/photo-preview";
 import type { PhotoResponseDto } from "../../types";
 import { PageBlur } from "./page-blur";
@@ -93,7 +93,7 @@ export const HoldPreview = ({ frame, tile, placeholderUri, rights, onOpen, onOpt
             >
               <Pressable
                 accessibilityRole="imagebutton"
-                accessibilityLabel={t("gallery.photoBy", { name: photoOwnerName(t, frame) })}
+                accessibilityLabel={photoOwnerLabel(t, frame)}
                 className="flex-1"
                 onPress={() => openInViewer(() => onOpen(frame))}
               >

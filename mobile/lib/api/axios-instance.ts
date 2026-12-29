@@ -1,6 +1,7 @@
 import { onlineManager } from "@tanstack/react-query";
 import { create, type AxiosInstance } from "axios";
 import { getAccessToken, isTokenRenewalOffline } from "@/lib/auth0";
+import { changeName, runApiChange } from "@/lib/api/changes";
 import { createConnectionError, createSignInCheckError, toApiError } from "@/lib/api/errors";
 import { env } from "@/lib/env";
 
@@ -23,8 +24,6 @@ export const setSuspendedHandler = (handler: (() => void) | null): void => {
   onSuspended = handler;
 };
 
-const isChange = (method = "get") => !["get", "head"].includes(method.toLowerCase());
-
 export const createAxiosInstance = (): AxiosInstance => {
   const instance = create({
     headers: {
@@ -32,6 +31,10 @@ export const createAxiosInstance = (): AxiosInstance => {
     },
     timeout: 10000,
   });
+
+  /** Changes on their way, and how to tell that each is over: answered or not, it may have been made. */
+  const sent = new WeakMap<object, () => void>();
+  const changeOver = (config: object | undefined) => config && sent.get(config)?.();
 
   instance.interceptors.request.use(
     async (config) => {
@@ -45,17 +48,25 @@ export const createAxiosInstance = (): AxiosInstance => {
       if (accessToken) {
         config.headers.Authorization = `Bearer ${accessToken}`;
       }
-      // The phone can be back online before we hear of it, and a change sent then may work. Not
-      // sending it is what makes "it never reached the API" certain (`mayHaveReachedApi`).
-      if (isChange(config.method) && !onlineManager.isOnline()) throw createConnectionError(new Error("Offline"));
+      const change = changeName(config);
+      if (change) {
+        // The phone can be back online before we hear of it, and a change sent then may work. Not
+        // sending it is what makes "it never reached the API" certain (`mayHaveReachedApi`).
+        if (!onlineManager.isOnline()) throw createConnectionError(new Error("Offline"));
+        sent.set(config, runApiChange(change));
+      }
       return config;
     },
     (error) => Promise.reject(error),
   );
 
   instance.interceptors.response.use(
-    (response) => response,
+    (response) => {
+      changeOver(response.config);
+      return response;
+    },
     async (error) => {
+      changeOver(error.config);
       const apiError = toApiError(error);
       if (error.response?.status === 401) {
         onUnauthorized?.(apiError.code);

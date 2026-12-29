@@ -26,7 +26,7 @@ jobs:
         ((github.event.action == 'labeled' && github.event.label.name == 'android-smoke') ||
          (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'android-smoke'))))
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 90
     # Shares the iOS smoke test's concurrency group because both workflows sign in as
     # the same seeded staging E2E user. A running test is never cancelled, and
     # with queue: max every other run waits for its turn.
@@ -212,6 +212,7 @@ jobs:
           # Skip Chrome's first-run prompt when Auth0 opens a Custom Tab, install the APK, seed the fixture photo, then run Maestro.
           # A dialog about another program must not cover the app: hide new ones, and restart the launcher to close one of its own.
           # The test script finds a crash of Everglow in the events log, so that log is made big enough for a whole run.
+          # When adb loses the emulator, the other logs may say why. They are bigger too, so that those lines are still there.
           # The photo file gets the photo's own date: Android ignores the date inside when the file is newer.
           script: |
             ./scripts/check-emulator-internet.sh
@@ -220,6 +221,7 @@ jobs:
             adb shell settings put global hide_error_dialogs 1
             adb shell am force-stop com.google.android.apps.nexuslauncher
             adb logcat -b events -G 16M
+            adb logcat -b main,system,kernel -G 4M || true
             TZ=UTC touch -t 200101011200 .maestro/fixtures/smoke-photo.jpg
             adb push .maestro/fixtures/smoke-photo.jpg /sdcard/Pictures/smoke-photo.jpg
             adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/smoke-photo.jpg || true

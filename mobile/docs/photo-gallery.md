@@ -69,8 +69,22 @@ test that counts the tiles drawn or built:
 
 Nine screens of photos stay mounted. Pictures come from the memory cache when
 a tile is built again, and fade in only the first time they are shown. On an
-iPhone that cache has a limit (`limitImageMemory` in `lib/image-cache.ts`); what
+iPhone that cache has a limit (`limitImageCaches` in `lib/image-cache.ts`); what
 goes is read from the disk cache, never downloaded again.
+
+The disk cache has a limit too. A picture that had to go is downloaded again
+when it is next shown, and can't be shown offline.
+
+- **iPhone: 500 MB.** It is checked when the app goes to the background or is
+  closed: pictures unused for seven days go, and if the rest is over 500 MB,
+  the ones unused for longest go until less than 250 MB is left. While someone
+  is using the app it can be over the limit.
+- **Android: 250 MB,** expo-image's own limit, which it has no setting for. As
+  soon as it is over, the pictures unused for longest go. There is no limit in
+  days.
+- **A phone low on space.** Neither limit looks at the space that is free. Both
+  systems may delete this cache themselves, since it is in the app's cache
+  folder; the pictures then load again.
 
 Opening a photo requests its screen-sized copy (below). Swiping, the thumbnail strip, and the header’s screen-reader adjustment
 actions move the same viewer. The strip and grid use stable thumbnail cache
@@ -114,7 +128,12 @@ is for zooming, saving and sharing:
 - **A bad network.** Only an answer of 403 or 404 means that a copy is missing
   (`lib/missing-picture.ts`). After any other failure the open photo renews its
   links and asks for the copy once more, then offers Try again. The original is
-  several times the copy's size, so it never stands in for a slow one.
+  several times the copy's size, so it never stands in for a slow one. A tile
+  keeps to the same rule: it asks for its thumbnail again, ever more slowly up
+  to once a minute (`retrying-photo.tsx`). A 403 on a tile's link that has
+  expired doesn't count either: the tile waits the same way for a new link.
+  When the phone reconnects, waiting tiles ask at once, and so do those that
+  gave up because of the network.
 - **A late thumbnail.** A new photo's tile asks for its thumbnail at 0, 1.5,
   4.5 and 9.5 s, with the frame empty (the uploader sees their own file).
   Then it shows the original and keeps asking for the thumbnail, out of
@@ -345,10 +364,57 @@ them. Covers, profile pictures and other events' pictures stay.
 
 Not covered on purpose. The image cache's normal limits remove these files:
 
-- A single photo that was deleted or hidden goes with its event, not before.
+- The picture of a single photo that was deleted or hidden goes with its event,
+  not before. It shows as long as a list on this phone has the photo.
 - An event someone left goes at its closing time, unless the API refuses it
   first. A list without it may be an older one, from before they joined.
 - An app that stays open offline past the closing time cleans up when someone
   next comes back to it.
 - Photos listed in the last second before the app is killed aren't in the record.
 - A download that ends after the clean-up leaves its file.
+
+### Opened without a network
+
+An event the person has opened before shows its photos from the phone, also after
+the app was closed. The pictures come from the image cache, which has them by
+photo id. `lib/saved-photo-lists.ts` keeps the list of them beside it, in the
+app's cache folder: a file for each event, read only when that event opens.
+
+- **What it keeps.** Whose it is, when the API last answered with it, when the
+  event closes, and each photo's id, when and by whom (an id) it was added, its type and whether it has
+  copies. No links, no names, nothing about reports. While the list of people is
+  missing, a photo shows its time without a name; "Unknown photographer" is for
+  someone that list doesn't have. A photo from the list has a
+  stand-in link (`lib/saved-link.ts`) that never leaves the phone. A picture that
+  isn't cached shows as an empty tile and waits for the API's answer, without
+  counting as a failed load.
+- **How much.** The pages that were loaded when the event was last open, up to the
+  newest 560 photos. With a network only the first page shows until the API
+  answers, so that one request brings it up to date. If nothing answers, as on a Wi-Fi
+  without internet, the rest comes in once that request has given up, and the page still
+  says that it couldn't refresh.
+- **When it is written.** A second after the API answers with the event's
+  unfiltered list, or as soon as the app goes to the background. Not while a change to
+  photos waits for its answer: a list read meanwhile may still have what it takes out.
+- **When it goes.** Whenever it may be wrong. It is never edited: the file is
+  deleted, and the next full list that is asked for after that writes it again. An
+  answer that was already on its way doesn't. That is one function,
+  `listsMayBeWrong` in `api/watch-cached-photos.ts`, for one event or for all.
+- **What makes it wrong.** Every request that changes something, whichever screen
+  sends it: the API client tells of each one when it is sent and when it is over,
+  also without an answer (`lib/api/changes.ts`). `lib/list-changes.ts` names the few
+  that leave the photos as they are, such as adding photos or changing a cover. A
+  request it doesn't name drops the event's list, or all of them when it doesn't say
+  which event. So deleting or reporting a photo, blocking, removing someone and
+  leaving are covered, and so is an action added later. A list also goes with the
+  event's pictures, for the reasons above, when the person's role or the closing time
+  changes, when Home doesn't list the event any more, and when the API says the
+  account is suspended. At sign-out and when a login ends it goes with everything
+  else (`clearImageCaches`). It opens only for the account it was saved for.
+- **What others do** shows with the next answer: a photo that somebody else deleted,
+  or that was hidden, stays in the saved list until the event's photos are read again.
+- **How long it lasts.** `SAVED_LIST_LIFETIME_MS` after the API last answered with
+  it, by the phone's clock, and not past the event's closing time, which is checked
+  when the file is read. A clock set back to before that answer ends it too. Then the
+  event says there is no connection. A page that stays open keeps what it shows
+  until the closing time.
