@@ -2,7 +2,7 @@ import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useTellIfLeft } from "@/hooks/use-tell-if-left";
 import { useWhenInFront } from "@/hooks/use-when-in-front";
-import { getErrorMessage, isConnectionError } from "@/lib/api/errors";
+import { getErrorMessage, mayHaveReachedApi } from "@/lib/api/errors";
 import { formatDate } from "@/lib/format-date";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -70,7 +70,7 @@ export const useEndEarlyScreen = () => {
   const awayMessage = (failure: unknown) => {
     if (!eventId || cantOpenEvent(eventId, failure)) return null;
     const named = { title: event?.title ?? "" };
-    return isConnectionError(failure)
+    return mayHaveReachedApi(failure)
       ? { title: t("cut.unconfirmedAway", named), body: t("cut.unconfirmedBody") }
       : { title: t("cut.failedAway", named), body: getErrorMessage(failure, t("common:actions.tryAgain")) };
   };
@@ -84,7 +84,7 @@ export const useEndEarlyScreen = () => {
       if (ended) whenInFront(() => router.back());
     } catch (failure) {
       finish();
-      setError(isConnectionError(failure) ? t("cut.unconfirmed") : getErrorMessage(failure, t("cut.failed")));
+      setError(mayHaveReachedApi(failure) ? t("cut.unconfirmed") : getErrorMessage(failure, t("cut.failed")));
     }
   };
 

@@ -1,4 +1,4 @@
-import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react-native";
 import type { PropsWithChildren } from "react";
 import { createConnectionError } from "@/lib/api/errors";
@@ -69,6 +69,20 @@ test("an event closes with its closing time, asks at once, and stops asking when
 
   await pass(3 * HOUR);
   expect(mockFindOne).toHaveBeenCalledTimes(2);
+});
+
+test("an open page that somebody comes back to is right at once, also when nothing is asked", async () => {
+  answers(buildEvent({ galleryClosesAt: later(MINUTE / 6) }));
+  const page = await openPage();
+  await act(async () => onlineManager.setOnline(false));
+  // Not a minute yet: the answer still counts as fresh, and no timer has run.
+  jest.setSystemTime(Date.now() + MINUTE / 2);
+  await act(async () => {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+  });
+  expect(page.shows()).toBe("CLOSED");
+  focusManager.setFocused(undefined);
 });
 
 test("a date that was moved: closed while requests fail, then asked every minute until it opens again", async () => {

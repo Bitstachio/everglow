@@ -30,6 +30,8 @@
     "stampBy": "by {{organizer}}",
     "theOrganizer": "the organizer",
     "joinFailed": "Couldn’t join",
+    "joinUnconfirmed": "We couldn’t confirm you joined",
+    "joinUnconfirmedBody": "Check your connection, then try again.",
     "loadFailed": "Couldn’t open the invite",
     "backToEvents": "Back to your events"
   },

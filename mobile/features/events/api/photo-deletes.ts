@@ -1,7 +1,7 @@
 import { notifyManager, skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { photosControllerRemove } from "@/lib/api/generated";
 import { onAccountCleared } from "@/lib/account-cleared";
-import { isApiError } from "@/lib/api/errors";
+import { isApiError, mayHaveReachedApi } from "@/lib/api/errors";
 import { moderationKeys } from "@/features/moderation/api/keys";
 import { runPooled } from "@/lib/run-pooled";
 import { eventWithoutPhotos, participantsWithoutPhotos, without } from "../lib/photo-deletes";
@@ -21,6 +21,9 @@ export type DeletingPhotos = { photos: PhotoResponseDto[]; counted: PhotoRespons
 
 const NONE: DeletingPhotos = { photos: [], counted: [] };
 
+/** The photos that couldn't be deleted. `unconfirmed` when the API didn't answer about any of them: it may be gone. */
+export type RefusedPhotos = { refused: PhotoResponseDto[]; unconfirmed: boolean };
+
 /**
  * Deletes photos a few at a time, tells `onGone` of each as soon as it is gone,
  * and answers with those that couldn't be.
@@ -28,8 +31,9 @@ const NONE: DeletingPhotos = { photos: [], counted: [] };
 const deletePhotos = async (
   photos: PhotoResponseDto[],
   onGone: (photo: PhotoResponseDto) => void,
-): Promise<PhotoResponseDto[]> => {
+): Promise<RefusedPhotos> => {
   const refused: PhotoResponseDto[] = [];
+  let unconfirmed = false;
   let signedOut = false;
   const unsubscribe = onAccountCleared(() => {
     signedOut = true;
@@ -43,6 +47,7 @@ const deletePhotos = async (
         // Another device may already have removed it. That is the requested outcome.
         if (!isApiError(error) || error.status !== 404) {
           refused.push(photo);
+          unconfirmed ||= mayHaveReachedApi(error);
           return;
         }
       }
@@ -51,7 +56,7 @@ const deletePhotos = async (
     DELETES_AT_ONCE,
   );
   unsubscribe();
-  return refused;
+  return { refused, unconfirmed };
 };
 
 /**
@@ -62,6 +67,9 @@ const deletePhotos = async (
 export const useDeletingPhotos = (eventId: string): DeletingPhotos =>
   useQuery<DeletingPhotos>({ queryKey: eventsKeys.deletingPhotos(eventId), queryFn: skipToken }).data ?? NONE;
 
+type RefusedAway = { count: number; unconfirmed: boolean };
+const NONE_AWAY: RefusedAway = { count: 0, unconfirmed: false };
+
 /**
  * Photos refused after the page that deleted them closed: nobody saw them come
  * back, so the event page says so the next time it shows, and `clear` once it has.
@@ -70,11 +78,15 @@ export const useRefusedWhileAway = (eventId: string) => {
   const queryClient = useQueryClient();
   const key = eventsKeys.refusedWhileAway(eventId);
   // Held while the page is closed, so the cache mustn't let go of it then.
-  const count = useQuery<number>({ queryKey: key, queryFn: skipToken, gcTime: Infinity }).data ?? 0;
+  const held = useQuery<RefusedAway>({ queryKey: key, queryFn: skipToken, gcTime: Infinity }).data ?? NONE_AWAY;
   return {
-    count,
-    hold: (refused: number) => queryClient.setQueryData<number>(key, (held) => (held ?? 0) + refused),
-    clear: () => queryClient.setQueryData<number>(key, 0),
+    ...held,
+    hold: ({ refused, unconfirmed }: RefusedPhotos) =>
+      queryClient.setQueryData<RefusedAway>(key, (before = NONE_AWAY) => ({
+        count: before.count + refused.length,
+        unconfirmed: before.unconfirmed || unconfirmed,
+      })),
+    clear: () => queryClient.setQueryData<RefusedAway>(key, NONE_AWAY),
   };
 };
 
@@ -105,14 +117,14 @@ export const useDeletePhotosMutation = (eventId: string) => {
     });
   };
 
-  return useMutation<PhotoResponseDto[], Error, PhotoResponseDto[]>({
+  return useMutation<RefusedPhotos, Error, PhotoResponseDto[]>({
     // Offline it fails at once and the photos come back, instead of waiting out of sight.
     networkMode: "always",
     onMutate: (added) => {
       setDeleting(({ photos, counted }) => ({ photos: [...photos, ...added], counted: [...counted, ...added] }));
     },
     mutationFn: (photos) => deletePhotos(photos, countOut),
-    onSuccess: (refused, asked) => {
+    onSuccess: ({ refused }, asked) => {
       const gone = without(asked, refused);
 
       notifyManager.batch(() => {

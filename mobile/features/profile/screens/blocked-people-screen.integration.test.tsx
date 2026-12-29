@@ -57,6 +57,10 @@ beforeEach(() => {
   mockUnblock.mockResolvedValue({});
 });
 
+afterEach(() => {
+  jest.useRealTimers();
+});
+
 test("lists the people you blocked, with a stand-in for one with no profile", async () => {
   await renderScreen();
 
@@ -194,6 +198,8 @@ test("a second quick tap doesn't unblock the person who moves up", async () => {
   await renderScreen();
   const unblockLeila = await screen.findByRole("button", { name: "Unblock Leila Haddad" });
   mockList.mockImplementation(() => listed(blocks.slice(1)));
+  // The time between the taps isn't real, so they are one double tap on a slow machine too.
+  jest.useFakeTimers();
   await fireEvent.press(unblockLeila);
   await waitFor(() => expect(screen.queryByText("Leila Haddad")).not.toBeOnTheScreen());
   await fireEvent.press(screen.getByRole("button", { name: "Unblock No profile" }));

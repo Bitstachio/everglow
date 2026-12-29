@@ -12,7 +12,7 @@ import InviteScreen from "./invite-screen";
 // eslint-disable-next-line no-restricted-imports
 import { eventsKeys } from "../api/keys";
 import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
-import { createApiError, createConnectionError } from "@/lib/api/errors";
+import { createApiError, createConnectionError, createSignInCheckError, toApiError } from "@/lib/api/errors";
 
 // The pencil note's arrow renders already drawn, so no animation runs outside act().
 jest.mock("@/hooks/use-reduce-motion", () => ({ useReduceMotion: () => true }));
@@ -71,7 +71,10 @@ const renderScreen = async (event = nadia, participants = [buildParticipant()]) 
   mockFindOne.mockResolvedValue({ data: { data: event } });
   mockGetParticipants.mockResolvedValue({ data: { data: participants } });
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false, gcTime: 0 } },
+    defaultOptions: {
+      queries: { retry: false, gcTime: Infinity },
+      mutations: { retry: false, gcTime: 0, networkMode: "always" },
+    },
   });
   await renderWithI18n(
     <QueryClientProvider client={client}>
@@ -458,6 +461,126 @@ test("a reset that fails says so and keeps the old code", async () => {
 
   await waitFor(() => expect(alert).toHaveBeenCalledWith("Couldn’t reset the invite", expect.any(String)));
   expect(screen.getByLabelText("QR code: https://everglow.social/join/weekend")).toBeOnTheScreen();
+});
+
+describe("a reset without an answer", () => {
+  // Open whatever the day: without an answer the phone's clock tells whether it has closed.
+  const open = { ...nadia, galleryClosesAt: null };
+  const rotated = {
+    ...open,
+    invites: open.invites.map((invite) => ({ ...invite, invitationUrl: `${invite.invitationUrl}-new` })),
+  };
+  const resetWithoutAnswer = async () => {
+    const client = await renderScreen(open);
+    await screen.findByLabelText("QR code: https://everglow.social/join/weekend");
+    // From here on the network is silent.
+    mockRegenerate.mockRejectedValue(toApiError({ request: {} }));
+    mockFindOne.mockRejectedValue(toApiError({ request: {} }));
+    const user = userEvent.setup();
+    await user.press(screen.getByRole("button", { name: "Reset an invite" }));
+    await user.press(screen.getByRole("button", { name: "Reset it" }));
+    await waitFor(() =>
+      expect(alert).toHaveBeenCalledWith("We couldn’t confirm the invite was reset", expect.any(String)),
+    );
+    return { client, user };
+  };
+
+  test("holds the code back until the event answers, and then shows the new one", async () => {
+    const { user } = await resetWithoutAnswer();
+
+    expect(screen.queryByLabelText(/QR code/)).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Share link" })).not.toBeOnTheScreen();
+    expect(screen.getByText("We can’t show this invite’s code yet. Check your connection.")).toBeOnTheScreen();
+    // The other invite wasn't touched.
+    await user.press(screen.getByRole("radio", { name: "Viewer" }));
+    expect(screen.getByLabelText(/QR code/)).toBeOnTheScreen();
+    await user.press(screen.getByRole("radio", { name: "Participant" }));
+
+    mockFindOne.mockResolvedValue({ data: { data: rotated } });
+    await user.press(await screen.findByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByLabelText("QR code: https://everglow.social/join/weekend-new")).toBeOnTheScreen();
+    expect(screen.queryByText(/wasn’t reset/)).not.toBeOnTheScreen();
+  });
+
+  test("says so when the event answers that it wasn't reset", async () => {
+    const { user } = await resetWithoutAnswer();
+    mockFindOne.mockResolvedValue({ data: { data: open } });
+    await user.press(await screen.findByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByLabelText("QR code: https://everglow.social/join/weekend")).toBeOnTheScreen();
+    expect(screen.getByText("The invite wasn’t reset. This is still the old code.")).toBeOnTheScreen();
+    await user.press(screen.getByRole("radio", { name: "Viewer" }));
+    expect(screen.queryByText(/wasn’t reset/)).not.toBeOnTheScreen();
+  });
+
+  test("still holds it back when the invite is closed and opened again", async () => {
+    const { client } = await resetWithoutAnswer();
+    await screen.unmount();
+    await renderWithI18n(
+      <QueryClientProvider client={client}>
+        <InviteScreen />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText(/can’t show this invite’s code yet/)).toBeOnTheScreen();
+    expect(screen.queryByLabelText(/QR code/)).not.toBeOnTheScreen();
+  });
+
+  test("says nothing about a missing code while the reset is on its way", async () => {
+    await renderScreen(open);
+    await screen.findByLabelText(/QR code/);
+    mockRegenerate.mockReturnValue(new Promise(() => {}));
+    const user = userEvent.setup();
+    await user.press(screen.getByRole("button", { name: "Reset an invite" }));
+    await user.press(screen.getByRole("button", { name: "Reset it" }));
+
+    await waitFor(() => expect(mockRegenerate).toHaveBeenCalled());
+    const behind = { includeHiddenElements: true };
+    expect(screen.queryByLabelText(/QR code/, behind)).not.toBeOnTheScreen();
+    expect(screen.queryByText(/can’t show this invite’s code yet/, behind)).not.toBeOnTheScreen();
+  });
+
+  test("stays held back while it is on its way, whatever loads meanwhile", async () => {
+    const client = await renderScreen(open);
+    await screen.findByLabelText(/QR code/);
+    const answer = deferred<unknown>();
+    mockRegenerate.mockReturnValue(answer.promise);
+    const user = userEvent.setup();
+    await user.press(screen.getByRole("button", { name: "Reset an invite" }));
+    await user.press(screen.getByRole("button", { name: "Reset it" }));
+    await waitFor(() => expect(mockRegenerate).toHaveBeenCalled());
+
+    mockFindOne.mockClear();
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: eventsKeys.detail("event-1") });
+      // The page hears of the answer a moment later.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(mockFindOne).toHaveBeenCalled();
+    const behind = { includeHiddenElements: true };
+    expect(screen.queryByLabelText(/QR code/, behind)).not.toBeOnTheScreen();
+
+    await act(async () => answer.resolve({ data: { data: rotated } }));
+    expect(await screen.findByLabelText("QR code: https://everglow.social/join/weekend-new")).toBeOnTheScreen();
+  });
+
+  test("that never left the phone says why, and the code stays", async () => {
+    await renderScreen(open);
+    await screen.findByLabelText(/QR code/);
+    mockRegenerate.mockRejectedValue(createSignInCheckError(new Error("busy")));
+    const user = userEvent.setup();
+    await user.press(screen.getByRole("button", { name: "Reset an invite" }));
+    await user.press(screen.getByRole("button", { name: "Reset it" }));
+
+    await waitFor(() =>
+      expect(alert).toHaveBeenCalledWith(
+        "Couldn’t reset the invite",
+        expect.stringMatching(/^Everglow can’t check your sign-in right now/),
+      ),
+    );
+    expect(screen.getByLabelText("QR code: https://everglow.social/join/weekend")).toBeOnTheScreen();
+  });
 });
 
 test("an event an organizer ended says no one new can join, and until when its photos stay", async () => {

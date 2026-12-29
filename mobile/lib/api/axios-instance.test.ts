@@ -1,6 +1,7 @@
+import { AxiosError, type InternalAxiosRequestConfig } from "axios";
 import { onlineManager } from "@tanstack/react-query";
 import { onApiChange } from "@/lib/api/changes";
-import { isConnectionError, isUnreachableError } from "@/lib/api/errors";
+import { isConnectionError, isUnreachableError, mayHaveReachedApi } from "@/lib/api/errors";
 import { createAxiosInstance, setSuspendedHandler, setUnauthorizedHandler } from "./axios-instance";
 
 const mockGetAccessToken = jest.fn();
@@ -126,18 +127,54 @@ describe("a request that changes something", () => {
     expect(over).toHaveBeenCalledTimes(1);
   });
 
-  test("isn't told of when the phone had no network to send it", async () => {
+  test("isn't told of when it is never sent: the phone has no network, or the login can't be renewed", async () => {
     onlineManager.setOnline(false);
-    await send("POST", "/api/v2/events/event-1/leave", noAnswer);
-    expect(told).not.toHaveBeenCalled();
-    // Unless it was answered after all.
     await send("POST", "/api/v2/events/event-1/leave", ok);
-    expect(told).toHaveBeenCalledTimes(1);
-    expect(over).toHaveBeenCalledTimes(1);
+    onlineManager.setOnline(true);
+    mockGetAccessToken.mockRejectedValue(new Error("Auth0 is busy"));
+    await send("POST", "/api/v2/events/event-1/leave", ok);
+    expect(told).not.toHaveBeenCalled();
   });
 
   test("isn't one that reads", async () => {
     await send("GET", "/api/v2/events", ok);
     expect(told).not.toHaveBeenCalled();
+  });
+});
+
+describe("a phone that counts as offline", () => {
+  beforeEach(() => onlineManager.setOnline(false));
+  afterEach(() => onlineManager.setOnline(true));
+  const adapter = jest.fn(async (config: InternalAxiosRequestConfig) => {
+    throw new AxiosError("Network Error", AxiosError.ERR_NETWORK, config, {});
+  });
+  const send = (method: string) =>
+    createAxiosInstance()
+      .request({ method, url: "/", adapter })
+      .catch((caught: unknown) => caught);
+
+  test.each(["post", "patch", "put", "delete"])(
+    "sends no change, so %s surely never reached the API",
+    async (method) => {
+      const error = await send(method);
+
+      expect(adapter).not.toHaveBeenCalled();
+      expect(isUnreachableError(error)).toBe(true);
+      expect(mayHaveReachedApi(error)).toBe(false);
+    },
+  );
+
+  test("still tries to read", async () => {
+    await send("get");
+    expect(adapter).toHaveBeenCalledTimes(1);
+  });
+
+  test("a change that did leave may have reached it, whatever the network does after", async () => {
+    onlineManager.setOnline(true);
+    adapter.mockImplementationOnce(async (config) => {
+      onlineManager.setOnline(false);
+      throw new AxiosError("Network Error", AxiosError.ERR_NETWORK, config, {});
+    });
+    expect(mayHaveReachedApi(await send("post"))).toBe(true);
   });
 });

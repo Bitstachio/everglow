@@ -24,7 +24,8 @@ event Home doesn't list waits behind a spinner, which has a Back button.
 
 A reload that fails behind photos already on screen takes nothing away: the
 open photo, a selection and a save or share under way go on. Only a 403 or 404,
-for the event or for its photos, ends them. That refusal is remembered
+for the event or for its photos, ends them, also when Save all or Select all
+gets it while reading the list. That refusal is remembered
 (`api/refusals.ts`) until the API answers with the event or the photos again,
 since React Query keeps only the last error and the data from before it. A
 refused event also leaves Home's list, so Home's copy can't stand in for it.

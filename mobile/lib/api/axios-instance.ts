@@ -32,15 +32,9 @@ export const createAxiosInstance = (): AxiosInstance => {
     timeout: 10000,
   });
 
-  /** Changes sent with a network, which may have worked even if no answer comes, and how to tell that each is over. */
+  /** Changes on their way, and how to tell that each is over: answered or not, it may have been made. */
   const sent = new WeakMap<object, () => void>();
-  const changeOver = (config: object | undefined, answered: boolean) => {
-    if (!config) return;
-    const over = sent.get(config);
-    if (over) return over();
-    const change = answered ? changeName(config) : null;
-    if (change) runApiChange(change)();
-  };
+  const changeOver = (config: object | undefined) => config && sent.get(config)?.();
 
   instance.interceptors.request.use(
     async (config) => {
@@ -55,7 +49,12 @@ export const createAxiosInstance = (): AxiosInstance => {
         config.headers.Authorization = `Bearer ${accessToken}`;
       }
       const change = changeName(config);
-      if (change && onlineManager.isOnline()) sent.set(config, runApiChange(change));
+      if (change) {
+        // The phone can be back online before we hear of it, and a change sent then may work. Not
+        // sending it is what makes "it never reached the API" certain (`mayHaveReachedApi`).
+        if (!onlineManager.isOnline()) throw createConnectionError(new Error("Offline"));
+        sent.set(config, runApiChange(change));
+      }
       return config;
     },
     (error) => Promise.reject(error),
@@ -63,11 +62,11 @@ export const createAxiosInstance = (): AxiosInstance => {
 
   instance.interceptors.response.use(
     (response) => {
-      changeOver(response.config, true);
+      changeOver(response.config);
       return response;
     },
     async (error) => {
-      changeOver(error.config, Boolean(error.response));
+      changeOver(error.config);
       const apiError = toApiError(error);
       if (error.response?.status === 401) {
         onUnauthorized?.(apiError.code);

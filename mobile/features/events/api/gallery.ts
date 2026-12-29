@@ -1,4 +1,4 @@
-import { hashKey, useInfiniteQuery, type InfiniteData } from "@tanstack/react-query";
+import { hashKey, useInfiniteQuery, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { photosControllerListPhotos } from "@/lib/api/generated";
 import { unwrapEnvelope } from "@/lib/api/envelope";
 import { eventsKeys } from "./keys";
@@ -156,8 +156,9 @@ export const useGalleryQuery = (
         : undefined,
   });
 
-/** A deliberate bulk action reads the complete, currently visible collection. */
+/** A deliberate bulk action reads the complete, currently visible collection. A refusal takes the photos off the page. */
 export const readAllGalleryPhotos = async (
+  queryClient: QueryClient,
   eventId: string,
   signal: AbortSignal,
   filters: GalleryFilters = DEFAULT_GALLERY_FILTERS,
@@ -167,7 +168,13 @@ export const readAllGalleryPhotos = async (
   const cursors = new Set<string>();
   let cursor: string | undefined;
   do {
-    const page = await readPage({ eventId, filters, timeZone }, cursor, signal);
+    const page = await readRemembering(
+      queryClient,
+      "photos",
+      eventId,
+      signal,
+      readPage({ eventId, filters, timeZone }, cursor, signal),
+    );
     for (const photo of page.items) photos.set(photo.id, { photo, signedAt: page.signedAt });
     cursor = page.nextCursor ?? undefined;
     if (cursor && cursors.has(cursor)) throw new Error("Repeated photo cursor");
