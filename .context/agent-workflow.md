@@ -1,6 +1,6 @@
 # How to work on a task
 
-Read this before you change anything. It covers how to work. [AGENTS.md](../AGENTS.md) lists the guide for each topic.
+Read this before you change anything. The goal is results people can trust with less checking by hand. [AGENTS.md](../AGENTS.md) lists the guide for each topic.
 
 # Before you start
 
@@ -13,7 +13,7 @@ Read this before you change anything. It covers how to work. [AGENTS.md](../AGEN
 
 - Make the smallest change that solves the problem. Leave unrelated cleanup for its own PR.
 - When two fixes for the same problem have failed, stop. Write down what both assumed, and test that before you try a third.
-- When the same mistake happens a second time, add a test, a type or a lint rule that catches it. Write a rule in a doc only when no check can catch it.
+- When the same mistake happens a second time, stop it with the first of these that works: the structure of the code, a type, a lint rule, a test, a doc. Show that the check fails on the old mistake. Then add or update its row in [Repeat mistakes](./repeat-mistakes.md).
 - On long work, keep a short log outside the repo: each decision, why, and the proof.
 
 # Fixing a bug
