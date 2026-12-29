@@ -425,10 +425,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:db
 
-  admin-secrets:
-    name: "Dashboard: secret scan"
-    needs: changes
-    if: needs.changes.outputs.admin == 'true'
+  # Runs on every change: a secret can be in any file.
+  secrets:
+    name: Secret scan
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -444,13 +443,13 @@ jobs:
           curl -fsSL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum --check
           tar -xzf gitleaks.tar.gz -C "$RUNNER_TEMP" gitleaks
-      # Scan the monorepo history, but only the commits that touch admin/.
-      - run: '"$RUNNER_TEMP/gitleaks" git --redact --verbose --config .gitleaks.toml --log-opts="-- admin" .'
+      # HEAD: this branch and main. Without it, a secret on someone else's branch fails this run.
+      - run: '"$RUNNER_TEMP/gitleaks" git --redact --verbose --config .gitleaks.toml --log-opts=HEAD .'
 
   ci-success:
     name: CI
     # Every job that checks something. mobile-coverage is left out: it only posts a comment.
-    needs: [changes, api, api-image, api-database, mobile, mobile-integration, functions, landing, admin, admin-database, admin-secrets]
+    needs: [changes, api, api-image, api-database, mobile, mobile-integration, functions, landing, admin, admin-database, secrets]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 15
