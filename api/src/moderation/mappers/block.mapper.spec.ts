@@ -29,6 +29,7 @@ describe("BlockMapper", () => {
         username: "blocked",
         name: "Blocked User",
         avatarS3Key: null,
+        avatarSha256: null,
         createdAt: now,
         updatedAt: now,
       },

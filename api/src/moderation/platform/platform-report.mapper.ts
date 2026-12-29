@@ -57,13 +57,13 @@ export class PlatformReportMapper {
     };
   }
 
-  // Only what it takes to hand the report on: the rest could tell who filed it.
+  // Only what it takes to hand the report on: the rest could tell who filed it, or why.
   static toAboutCallerDto(report: Report): ReportAboutCallerDto {
     return {
       id: report.id,
       status: report.status,
       createdAt: report.createdAt,
-      removalDueAt: report.removalDueAt,
+      removalDueAt: null,
       waitsForAnotherModerator: true,
     };
   }

@@ -29,7 +29,7 @@ export type ReportStatus = 'OPEN' | 'ACTIONED' | 'DISMISSED' | 'TARGET_GONE';
 export type ReportQueue = 'ORGANIZERS' | 'PLATFORM';
 
 /**
- * REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed, except the child-safety ones.
+ * REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed, except the child-safety ones; nothing of theirs is deleted once the gallery has closed. 403 EVENT_UNDER_REVIEW for DELETE during a review.
  */
 export type MemberPhotos = 'KEEP' | 'DELETE';
 
@@ -415,9 +415,9 @@ export type EventDetailResponseDto = {
 };
 
 /**
- * Why the report closed. Null while OPEN, and on reports closed before it was recorded.
+ * Why the report closed. Null while OPEN, and on reports closed before it was recorded. REPLACED: the same person reported the same thing again for a graver reason.
  */
-export type ReportClosedReason = 'PHOTO_REMOVED' | 'MEMBER_REMOVED' | 'ACCOUNT_SUSPENDED' | 'EVENT_SUSPENDED' | 'EVENT_DELETED' | 'DISMISSED' | 'PHOTO_DELETED' | 'ACCOUNT_DELETED' | 'REPORTER_REMOVED';
+export type ReportClosedReason = 'PHOTO_REMOVED' | 'MEMBER_REMOVED' | 'ACCOUNT_SUSPENDED' | 'EVENT_SUSPENDED' | 'EVENT_DELETED' | 'DISMISSED' | 'PHOTO_DELETED' | 'ACCOUNT_DELETED' | 'REPORTER_REMOVED' | 'REPLACED';
 
 /**
  * In which capacity it was closed: ORGANIZER, PLATFORM, SUBJECT (the person it is about, e.g. deleting their own photo) or SYSTEM. Null while OPEN, and on reports closed before it was recorded.
@@ -488,7 +488,7 @@ export type PlatformReportListItemDto = {
      */
     eventTitle: string;
     /**
-     * Why the report closed. Null while OPEN, and on reports closed before it was recorded.
+     * Why the report closed. Null while OPEN, and on reports closed before it was recorded. REPLACED: the same person reported the same thing again for a graver reason.
      */
     closedReason: ReportClosedReason | null;
     /**
@@ -532,7 +532,7 @@ export type ReportAboutCallerDto = {
     status: ReportStatus;
     createdAt: string;
     /**
-     * The legal removal deadline, null when it has none.
+     * Always null: only another moderator is told a deadline.
      */
     removalDueAt: string | null;
     /**
@@ -591,7 +591,7 @@ export type PlatformReportResponseDto = {
      */
     eventTitle: string;
     /**
-     * Why the report closed. Null while OPEN, and on reports closed before it was recorded.
+     * Why the report closed. Null while OPEN, and on reports closed before it was recorded. REPLACED: the same person reported the same thing again for a graver reason.
      */
     closedReason: ReportClosedReason | null;
     /**
@@ -670,7 +670,7 @@ export type ShownBeforeDismissalDto = {
 
 export type ResolvePlatformReportDto = {
     /**
-     * REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed, except the child-safety ones.
+     * REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed, except the child-safety ones; nothing of theirs is deleted once the gallery has closed. 403 EVENT_UNDER_REVIEW for DELETE during a review.
      */
     photos?: MemberPhotos;
     /**

@@ -11,6 +11,7 @@ import { ApiException } from "src/common/errors/api.exception";
 import { NOT_CHILD_SAFETY } from "./moderation.constants";
 import { withoutModeratorReports } from "./moderator-reports";
 import { PLATFORM_TEAM } from "./platform-team";
+import { withReplacementOutcome } from "./replaced-reports";
 
 /**
  * A platform moderator, or admin, who can act. A suspended account can't reach /admin,
@@ -121,9 +122,10 @@ const ABOUT_THE_EVENT = { targetType: ReportTargetType.EVENT } satisfies Prisma.
 /**
  * The events that are the moderator's own case: they organize it, filed one of
  * the OPEN reports a decision on it settles, or a report in it is about them,
- * OPEN or closed, unless it was DISMISSED. It doesn't matter what that one is
- * about: were it only one about the event, the answer would tell someone who no
- * longer organizes it what kind theirs is.
+ * OPEN or closed, unless it was DISMISSED (a replaced one has the outcome of
+ * the report that took its place). It doesn't matter what that one is about:
+ * were it only one about the event, the answer would tell someone who no longer
+ * organizes it what kind theirs is.
  *
  * @param settled The reports the decision closes, unless that is every one about the event.
  * @param within Only this event.
@@ -140,17 +142,17 @@ export const findOwnEventIds = async (
   });
   // After the organizers, for the reason findFormerOrganizers gives.
   const aboutThem = await findReportIdsAbout(tx, moderatorId);
-  const reports = await tx.report.findMany({
-    where: {
-      ...within,
-      OR: [
-        { id: { in: aboutThem }, status: { not: ReportStatus.DISMISSED } },
-        { AND: [{ status: ReportStatus.OPEN, reporterId: moderatorId }, settled] },
-      ],
-    },
+  const own = await tx.report.findMany({
+    where: { ...within, id: { in: aboutThem }, status: { not: ReportStatus.DISMISSED } },
+  });
+  const about = (await withReplacementOutcome(tx, own)).filter(({ status }) => status !== ReportStatus.DISMISSED);
+  const filed = await tx.report.findMany({
+    where: { ...within, AND: [{ status: ReportStatus.OPEN, reporterId: moderatorId }, settled] },
     select: { eventId: true },
   });
-  return [...new Set([...organized, ...reports].map(({ eventId }) => eventId).filter((eventId) => eventId !== null))];
+  return [
+    ...new Set([...organized, ...about, ...filed].map(({ eventId }) => eventId).filter((eventId) => eventId !== null)),
+  ];
 };
 
 /**
@@ -247,8 +249,10 @@ export const assertNoOwnReportWaits = async (
 ): Promise<void> => {
   const reportIds = await findReportIdsAbout(tx, moderatorId);
   if (reportIds.length === 0) return;
-  const waiting = await tx.report.count({ where: { id: { in: reportIds }, status: ReportStatus.OPEN, ...within } });
-  if (waiting > 0) throw new ApiException("OWN_REPORT_WAITS");
+  const own = await tx.report.findMany({ where: { id: { in: reportIds }, ...within } });
+  if ((await withReplacementOutcome(tx, own)).some(({ status }) => status === ReportStatus.OPEN)) {
+    throw new ApiException("OWN_REPORT_WAITS");
+  }
 };
 
 /**

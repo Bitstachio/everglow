@@ -14,7 +14,7 @@ import { UsersService } from "./users.service";
 import { OnboardedUser, UserWithDetails } from "./users.types";
 
 /**
- * The profile avatar: `UserDetails.avatarS3Key` plus the rules that are about
+ * The profile avatar: `UserDetails.avatarS3Key` and its hash, plus the rules that are about
  * users. Everything about uploading, verifying, replacing, and removing an
  * image is `ImageUploadService` (docs/image-uploads.md).
  *
@@ -79,10 +79,10 @@ export class UserAvatarService {
       // Conditional on the key that was read: of two confirms racing each
       // other only one writes, and the loser is told to retry instead of
       // silently leaving the winner's object referenced by nothing.
-      save: async (key) => {
+      save: async (image) => {
         const { count } = await this.prisma.userDetails.updateMany({
           where: { userId: user.id, avatarS3Key: currentKey },
-          data: { avatarS3Key: key },
+          data: { avatarS3Key: image?.key ?? null, avatarSha256: image?.sha256 ?? null },
         });
         if (count > 0) return;
 
@@ -91,7 +91,7 @@ export class UserAvatarService {
           select: { avatarS3Key: true },
         });
         // The same request sent twice at once: the other one did what this one asks.
-        if (now?.avatarS3Key !== key) throw new ApiException("AVATAR_CHANGED_CONCURRENTLY");
+        if (now?.avatarS3Key !== (image?.key ?? null)) throw new ApiException("AVATAR_CHANGED_CONCURRENTLY");
       },
     };
   }

@@ -37,6 +37,8 @@ Confirm streams each verified photo original from S3 once through SHA-256 and st
 
 If any photo in a confirm has the bytes of an intimate image or child-safety image the platform removed, the whole confirm answers 422 `PHOTO_REJECTED_MATCHES_REMOVED_IMAGE`. Both kinds get the same code and message, so the answer never says which one matched. Those uploads are deleted with their renditions and their slots released. Nothing else changes: the other photos stay `PENDING`, so the client confirms the same ids again, gets their verdicts, and the refused ones answer `NOT_FOUND`. The app says only that the photo can't be added.
 
+Avatars and event covers are hashed and refused in the same way, one image at a time ([image-uploads.md](./image-uploads.md#2-the-flow-is-stateless)).
+
 ### The same photo twice
 
 One person can't add the same file to the same event twice ([EV-240](https://linear.app/mehrshadfb/issue/EV-240)). After the removed-image check passes, a verified photo whose hash matches one of the caller's own `READY` photos in the event is not made `READY`. Its verdict is `DUPLICATE`, and `existingPhotoId` names the photo already there. Within one confirm, identical files keep the first by the order of `photoIds`, and later ones point at it. The duplicate's slot is released in the same transaction that makes the others `READY`, so its storage returns at once and no later confirm of that id can make it `READY`; its original and renditions are deleted right after. If that S3 delete fails, the object has no row left: `photo.upload_refused.object_retained` names it, and the orphan reconciler removes it. Once released, its id answers `NOT_FOUND`.
