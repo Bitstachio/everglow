@@ -1,6 +1,6 @@
 import "../testing/native-mocks";
 // eslint-disable-next-line no-restricted-imports
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 // eslint-disable-next-line no-restricted-imports
 import { Alert } from "react-native";
@@ -9,12 +9,14 @@ import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
 // Inspect what the cut refreshes at the integration boundary.
 // eslint-disable-next-line no-restricted-imports
 import { eventsKeys } from "../api/keys";
+import { profileKeys } from "@/features/profile/api/keys";
 import { pressTwice } from "@/testing/press-twice";
 import { createApiError, createConnectionError, toApiError } from "@/lib/api/errors";
 
 const mockFindOne = jest.fn();
 const mockGetParticipants = jest.fn();
 const mockDeactivate = jest.fn();
+const mockLimits = jest.fn();
 const mockBack = jest.fn();
 
 let mockUser: { id: string } | null = { id: "user-1" };
@@ -24,6 +26,7 @@ jest.mock("@/lib/api/generated", () => ({
   eventsControllerFindOne: (...args: unknown[]) => mockFindOne(...args),
   eventsControllerGetParticipants: (...args: unknown[]) => mockGetParticipants(...args),
   eventsControllerDeactivate: (...args: unknown[]) => mockDeactivate(...args),
+  usersControllerGetMyLimits: (...args: unknown[]) => mockLimits(...args),
 }));
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: mockUser }) }));
 jest.mock("expo-router", () => ({
@@ -36,6 +39,11 @@ jest.mock("expo-router", () => ({
 jest.mock("@/hooks/use-reduce-motion", () => ({ useReduceMotion: () => true }));
 
 const clients: QueryClient[] = [];
+
+/** How many events they created that still count, of the plan's limit. */
+const running = (activeEvents: number, limit: number | null = 2) => ({
+  data: { data: { plan: "FREE", limits: { activeEvents: limit }, usage: { activeEvents }, nextClosingEvent: null } },
+});
 
 const openEvent = (overrides: Parameters<typeof buildEvent>[0] = {}) =>
   buildEvent({ galleryState: "OPEN", photoCount: 148, usage: { members: 24, storageBytes: "0" }, ...overrides });
@@ -60,6 +68,7 @@ beforeEach(() => {
   mockFindOne.mockReset();
   mockGetParticipants.mockReset();
   mockDeactivate.mockReset();
+  mockLimits.mockReset().mockResolvedValue(running(1));
   mockBack.mockReset();
 });
 
@@ -110,6 +119,60 @@ describe("what it says", () => {
     await renderScreen({ event: openEvent({ galleryClosesAt: "2026-07-14T23:59:59.999Z", ...overrides }) });
     expect(await screen.findByText(/The photos stay until (Fri, 3|Sat, 4) Jul so/)).toBeOnTheScreen();
     expect(screen.queryByText(/We tell everyone/)).toBeNull();
+  });
+});
+
+describe("the place it frees", () => {
+  const spot = /The event and its 24 people stay\. You can start a new event right away\.$/;
+
+  test.each<[string, Parameters<typeof openEvent>[0], ReturnType<typeof running>]>([
+    ["an open event with photos", {}, running(2)],
+    ["an event without photos", { photoCount: 0 }, running(2)],
+    ["one that hasn't opened", { galleryState: "UPCOMING" }, running(2)],
+    ["a plan with another limit", {}, running(5, 5)],
+  ])("is said to whoever created it when they are at their limit: %s", async (_, overrides, limits) => {
+    mockLimits.mockResolvedValue(limits);
+    await renderScreen({ event: openEvent(overrides) });
+    expect(await screen.findByText(spot)).toBeOnTheScreen();
+  });
+
+  test.each<[string, Parameters<typeof openEvent>[0], () => Promise<unknown>]>([
+    ["they have room anyway", {}, async () => running(1)],
+    ["their plan has no limit", {}, async () => running(2, null)],
+    ["ending one isn't enough", {}, async () => running(3)],
+    ["someone else created it", { creatorId: "user-2" }, async () => running(2)],
+    ["the limits haven't loaded", {}, () => new Promise(() => {})],
+    ["the limits failed to load", {}, async () => Promise.reject(createApiError("down", { status: 500 }))],
+  ])("isn't promised when %s", async (_, overrides, limits) => {
+    mockLimits.mockImplementation(limits);
+    await renderScreen({ event: openEvent(overrides) });
+    expect(await screen.findByText(/The event and its 24 people stay\.$/)).toBeOnTheScreen();
+    await act(async () => {});
+    expect(screen.queryByText(/start a new event/)).not.toBeOnTheScreen();
+  });
+
+  test("isn't promised offline, or from limits that may be old", async () => {
+    mockLimits.mockResolvedValue(running(2));
+    const client = await renderScreen();
+    expect(await screen.findByText(spot)).toBeOnTheScreen();
+
+    await act(async () => onlineManager.setOnline(false));
+    expect(screen.queryByText(/start a new event/)).not.toBeOnTheScreen();
+    await act(async () => onlineManager.setOnline(true));
+    expect(await screen.findByText(spot)).toBeOnTheScreen();
+
+    mockLimits.mockReturnValue(new Promise(() => {}));
+    await act(async () => void client.invalidateQueries({ queryKey: profileKeys.limits() }));
+    await waitFor(() => expect(screen.queryByText(/start a new event/)).not.toBeOnTheScreen());
+  });
+
+  test("ending reads the limits again", async () => {
+    mockDeactivate.mockResolvedValue({ data: { data: openEvent({ deactivatedAt: "2026-07-03T15:00:00.000Z" }) } });
+    await renderScreen();
+    await screen.findByRole("button", { name: "End now" });
+    await waitFor(() => expect(mockLimits).toHaveBeenCalledTimes(1));
+    await userEvent.setup().press(screen.getByRole("button", { name: "End now" }));
+    await waitFor(() => expect(mockLimits).toHaveBeenCalledTimes(2));
   });
 });
 

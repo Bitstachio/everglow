@@ -1,3 +1,6 @@
+import { useAuth } from "@/context/auth-context";
+import { useMyLimitsQuery } from "@/features/profile/api/queries";
+import { useIsOnline } from "@/hooks/use-is-online";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useTellIfLeft } from "@/hooks/use-tell-if-left";
@@ -24,6 +27,9 @@ export const useEndEarlyScreen = () => {
   const eventId = Array.isArray(id) ? id[0] : id;
 
   const eventQuery = useEventQuery(eventId);
+  const { user } = useAuth();
+  const limitsQuery = useMyLimitsQuery();
+  const isOnline = useIsOnline();
   const deactivate = useDeactivateEventMutation();
   const { start, finish } = useOneAtATime();
   const whenInFront = useWhenInFront();
@@ -58,10 +64,15 @@ export const useEndEarlyScreen = () => {
   // As the API: nobody gets a message about one Everglow is looking at, or that closes that day anyway.
   const tellsOthers = members > 1 && event?.status === "ACTIVE" && closesSoonerIfEnded(event, now);
   const toldLine = photosLine && tellsOthers && t("cut.bodyTold");
+  // Ending frees its place at once, only for whoever created it, whichever organizer ends it. Said when
+  // that is the place they need, and left out while the app can't be sure.
+  const limits = isOnline && limitsQuery.isSuccess && !limitsQuery.isFetching ? limitsQuery.data : null;
+  const atLimit = limits !== null && limits.usage.activeEvents === limits.limits.activeEvents;
+  const spotLine = atLimit && event?.creatorId === user?.id && t("cut.bodySpot");
   const body = (
     photosLine
-      ? [t("cut.bodyLeadPhotos"), photosLine, toldLine, stays]
-      : [t("cut.bodyLead"), hidden && t("cut.bodyPhotosHidden"), stays]
+      ? [t("cut.bodyLeadPhotos"), photosLine, toldLine, stays, spotLine]
+      : [t("cut.bodyLead"), hidden && t("cut.bodyPhotosHidden"), stays, spotLine]
   )
     .filter(Boolean)
     .join(" ");

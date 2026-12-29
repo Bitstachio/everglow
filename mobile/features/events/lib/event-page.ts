@@ -149,6 +149,8 @@ export type GalleryPhoto = {
    * merely left the roll still has an uploader id and stays unsigned.
    */
   deleted: boolean;
+  /** The list of people isn't here, such as offline after a restart: whose photo it is can't be said, not that nobody knows. */
+  namePending?: boolean;
   /** Only current participants can supply an uploader portrait. */
   uploader: Pick<
     EventParticipantResponseDto,
@@ -180,16 +182,19 @@ export const sameNumbersTotal = (before: PhotoNumbering, photos: PhotoResponseDt
   return null;
 };
 
-/** `total` is how many photos there are, loaded or not, so an older page loading changes no number. */
+/**
+ * `total` is how many photos there are, loaded or not, so an older page loading
+ * changes no number. `participants` is null while there is no list of them.
+ */
 export const galleryPhotos = (
   photos: PhotoResponseDto[],
-  participants: EventParticipantResponseDto[],
+  participants: EventParticipantResponseDto[] | null,
   userId: string | undefined,
   lastVisit: string | null,
   you: string,
   total: number = photos.length,
 ): GalleryPhoto[] => {
-  const uploaders = new Map(participants.map((participant) => [participant.userId, participant]));
+  const uploaders = new Map(participants?.map((participant) => [participant.userId, participant]));
   const since = lastVisit ? new Date(lastVisit).getTime() : null;
   return photos.map((photo, index) => {
     const mine = photo.addedById !== null && photo.addedById === userId;
@@ -200,6 +205,7 @@ export const galleryPhotos = (
       by: mine ? you : uploader?.name ? firstName(uploader.name) : null,
       uploader: uploader ?? null,
       deleted: photo.addedById === null,
+      namePending: participants === null && photo.addedById !== null && !mine,
       isNew: since !== null && !mine && new Date(photo.createdAt).getTime() > since,
     };
   });

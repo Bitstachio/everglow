@@ -7,6 +7,7 @@
 
 import { pathToFileURL } from "node:url";
 
+import { androidCrashFinder } from "./android-crash-events";
 import { runMaestroSmoke } from "./run-maestro-smoke";
 
 const main = (): Promise<void> =>
@@ -17,6 +18,7 @@ const main = (): Promise<void> =>
     device: process.env.ANDROID_AVD_PROFILE,
     runtime: process.env.ANDROID_API_LEVEL ? `Android API ${process.env.ANDROID_API_LEVEL}` : undefined,
     artifact: process.env.MAESTRO_ARTIFACT_NAME,
+    findCrashes: androidCrashFinder("social.everglow.app"),
   });
 
 const invokedDirectly = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;

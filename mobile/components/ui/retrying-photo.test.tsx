@@ -1,5 +1,6 @@
 import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { savedLink } from "@/lib/saved-link";
 import { missingPicture, networkFailure } from "@/testing/picture-errors";
 import { askAgainForBlankImages, gaveUpOnImage, RetryingPhoto } from "./retrying-photo";
 
@@ -774,6 +775,21 @@ describe("a refused link", () => {
 
 describe("without a network", () => {
   const original = { uri: "https://bucket/original.jpg", cacheKey: "photo:20:original" };
+
+  test("a photo from the list saved on the phone waits for its link, also with a network, and isn't given up on", async () => {
+    const photo = (uri: string) => (
+      <RetryingPhoto testID="preview" uri={uri} cacheKey="photo:21:thumbnail" fallback={original} mayBeLate={false} />
+    );
+    const view = await render(photo(savedLink("21/thumbnail")));
+    await fail();
+    expect(screen.queryByTestId("preview")).not.toBeOnTheScreen();
+    expect(gaveUpOnImage("photo:21:thumbnail")).toBe(false);
+
+    await view.rerender(photo("https://bucket/21.webp"));
+    expect(screen.getByTestId("preview").props.source).toEqual([
+      { uri: "https://bucket/21.webp", cacheKey: "photo:21:thumbnail" },
+    ]);
+  });
 
   test("a failed load isn't counted: the same image is asked for again once the network is back", async () => {
     const view = await render(
