@@ -12,10 +12,11 @@ import { AccessLevel, Report, ReportReason, ReportTargetType } from "generated/p
 import { AbilityFactory } from "src/casl/ability.factory";
 import { SafetyMetricsService } from "src/metrics/safety-metrics.service";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
-import { findOwnEventIds } from "src/moderation/own-case";
+import { assertNoOwnReportWaits, findOwnEventIds } from "src/moderation/own-case";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { AccountLookupService } from "src/moderation/platform/account-lookup.service";
 import { PlatformModerationService } from "src/moderation/platform/platform-moderation.service";
+import { PlatformReportMapper } from "src/moderation/platform/platform-report.mapper";
 import { lockEventReports } from "src/moderation/report-closure";
 import { ReportsService } from "src/moderation/reports.service";
 import {
@@ -93,6 +94,11 @@ describeDbSuite("replaced reports")("a second report for a graver reason", () =>
   const filed = (callerId = reporterId) =>
     a.report.findMany({ where: { eventId, reporterId: callerId }, orderBy: { createdAt: "asc" } });
   const openReasons = async () => (await filed()).filter(({ status }) => status === "OPEN").map(({ reason }) => reason);
+  const dismiss = (id: string) =>
+    a.report.update({
+      where: { id },
+      data: { status: "DISMISSED", closedReason: "DISMISSED", closedByRole: "PLATFORM", resolvedAt: new Date() },
+    });
   /** A minute passes, so that times can be told apart. */
   const age = (report: Report, ms = 60_000) =>
     a.report.update({
@@ -156,6 +162,7 @@ describeDbSuite("replaced reports")("a second report for a graver reason", () =>
         closedReason: "REPLACED",
         closedByRole: "SYSTEM",
         resolvedAt: report.createdAt,
+        queue: "PLATFORM",
         updatedAt: replaced.updatedAt,
       });
     },
@@ -305,22 +312,65 @@ describeDbSuite("replaced reports")("a second report for a graver reason", () =>
     expect(await outcomeOf(file(MEMBER, SPAM))).toBe("succeeded");
   });
 
-  it("takes the first one off the organizers' list, tells them nothing, and answers an old page as usual", async () => {
-    const first = await file(MEMBER, SPAM);
-    const other = await file(PHOTO, SPAM);
-    const listed = async () =>
-      (await reportsOn(a).listReports(eventId, organizerId, {})).items.map(({ id }) => id).sort();
-    expect(await listed()).toEqual([first.id, other.id].sort());
-    jest.clearAllMocks();
+  describe("in the organizers' list", () => {
+    const listed = async (status?: "OPEN" | "DISMISSED" | "TARGET_GONE") =>
+      (await reportsOn(a).listReports(eventId, organizerId, { status })).items.map((report) => [
+        report.id,
+        report.reason,
+        report.queue,
+        report.status,
+        report.resolvedAt,
+      ]);
 
-    await file(MEMBER, CHILD_SAFETY);
+    it.each([PHOTO, MEMBER])(
+      "shows the first one about a %s as with the platform until the other is decided",
+      async (target) => {
+        const { id: firstId } = await file(target, SPAM);
+        // A photo's is replaced twice; a member can't be reported for an intimate image.
+        if (target === PHOTO) await file(target, NON_CONSENSUAL_INTIMATE_IMAGE);
+        const { id } = await file(target, CHILD_SAFETY);
 
-    expect(await listed()).toEqual([other.id]);
-    expect(notifications.notifyReportToCheck).not.toHaveBeenCalled();
-    expect(notifications.notify).not.toHaveBeenCalled();
-    expect(await outcomeOf(reportsOn(a).resolveReport(first.id, organizerId, "DISMISS"))).toBe(
-      "REPORT_ALREADY_RESOLVED",
+        const waiting = [[firstId, SPAM, "PLATFORM", "OPEN", null]];
+        expect(await listed()).toEqual(waiting);
+        expect(await listed("OPEN")).toEqual(waiting);
+        expect(await listed("TARGET_GONE")).toEqual([]);
+
+        const { resolvedAt } = await dismiss(id);
+
+        const decided = [[firstId, SPAM, "PLATFORM", "DISMISSED", resolvedAt]];
+        expect(await listed()).toEqual(decided);
+        expect(await listed("DISMISSED")).toEqual(decided);
+        expect(await listed("OPEN")).toEqual([]);
+      },
     );
+
+    it("pages through them like any other", async () => {
+      const first = await age(await file(MEMBER, SPAM));
+      await file(MEMBER, CHILD_SAFETY);
+      const other = await file(PHOTO, SPAM);
+      const page = (cursor?: string) =>
+        reportsOn(a).listReports(eventId, organizerId, { status: "OPEN", limit: 1, cursor });
+
+      const { items, nextCursor } = await page();
+      const next = await page(nextCursor!);
+
+      expect([...items, ...next.items].map(({ id }) => id)).toEqual([other.id, first.id]);
+      expect(next.nextCursor).toBeNull();
+    });
+
+    it("tells them nothing, and answers a verdict from an old page as for any report with the platform", async () => {
+      const { id } = await file(MEMBER, SPAM);
+      jest.clearAllMocks();
+
+      const other = await file(MEMBER, CHILD_SAFETY);
+
+      expect(notifications.notifyReportToCheck).not.toHaveBeenCalled();
+      expect(notifications.notify).not.toHaveBeenCalled();
+      const verdict = () => outcomeOf(reportsOn(a).resolveReport(id, organizerId, "DISMISS"));
+      expect(await verdict()).toBe("REPORT_ESCALATED");
+      await dismiss(other.id);
+      expect(await verdict()).toBe("REPORT_ESCALATED");
+    });
   });
 
   describe("about a moderator", () => {
@@ -341,10 +391,7 @@ describeDbSuite("replaced reports")("a second report for a graver reason", () =>
       expect(await aboutThem(["TARGET_GONE"])).toEqual([]);
       expect(await counts()).toEqual({ total: 3, open: 3, upheld: 0, dismissed: 0 });
 
-      await a.report.update({
-        where: { id },
-        data: { status: "DISMISSED", closedReason: "DISMISSED", closedByRole: "PLATFORM", resolvedAt: new Date() },
-      });
+      await dismiss(id);
 
       expect(await aboutThem()).toEqual([]);
       expect(await aboutThem(["DISMISSED"])).toEqual(["DISMISSED", "DISMISSED", "DISMISSED"]);
@@ -356,12 +403,57 @@ describeDbSuite("replaced reports")("a second report for a graver reason", () =>
       const { id } = await file(PHOTO, CHILD_SAFETY);
       expect(await findOwnEventIds(a, memberId)).toEqual([eventId]);
 
-      await a.report.update({
-        where: { id },
-        data: { status: "DISMISSED", closedReason: "DISMISSED", closedByRole: "PLATFORM", resolvedAt: new Date() },
-      });
+      await dismiss(id);
 
       expect(await findOwnEventIds(a, memberId)).toEqual([]);
+    });
+
+    it("keeps the first one waiting for them when the other is about someone else", async () => {
+      await a.event.update({ where: { id: eventId }, data: { coverUpdatedById: memberId } });
+      await file(EVENT, SPAM);
+      await a.event.update({ where: { id: eventId }, data: { coverUpdatedById: organizerId } });
+      const { id } = await file(EVENT, CHILD_SAFETY);
+      const actsElsewhere = () => outcomeOf(assertNoOwnReportWaits(a, memberId));
+
+      expect(await aboutThem()).toEqual(["OPEN"]);
+      expect(await findOwnEventIds(a, memberId)).toEqual([eventId]);
+      expect(await actsElsewhere()).toBe("OWN_REPORT_WAITS");
+
+      await dismiss(id);
+
+      expect(await aboutThem(["DISMISSED"])).toEqual(["DISMISSED"]);
+      expect(await findOwnEventIds(a, memberId)).toEqual([]);
+      expect(await actsElsewhere()).toBe("succeeded");
+    });
+
+    it("tells them no deadline", async () => {
+      await file(PHOTO, NON_CONSENSUAL_INTIMATE_IMAGE);
+
+      const { aboutCaller } = PlatformReportMapper.toListResponseDto(await platform.listReports(memberId, {}));
+
+      expect(aboutCaller).toEqual([expect.objectContaining({ status: "OPEN", removalDueAt: null })]);
+    });
+
+    it("counts in the numbers what the list shows them", async () => {
+      await file(PHOTO, SPAM);
+      const { id } = await file(PHOTO, CHILD_SAFETY);
+      const numbers = async (moderatorId: string) => {
+        const tomorrow = new Date(Date.now() + 24 * HOUR_MS);
+        const { aboutCaller, days } = await new SafetyMetricsService(a as never, config as never).safety(
+          moderatorId,
+          {},
+          tomorrow,
+        );
+        return { aboutCaller, ...days.at(-1)!.outcomes };
+      };
+      const others = await numbers(organizerId);
+      const theirs = await numbers(memberId);
+
+      expect(theirs).toEqual({ ...others, aboutCaller: 2, open: others.open + 1 });
+
+      await dismiss(id);
+
+      expect(await numbers(memberId)).toEqual({ ...theirs, open: theirs.open - 2, dismissed: theirs.dismissed + 2 });
     });
 
     it("stays about whoever organized the event when the first one was filed", async () => {
