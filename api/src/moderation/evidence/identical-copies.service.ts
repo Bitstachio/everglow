@@ -85,6 +85,16 @@ interface RemovedDisplayImage {
   moved: EscalatedReport[];
 }
 
+/** A cover or profile picture whose saved hash is a removed image's. */
+interface DisplayImage {
+  s3Key: string;
+  /** Whose it is, for the log. */
+  owner: { eventId: string } | { userId: string };
+  /** Saves the file's own hash, unless the image was replaced meanwhile. */
+  correctHash: (actual: string) => Promise<unknown>;
+  remove: (tx: Prisma.TransactionClient) => Promise<RemovedDisplayImage | null>;
+}
+
 /** What a copy's linked report is about, and what its evidence keeps. */
 interface CopyTarget {
   eventId: string | null;
@@ -457,8 +467,14 @@ export class IdenticalCopiesService {
     });
     return this.removeDisplayImages(
       removedImage,
+      sha256,
       events.map((event) => ({
         s3Key: event.coverS3Key!,
+        owner: { eventId: event.id },
+        // In SQL, so that `updatedAt`, which the app is sent, doesn't change for a hash.
+        correctHash: (actual) => this.prisma.$executeRaw`
+          UPDATE "Event" SET "coverSha256" = ${actual}
+          WHERE "id" = ${event.id}::uuid AND "coverS3Key" = ${event.coverS3Key} AND "coverSha256" = ${sha256}`,
         remove: async (tx) => {
           // An organizer who leaves now is remembered on the report, as when one is filed (docs/moderation.md §8).
           await lockEvents(tx, { organizers: [event.id], reports: [event.id] });
@@ -507,8 +523,13 @@ export class IdenticalCopiesService {
     });
     return this.removeDisplayImages(
       removedImage,
+      sha256,
       profiles.map(({ userId, avatarS3Key }) => ({
         s3Key: avatarS3Key!,
+        owner: { userId },
+        correctHash: (actual) => this.prisma.$executeRaw`
+          UPDATE "UserDetails" SET "avatarSha256" = ${actual}
+          WHERE "userId" = ${userId}::uuid AND "avatarS3Key" = ${avatarS3Key} AND "avatarSha256" = ${sha256}`,
         remove: async (tx) => {
           // Before the profile, as a delete of the account takes them. The linked report needs the account anyway.
           await tx.$executeRaw`SELECT 1 FROM "User" WHERE "id" = ${userId}::uuid FOR KEY SHARE`;
@@ -535,14 +556,19 @@ export class IdenticalCopiesService {
    * One transaction per image, then its object, as for photos. `remove` finds
    * the image by the key and hash that were read, so one that was replaced or
    * removed meanwhile answers null and nothing is written about it.
+   *
+   * The saved hash only finds the candidates: its own file is what says that
+   * an image is a copy (isTheSameImage).
    */
   private async removeDisplayImages(
     removedImage: RemovedImage,
-    images: Array<{ s3Key: string; remove: (tx: Prisma.TransactionClient) => Promise<RemovedDisplayImage | null> }>,
+    sha256: string,
+    images: DisplayImage[],
   ): Promise<{ count: number; closed: string[] }> {
     const closed: string[] = [];
     let count = 0;
     for (const image of images) {
+      if (!(await this.isTheSameImage(removedImage, sha256, image))) continue;
       const removed = await this.prisma.$transaction((tx) => image.remove(tx));
       if (!removed) continue;
       count += 1;
@@ -552,6 +578,39 @@ export class IdenticalCopiesService {
       await this.deleteObjects([image.s3Key], removedImage.id);
     }
     return { count, closed };
+  }
+
+  /**
+   * Whether the file has this hash now. The saved one can be of an earlier
+   * image: a server version from before the hash was saved writes the key
+   * alone. Then the right hash is saved and the image stays; should that one
+   * be of a removed image too, the daily evidence job finds it. A file that
+   * can't be read stays as well, for the next run of that job.
+   */
+  private async isTheSameImage(removedImage: RemovedImage, sha256: string, image: DisplayImage): Promise<boolean> {
+    let actual: string;
+    try {
+      actual = await this.s3Service.sha256OfObject(image.s3Key, { timeoutMs: PHOTO_HASH_TIMEOUT_MS });
+    } catch (error) {
+      this.logger.error(
+        {
+          err: error as Error,
+          event: "report.identical_copies.check_failed",
+          reportId: removedImage.id,
+          ...image.owner,
+        },
+        "Cover or profile picture could not be read, so it was not removed as a copy; the evidence job tries again",
+      );
+      return false;
+    }
+    if (actual === sha256) return true;
+
+    await image.correctHash(actual);
+    this.logger.info(
+      { event: "report.identical_copies.hash_corrected", reportId: removedImage.id, ...image.owner },
+      "Cover or profile picture had the hash of an earlier image; saved its own and kept it",
+    );
+    return false;
   }
 
   /**

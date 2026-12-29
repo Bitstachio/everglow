@@ -506,6 +506,59 @@ describe("IdenticalCopiesService", () => {
         expect(s3Service.deleteObjects).toHaveBeenCalledWith([avatarKey]);
       });
 
+      describe("when the saved hash may be of an earlier image", () => {
+        beforeEach(() => {
+          prisma.report.findMany.mockResolvedValue([removedImage({ reason: "CHILD_SAFETY" })] as never);
+          prisma.event.findMany.mockResolvedValue([aCover] as never);
+          prisma.userDetails.findMany.mockResolvedValue([anAvatar] as never);
+        });
+
+        const expectNothingRemoved = () => {
+          expect(prisma.event.updateMany).not.toHaveBeenCalled();
+          expect(prisma.userDetails.updateMany).not.toHaveBeenCalled();
+          expect(prisma.report.create).not.toHaveBeenCalled();
+          expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+          expect(logger.warn).not.toHaveBeenCalled();
+        };
+
+        it("keeps an image whose file has another hash, and saves that one for the same key only", async () => {
+          const own = "ef".repeat(32);
+          s3Service.sha256OfObject.mockResolvedValue(own);
+
+          await expect(service.removeCopies([reportId], now)).resolves.toEqual([]);
+
+          expectNothingRemoved();
+          const writes = prisma.$executeRaw.mock.calls.map(([sql, ...values]) => [
+            (sql as TemplateStringsArray).join("?").replace(/\s+/g, " ").trim(),
+            values,
+          ]);
+          expect(writes).toEqual([
+            [
+              'UPDATE "Event" SET "coverSha256" = ? WHERE "id" = ?::uuid AND "coverS3Key" = ? AND "coverSha256" = ?',
+              [own, "event-9", coverKey, sha256],
+            ],
+            [
+              'UPDATE "UserDetails" SET "avatarSha256" = ? WHERE "userId" = ?::uuid AND "avatarS3Key" = ? AND "avatarSha256" = ?',
+              [own, "user-9", avatarKey, sha256],
+            ],
+          ]);
+        });
+
+        it("keeps an image whose file can't be read, and says whose it is", async () => {
+          s3Service.sha256OfObject.mockRejectedValue(new Error("s3 down"));
+
+          await expect(service.removeCopies([reportId], now)).resolves.toEqual([]);
+
+          expectNothingRemoved();
+          expect(prisma.$executeRaw).not.toHaveBeenCalled();
+          const failed = { event: "report.identical_copies.check_failed", reportId };
+          expect(logger.error.mock.calls.map(([fields]) => fields as unknown)).toEqual([
+            expect.objectContaining({ ...failed, eventId: "event-9" }),
+            expect.objectContaining({ ...failed, userId: "user-9" }),
+          ]);
+        });
+      });
+
       it("writes nothing about an image that was replaced meanwhile", async () => {
         prisma.event.findMany.mockResolvedValue([aCover] as never);
         prisma.userDetails.findMany.mockResolvedValue([anAvatar] as never);

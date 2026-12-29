@@ -49,11 +49,15 @@ const slowReports = (client: PrismaClient) =>
     },
   });
 
+/** The hash of the bytes a key holds now, as S3 would read them. */
+const hashOfFile = jest.fn<Promise<string>, [string]>();
+
 /** The two services as the app wires them, each holding the other. */
 const servicesOn = (client: PrismaClient) => {
   const prisma = slowReports(client) as never;
   const s3 = {
     copyObject: jest.fn().mockResolvedValue({ sha256: null }),
+    sha256OfObject: hashOfFile,
     deleteObject: jest.fn().mockResolvedValue(undefined),
     deleteObjects: jest.fn((keys: string[]) => Promise.resolve({ deleted: keys, failed: [] })),
   } as never;
@@ -190,6 +194,7 @@ describeDb("identical copies against Postgres", () => {
     let userId: string;
 
     beforeEach(async () => {
+      hashOfFile.mockImplementation(() => Promise.resolve(sha256));
       await a.photo.deleteMany({ where: { eventId } });
       userId = await createUser(a, SUB_PREFIX);
       await a.event.update({
@@ -232,6 +237,48 @@ describeDb("identical copies against Postgres", () => {
 
       expect(await imagesNow()).toEqual({ cover: null, avatar: null });
       await expect(servicesOn(a).copies.findReportsWithCopiesLeft()).resolves.not.toContain(removedReportId);
+    });
+
+    describe("whose saved hash is of an earlier image", () => {
+      // As a server version from before the hash was saved writes it: the key alone.
+      const ownHash = randomBytes(32).toString("hex");
+      let newer: { cover: string; avatar: string };
+
+      beforeEach(async () => {
+        newer = { cover: `event-covers/${eventId}/${randomUUID()}`, avatar: `avatars/${userId}/${randomUUID()}` };
+        await a.event.update({ where: { id: eventId }, data: { coverS3Key: newer.cover } });
+        await a.userDetails.update({ where: { userId }, data: { avatarS3Key: newer.avatar } });
+      });
+
+      const savedHashes = async () => [
+        (await a.event.findUniqueOrThrow({ where: { id: eventId } })).coverSha256,
+        (await a.userDetails.findUniqueOrThrow({ where: { userId } })).avatarSha256,
+      ];
+      const paths: Array<[string, () => Promise<unknown>]> = [
+        ["the removal", () => servicesOn(a).copies.removeCopies([removedReportId])],
+        ["confirm and the backfill", () => servicesOn(a).evidence.removeKnownImages([sha256])],
+        ["the evidence job", () => servicesOn(a).evidence.runEvidenceJob()],
+      ];
+
+      it.each(paths)("stay, with their own hash saved, in %s", async (_, remove) => {
+        hashOfFile.mockResolvedValue(ownHash);
+
+        await remove();
+
+        expect(await imagesNow()).toEqual(newer);
+        expect(await savedHashes()).toEqual([ownHash, ownHash]);
+        expect(await linkedReports()).toEqual([]);
+      });
+
+      it.each(paths)("stay when their file can't be read, in %s, and are looked at again", async (_, remove) => {
+        hashOfFile.mockRejectedValue(new Error("s3 down"));
+
+        await remove();
+
+        expect(await imagesNow()).toEqual(newer);
+        expect(await linkedReports()).toEqual([]);
+        await expect(servicesOn(a).copies.findReportsWithCopiesLeft()).resolves.toContain(removedReportId);
+      });
     });
 
     it("stay when their image was replaced meanwhile", async () => {
