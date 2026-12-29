@@ -439,35 +439,20 @@ jobs:
 
   ci-success:
     name: CI
+    # Every job that checks something. mobile-coverage is left out: it only posts a comment.
     needs: [changes, api, api-image, api-database, mobile, mobile-integration, functions, landing, admin, admin-database, admin-secrets]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Require passing jobs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        # A skipped job is fine: nothing changed there. If "changes" itself fails, every
+        # other job is skipped, so its own result has to count too.
         run: |
-          FAILED=0
-          check_job() {
-            name="$1"
-            result="$2"
-            if [ "$result" = "failure" ] || [ "$result" = "cancelled" ]; then
-              echo "$name job: $result (see that job's logs for details)"
-              FAILED=1
-            fi
-          }
-          # If change detection fails, API and Mobile are skipped; that must
-          # not read as a pass, or a PR can merge with nothing tested.
-          check_job "Find what changed" "${{ needs.changes.result }}"
-          check_job "API: code and tests" "${{ needs.api.result }}"
-          check_job "API: Docker image" "${{ needs.api-image.result }}"
-          check_job "API: database tests" "${{ needs.api-database.result }}"
-          check_job "Mobile: code and tests" "${{ needs.mobile.result }}"
-          check_job "Mobile: integration tests" "${{ needs.mobile-integration.result }}"
-          check_job "Photo processing and infra: code and tests" "${{ needs.functions.result }}"
-          check_job "Website: code and tests" "${{ needs.landing.result }}"
-          check_job "Dashboard: code and tests" "${{ needs.admin.result }}"
-          check_job "Dashboard: database tests" "${{ needs.admin-database.result }}"
-          check_job "Dashboard: secret scan" "${{ needs.admin-secrets.result }}"
-          if [ "$FAILED" = "1" ]; then
+          failed="$(jq -r 'to_entries[] | select(.value.result | IN("success", "skipped") | not) | "\(.key): \(.value.result)"' <<< "$NEEDS")"
+          if [ -n "$failed" ]; then
+            printf 'These jobs did not pass. Their own logs say why.\n%s\n' "$failed"
             exit 1
           fi
-          echo "All executed jobs passed (or were skipped)."
+          echo "All jobs passed or were skipped."
