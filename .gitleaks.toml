@@ -27,8 +27,9 @@ regexes = [
 description = "A placeholder instead of the password"
 regexes = ['''^(?:<[^<>]+>|\$\{[A-Za-z_][\w.]*\}|(?:YOUR_)?PASSWORD|\*+|\.{3}|…)$''']
 
-# False alarms, each for one rule, in exact files, and only for a value of that shape.
-# A real secret never goes here: revoke it first, because it stays in the public history.
+# False alarms, each for one rule, in exact files, and only for that value, shape or name.
+# A real secret: revoke it first, then allow that exact value here. It stays in the public history,
+# so without an entry every PR would keep failing.
 
 [[allowlists]]
 description = "Made-up ids in tests"
