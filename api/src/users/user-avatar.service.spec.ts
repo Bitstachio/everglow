@@ -311,6 +311,13 @@ describe("UserAvatarService", () => {
   });
 
   describe("getAvatarUrl", () => {
+    // Nothing on their own profile tells them that the platform is looking at a report.
+    it("shows a person their own picture while it is hidden from everyone else", async () => {
+      prisma.report.findMany.mockResolvedValue([{ reportedUserId: userId }] as never);
+
+      await expect(service.getAvatarUrl(userWithAvatar(avatarKey))).resolves.toBe("https://s3.example/get?sig=1");
+    });
+
     it("presigns the avatar of a user who has one", async () => {
       await expect(service.getAvatarUrl(userWithAvatar(avatarKey))).resolves.toBe("https://s3.example/get?sig=1");
 

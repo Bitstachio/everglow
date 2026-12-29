@@ -3640,6 +3640,49 @@ describe("EventsService", () => {
       expect(prisma.userDetails.findUnique).not.toHaveBeenCalled();
     });
 
+    describe("a member whose picture the platform is looking at", () => {
+      const avatarS3Key = `avatars/${targetUserId}/99999999-9999-9999-9999-999999999999`;
+      const withPicture = eventAccessWithUser(targetParticipantAccess, {
+        ...targetUserWithDetails,
+        details: { ...targetUserWithDetails.details!, avatarS3Key },
+      });
+
+      beforeEach(() => {
+        prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(eventCreatedByUser, [organizerAccess]));
+        prisma.report.findMany.mockResolvedValue([{ reportedUserId: targetUserId }] as never);
+      });
+
+      it("is listed without it", async () => {
+        prisma.eventAccess.findMany.mockResolvedValue([organizerRow, withPicture]);
+
+        const result = await service.getEventParticipants(eventId, callerId);
+
+        expect(result[1]).toMatchObject({ userId: targetUserId, avatarUrl: null });
+        expect(imageUploads.getDownloadUrl).not.toHaveBeenCalledWith(avatarS3Key);
+      });
+
+      it.each([
+        ["gets another role", AccessLevel.ORGANIZER],
+        ["keeps the role they had", AccessLevel.PARTICIPANT],
+      ])("is answered without it when the member %s", async (_label, accessLevel) => {
+        prisma.eventAccess.findUnique.mockResolvedValue(withPicture);
+        prisma.eventAccess.update.mockResolvedValue({ ...withPicture, accessLevel });
+
+        const result = await service.updateUserAccessLevel(eventId, callerId, targetUserId, accessLevel);
+
+        expect(result).toMatchObject({ userId: targetUserId, accessLevel, avatarUrl: null });
+      });
+
+      it("still sees it in their own row", async () => {
+        prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(eventCreatedByUser, [targetParticipantAccess]));
+        prisma.eventAccess.findMany.mockResolvedValue([organizerRow, withPicture]);
+
+        const result = await service.getEventParticipants(eventId, targetUserId);
+
+        expect(result[1].avatarUrl).toBe(`https://s3.example/${avatarS3Key}?sig=1`);
+      });
+    });
+
     it("excludes members without user details from the list", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(eventCreatedByUser, [organizerAccess]));
       prisma.eventAccess.findMany.mockResolvedValue([
