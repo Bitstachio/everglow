@@ -58,7 +58,7 @@ One row per day for the whole app. `DailyTotalsService` writes it at 00:30 in To
 | `joins`                              | People who joined an event. The creator's own place in it doesn't count.                                                           |
 | `photosAdded`                        | READY photos, by when their upload was asked for. A gallery that has ended answers from `GalleryPhotoDay`.                         |
 | `galleriesOpened`, `galleriesClosed` | Galleries whose opening or closing time was that day. One deactivated or deleted while upcoming never opened, so it is in neither. |
-| `reportsFiled`, `reportsClosed`      | Reports made, and reports that left OPEN for any reason: a verdict, or what they were about was deleted.                           |
+| `reportsFiled`, `reportsClosed`      | Reports made, and reports that left OPEN for any reason: a verdict, or what they were about was deleted. Not one that another replaced ([moderation.md §2](./moderation.md)). |
 
 **How things stood when the job ran** can only be measured at that moment:
 
