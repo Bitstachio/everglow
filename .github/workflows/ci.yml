@@ -56,6 +56,8 @@ jobs:
             admin:
               - 'admin/**'
               - 'api/openapi/**'
+              # admin/features/work/agent-key.test.ts compares the shape of our keys with this file.
+              - '.gitleaks.toml'
               - '.github/workflows/**'
             mobile:
               - 'mobile/**'
@@ -443,7 +445,7 @@ jobs:
           echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum --check
           tar -xzf gitleaks.tar.gz -C "$RUNNER_TEMP" gitleaks
       # Scan the monorepo history, but only the commits that touch admin/.
-      - run: '"$RUNNER_TEMP/gitleaks" git --redact --verbose --config admin/.gitleaks.toml --log-opts="-- admin" .'
+      - run: '"$RUNNER_TEMP/gitleaks" git --redact --verbose --config .gitleaks.toml --log-opts="-- admin" .'
 
   ci-success:
     name: CI
