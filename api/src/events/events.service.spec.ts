@@ -2026,8 +2026,11 @@ describe("EventsService", () => {
       galleryWindowDays: 30,
       galleryClosesAt: new Date("2026-10-15T18:00:00.000Z"),
     };
-    const asOrganizerOf = (event: Event) =>
+    /** `locked`: as it is once the update holds its row, for one that changed since it was read. */
+    const asOrganizerOf = (event: Event, locked = event) => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(event, [organizerAccess]));
+      prisma.event.findUniqueOrThrow.mockResolvedValue(locked);
+    };
 
     beforeEach(() => {
       jest.useFakeTimers({ now: today });
@@ -2038,15 +2041,6 @@ describe("EventsService", () => {
     });
 
     describe("while the event is upcoming", () => {
-      // A new schedule is only written to an event that hasn't opened or closed meanwhile.
-      const stillUpcoming = {
-        id: eventId,
-        AND: [
-          { galleryOpensAt: { gt: today } },
-          { galleryClosedAt: null, OR: [{ galleryClosesAt: null }, { galleryClosesAt: { gt: today } }] },
-        ],
-      };
-
       const leaveOut = jest.fn();
 
       beforeEach(() => {
@@ -2060,7 +2054,7 @@ describe("EventsService", () => {
         await service.update(eventId, callerId, { date: "2026-11-14" });
 
         expect(prisma.event.update).toHaveBeenCalledWith({
-          where: stillUpcoming,
+          where: { id: eventId },
           data: {
             date: new Date("2026-11-14T00:00:00.000Z"),
             timezone: "UTC",
@@ -2075,7 +2069,7 @@ describe("EventsService", () => {
         await service.update(eventId, callerId, { galleryWindowDays: 7 });
 
         expect(prisma.event.update).toHaveBeenCalledWith({
-          where: stillUpcoming,
+          where: { id: eventId },
           data: {
             date: upcomingEvent.date,
             timezone: "UTC",
@@ -2084,6 +2078,27 @@ describe("EventsService", () => {
             galleryClosesAt: new Date("2026-11-07T23:59:59.999Z"),
           },
         });
+      });
+
+      it("works the schedule out from the event under its lock, keeping what another organizer just changed", async () => {
+        asOrganizerOf(upcomingEvent, { ...upcomingEvent, date: new Date("2026-11-14T00:00:00.000Z") });
+
+        await service.update(eventId, callerId, { galleryWindowDays: 7 });
+
+        expect(prisma.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
+          prisma.event.findUniqueOrThrow.mock.invocationCallOrder[0],
+        );
+        expect(prisma.event.update.mock.calls[0][0].data).toMatchObject({
+          date: new Date("2026-11-14T00:00:00.000Z"),
+          galleryClosesAt: new Date("2026-11-20T23:59:59.999Z"),
+        });
+      });
+
+      it("takes no lock and reads nothing again for a title and a description", async () => {
+        await service.update(eventId, callerId, { title: "Lake weekend", description: "By the lake" });
+
+        expect(prisma.$executeRaw).not.toHaveBeenCalled();
+        expect(prisma.event.findUniqueOrThrow).not.toHaveBeenCalled();
       });
 
       it("opens the gallery right away when the new date has passed", async () => {
@@ -2130,7 +2145,7 @@ describe("EventsService", () => {
         await service.update(eventId, callerId, updateAllFieldsDto);
 
         expect(prisma.event.update).toHaveBeenCalledWith({
-          where: stillUpcoming,
+          where: { id: eventId },
           data: {
             title: updateAllFieldsDto.title,
             description: updateAllFieldsDto.description,
@@ -2169,7 +2184,7 @@ describe("EventsService", () => {
         await service.update(eventId, callerId, { timezone: "America/Toronto" });
 
         expect(prisma.event.update).toHaveBeenCalledWith({
-          where: stillUpcoming,
+          where: { id: eventId },
           data: {
             date: upcomingEvent.date,
             timezone: "America/Toronto",
