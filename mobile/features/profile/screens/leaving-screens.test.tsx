@@ -154,7 +154,7 @@ describe("14.11 Delete account", () => {
   });
 
   test("offline, the rolls say so", async () => {
-    mockDeleteScreen.eventsFailure = { offline: true, message: "Network error. Please check your connection." };
+    mockDeleteScreen.eventsFailure = { offline: true, message: "You’re offline." };
     await renderScreen(<DeleteAccountScreen />);
     expect(screen.getByText("No connection")).toBeOnTheScreen();
     expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");

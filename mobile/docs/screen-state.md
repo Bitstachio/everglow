@@ -27,6 +27,7 @@ Source: [`hooks/use-load-failure.ts`](../hooks/use-load-failure.ts).
 `useLoadFailure(queries, hasContent)` turns one or more TanStack Query results into `{ offline, message, refused }` or `null`:
 
 - Returns `null` while loading normally, when the query succeeded, or when `hasContent` is `true` (so a failed background refresh does not wipe out already-loaded content).
+- `offline` means the phone has no network. When it has one and nothing answers, or the answer is a 502, 503 or 504, the message is "Can’t reach Everglow. Try again in a moment."
 - Treats a paused first load (when the device is offline) as an offline failure instead of spinning forever.
 - Resolves API errors through `getErrorMessage` so screens never display raw server messages.
 
