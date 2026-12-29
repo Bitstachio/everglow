@@ -394,8 +394,8 @@ describe("EventsService", () => {
     prisma.user.findMany.mockResolvedValue([]);
     // No blocks unless a test says otherwise.
     prisma.userBlock.findMany.mockResolvedValue([]);
-    // Moderation needs no event unless a test says otherwise.
-    prisma.$queryRaw.mockResolvedValue([{ underReviewAt: null }]);
+    // Moderation needs no event, and its gallery is open, unless a test says otherwise.
+    prisma.$queryRaw.mockResolvedValue([{ underReviewAt: null, galleryOpensAt: new Date(0), galleryClosesAt: null }]);
     prisma.report.count.mockResolvedValue(0);
     prisma.report.findMany.mockResolvedValue([]);
     logger = {
@@ -3345,12 +3345,12 @@ describe("EventsService", () => {
   });
 
   describe("leaveEvent", () => {
-    it("ignores photos=DELETE on a closed event, so kept evidence can't be deleted", async () => {
-      prisma.event.findUnique.mockResolvedValue(
-        eventWithCallerAccess({ ...eventCreatedByUser, galleryClosesAt: new Date(Date.now() - 60_000) }, [
-          participantAccess,
-        ]),
-      );
+    it("ignores photos=DELETE when the event is closed once it is locked, so kept evidence can't be deleted", async () => {
+      // Still open when it was read.
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(eventCreatedByUser, [participantAccess]));
+      prisma.$queryRaw.mockResolvedValue([
+        { galleryOpensAt: new Date(0), galleryClosesAt: new Date(Date.now() - 1000) },
+      ]);
       prisma.eventAccess.delete.mockResolvedValue(participantAccess);
 
       await service.leaveEvent(eventId, callerId, "DELETE");
