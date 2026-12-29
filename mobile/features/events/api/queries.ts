@@ -15,6 +15,7 @@ import { isApiError } from "@/lib/api/errors";
 import { asClosed, clockSays } from "../lib/events";
 import { ASK_AGAIN_MS, useClockSays } from "./clock-says";
 import type { GalleryPage } from "./gallery";
+import { withoutResettingInvites } from "./invite-resets";
 import { eventsKeys } from "./keys";
 import { forgetRefusal, isRefusal, readRemembering } from "./refusals";
 import type {
@@ -32,11 +33,11 @@ export const useEventsQuery = (userId: string | undefined) =>
     enabled: Boolean(userId),
     // Home opens from this when the app starts offline.
     meta: { persist: true },
-    queryFn: async ({ signal }): Promise<EventResponseDto[]> => {
+    queryFn: async ({ signal, client }): Promise<EventResponseDto[]> => {
       const { data } = await eventsControllerFindAll({ signal, throwOnError: true });
       // The generated options type the envelope as one event; runtime returns an array.
       // Keep that existing schema workaround here until the OpenAPI schema is corrected.
-      return unwrapEnvelope(data) as unknown as EventResponseDto[];
+      return withoutResettingInvites(client, unwrapEnvelope(data) as unknown as EventResponseDto[]);
     },
   });
 

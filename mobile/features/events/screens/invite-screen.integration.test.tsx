@@ -541,6 +541,30 @@ describe("a reset without an answer", () => {
     expect(screen.queryByText(/can’t show this invite’s code yet/, behind)).not.toBeOnTheScreen();
   });
 
+  test("stays held back while it is on its way, whatever loads meanwhile", async () => {
+    const client = await renderScreen(open);
+    await screen.findByLabelText(/QR code/);
+    const answer = deferred<unknown>();
+    mockRegenerate.mockReturnValue(answer.promise);
+    const user = userEvent.setup();
+    await user.press(screen.getByRole("button", { name: "Reset an invite" }));
+    await user.press(screen.getByRole("button", { name: "Reset it" }));
+    await waitFor(() => expect(mockRegenerate).toHaveBeenCalled());
+
+    mockFindOne.mockClear();
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: eventsKeys.detail("event-1") });
+      // The page hears of the answer a moment later.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(mockFindOne).toHaveBeenCalled();
+    const behind = { includeHiddenElements: true };
+    expect(screen.queryByLabelText(/QR code/, behind)).not.toBeOnTheScreen();
+
+    await act(async () => answer.resolve({ data: { data: rotated } }));
+    expect(await screen.findByLabelText("QR code: https://everglow.social/join/weekend-new")).toBeOnTheScreen();
+  });
+
   test("that never left the phone says why, and the code stays", async () => {
     await renderScreen(open);
     await screen.findByLabelText(/QR code/);

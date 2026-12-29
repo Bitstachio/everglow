@@ -6,11 +6,14 @@ import type { EventResponseDto } from "../types";
 import { buildEvent, deferred } from "../testing/fixtures";
 import { eventsKeys } from "./keys";
 import { useRegenerateInviteMutation } from "./mutations";
+import { useEventsQuery } from "./queries";
 
 const mockRegenerate = jest.fn();
+const mockFindAll = jest.fn();
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
 jest.mock("@/lib/api/generated", () => ({
   eventsControllerRegenerateInvite: (...args: unknown[]) => mockRegenerate(...args),
+  eventsControllerFindAll: (...args: unknown[]) => mockFindAll(...args),
 }));
 
 const setup = () => {
@@ -121,6 +124,36 @@ describe("a reset without an answer", () => {
     expect(mockRegenerate).toHaveBeenCalled();
     expect(client.getQueryData<EventResponseDto>(eventsKeys.detail("event-1"))?.invites).toEqual(others);
     expect(client.getQueryData<EventResponseDto[]>(eventsKeys.list("user-1"))?.[0]?.invites).toEqual(others);
+  });
+
+  test("a Home that loads while it is on its way isn't saved with the old code", async () => {
+    const { client, wrapper } = setup();
+    const other = buildEvent({ id: "event-2" });
+    mockFindAll.mockResolvedValue({ data: { data: [event, other] } });
+    const answer = deferred<unknown>();
+    mockRegenerate.mockReturnValue(answer.promise);
+    const { result } = await renderHook(
+      () => ({ home: useEventsQuery("user-1"), reset: useRegenerateInviteMutation("event-1") }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.home.isSuccess).toBe(true));
+    await act(async () => result.current.reset.mutate("VIEWER"));
+    await act(async () => void (await result.current.home.refetch()));
+
+    expect(mockFindAll).toHaveBeenCalledTimes(2);
+    const saved = () => client.getQueryData<EventResponseDto[]>(eventsKeys.list("user-1"));
+    expect(saved()).toEqual([{ ...event, invites: others }, other]);
+
+    // The answer to the reload takes longer than the reset takes to be over.
+    mockFindAll.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return { data: { data: [event, other] } };
+    });
+    await act(async () => answer.reject(createApiError("slow down", { status: 429 })));
+    expect(saved()).toEqual([event, other]);
+    await waitFor(() => expect(mockFindAll).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(saved()).toEqual([event, other]);
   });
 
   test("an old code that loaded while it was on its way is held back too", async () => {

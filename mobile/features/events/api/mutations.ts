@@ -24,6 +24,7 @@ import { moderationKeys } from "@/features/moderation/api/keys";
 import { profileKeys } from "@/features/profile/api/keys";
 import { extractInvitationToken } from "../lib/invite";
 import { forgetQueue } from "../lib/upload-queue";
+import { resetInviteKey } from "./invite-resets";
 import { eventsKeys } from "./keys";
 import { fetchInvitePreview, fetchRemovedPeople, setListedEvent } from "./queries";
 import { forgetRefusal } from "./refusals";
@@ -438,6 +439,7 @@ export const useRegenerateInviteMutation = (eventId: string) => {
   const queryClient = useQueryClient();
 
   return useMutation<EventResponseDto, Error, InviteAccessLevel, { giveBack: () => void }>({
+    mutationKey: resetInviteKey(eventId),
     mutationFn: async (accessLevel) => {
       const { data } = await eventsControllerRegenerateInvite({ path: { eventId, accessLevel }, throwOnError: true });
       return unwrapEnvelope(data);

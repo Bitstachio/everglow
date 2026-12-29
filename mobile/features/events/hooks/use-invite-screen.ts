@@ -6,6 +6,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Share } from "react-native";
+import { useIsResettingInvite } from "../api/invite-resets";
 import { useRegenerateInviteMutation } from "../api/mutations";
 import { useEventQuery, useListedEvent } from "../api/queries";
 import { useIsRefused } from "../api/refusals";
@@ -85,7 +86,9 @@ export const useInviteScreen = () => {
         }
       : null;
 
-  const invitationUrl = event && isOpen ? inviteUrl(event, kind) : null;
+  // Whatever loads meanwhile, the old code isn't shown until the reset is over.
+  const isResetting = useIsResettingInvite(eventId ?? "", inviteAccessLevel(kind));
+  const invitationUrl = event && isOpen && !isResetting ? inviteUrl(event, kind) : null;
 
   const shut =
     event && state !== "open"
@@ -141,7 +144,7 @@ export const useInviteScreen = () => {
     state,
     shut,
     /** The invite may have been reset, so its code waits for the event's answer. An open event always has both. */
-    heldBack: isOpen && isOrganizer && !invitationUrl && !regenerate.isPending,
+    heldBack: isOpen && isOrganizer && !invitationUrl && !isResetting,
     /** The event answered after all: the reset never happened. */
     notReset: invitationUrl !== null && invitationUrl === unconfirmedUrl,
     kind,
