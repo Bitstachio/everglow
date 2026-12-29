@@ -94,3 +94,30 @@ test("no Maestro flow sends a report", () => {
   expect(tapsIn(flows).length).toBeGreaterThan(0);
   expect(reportTaps(flows)).toEqual([]);
 });
+
+type Command = { extendedWaitUntil?: { timeout?: number } };
+
+/** The second of two waits in a row, where Maestro may have no time left for it. */
+const waitsWithoutTime = (commands: unknown): unknown[] => {
+  if (typeof commands !== "object" || commands === null) return [];
+  const waits = Array.isArray(commands) ? (commands as Command[]).map((command) => command?.extendedWaitUntil) : [];
+  return [
+    ...waits.filter((wait, index) => {
+      const before = waits[index - 1];
+      return wait && before && (wait.timeout ?? 0) <= (before.timeout ?? 0);
+    }),
+    ...Object.values(commands).flatMap(waitsWithoutTime),
+  ];
+};
+
+// Maestro counts a wait from the last tap, link or launch, so the first wait can use up the time of the second.
+test("the second of two waits in a row has the longer timeout", () => {
+  const twoWaits = (second: number) =>
+    parse(`- tapOn: Open
+- extendedWaitUntil: { visible: Home, timeout: 60000 }
+- extendedWaitUntil: { notVisible: Loading, timeout: ${second} }`);
+
+  expect(waitsWithoutTime(twoWaits(30000))).toHaveLength(1);
+  expect(waitsWithoutTime(twoWaits(90000))).toEqual([]);
+  expect(waitsWithoutTime(flows)).toEqual([]);
+});
