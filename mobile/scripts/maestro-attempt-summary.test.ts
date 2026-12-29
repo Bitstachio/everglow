@@ -176,3 +176,19 @@ test("names not responding as the likely reason when the last attempt failed", (
     "- Everglow stopped responding in attempt 2. This is the likely reason that the attempt failed.\n",
   );
 });
+
+test("warns each time the emulator was lost, whatever came after it", () => {
+  const lost = { ...fail(1, "ambiguous", true), failureClass: "lost-device" as const };
+  const again = { ...lost, attempt: 2, retried: false };
+  const where = "See attempt-1-device-lost.log in the results.";
+
+  expect(phoneNotes([lost, pass(2)], "Smoke test: Android")).toEqual([
+    `::warning title=Smoke test%3A Android device lost::The connection to the emulator was lost in attempt 1. The whole suite ran once more. ${where}`,
+  ]);
+  expect(phoneNotes([lost, again])).toHaveLength(2);
+  expect(summaryMarkdown(run([lost, again]))).toContain("| 2 | failed (lost-device), not retried |");
+  expect(attemptsRecord(run([lost, pass(2)]))).toMatchObject({
+    outcome: "passed after retry",
+    rescuedFrom: "lost-device",
+  });
+});
