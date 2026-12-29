@@ -24,7 +24,8 @@ event Home doesn't list waits behind a spinner, which has a Back button.
 
 A reload that fails behind photos already on screen takes nothing away: the
 open photo, a selection and a save or share under way go on. Only a 403 or 404,
-for the event or for its photos, ends them. That refusal is remembered
+for the event or for its photos, ends them, also when Save all or Select all
+gets it while reading the list. That refusal is remembered
 (`api/refusals.ts`) until the API answers with the event or the photos again,
 since React Query keeps only the last error and the data from before it. A
 refused event also leaves Home's list, so Home's copy can't stand in for it.
@@ -118,12 +119,16 @@ is for zooming, saving and sharing:
 
 - **No copy.** The API sends no link for HEIC, which the image worker can't
   decode. One job writes the thumbnail and the copy, so such a photo isn't
-  asked for its thumbnail (`thumbnailUri()` in `lib/photo-preview.ts`), and one
-  whose thumbnail was given up on this session isn't asked for its copy. Both open
-  their original straight away. Any other missing copy costs one failed
-  request, then the original takes over, and the copy isn't asked for again
-  this session, unless the photo is under ten minutes old: then its copy may
-  still be on its way, and the next visit asks again.
+  asked for its thumbnail (`thumbnailUri()` in `lib/photo-preview.ts`) and opens
+  its original straight away. Any other missing copy costs one failed
+  request, then the original takes over, once the photo is the open one. The
+  copy isn't asked for again this session, unless the photo is under ten
+  minutes old: then its copy may still be on its way, and the next visit asks
+  again.
+- **A bad network.** Only an answer of 403 or 404 means that a copy is missing
+  (`lib/missing-picture.ts`). After any other failure the open photo renews its
+  links and asks for the copy once more, then offers Try again. The original is
+  several times the copy's size, so it never stands in for a slow one.
 - **A late thumbnail.** A new photo's tile asks for its thumbnail at 0, 1.5,
   4.5 and 9.5 s, with the frame empty (the uploader sees their own file).
   Then it shows the original and keeps asking for the thumbnail, out of
@@ -133,15 +138,15 @@ is for zooming, saving and sharing:
   more, then shows its original. A tile left empty, with its original given up
   on too, is asked for again when someone pulls to refresh.
 - **Zooming in** past 1.2× shows the original of the current frame, faded in
-  over the copy (`use-zoomed-original.ts`). On Wi-Fi that isn't metered, it is
-  fetched into the disk cache once someone has stayed on the photo for a second,
-  so the zoom is sharp from the start. On mobile data it is fetched at the zoom,
-  as it is several megabytes. Until it arrives the zoom shows all the copy's
+  over the copy (`use-zoomed-original.ts`). It is fetched at the zoom and not
+  before, on Wi-Fi too: it is several megabytes, and swiping through photos
+  shouldn't download them all. Until it arrives the zoom shows all the copy's
   pixels, so the copy isn't shrunk to the screen (`allowDownscaling`). It sits inside the page that
   carries the zoom, in exactly the copy's place, and the copy stays mounted
   under it, so nothing moves, blinks or loses its place. It goes when another
   frame becomes current; its download stays in the cache. If it can't be had,
-  its link is renewed once, and after that the copy simply stays.
+  its link is renewed once, and after that the copy simply stays; only zooming
+  out and in again tries once more.
 - **Its size on screen.** `expo-image` shrinks a picture to the size of its
   view, so an original drawn at the screen's size is no sharper than its copy
   when zoomed. The zoomed original is laid out two or three times larger and
@@ -354,10 +359,57 @@ them. Covers, profile pictures and other events' pictures stay.
 
 Not covered on purpose. The image cache's normal limits remove these files:
 
-- A single photo that was deleted or hidden goes with its event, not before.
+- The picture of a single photo that was deleted or hidden goes with its event,
+  not before. It shows as long as a list on this phone has the photo.
 - An event someone left goes at its closing time, unless the API refuses it
   first. A list without it may be an older one, from before they joined.
 - An app that stays open offline past the closing time cleans up when someone
   next comes back to it.
 - Photos listed in the last second before the app is killed aren't in the record.
 - A download that ends after the clean-up leaves its file.
+
+### Opened without a network
+
+An event the person has opened before shows its photos from the phone, also after
+the app was closed. The pictures come from the image cache, which has them by
+photo id. `lib/saved-photo-lists.ts` keeps the list of them beside it, in the
+app's cache folder: a file for each event, read only when that event opens.
+
+- **What it keeps.** Whose it is, when the API last answered with it, when the
+  event closes, and each photo's id, when and by whom (an id) it was added, its type and whether it has
+  copies. No links, no names, nothing about reports. While the list of people is
+  missing, a photo shows its time without a name; "Unknown photographer" is for
+  someone that list doesn't have. A photo from the list has a
+  stand-in link (`lib/saved-link.ts`) that never leaves the phone. A picture that
+  isn't cached shows as an empty tile and waits for the API's answer, without
+  counting as a failed load.
+- **How much.** The pages that were loaded when the event was last open, up to the
+  newest 560 photos. With a network only the first page shows until the API
+  answers, so that one request brings it up to date. If nothing answers, as on a Wi-Fi
+  without internet, the rest comes in once that request has given up, and the page still
+  says that it couldn't refresh.
+- **When it is written.** A second after the API answers with the event's
+  unfiltered list, or as soon as the app goes to the background. Not while a change to
+  photos waits for its answer: a list read meanwhile may still have what it takes out.
+- **When it goes.** Whenever it may be wrong. It is never edited: the file is
+  deleted, and the next full list that is asked for after that writes it again. An
+  answer that was already on its way doesn't. That is one function,
+  `listsMayBeWrong` in `api/watch-cached-photos.ts`, for one event or for all.
+- **What makes it wrong.** Every request that changes something, whichever screen
+  sends it: the API client tells of each one when it is sent and when it is over,
+  also without an answer (`lib/api/changes.ts`). `lib/list-changes.ts` names the few
+  that leave the photos as they are, such as adding photos or changing a cover. A
+  request it doesn't name drops the event's list, or all of them when it doesn't say
+  which event. So deleting or reporting a photo, blocking, removing someone and
+  leaving are covered, and so is an action added later. A list also goes with the
+  event's pictures, for the reasons above, when the person's role or the closing time
+  changes, when Home doesn't list the event any more, and when the API says the
+  account is suspended. At sign-out and when a login ends it goes with everything
+  else (`clearImageCaches`). It opens only for the account it was saved for.
+- **What others do** shows with the next answer: a photo that somebody else deleted,
+  or that was hidden, stays in the saved list until the event's photos are read again.
+- **How long it lasts.** `SAVED_LIST_LIFETIME_MS` after the API last answered with
+  it, by the phone's clock, and not past the event's closing time, which is checked
+  when the file is read. A clock set back to before that answer ends it too. Then the
+  event says there is no connection. A page that stays open keeps what it shows
+  until the closing time.

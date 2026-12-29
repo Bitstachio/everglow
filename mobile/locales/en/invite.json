@@ -34,7 +34,11 @@
     "body_other": "Its QR and link stop working at once and you get new ones. The other invite keeps working, and the {{count}} people already in stay.",
     "confirm": "Reset it",
     "cancel": "Keep it",
-    "failedTitle": "Couldn’t reset the invite"
+    "failedTitle": "Couldn’t reset the invite",
+    "unconfirmed": "We couldn’t confirm the invite was reset",
+    "unconfirmedBody": "Check your connection. The code shows again once we know.",
+    "heldBack": "We can’t show this invite’s code yet. Check your connection.",
+    "notReset": "The invite wasn’t reset. This is still the old code."
   },
   "ended": {
     "stamp": "Ended",

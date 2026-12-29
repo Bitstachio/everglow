@@ -42,15 +42,24 @@ export const isUserCancellation = (error: unknown): boolean => {
 
 /**
  * Launch Auth0 Universal Login. Pass `signup: true` to land users on the
- * sign-up screen. On success the credentials are persisted in the native
- * credentials manager, and the identity they carry is returned.
+ * sign-up screen, and `freshLogin: true` to show the page also to someone the
+ * browser still has a session for, instead of signing them in again. On success
+ * the credentials are persisted in the native credentials manager, and the
+ * identity they carry is returned.
  */
-export const loginWithUniversalLogin = async (options?: { signup?: boolean }): Promise<SignedInIdentity> => {
+export const loginWithUniversalLogin = async (options?: {
+  signup?: boolean;
+  freshLogin?: boolean;
+}): Promise<SignedInIdentity> => {
+  const additionalParameters = {
+    ...(options?.signup ? { screen_hint: "signup" } : {}),
+    ...(options?.freshLogin ? { prompt: "login" } : {}),
+  };
   const credentials = await auth0.webAuth.authorize(
     {
       scope: AUTH0_SCOPE,
       audience: AUTH0_AUDIENCE,
-      ...(options?.signup ? { additionalParameters: { screen_hint: "signup" } } : {}),
+      additionalParameters,
     },
     { customScheme: AUTH0_CUSTOM_SCHEME },
   );

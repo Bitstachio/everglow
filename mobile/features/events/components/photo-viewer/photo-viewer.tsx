@@ -16,7 +16,7 @@ import { GalleryProgress, GalleryUnsaved } from "../gallery-controls";
 import { BlockOwnerSheet } from "./block-owner-sheet";
 import { PhotoMenu, photoMenuHasActions } from "./photo-menu";
 import { PhotoPager } from "./photo-pager";
-import { photoOwnerName } from "../../lib/photo-options";
+import { photoOwnerLabel, photoOwnerName } from "../../lib/photo-options";
 import { formatEventMoment } from "../../lib/event-clock";
 import { usePhotoViewer } from "./use-photo-viewer";
 import { ViewerThumbnail } from "./viewer-thumbnail";
@@ -155,9 +155,11 @@ export const PhotoViewer = (props: Props) => {
                 }}
                 className="min-h-11 flex-1 justify-center gap-0.5"
               >
-                <Text numberOfLines={1} className="font-sans-semibold text-name text-text">
-                  {name}
-                </Text>
+                {name ? (
+                  <Text numberOfLines={1} className="font-sans-semibold text-name text-text">
+                    {name}
+                  </Text>
+                ) : null}
                 <EdgePrint>{time}</EdgePrint>
               </View>
               <CloseButton testID="photo-viewer-close" accessibilityLabel={t("viewer.close")} onPress={requestClose} />
@@ -169,7 +171,7 @@ export const PhotoViewer = (props: Props) => {
               frames={frames}
               index={index}
               width={width}
-              label={t("gallery.photoBy", { name })}
+              label={photoOwnerLabel(t, frame)}
               fadeMs={fadeMs}
               pager={pager}
               onRetry={props.onRetry}

@@ -17,6 +17,14 @@ export const hasEnded = (event: Pick<EventResponseDto, "deactivatedAt" | "galler
   event.deactivatedAt !== null && event.galleryState === "OPEN";
 
 /**
+ * It ended with no photo left in it, so there is nothing to keep for a last day. The storage
+ * counts every photo, those still uploading too, as the API does before it deletes the event.
+ */
+export const endedWithoutPhotos = (
+  event: Pick<EventResponseDto, "deactivatedAt" | "galleryState" | "usage">,
+): boolean => hasEnded(event) && Number(event.usage.storageBytes) === 0;
+
+/**
  * Whether the invite still admits anyone. A closed roll can't be joined
  * (05.6), nor one an organizer ended whose photos are still there; one under
  * review is on hold until Everglow decides (05.7); a suspended one stays shut.

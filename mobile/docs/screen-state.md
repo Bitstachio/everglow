@@ -43,6 +43,6 @@ When `useLoadFailure` returns a value, pass its `message` and `offline` flag str
 | The API answers 403 or 404 for an event               | `ScreenState` with `eventLoadFailed`: no Try again, a button back to Home                                                      |
 | Initial load failed, screen has its own header/chrome | Inline `ScreenState` (`inline`, `state="error"`)                                                                               |
 | Offline or refresh failed, cached data is on screen   | Keep showing the data; show an offline banner or alert for the refresh error                                                   |
-| App cannot reach the API on startup                   | `CantConnectScreen` (`components/cant-connect-screen.tsx`), with "Sign in again" when the login can't be checked               |
+| The API can't be reached, or fails, on startup        | `CantConnectScreen` (`components/cant-connect-screen.tsx`), which says why; "Sign in again" when the login can't be checked    |
 | User action / form submit failed                      | Form field error or alert (see [Exception handling](./exception-handling.md) and [Forms](./forms.md))                          |
 | A screen throws while rendering                       | Route error boundary, which renders this same full-screen error (see [Render crashes](./exception-handling.md#render-crashes)) |

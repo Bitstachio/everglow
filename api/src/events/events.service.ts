@@ -993,10 +993,17 @@ export class EventsService {
       // also needs: what it says now still holds when the delete runs.
       const locked = await tx.event.findUnique({
         where: { id: eventId },
-        select: { suspendedAt: true, galleryOpensAt: true, galleryClosesAt: true, galleryClosedAt: true },
+        select: {
+          suspendedAt: true,
+          deactivatedAt: true,
+          galleryOpensAt: true,
+          galleryClosesAt: true,
+          galleryClosedAt: true,
+        },
       });
       if (!locked) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
       if (locked.suspendedAt) throw new ApiException("EVENT_SUSPENDED");
+      if (!isEventOver(locked)) throw new ApiException("EVENT_STILL_ACTIVE");
 
       // The photos of an event that was ended stay until its gallery closes, so
       // any row at all, whatever its state, keeps the event until then. A new

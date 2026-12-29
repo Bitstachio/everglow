@@ -5,7 +5,7 @@ const mockConfigure = jest.fn();
 jest.mock("expo-image", () => ({ Image: { configureCache: (...args: unknown[]) => mockConfigure(...args) } }));
 
 const mockRemoveRecord = jest.fn();
-jest.mock("./cached-photos-file", () => ({ removeCachedPhotosFile: () => mockRemoveRecord() }));
+jest.mock("./cached-photos-file", () => ({ removeCachedPhotosFiles: () => mockRemoveRecord() }));
 
 const system = Platform.OS;
 afterEach(() => {
@@ -27,7 +27,7 @@ test("Android, which has no such settings, isn't asked for them", () => {
   expect(mockConfigure).not.toHaveBeenCalled();
 });
 
-test("the record of cached photos goes with the pictures", () => {
+test("the record of cached photos and the saved lists go with the pictures", () => {
   clearImageCaches();
   expect(mockRemoveRecord).toHaveBeenCalledTimes(1);
 });

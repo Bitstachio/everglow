@@ -6,7 +6,7 @@ import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useWhenInFront } from "@/hooks/use-when-in-front";
 import { formatDate } from "@/lib/format-date";
-import { getErrorCode, getErrorMessage, isApiError } from "@/lib/api/errors";
+import { getErrorCode, getErrorMessage, isApiError, mayHaveReachedApi } from "@/lib/api/errors";
 import { savePendingInvite } from "@/lib/pending-invite";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
@@ -159,7 +159,11 @@ export const useJoinInviteScreen = () => {
             void preview.refetch();
             return;
           }
-          whenInFront(() => Alert.alert(t("open.joinFailed"), getErrorMessage(error)));
+          whenInFront(() =>
+            mayHaveReachedApi(error)
+              ? Alert.alert(t("open.joinUnconfirmed"), t("open.joinUnconfirmedBody"))
+              : Alert.alert(t("open.joinFailed"), getErrorMessage(error)),
+          );
         },
       },
     );

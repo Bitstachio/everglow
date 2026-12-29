@@ -46,11 +46,21 @@ export const photoActions = (frame: GalleryPhoto, rights: PhotoRights) => {
   };
 };
 
-/** Whose photo it is, in full. */
-export const photoOwnerName = (t: Translate, frame: GalleryPhoto | null) =>
-  frame?.uploader?.name ??
-  frame?.by ??
-  (frame?.deleted ? t("event:photo.deletedAccount") : t("event:gallery.unknownUploader"));
+/** Whose photo it is, in full, or null while that can't be said. */
+export const photoOwnerName = (t: Translate, frame: GalleryPhoto | null) => {
+  if (!frame || frame.namePending) return null;
+  return (
+    frame.uploader?.name ??
+    frame.by ??
+    (frame.deleted ? t("event:photo.deletedAccount") : t("event:gallery.unknownUploader"))
+  );
+};
+
+/** What a screen reader calls the open photo. */
+export const photoOwnerLabel = (t: Translate, frame: GalleryPhoto) => {
+  const name = photoOwnerName(t, frame);
+  return name ? t("event:gallery.photoBy", { name }) : t("event:photo.label", { number: frame.number });
+};
 
 /** Report, Block and Delete, as far as they are allowed. Delete is last. */
 export const photoMenuRows = (
@@ -62,11 +72,11 @@ export const photoMenuRows = (
     canReport,
     canBlock,
     canDelete,
-  }: ReturnType<typeof photoActions> & { /** Whose photo it is. */ name: string },
+  }: ReturnType<typeof photoActions> & { /** Whose photo it is. */ name: string | null },
 ): PhotoRow[] => {
   const rows: PhotoRow[] = [];
   if (canReport) rows.push({ option: "report", label: t("report:menu.reportPhoto"), icon: Flag });
-  if (canBlock)
+  if (canBlock && name)
     rows.push({ option: "block", label: t("report:menu.block", { name: firstName(name) }), icon: Prohibit });
   if (canDelete)
     rows.push({
