@@ -28,7 +28,12 @@ import { ApiException } from "src/common/errors/api.exception";
 import { ALERT_EVENTS, ALERT_SEVERITY } from "src/common/logging/alert-events.constants";
 import { DEFAULT_PAGE_SIZE } from "src/common/pagination/pagination.constants";
 import { KEYSET_ORDER_BY, KeysetPage, keysetAfter, toKeysetPage } from "src/common/pagination/keyset-cursor";
-import { MEMBER_PHOTOS, type MemberPhotos, removeMemberInTransaction } from "src/events/event-membership";
+import {
+  lockedMemberPhotos,
+  MEMBER_PHOTOS,
+  type MemberPhotos,
+  removeMemberInTransaction,
+} from "src/events/event-membership";
 import { assertNotLastOrganizer } from "src/events/last-organizer";
 import { eventWithCallerAccessInclude, LISTED_MEMBER } from "src/events/events.types";
 import { WORKING_ORGANIZER } from "src/events/last-organizer";
@@ -424,7 +429,6 @@ export class ReportsService {
       resolvedById: callerId,
       resolvedAt: new Date(),
     };
-    const sameTarget = this.sameTargetWhere(loaded, action, memberPhotos);
     const dismissing = action === REPORT_RESOLUTION_ACTIONS.DISMISS;
 
     // Only what this organizer may close: reports still with the organizers,
@@ -440,12 +444,14 @@ export class ReportsService {
     ];
 
     if (dismissing && SEVERE_REPORT_REASONS.includes(loaded.reason)) {
-      return this.dismissSevere(loaded, callerId, sameTarget, closable, shown);
+      return this.dismissSevere(loaded, callerId, this.sameTargetWhere(loaded, action), closable, shown);
     }
 
     const { resolved, closedReports, removedMember, movedReports, queued } = await this.prisma.$transaction(
       async (tx) => {
         await lockEventReports(tx, event.id);
+        const photos = await lockedMemberPhotos(tx, event.id, memberPhotos ?? MEMBER_PHOTOS.KEEP);
+        const sameTarget = this.sameTargetWhere(loaded, action, photos);
         // Before any report's row, as filing takes it: a repeat could wait for the row while this waits for the lock.
         if (dismissing && shown) await lockForTransaction(tx, reportTargetLockKey(loaded));
         // Guarded on OPEN and the queue so that, of two organizers acting at
@@ -487,7 +493,7 @@ export class ReportsService {
               userId: removedMemberId,
               removedById: callerId,
               removedByRole: ReportActorRole.ORGANIZER,
-              photos: memberPhotos ?? MEMBER_PHOTOS.KEEP,
+              photos,
               excludePhotoIds: photo ? [photo.id] : [],
             }).catch((error: unknown) => this.rethrowMemberGone(error, reportId))
           : null;

@@ -16,6 +16,7 @@ import {
   accountLookupControllerSearch,
   adminAuditLogControllerList,
   appControllerGetHello,
+  appVersionsControllerGetMinimumVersions,
   blocksControllerBlock,
   blocksControllerList,
   blocksControllerUnblock,
@@ -105,6 +106,9 @@ import type {
   AdminAuditLogControllerListError,
   AdminAuditLogControllerListResponse,
   AppControllerGetHelloData,
+  AppVersionsControllerGetMinimumVersionsData,
+  AppVersionsControllerGetMinimumVersionsError,
+  AppVersionsControllerGetMinimumVersionsResponse,
   BlocksControllerBlockData,
   BlocksControllerBlockError,
   BlocksControllerBlockResponse,
@@ -2927,4 +2931,34 @@ export const healthControllerGetDatabaseHealthOptions = (options?: Options<Healt
       return data;
     },
     queryKey: healthControllerGetDatabaseHealthQueryKey(options),
+  });
+
+export const appVersionsControllerGetMinimumVersionsQueryKey = (
+  options?: Options<AppVersionsControllerGetMinimumVersionsData>,
+) => createQueryKey("appVersionsControllerGetMinimumVersions", options);
+
+/**
+ * The oldest app versions that still work
+ *
+ * Public: the app asks before anyone is signed in.
+ */
+export const appVersionsControllerGetMinimumVersionsOptions = (
+  options?: Options<AppVersionsControllerGetMinimumVersionsData>,
+) =>
+  queryOptions<
+    AppVersionsControllerGetMinimumVersionsResponse,
+    AxiosError<AppVersionsControllerGetMinimumVersionsError>,
+    AppVersionsControllerGetMinimumVersionsResponse,
+    ReturnType<typeof appVersionsControllerGetMinimumVersionsQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await appVersionsControllerGetMinimumVersions({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: appVersionsControllerGetMinimumVersionsQueryKey(options),
   });

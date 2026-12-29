@@ -17,6 +17,9 @@ import type {
   AdminAuditLogControllerListResponses,
   AppControllerGetHelloData,
   AppControllerGetHelloResponses,
+  AppVersionsControllerGetMinimumVersionsData,
+  AppVersionsControllerGetMinimumVersionsErrors,
+  AppVersionsControllerGetMinimumVersionsResponses,
   BlocksControllerBlockData,
   BlocksControllerBlockErrors,
   BlocksControllerBlockResponses,
@@ -1633,3 +1636,25 @@ export const healthControllerGetDatabaseHealth = <ThrowOnError extends boolean =
     HealthControllerGetDatabaseHealthErrors,
     ThrowOnError
   >({ url: "/api/v2/health/database", ...options });
+
+/**
+ * The oldest app versions that still work
+ *
+ * Public: the app asks before anyone is signed in.
+ */
+export const appVersionsControllerGetMinimumVersions = <ThrowOnError extends boolean = false>(
+  options?: Options<AppVersionsControllerGetMinimumVersionsData, ThrowOnError>,
+): RequestResult<
+  AppVersionsControllerGetMinimumVersionsResponses,
+  AppVersionsControllerGetMinimumVersionsErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    AppVersionsControllerGetMinimumVersionsResponses,
+    AppVersionsControllerGetMinimumVersionsErrors,
+    ThrowOnError
+  >({
+    responseType: "json",
+    url: "/api/v2/app/minimum-versions",
+    ...options,
+  });

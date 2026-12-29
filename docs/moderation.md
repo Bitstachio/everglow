@@ -439,7 +439,7 @@ While an event is under review:
 - **No one can join.** `POST /events/join` answers 403 with `code: "EVENT_UNDER_REVIEW"`, after the ban check, so a removed member still hears that they were removed, and after an organizer's block, which stays the unknown-link 404 (§6).
 - **No photos can be added.** `POST /events/:eventId/photos/upload-urls` answers the same 403, organizers included. Slots minted before can still be confirmed.
 - **Members keep access.** Nothing is hidden beyond what §4 and §5 already hide, and nothing is deleted.
-- **No one deletes another member's photo.** `DELETE /photos/:photoId` answers 403 `EVENT_UNDER_REVIEW` to an organizer deleting a photo they did not upload. An unreported photo has no evidence copy, so it would be gone before the platform looked. The uploader can still delete their own, through the evidence copy (§7).
+- **No one deletes another member's photo.** `DELETE /photos/:photoId` answers 403 `EVENT_UNDER_REVIEW` to an organizer deleting a photo they did not upload, and so does removing a member with `photos: DELETE` (§6). An unreported photo has no evidence copy, so it would be gone before the platform looked. The uploader can still delete their own, through the evidence copy (§7), and an organizer's verdict on a report can still remove the photo it is about, which has such a copy.
 - **Organizers can still change the cover**, so they can replace one that was reported.
 - **Every event response carries `status: "UNDER_REVIEW"`** (otherwise `"ACTIVE"`), so the app can say so on the event screen.
 - **The event can't be deleted, and the close job removes none of its photos** until the review is lifted (§7).
@@ -571,6 +571,10 @@ An organizer removes a member either with `DELETE /events/:eventId/participants/
    | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
    | `KEEP` (default) | They stay until the gallery closes ([photos-architecture.md](./photos-architecture.md) §9). The API still credits the member; the app shows no name for someone who left                     |
    | `DELETE`         | Every photo they uploaded to the event is deleted. Reported ones keep their evidence and their reports follow §3, and the objects are purged after the commit (`event.member.photos_purged`) |
+
+   An organizer's `DELETE` is decided with the event's row locked (`lockedMemberPhotos`), so a review, a suspension or the close either came first and counts, or waits for it:
+   - under review or suspended, it is refused with 403 `EVENT_UNDER_REVIEW` or `EVENT_SUSPENDED`, and nothing changes. Removing the member with `KEEP` stays possible during a review;
+   - once the gallery has closed, the member is removed and nothing is deleted, as when a member leaves: the photos still there are kept for the platform (§7).
 
    It is a query parameter on the participant route (`?photos=DELETE`) and a body field on `PATCH /reports/:reportId`, where it is only valid with `REMOVE_MEMBER` (400 otherwise).
 
