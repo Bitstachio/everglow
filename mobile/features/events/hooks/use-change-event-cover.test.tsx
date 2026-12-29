@@ -164,7 +164,7 @@ describe("no answer: the change may have been made", () => {
     const { result } = await renderCover("event-1", true);
     await choose(result, "Remove the cover");
     expect(alert.mock.calls).toEqual([
-      [expect.stringMatching(/^Couldn’t/), "Network error. Please check your connection."],
+      [expect.stringMatching(/^Couldn’t/), "Can’t reach Everglow. Try again in a moment."],
     ]);
   });
 

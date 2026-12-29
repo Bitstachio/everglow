@@ -155,7 +155,7 @@ describe("without an answer", () => {
       caught = await result.current.mutateAsync(framed).catch((error: unknown) => error);
     });
     expect(isConnectionError(caught)).toBe(false);
-    expect((caught as Error).message).toBe("Network error. Please check your connection.");
+    expect((caught as Error).message).toBe("Can’t reach Everglow. Try again in a moment.");
     expect(isOld(client)).toEqual([false, false]);
   });
 });

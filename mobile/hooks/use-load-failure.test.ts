@@ -25,11 +25,20 @@ test("an error that isn't from the API shows the generic message", async () => {
   expect(result.current).toEqual({ refused: false, offline: false, message: "Something went wrong. Try again." });
 });
 
-test("no connection, or a gateway saying the API is down, is offline", async () => {
-  const noNetwork = await renderHook(() => useLoadFailure(failed(createConnectionError(new Error("x")))));
-  expect(noNetwork.result.current?.offline).toBe(true);
-  const down = await renderHook(() => useLoadFailure(failed(createApiError("x", { status: 503 }))));
-  expect(down.result.current?.offline).toBe(true);
+test.each([
+  ["no answer", createConnectionError(new Error("x"))],
+  ["a 502", createApiError("x", { status: 502 })],
+  ["a 503", createApiError("x", { status: 503 })],
+  ["a 504", createApiError("x", { status: 504 })],
+])("after %s Everglow can't be reached; offline is only a phone without a network", async (_what, error) => {
+  const { result } = await renderHook(() => useLoadFailure(failed(error)));
+  expect(result.current).toEqual({
+    refused: false,
+    offline: false,
+    message: "Can’t reach Everglow. Try again in a moment.",
+  });
+  await act(async () => onlineManager.setOnline(false));
+  expect(result.current?.offline).toBe(true);
 });
 
 test("a login that can't be checked says so, not that the phone is offline", async () => {

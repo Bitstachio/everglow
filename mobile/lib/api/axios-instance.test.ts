@@ -1,6 +1,6 @@
 import { AxiosError, type InternalAxiosRequestConfig } from "axios";
 import { onlineManager } from "@tanstack/react-query";
-import { isConnectionError, isOfflineError, mayHaveReachedApi } from "@/lib/api/errors";
+import { isConnectionError, isUnreachableError, mayHaveReachedApi } from "@/lib/api/errors";
 import { createAxiosInstance, setSuspendedHandler, setUnauthorizedHandler } from "./axios-instance";
 
 const mockGetAccessToken = jest.fn();
@@ -81,7 +81,7 @@ test("a token that can't be renewed while online fails the same way, without bla
   const error = await prepare().catch((caught: unknown) => caught);
 
   expect(isConnectionError(error)).toBe(true);
-  expect(isOfflineError(error)).toBe(false);
+  expect(isUnreachableError(error)).toBe(false);
   expect(error).toMatchObject({ message: expect.stringMatching(/^Everglow can’t check your sign-in right now\./) });
   expect(onUnauthorized).not.toHaveBeenCalled();
 });
@@ -103,7 +103,7 @@ describe("a phone that counts as offline", () => {
       const error = await send(method);
 
       expect(adapter).not.toHaveBeenCalled();
-      expect(isOfflineError(error)).toBe(true);
+      expect(isUnreachableError(error)).toBe(true);
       expect(mayHaveReachedApi(error)).toBe(false);
     },
   );

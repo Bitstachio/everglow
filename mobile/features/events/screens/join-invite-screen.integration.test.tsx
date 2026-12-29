@@ -292,7 +292,7 @@ describe("06.6 Joining", () => {
     [
       "couldn't join when the invite says they aren't in",
       () => previewed(),
-      ["Couldn’t join", "Network error. Please check your connection."],
+      ["Couldn’t join", "Can’t reach Everglow. Try again in a moment."],
     ],
     [
       "can't confirm it when the invite doesn't answer either",

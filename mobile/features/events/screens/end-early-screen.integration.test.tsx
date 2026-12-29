@@ -257,10 +257,10 @@ test("an event that fails to load says so in place and retries, instead of going
   expect(mockBack).not.toHaveBeenCalled();
 });
 
-test("offline, it says you're offline, and the X leaves", async () => {
+test("when Everglow can't be reached it says so, and the X leaves", async () => {
   await renderFailing(createConnectionError(new Error("Network request failed")));
 
-  expect(await screen.findByRole("header", { name: "You’re offline" })).toBeOnTheScreen();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Can’t reach Everglow. Try again in a moment.");
   await userEvent.setup().press(screen.getByRole("button", { name: "Close" }));
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
@@ -317,7 +317,7 @@ describe("ending that fails", () => {
   test("a request that never left the phone gives the reason, not a maybe", async () => {
     const { answer } = await confirm();
     await act(async () => answer.reject(createConnectionError(new Error("offline"))));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Network error. Please check your connection.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Can’t reach Everglow. Try again in a moment.");
   });
 
   test("no answer is said on the page, and the event is loaded again", async () => {
