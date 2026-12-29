@@ -671,6 +671,91 @@ describe("when the phone reconnects", () => {
   });
 });
 
+describe("a refused link", () => {
+  const NOW = new Date("2026-12-28T12:00:00Z");
+  const EXPIRED = "20261228T114000Z";
+  const FRESH = "20261228T115900Z";
+  const link = (file: string, signedAt: string) =>
+    `https://bucket/${file}?X-Amz-Date=${signedAt}&X-Amz-Expires=900&X-Amz-Signature=${signedAt}`;
+  const tile = (id: string, signedAt: string) => (
+    <RetryingPhoto
+      testID="preview"
+      uri={link(`${id}.webp`, signedAt)}
+      cacheKey={`photo:${id}:thumbnail`}
+      fallback={{ uri: link(`${id}.jpg`, signedAt), cacheKey: `photo:${id}:original` }}
+      mayBeLate={false}
+    />
+  );
+  const wait = (ms: number) => act(async () => jest.advanceTimersByTime(ms));
+  const shownUri = () => screen.getByTestId("preview").props.source[0].uri;
+
+  beforeEach(() => jest.useFakeTimers({ now: NOW }));
+  afterEach(() => jest.useRealTimers());
+
+  test("that has expired never brings the original, and the renewed one loads the image", async () => {
+    const view = await render(tile("old-link", EXPIRED));
+    for (const delay of [1500, 3000, 5000]) {
+      await fail();
+      await wait(delay);
+      expect(shownUri()).toBe(link("old-link.webp", EXPIRED));
+    }
+    // The list is signed again while the last try is still under way: that try is judged by its own link.
+    await view.rerender(tile("old-link", FRESH));
+    await fail();
+    await wait(10_000);
+    expect(shownUri()).toBe(link("old-link.webp", FRESH));
+    expect(gaveUpOnImage("photo:old-link:thumbnail")).toBe(false);
+    await view.unmount();
+  });
+
+  test("that is still valid means that the image isn't there, even if the list keeps that link", async () => {
+    const view = await render(tile("no-thumbnail", FRESH));
+    await failForGood();
+    expect(shownUri()).toBe(link("no-thumbnail.jpg", FRESH));
+    await view.unmount();
+  });
+
+  test("counts once another link was refused before it, for a phone whose clock is ahead", async () => {
+    const renewed = "20261228T114400Z";
+    const view = await render(tile("clock", EXPIRED));
+    await fail();
+    await view.rerender(tile("clock", renewed));
+    await wait(1500);
+    await failForGood();
+    expect(shownUri()).toBe(link("clock.jpg", renewed));
+    await view.unmount();
+  });
+
+  test("counts at once when the answer is a 404", async () => {
+    const view = await render(tile("not-found", EXPIRED));
+    await fireEvent(screen.getByTestId("preview"), "error", missingPicture(404));
+    await wait(1500);
+    await fireEvent(screen.getByTestId("preview"), "error", missingPicture(404));
+    expect(shownUri()).toBe(link("not-found.jpg", EXPIRED));
+    await view.unmount();
+  });
+
+  test("doesn't use up the tries of a photo with only an original", async () => {
+    const photo = (signedAt: string) => (
+      <RetryingPhoto
+        testID="preview"
+        cacheKey="photo:heic-link:thumbnail"
+        fallback={{ uri: link("heic-link.heic", signedAt), cacheKey: "photo:heic-link:original" }}
+      />
+    );
+    const view = await render(photo(EXPIRED));
+    for (const delay of [1500, 3000, 5000, 10_000]) {
+      await fail();
+      await wait(delay);
+    }
+    await fail();
+    await view.rerender(photo(FRESH));
+    await wait(20_000);
+    expect(shownUri()).toBe(link("heic-link.heic", FRESH));
+    await view.unmount();
+  });
+});
+
 describe("without a network", () => {
   const original = { uri: "https://bucket/original.jpg", cacheKey: "photo:20:original" };
 

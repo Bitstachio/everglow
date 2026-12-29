@@ -1,6 +1,6 @@
 import { onlineManager } from "@tanstack/react-query";
-import { useEffect, useState, type ComponentProps } from "react";
-import { isMissingPicture } from "@/lib/missing-picture";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { isExpiredLinkRefusal, isMissingPicture } from "@/lib/missing-picture";
 import { Photo } from "./photo";
 
 /** One copy of a remote photo. Its URL is presigned, so the cache key names it instead. */
@@ -43,7 +43,7 @@ const RETRY_DELAYS_MS = [1500, 3000, 5000] as const;
  */
 const WITH_FALLBACK_DELAYS_MS = [...RETRY_DELAYS_MS, 10_000, 20_000, 30_000, 60_000] as const;
 
-/** With a fallback, an image a bad network kept away is asked for at these waits, and then goes on at the last one. */
+/** An image kept away by a bad network (with a fallback) or by an expired link is asked for at these waits, and then goes on at the last one. */
 const BAD_NETWORK_DELAYS_MS = WITH_FALLBACK_DELAYS_MS;
 
 /** An image that can't be late is tried once more. */
@@ -83,10 +83,12 @@ export const askAgainForBlankImages = () => {
 /** Images shown this session. They come back from the cache at once, so they fade in only the first time. */
 const shown = new Set<string>();
 
-type AttemptProps = Omit<ComponentProps<typeof Photo>, "source" | "recyclingKey"> & {
+type AttemptProps = Omit<ComponentProps<typeof Photo>, "source" | "recyclingKey" | "onError"> & {
   uri: string;
   cacheKey?: string;
   imageKey: string;
+  /** Also told the link that failed. */
+  onError: (event: { error: string }, link: string) => void;
 };
 
 /**
@@ -95,14 +97,23 @@ type AttemptProps = Omit<ComponentProps<typeof Photo>, "source" | "recyclingKey"
  * new link would load it again and make it blink. The next try takes the
  * newest link.
  */
-const Attempt = ({ uri, cacheKey, imageKey, transition, onDisplay, ...props }: AttemptProps) => {
+const Attempt = ({ uri, cacheKey, imageKey, transition, onDisplay, onError, ...props }: AttemptProps) => {
   const [source] = useState({ uri, cacheKey });
   const [fade] = useState(shown.has(imageKey) ? undefined : transition);
   const onShown = () => {
     shown.add(imageKey);
     onDisplay?.();
   };
-  return <Photo {...props} source={source} recyclingKey={imageKey} transition={fade} onDisplay={onShown} />;
+  return (
+    <Photo
+      {...props}
+      source={source}
+      recyclingKey={imageKey}
+      transition={fade}
+      onDisplay={onShown}
+      onError={(event) => onError(event, source.uri)}
+    />
+  );
 };
 
 type RemotePhotoProps = Omit<RetryingPhotoProps, "uri" | "mayBeLate"> & {
@@ -154,8 +165,10 @@ const HIDDEN = { position: "absolute", width: 1, height: 1, opacity: 0 } as cons
 
 const RemotePhoto = ({ uri, cacheKey, retryKey, mayBeLate, fallback, insteadOf, ...props }: RemotePhotoProps) => {
   const [failures, setFailures] = useState(() => failedLoads.get(retryKey) ?? 0);
-  /** Failures in a row that were the network's, while a fallback would be there. */
+  /** Failures in a row that were an expired link's, or the network's while a fallback would be there. */
   const [unreached, setUnreached] = useState(0);
+  /** The first link that was refused for being expired. */
+  const expiredLink = useRef<string>(undefined);
   const [waiting, setWaiting] = useState(false);
   const [offline, setOffline] = useState(false);
   // A late image's out-of-sight try loaded: it is shown over the fallback,
@@ -204,7 +217,7 @@ const RemotePhoto = ({ uri, cacheKey, retryKey, mayBeLate, fallback, insteadOf, 
     return onlineManager.subscribe(retry);
   }, [offline]);
 
-  const onError = ({ error }: { error: string }) => {
+  const onError = ({ error }: { error: string }, link = uri) => {
     // Without a network a failed load says nothing about the image: it isn't
     // counted, so the preview neither gives up for the session nor goes on to
     // download the full photo once the network is back.
@@ -213,7 +226,12 @@ const RemotePhoto = ({ uri, cacheKey, retryKey, mayBeLate, fallback, insteadOf, 
       return;
     }
     const missing = isMissingPicture(error);
-    if (fallback && !missing) {
+    // An expired link is waited out until the list is signed again. If another
+    // link was refused before it, it is the phone's clock that is wrong.
+    const expired =
+      isExpiredLinkRefusal(error, link) && (expiredLink.current === undefined || expiredLink.current === link);
+    if (expired) expiredLink.current = link;
+    if (expired || (fallback && !missing)) {
       setUnreached(unreached + 1);
       setWaiting(true);
       return;
@@ -246,7 +264,7 @@ const RemotePhoto = ({ uri, cacheKey, retryKey, mayBeLate, fallback, insteadOf, 
     props.onDisplay?.();
   };
 
-  const onFoundError: typeof onError = (event) => {
+  const onFoundError = (event: { error: string }) => {
     setFound(false);
     setShown(false);
     onError(event);
