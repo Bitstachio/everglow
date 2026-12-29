@@ -32,11 +32,14 @@ export const createAxiosInstance = (): AxiosInstance => {
     timeout: 10000,
   });
 
-  /** Changes sent with a network, which may have worked even if no answer comes. */
-  const sent = new WeakSet<object>();
+  /** Changes sent with a network, which may have worked even if no answer comes, and how to tell that each is over. */
+  const sent = new WeakMap<object, () => void>();
   const changeOver = (config: object | undefined, answered: boolean) => {
-    const change = config && (answered || sent.has(config)) ? changeName(config) : null;
-    if (change) runApiChange(change);
+    if (!config) return;
+    const over = sent.get(config);
+    if (over) return over();
+    const change = answered ? changeName(config) : null;
+    if (change) runApiChange(change)();
   };
 
   instance.interceptors.request.use(
@@ -52,10 +55,7 @@ export const createAxiosInstance = (): AxiosInstance => {
         config.headers.Authorization = `Bearer ${accessToken}`;
       }
       const change = changeName(config);
-      if (change && onlineManager.isOnline()) {
-        sent.add(config);
-        runApiChange(change);
-      }
+      if (change && onlineManager.isOnline()) sent.set(config, runApiChange(change));
       return config;
     },
     (error) => Promise.reject(error),

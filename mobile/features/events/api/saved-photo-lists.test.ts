@@ -134,10 +134,7 @@ const fail = (queryKey: readonly unknown[], error: Error) =>
 const refuse = (queryKey: readonly unknown[], status: number, code: string) =>
   fail(queryKey, createApiError(code, { status, code }));
 /** The app sends a change, and it is over, as the API client tells it. */
-const change = (request: string) => {
-  apiChanges.runApiChange(request);
-  apiChanges.runApiChange(request);
-};
+const change = (request: string) => apiChanges.runApiChange(request)();
 const events = (...list: EventResponseDto[]) => answer(eventsKeys.list("user-1"), list);
 const read = (id: string, gallery = listOf(id), filters = {}) => answer(eventsKeys.gallery(id, filters), gallery);
 
@@ -428,6 +425,55 @@ describe("a saved list is kept in step with changes", () => {
     await read("lake", listOf("lake", photosOf("lake").slice(1)));
     await settle();
     expect(saved("lake")).toEqual(["lake-2", "lake-1"]);
+  });
+
+  test("no list is saved while a change waits for its answer, and the ones it left alone are after that", async () => {
+    const over = apiChanges.runApiChange("delete /photos/lake-2");
+    await read("lake");
+    await read("party", listOf("party", photosOf("party", 1)));
+    await settle();
+    mockAppStateChanged("background");
+    expect(mockFiles.has(LAKE)).toBe(false);
+    expect(saved("party")).toHaveLength(3);
+
+    over();
+    await settle();
+    expect(mockFiles.has(LAKE)).toBe(false);
+    expect(saved("party")).toHaveLength(1);
+    await read("lake", listOf("lake", photosOf("lake").slice(1)));
+    await settle();
+    expect(saved("lake")).toEqual(["lake-2", "lake-1"]);
+  });
+
+  test("with two changes waiting, none is saved until both are over", async () => {
+    const first = apiChanges.runApiChange("delete /photos/lake-2");
+    const second = apiChanges.runApiChange("delete /photos/lake-1");
+    first();
+    await read("lake");
+    await settle();
+    expect(mockFiles.has(LAKE)).toBe(false);
+    second();
+    await read("lake", listOf("lake", photosOf("lake").slice(0, 1)));
+    await settle();
+    expect(saved("lake")).toEqual(["lake-3"]);
+  });
+
+  test("adding photos holds nothing back", async () => {
+    apiChanges.runApiChange("post /events/lake/photos/confirm");
+    await read("lake", listOf("lake", photosOf("lake", 4)));
+    await settle();
+    expect(saved("lake")).toHaveLength(4);
+  });
+
+  test("a change that ends after the account left this phone saves and deletes nothing", async () => {
+    const over = apiChanges.runApiChange("put /users/me/blocks/user-2");
+    await read("lake");
+    clearImageCaches();
+    accountCleared.runAccountCleared("signedOut");
+    mockFiles.set(LAKE, { text: "the next account's", time: Date.now() });
+    over();
+    await settle();
+    expect([...mockFiles.values()].map(({ text }) => text)).toEqual(["the next account's"]);
   });
 
   test("one more page doesn't make a list right again", async () => {

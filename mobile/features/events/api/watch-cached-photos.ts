@@ -91,6 +91,9 @@ export const watchCachedPhotos = (queryClient: QueryClient, userId: string) => {
   /** The count when a full list was asked for, and that of the last one answered. */
   const askedAt = new Map<string, number>();
   const readAt = new Map<string, number>();
+  /** Changes to the photos that are sent and not over: a list read meanwhile may hold what they take out. */
+  let waiting = 0;
+  let stopped = false;
   let writeTimer: ReturnType<typeof setTimeout> | undefined;
   let cleanUpTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -109,6 +112,7 @@ export const watchCachedPhotos = (queryClient: QueryClient, userId: string) => {
   const saveLists = () => {
     clearTimeout(listsTimer);
     listsTimer = undefined;
+    if (waiting > 0) return;
     for (const eventId of listsToSave) {
       const list = queryClient.getQueryData<Gallery>(eventsKeys.gallery(eventId));
       if (list) savePhotoList(eventId, { userId, closesAt: record[eventId]?.closesAt ?? null }, list);
@@ -134,10 +138,14 @@ export const watchCachedPhotos = (queryClient: QueryClient, userId: string) => {
     }
   };
 
+  const saveListsSoon = () => {
+    if (listsToSave.size > 0) listsTimer ??= setTimeout(saveLists, WRITE_DELAY_MS);
+  };
+
   const saveListSoon = (eventId: string) => {
     if (Math.max(changedAt.get(eventId) ?? 0, allChangedAt) > (readAt.get(eventId) ?? 0)) return;
     listsToSave.add(eventId);
-    listsTimer ??= setTimeout(saveLists, WRITE_DELAY_MS);
+    saveListsSoon();
   };
 
   /** Whether there was a picture to delete. */
@@ -279,10 +287,21 @@ export const watchCachedPhotos = (queryClient: QueryClient, userId: string) => {
   const stopHearingChanges = onApiChange((request) => {
     const eventOf = (photoId: string) => Object.keys(record).find((id) => record[id]!.photos.includes(photoId));
     const lists = listsChangedBy(request, eventOf);
-    if (lists !== "none") listsMayBeWrong(lists === "all" ? undefined : lists.eventId);
+    if (lists === "none") return () => {};
+    const eventId = lists === "all" ? undefined : lists.eventId;
+    listsMayBeWrong(eventId);
+    waiting += 1;
+    return () => {
+      // By now the lists here may be another account's.
+      if (stopped) return;
+      waiting -= 1;
+      listsMayBeWrong(eventId);
+      saveListsSoon();
+    };
   });
 
   const stop = () => {
+    stopped = true;
     gone.clear();
     clearTimeout(writeTimer);
     clearTimeout(listsTimer);

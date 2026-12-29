@@ -368,7 +368,8 @@ app's cache folder: a file for each event, read only when that event opens.
   newest 560 photos. With a network only the first page shows until the API
   answers, so that one request brings it up to date.
 - **When it is written.** A second after the API answers with the event's
-  unfiltered list, or as soon as the app goes to the background.
+  unfiltered list, or as soon as the app goes to the background. Not while a change to
+  photos waits for its answer: a list read meanwhile may still have what it takes out.
 - **When it goes.** Whenever it may be wrong. It is never edited: the file is
   deleted, and the next full list that is asked for after that writes it again. An
   answer that was already on its way doesn't. That is one function,

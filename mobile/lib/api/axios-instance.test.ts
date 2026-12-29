@@ -87,10 +87,12 @@ test("a token that can't be renewed while online fails the same way, without bla
 });
 
 describe("a request that changes something", () => {
-  const told = jest.fn();
+  const over = jest.fn();
+  const told = jest.fn((_request: string) => over);
   let stop: () => void;
   beforeEach(() => {
-    told.mockReset();
+    told.mockClear();
+    over.mockClear();
     mockGetAccessToken.mockResolvedValue("access");
     stop = onApiChange(told);
   });
@@ -114,13 +116,14 @@ describe("a request that changes something", () => {
     ["no answer: it may have worked", noAnswer],
     ["a refusal", refused],
   ])("is told of when it is sent and when it is over, with %s", async (_, respond) => {
-    const during: number[] = [];
+    const during: number[][] = [];
     await send("DELETE", "https://api.example.com/api/v2/photos/photo-1?reason=x", (config) => {
-      during.push(told.mock.calls.length);
+      during.push([told.mock.calls.length, over.mock.calls.length]);
       return respond(config);
     });
-    expect(during).toEqual([1]);
-    expect(told.mock.calls).toEqual([["delete /photos/photo-1"], ["delete /photos/photo-1"]]);
+    expect(during).toEqual([[1, 0]]);
+    expect(told.mock.calls).toEqual([["delete /photos/photo-1"]]);
+    expect(over).toHaveBeenCalledTimes(1);
   });
 
   test("isn't told of when the phone had no network to send it", async () => {
@@ -130,6 +133,7 @@ describe("a request that changes something", () => {
     // Unless it was answered after all.
     await send("POST", "/api/v2/events/event-1/leave", ok);
     expect(told).toHaveBeenCalledTimes(1);
+    expect(over).toHaveBeenCalledTimes(1);
   });
 
   test("isn't one that reads", async () => {
