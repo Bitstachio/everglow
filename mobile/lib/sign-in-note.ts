@@ -16,7 +16,7 @@ const readNote = (): SignInNote => {
   if (unsaved) return unsaved;
   try {
     const file = noteFile();
-    return file.exists ? (JSON.parse(file.textSync()) as SignInNote) : {};
+    return (file.exists ? (JSON.parse(file.textSync()) as SignInNote | null) : null) ?? {};
   } catch {
     return {};
   }

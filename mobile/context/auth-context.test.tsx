@@ -561,6 +561,22 @@ test("with nobody signed in, a session left on the phone is deleted at launch", 
   await waitFor(() => expect(mockClearImages).toHaveBeenCalled());
 });
 
+test("with nobody signed in, the launch forgets who signed in last, and keeps the wish for the login page", async () => {
+  const note = () => mockFiles.get("file://document/sign-in.json");
+  mockHasValidSession.mockResolvedValue(false);
+
+  const first = await renderAuth();
+  await waitFor(() => expect(first.result.current.isLoading).toBe(false));
+  expect(note()).toBeUndefined();
+
+  mockFiles.set("file://document/sign-in.json", JSON.stringify({ showLoginPage: true }));
+  const second = await restart(first);
+  await waitFor(() => expect(second.result.current.isLoading).toBe(false));
+  expect(note()).toBe(JSON.stringify({ showLoginPage: true }));
+  // Runs a moment after each launch, and must not reach into the next test.
+  await waitFor(() => expect(mockClearImages).toHaveBeenCalledTimes(2));
+});
+
 test("with nobody signed in, cached pictures and shared files are deleted at launch, without the launch waiting", async () => {
   mockHasValidSession.mockResolvedValue(false);
   jest.useFakeTimers();
