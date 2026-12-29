@@ -79,6 +79,8 @@ enum ReportClosedReason {
   PHOTO_DELETED
   ACCOUNT_DELETED
   REPORTER_REMOVED
+  // The same person reported it again for a graver reason: that report took its place.
+  REPLACED
 }
 
 // In which capacity a report was closed. resolvedById is the person, and is

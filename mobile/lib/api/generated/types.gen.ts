@@ -1073,7 +1073,7 @@ export type EventDetailResponseDto = {
 };
 
 /**
- * Why the report closed. Null while OPEN, and on reports closed before it was recorded.
+ * Why the report closed. Null while OPEN, and on reports closed before it was recorded. REPLACED: the same person reported the same thing again for a graver reason.
  */
 export type ReportClosedReason =
   | "PHOTO_REMOVED"
@@ -1084,7 +1084,8 @@ export type ReportClosedReason =
   | "DISMISSED"
   | "PHOTO_DELETED"
   | "ACCOUNT_DELETED"
-  | "REPORTER_REMOVED";
+  | "REPORTER_REMOVED"
+  | "REPLACED";
 
 /**
  * In which capacity it was closed: ORGANIZER, PLATFORM, SUBJECT (the person it is about, e.g. deleting their own photo) or SYSTEM. Null while OPEN, and on reports closed before it was recorded.
@@ -1168,7 +1169,7 @@ export type PlatformReportListItemDto = {
    */
   eventTitle: string;
   /**
-   * Why the report closed. Null while OPEN, and on reports closed before it was recorded.
+   * Why the report closed. Null while OPEN, and on reports closed before it was recorded. REPLACED: the same person reported the same thing again for a graver reason.
    */
   closedReason: ReportClosedReason | null;
   /**
@@ -1212,7 +1213,7 @@ export type ReportAboutCallerDto = {
   status: ReportStatus;
   createdAt: string;
   /**
-   * The legal removal deadline, null when it has none.
+   * Always null: only another moderator is told a deadline.
    */
   removalDueAt: string | null;
   /**
@@ -1271,7 +1272,7 @@ export type PlatformReportResponseDto = {
    */
   eventTitle: string;
   /**
-   * Why the report closed. Null while OPEN, and on reports closed before it was recorded.
+   * Why the report closed. Null while OPEN, and on reports closed before it was recorded. REPLACED: the same person reported the same thing again for a graver reason.
    */
   closedReason: ReportClosedReason | null;
   /**

@@ -1,10 +1,11 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { ReportActorRole, ReportQueue, ReportReason, ReportStatus } from "generated/prisma/client";
+import { ReportActorRole, ReportClosedReason, ReportQueue, ReportReason, ReportStatus } from "generated/prisma/client";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { reportingDay } from "src/common/utils/reporting-day";
 import { STALE_REPORT_AFTER_HOURS } from "src/moderation/moderation.constants";
 import { findReportIdsAbout } from "src/moderation/own-case";
+import { NOT_REPLACED, withReplacementOutcome } from "src/moderation/replaced-reports";
 import { daysBefore, REMOVAL_DEADLINE_HOURS } from "src/moderation/report-deadlines";
 import { PrismaService } from "src/prisma/prisma.service";
 import { DailyNumbers } from "./daily-numbers";
@@ -174,13 +175,13 @@ export class SafetyMetricsService {
    * TARGET_GONE counts as closed late, though it is no verdict: only the
    * evidence job closes such a report that way, a year after nobody did.
    *
-   * Reports about the caller are in it. They know the deadline of theirs from
-   * GET /admin/reports, and one that is missed must show to everyone.
+   * Reports about the caller are in it: a deadline that is missed must show
+   * to everyone.
    */
   private async intimateImages(range: MetricsRange, now: Date): Promise<IntimateImageReportsDto> {
     const [reports, open, overdue] = await Promise.all([
       this.prisma.report.findMany({
-        where: { removalDueAt: { not: null }, resolvedAt: during(range.from, range.to) },
+        where: { removalDueAt: { not: null }, resolvedAt: during(range.from, range.to), ...NOT_REPLACED },
         select: { removalDueAt: true, resolvedAt: true },
       }),
       this.prisma.report.count({ where: { status: ReportStatus.OPEN, removalDueAt: { not: null } } }),
@@ -199,17 +200,34 @@ export class SafetyMetricsService {
    * The reports filed in the range, those about the caller apart: a moderator
    * must not learn the reason of one (docs/moderation.md §8), and could take
    * the reports they may read away from the ones of a single day. When it was
-   * filed and what became of it they can see in GET /admin/reports.
+   * filed and what became of it they can see in GET /admin/reports, and what
+   * that shows is counted here. Anyone else's replaced report isn't an outcome
+   * of its own.
    */
   private async filed(range: MetricsRange, ownReportIds: string[]): Promise<FiledReports[]> {
     const from = startOfReportingDay(range.from);
     const until = startOfReportingDay(addDays(range.to, 1));
-    return this.prisma.$queryRaw<FiledReports[]>`
+    const rows = await this.prisma.$queryRaw<FiledReports[]>`
       SELECT ${reportingDayOf(`r."createdAt"`)}::text AS "day", r."reason"::text AS "reason",
         r."status"::text AS "status", r."id" = ANY(${ownReportIds}::uuid[]) AS "aboutCaller", count(*)::int AS "reports"
       FROM "Report" r
-      WHERE ${madeDuring(`r."createdAt"`, from, until)}
+      WHERE ${madeDuring(`r."createdAt"`, from, until)} AND r."closedReason" IS DISTINCT FROM 'REPLACED'
       GROUP BY 1, 2, 3, 4`;
+    const own = await this.prisma.report.findMany({
+      where: {
+        id: { in: ownReportIds },
+        closedReason: ReportClosedReason.REPLACED,
+        createdAt: { gte: from, lt: until },
+      },
+    });
+    const shown = (await withReplacementOutcome(this.prisma, own)).map(({ createdAt, reason, status }) => ({
+      day: reportingDay(createdAt),
+      reason,
+      status,
+      aboutCaller: true,
+      reports: 1,
+    }));
+    return [...rows, ...shown];
   }
 }
 
