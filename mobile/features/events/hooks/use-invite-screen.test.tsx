@@ -214,7 +214,7 @@ test("05.6 a closed roll's envelope is shut, with the day its photos went", asyn
   expect(result.current.shut).toEqual({
     state: "closed",
     stamp: "Closed",
-    stampLine: "No new guests",
+    stampLine: "No one new",
     body: "closed.body",
     date: "Mon, 21 Sep",
   });
@@ -238,7 +238,7 @@ test("05.7 a roll under review is on hold, and its links are kept back", async (
   expect(result.current.shut).toEqual({
     state: "onHold",
     stamp: "On hold",
-    stampLine: "Under review",
+    stampLine: "In review",
     body: "onHold.body",
     date: undefined,
   });
