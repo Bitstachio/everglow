@@ -49,6 +49,7 @@ const USERS_BASE_PATH = `/${API_GLOBAL_PREFIX}/users`;
 const AVATAR_UPLOAD_URL = "https://s3.example/avatar-put?sig=1";
 const AVATAR_URL = "https://s3.example/avatar-get?sig=1";
 const AVATAR_UPLOAD_ID = "9f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f";
+const IMAGE_SHA256 = "5e".repeat(32);
 const AVATAR_S3_KEY = buildImageS3Key(USER_AVATAR_S3_KEY_PREFIX, TEST_USER_ID, AVATAR_UPLOAD_ID);
 
 type WrappedResponse<T> = {
@@ -80,6 +81,7 @@ describe("UsersController (integration)", () => {
     copyObject: jest.fn(),
     deleteObjects: jest.fn(),
     deleteObject: jest.fn(),
+    sha256OfObject: jest.fn(),
     headObject: jest.fn(),
     getPresignedUploadUrl: jest.fn(),
     getPresignedDownloadUrl: jest.fn(),
@@ -230,6 +232,9 @@ describe("UsersController (integration)", () => {
     s3Service.copyObject.mockResolvedValue({ sha256: null });
     s3Service.headObject.mockResolvedValue({ exists: true });
     s3Service.deleteObject.mockResolvedValue(undefined);
+    s3Service.sha256OfObject.mockResolvedValue(IMAGE_SHA256);
+    // Those bytes are of no image the platform removed.
+    prisma.reportEvidence.findMany.mockResolvedValue([]);
     s3Service.getPresignedUploadUrl.mockResolvedValue(AVATAR_UPLOAD_URL);
     s3Service.getPresignedDownloadUrl.mockResolvedValue(AVATAR_URL);
   });
@@ -768,7 +773,7 @@ describe("UsersController (integration)", () => {
         expect(s3Service.headObject).toHaveBeenCalledWith(AVATAR_S3_KEY);
         expect(prisma.userDetails.updateMany).toHaveBeenCalledWith({
           where: { userId: TEST_USER_ID, avatarS3Key: null },
-          data: { avatarS3Key: AVATAR_S3_KEY },
+          data: { avatarS3Key: AVATAR_S3_KEY, avatarSha256: IMAGE_SHA256 },
         });
       });
 
@@ -793,6 +798,18 @@ describe("UsersController (integration)", () => {
         expect((response.body as ErrorResponse).message).toBe(
           resolveApiErrorMessage("IMAGE_UPLOAD_REJECTED", { uploadId: AVATAR_UPLOAD_ID }),
         );
+        expect(s3Service.deleteObject).toHaveBeenCalledWith(AVATAR_S3_KEY);
+        expect(prisma.userDetails.updateMany).not.toHaveBeenCalled();
+      });
+
+      it("returns 422 and discards the bytes of an image the platform removed", async () => {
+        prisma.user.findUnique.mockResolvedValue(buildUserWithAvatar(null));
+        s3Service.headObject.mockResolvedValue(uploadedObject());
+        prisma.reportEvidence.findMany.mockResolvedValue([{ sha256: IMAGE_SHA256, reportId: "removal-1" }] as never);
+
+        const response = await request(httpServer).put(avatarPath).set(authHeader()).send(payload).expect(422);
+
+        expect(response.body).toMatchObject({ code: "PHOTO_REJECTED_MATCHES_REMOVED_IMAGE" });
         expect(s3Service.deleteObject).toHaveBeenCalledWith(AVATAR_S3_KEY);
         expect(prisma.userDetails.updateMany).not.toHaveBeenCalled();
       });
@@ -834,7 +851,7 @@ describe("UsersController (integration)", () => {
         expect(s3Service.deleteObject).toHaveBeenCalledWith(AVATAR_S3_KEY);
         expect(prisma.userDetails.updateMany).toHaveBeenCalledWith({
           where: { userId: TEST_USER_ID, avatarS3Key: AVATAR_S3_KEY },
-          data: { avatarS3Key: null },
+          data: { avatarS3Key: null, avatarSha256: null },
         });
       });
 
