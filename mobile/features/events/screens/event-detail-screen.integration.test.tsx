@@ -2606,6 +2606,12 @@ describe("saving and deleting photos", () => {
     }
   };
 
+  /** The open photo has no screen-sized copy either. */
+  const failViewerCopy = () =>
+    fireEvent(screen.getByTestId("photo-viewer-photo"), "error", {
+      nativeEvent: { error: "Download marked as failed because of invalid response status code 403" },
+    });
+
   test("an older photo whose thumbnail was never written shows the original instead", async () => {
     const legacy = buildPhoto({
       id: "photo-legacy",
@@ -2623,6 +2629,7 @@ describe("saving and deleting photos", () => {
     expect(mockDownloadFile).not.toHaveBeenCalled();
 
     await userEvent.setup().press(screen.getByLabelText("Photo 1, by You"));
+    await failViewerCopy();
     expect(screen.getByTestId("photo-viewer-photo").props.source).toEqual([
       { uri: legacy.url, cacheKey: "photo:photo-legacy:original" },
     ]);
@@ -2697,6 +2704,7 @@ describe("saving and deleting photos", () => {
       jest.useRealTimers();
     }
     await userEvent.setup().press(screen.getByLabelText("Photo 1, by You"));
+    await failViewerCopy();
     expect(screen.getByTestId("photo-viewer-photo").props.source[0].uri).toBe(broken.url);
     // Closed, the viewer is gone for good, and the empty preview opens it again.
     const dismissViewer = screen.getByTestId("photo-viewer-dialog").props.onDismiss;
