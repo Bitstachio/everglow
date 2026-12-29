@@ -24,6 +24,7 @@ describe("PhotoVisibilityService", () => {
     timezone: "UTC",
     creatorId: null,
     coverS3Key: null,
+    coverSha256: null,
     coverUpdatedById: null,
     underReviewAt: null,
     suspendedAt: null,

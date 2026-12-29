@@ -13,6 +13,7 @@ import {
   MAX_IMAGE_SIZE_BYTES,
 } from "./images.constants";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
+import { IdenticalCopiesService } from "src/moderation/evidence/identical-copies.service";
 import { buildEvidenceServiceMock, EvidenceServiceMock } from "src/moderation/evidence/testing/evidence-service.mock";
 
 describe("ImageUploadService", () => {
@@ -23,7 +24,9 @@ describe("ImageUploadService", () => {
     getPresignedDownloadUrl: jest.Mock;
     headObject: jest.Mock;
     deleteObject: jest.Mock;
+    sha256OfObject: jest.Mock;
   };
+  let identicalCopies: { findRemovedImages: jest.Mock };
   let logger: { setContext: jest.Mock; info: jest.Mock; warn: jest.Mock; error: jest.Mock };
 
   const ownerId = "11111111-1111-1111-1111-111111111111";
@@ -32,6 +35,7 @@ describe("ImageUploadService", () => {
   const target: ImageUploadTarget = { prefix: "things/", ownerId };
   const key = buildImageS3Key(target.prefix, ownerId, uploadId);
   const previousKey = buildImageS3Key(target.prefix, ownerId, previousUploadId);
+  const sha256 = "ab".repeat(32);
   const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
   const slotWith = (currentKey: string | null): ImageSlot & { save: jest.Mock } => ({
@@ -53,7 +57,9 @@ describe("ImageUploadService", () => {
       getPresignedDownloadUrl: jest.fn().mockResolvedValue("https://s3.example/get?sig=1"),
       headObject: jest.fn().mockResolvedValue(uploadedObject()),
       deleteObject: jest.fn().mockResolvedValue(undefined),
+      sha256OfObject: jest.fn().mockResolvedValue(sha256),
     };
+    identicalCopies = { findRemovedImages: jest.fn().mockResolvedValue(new Map()) };
     logger = { setContext: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() };
 
     evidenceService = buildEvidenceServiceMock();
@@ -63,6 +69,7 @@ describe("ImageUploadService", () => {
         ImageUploadService,
         { provide: S3Service, useValue: s3Service },
         { provide: EvidenceService, useValue: evidenceService },
+        { provide: IdenticalCopiesService, useValue: identicalCopies },
         { provide: PinoLogger, useValue: logger },
       ],
     }).compile();
@@ -150,7 +157,7 @@ describe("ImageUploadService", () => {
       await expect(service.confirmUpload(target, uploadId, slot)).resolves.toBe(key);
 
       expect(s3Service.headObject).toHaveBeenCalledWith(key);
-      expect(slot.save).toHaveBeenCalledWith(key);
+      expect(slot.save).toHaveBeenCalledWith({ key, sha256 });
       expect(s3Service.deleteObject).not.toHaveBeenCalled();
     });
 
@@ -161,8 +168,8 @@ describe("ImageUploadService", () => {
         calls.push(`delete:${deleted}`);
         return Promise.resolve();
       });
-      slot.save.mockImplementation((saved: string) => {
-        calls.push(`save:${saved}`);
+      slot.save.mockImplementation((saved: { key: string }) => {
+        calls.push(`save:${saved.key}`);
         return Promise.resolve();
       });
 
@@ -180,7 +187,7 @@ describe("ImageUploadService", () => {
       expect(evidenceService.preserveBeforeDelete).toHaveBeenCalledWith([previousKey]);
       expect(s3Service.deleteObject).not.toHaveBeenCalled();
       expect(slot.save).toHaveBeenCalledTimes(1);
-      expect(slot.save).toHaveBeenCalledWith(key);
+      expect(slot.save).toHaveBeenCalledWith({ key, sha256 });
     });
 
     it("keeps the row on the previous image when its object cannot be deleted, so the confirm can be retried", async () => {
@@ -190,6 +197,52 @@ describe("ImageUploadService", () => {
       await expect(service.confirmUpload(target, uploadId, slot)).rejects.toThrow(InternalServerErrorException);
 
       expect(slot.save).not.toHaveBeenCalled();
+    });
+
+    describe("the bytes of an image the platform removed", () => {
+      const refusal = new ApiException("PHOTO_REJECTED_MATCHES_REMOVED_IMAGE");
+
+      it("refuses them, deletes the upload and keeps the image that was there", async () => {
+        const slot = slotWith(previousKey);
+        identicalCopies.findRemovedImages.mockResolvedValue(new Map([[sha256, "report-1"]]));
+
+        await expect(service.confirmUpload(target, uploadId, slot)).rejects.toThrow(refusal);
+
+        expect(identicalCopies.findRemovedImages).toHaveBeenCalledWith([sha256]);
+        expect(s3Service.deleteObject.mock.calls).toEqual([[key]]);
+        expect(slot.save).not.toHaveBeenCalled();
+      });
+
+      it("still refuses them when the upload can't be deleted", async () => {
+        const slot = slotWith(null);
+        identicalCopies.findRemovedImages.mockResolvedValue(new Map([[sha256, "report-1"]]));
+        s3Service.deleteObject.mockRejectedValue(new InternalServerErrorException("s3 down"));
+
+        await expect(service.confirmUpload(target, uploadId, slot)).rejects.toThrow(refusal);
+
+        expect(slot.save).not.toHaveBeenCalled();
+      });
+
+      it("looks again once the image is saved, for one removed in between", async () => {
+        const slot = slotWith(null);
+
+        await service.confirmUpload(target, uploadId, slot);
+
+        expect(evidenceService.removeKnownImages).toHaveBeenCalledWith([sha256]);
+        expect(evidenceService.removeKnownImages.mock.invocationCallOrder[0]).toBeGreaterThan(
+          slot.save.mock.invocationCallOrder[0],
+        );
+      });
+
+      it("saves an image it can't hash without one, for the backfill", async () => {
+        const slot = slotWith(null);
+        s3Service.sha256OfObject.mockRejectedValue(new Error("timeout"));
+
+        await expect(service.confirmUpload(target, uploadId, slot)).resolves.toBe(key);
+
+        expect(slot.save).toHaveBeenCalledWith({ key, sha256: null });
+        expect(logger.warn).toHaveBeenCalledWith({ event: "image.hash_failed", uploadId }, expect.any(String));
+      });
     });
 
     it("is a no-op for the upload the slot already references, however old its object", async () => {
@@ -223,7 +276,7 @@ describe("ImageUploadService", () => {
 
         await expect(service.confirmUpload(target, uploadId, slot)).resolves.toBe(key);
 
-        expect(slot.save).toHaveBeenCalledWith(key);
+        expect(slot.save).toHaveBeenCalledWith({ key, sha256 });
         expect(s3Service.deleteObject).not.toHaveBeenCalled();
       } finally {
         jest.useRealTimers();
@@ -298,7 +351,7 @@ describe("ImageUploadService", () => {
       // no-op in S3, and this time the row is written.
       await expect(service.confirmUpload(target, uploadId, slot)).resolves.toBe(key);
 
-      expect(slot.save).toHaveBeenLastCalledWith(key);
+      expect(slot.save).toHaveBeenLastCalledWith({ key, sha256 });
     });
   });
 
