@@ -11,8 +11,9 @@ export class RemoveParticipantQueryDto {
     default: MEMBER_PHOTOS.KEEP,
     description:
       "What happens to the photos the member uploaded to this event. KEEP (default): they stay, still credited " +
-      "to the member. DELETE: they are all deleted, and their open reports are closed. Either way the member is " +
-      "banned from rejoining through the invitation link until an organizer lifts the ban.",
+      "to the member. DELETE: they are all deleted, and their open reports are closed, unless the gallery has " +
+      "already closed, in which case nothing is deleted. 403 EVENT_UNDER_REVIEW for DELETE during a review. " +
+      "Either way the member is banned from rejoining through the invitation link until an organizer lifts the ban.",
   })
   @IsOptional()
   @IsIn(PHOTOS)
