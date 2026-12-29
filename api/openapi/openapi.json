@@ -4578,6 +4578,44 @@
           "Health"
         ]
       }
+    },
+    "/api/v2/app/minimum-versions": {
+      "get": {
+        "description": "Public: the app asks before anyone is signed in.",
+        "operationId": "AppVersionsController_getMinimumVersions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The limit for each phone system, or null without one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/MinimumVersionsResponseDto"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "summary": "The oldest app versions that still work",
+        "tags": [
+          "app"
+        ]
+      }
     }
   },
   "info": {
@@ -9707,6 +9745,54 @@
           "jobs",
           "notifications",
           "stuck"
+        ]
+      },
+      "MinimumVersionDto": {
+        "type": "object",
+        "properties": {
+          "minimumVersion": {
+            "type": "string",
+            "example": "1.2.0",
+            "description": "The oldest version that still works. An older one has to update."
+          },
+          "storeUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "Where to get the new version"
+          }
+        },
+        "required": [
+          "minimumVersion",
+          "storeUrl"
+        ]
+      },
+      "MinimumVersionsResponseDto": {
+        "type": "object",
+        "properties": {
+          "ios": {
+            "nullable": true,
+            "description": "null: every version works",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MinimumVersionDto"
+              }
+            ]
+          },
+          "android": {
+            "nullable": true,
+            "description": "null: every version works",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MinimumVersionDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "ios",
+          "android"
         ]
       },
       "LastStaffChangeDto": {
