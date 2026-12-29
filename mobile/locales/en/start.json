@@ -37,6 +37,13 @@
       "leave": "Sign in again"
     }
   },
+  "update": {
+    "edge": "New version",
+    "title": "Update Everglow",
+    "body": "This version no longer works, but nothing on your phone is lost.",
+    "openIos": "Open the App Store",
+    "openAndroid": "Open Google Play"
+  },
   "signedOut": {
     "edge": "Signed out",
     "title": "Sign in again\nto see your events.",

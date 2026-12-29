@@ -9,11 +9,11 @@
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0e0e0e",
     "ios": {
-      "supportsTablet": true,
+      "supportsTablet": false,
       "infoPlist": {
-        "NSCameraUsageDescription": "This app needs access to the camera to scan QR codes for event invitations.",
-        "NSPhotoLibraryUsageDescription": "This app needs access to your photo library to upload event photos.",
-        "NSPhotoLibraryAddUsageDescription": "This app needs permission to save photos to your photo library."
+        "NSCameraUsageDescription": "Everglow uses the camera to scan invite codes, and to take your profile photo and event covers.",
+        "NSPhotoLibraryUsageDescription": "Everglow uses your photos so you can add them to events, and choose your profile photo and event covers.",
+        "NSPhotoLibraryAddUsageDescription": "Everglow saves event photos to your phone when you ask it to."
       },
       "bundleIdentifier": "social.everglow.app"
     },
@@ -88,25 +88,9 @@
         }
       ],
       "expo-secure-store",
-      [
-        "expo-camera",
-        {
-          "cameraPermission": "Allow $(PRODUCT_NAME) to access your camera to scan QR codes for event invitations and take your profile photo."
-        }
-      ],
-      [
-        "expo-image-picker",
-        {
-          "photosPermission": "Allow $(PRODUCT_NAME) to access your photos to upload event images and choose your profile photo."
-        }
-      ],
-      [
-        "expo-media-library",
-        {
-          "photosPermission": "Allow $(PRODUCT_NAME) to access your photos.",
-          "savePhotosPermission": "Allow $(PRODUCT_NAME) to save photos to your library."
-        }
-      ],
+      "expo-camera",
+      "expo-image-picker",
+      "expo-media-library",
       [
         "expo-build-properties",
         {

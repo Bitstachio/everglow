@@ -11,7 +11,7 @@
  * logger are stubs.
  */
 import { NotFoundException } from "@nestjs/common";
-import { randomUUID } from "crypto";
+import { randomBytes, randomUUID } from "crypto";
 import { AccessLevel, AccountDeletionPhotoPolicy, PhotoStatus, ReportReason } from "generated/prisma/client";
 import { AbilityFactory } from "src/casl/ability.factory";
 import { EventCoverService } from "src/events/event-cover.service";
@@ -733,8 +733,13 @@ describeDbSuite("account races")("account races against Postgres", () => {
           headObject: () =>
             Promise.resolve({ exists: true, contentType: "image/jpeg", sizeBytes: 10, lastModified: new Date() }),
           deleteObject: () => Promise.resolve(),
+          sha256OfObject: () => Promise.resolve(randomBytes(32).toString("hex")),
         } as never,
-        { preserveBeforeDelete: (keys: string[]) => Promise.resolve({ deletable: keys, retained: [] }) } as never,
+        {
+          preserveBeforeDelete: (keys: string[]) => Promise.resolve({ deletable: keys, retained: [] }),
+          removeKnownImages: () => Promise.resolve(0),
+        } as never,
+        { findRemovedImages: () => Promise.resolve(new Map()) } as never,
         quietLogger() as never,
       );
     const coversOn = (prisma: unknown) =>

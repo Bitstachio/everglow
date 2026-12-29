@@ -4,7 +4,6 @@ import { PrismaClient } from "generated/prisma/client";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
 import { PinoLogger } from "nestjs-pino";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
-import { IdenticalCopiesService } from "src/moderation/evidence/identical-copies.service";
 import { buildEvidenceServiceMock, EvidenceServiceMock } from "src/moderation/evidence/testing/evidence-service.mock";
 import { PrismaService } from "src/prisma/prisma.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
@@ -22,7 +21,6 @@ describe("PhotoHashBackfillService", () => {
 
   let prisma: DeepMockProxy<PrismaClient>;
   let s3Service: { sha256OfObject: jest.Mock };
-  let identicalCopies: { findRemovedImages: jest.Mock; removeCopies: jest.Mock };
   let evidence: EvidenceServiceMock;
   let logger: { setContext: jest.Mock; info: jest.Mock; warn: jest.Mock; error: jest.Mock };
   let service: PhotoHashBackfillService;
@@ -30,14 +28,13 @@ describe("PhotoHashBackfillService", () => {
   beforeEach(() => {
     prisma = mockDeep<PrismaClient>();
     prisma.photo.updateMany.mockResolvedValue({ count: 1 });
+    // No cover or profile picture is waiting for a hash.
+    prisma.$queryRaw.mockResolvedValue([]);
+    prisma.$executeRaw.mockResolvedValue(1);
     // After the scan a test queues: no other photos with the same bytes.
     prisma.photo.findMany.mockResolvedValue([]);
     s3Service = {
       sha256OfObject: jest.fn((key: string) => Promise.resolve(key.endsWith("a") ? hashA : hashB)),
-    };
-    identicalCopies = {
-      findRemovedImages: jest.fn().mockResolvedValue(new Map()),
-      removeCopies: jest.fn().mockResolvedValue([]),
     };
     evidence = buildEvidenceServiceMock();
     logger = { setContext: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() };
@@ -45,7 +42,6 @@ describe("PhotoHashBackfillService", () => {
     service = new PhotoHashBackfillService(
       prisma as unknown as PrismaService,
       s3Service as unknown as S3Service,
-      identicalCopies as unknown as IdenticalCopiesService,
       evidence as unknown as EvidenceService,
       config as unknown as ConfigService,
       logger as unknown as PinoLogger,
@@ -73,7 +69,7 @@ describe("PhotoHashBackfillService", () => {
       where: { id: b.id, sha256: null },
       data: { sha256: hashB },
     });
-    expect(identicalCopies.removeCopies).not.toHaveBeenCalled();
+    expect(evidence.removeKnownImages).toHaveBeenCalledWith([hashA, hashB], now);
   });
 
   it("does nothing when every photo has its hash", async () => {
@@ -103,15 +99,42 @@ describe("PhotoHashBackfillService", () => {
 
   it("removes photos that turn out to be copies of an image already removed", async () => {
     prisma.photo.findMany.mockResolvedValueOnce([a, b] as never);
-    identicalCopies.findRemovedImages.mockResolvedValue(new Map([[hashA, "report-1"]]));
-    identicalCopies.removeCopies.mockResolvedValue(["linked-1"]);
+    evidence.removeKnownImages.mockResolvedValue(1);
 
     await expect(service.runBackfill(now)).resolves.toEqual({ hashed: 2, failed: 0, removedImageMatches: 1 });
 
-    expect(identicalCopies.findRemovedImages).toHaveBeenCalledWith([hashA, hashB], now);
-    expect(identicalCopies.removeCopies).toHaveBeenCalledWith(["report-1"], now);
-    // The linked reports' evidence copies go, as with any removed intimate image.
-    expect(evidence.discardImages).toHaveBeenCalledWith(["linked-1"], now);
+    expect(evidence.removeKnownImages).toHaveBeenCalledWith([hashA, hashB], now);
+  });
+
+  it("hashes covers and profile pictures too, and matches them with the removed images", async () => {
+    prisma.photo.findMany.mockResolvedValueOnce([]);
+    prisma.$queryRaw
+      .mockResolvedValueOnce([{ id: "event-1", s3Key: "event-covers/e/a" }])
+      .mockResolvedValueOnce([{ id: "details-1", s3Key: "avatars/u/b" }]);
+    evidence.removeKnownImages.mockResolvedValue(1);
+
+    await expect(service.runBackfill(now)).resolves.toEqual({ hashed: 2, failed: 0, removedImageMatches: 1 });
+
+    // The key that was read is part of the write, so a newer image never gets this one's hash.
+    const writes = prisma.$executeRaw.mock.calls.map(([sql, ...values]) => [
+      (sql as TemplateStringsArray).join("?"),
+      values,
+    ]);
+    expect(writes).toEqual([
+      [expect.stringContaining('UPDATE "Event" SET "coverSha256"'), [hashA, "event-1", "event-covers/e/a"]],
+      [expect.stringContaining('UPDATE "UserDetails" SET "avatarSha256"'), [hashB, "details-1", "avatars/u/b"]],
+    ]);
+    expect(evidence.removeKnownImages).toHaveBeenCalledWith([hashA, hashB], now);
+  });
+
+  it("counts a cover it can't read as failed and writes nothing for it", async () => {
+    prisma.photo.findMany.mockResolvedValueOnce([]);
+    prisma.$queryRaw.mockResolvedValueOnce([{ id: "event-1", s3Key: "event-covers/e/a" }]).mockResolvedValueOnce([]);
+    s3Service.sha256OfObject.mockRejectedValue(new Error("gone"));
+
+    await expect(service.runBackfill(now)).resolves.toEqual({ hashed: 0, failed: 1, removedImageMatches: 0 });
+
+    expect(prisma.$executeRaw).not.toHaveBeenCalled();
   });
 
   it("does not count a photo deleted or hashed elsewhere between the scan and the update as hashed", async () => {
@@ -128,7 +151,7 @@ describe("PhotoHashBackfillService", () => {
   it("keeps the hashes it wrote when the removed-image lookup then fails, and rethrows", async () => {
     prisma.photo.findMany.mockResolvedValueOnce([a, b] as never);
     const lookupFailure = new Error("db down");
-    identicalCopies.findRemovedImages.mockRejectedValue(lookupFailure);
+    evidence.removeKnownImages.mockRejectedValue(lookupFailure);
 
     await expect(service.runBackfill(now)).rejects.toBe(lookupFailure);
 
@@ -143,10 +166,8 @@ describe("PhotoHashBackfillService", () => {
     });
     expect(prisma.$transaction).not.toHaveBeenCalled();
     expect(prisma.photo.updateMany.mock.invocationCallOrder[1]).toBeLessThan(
-      identicalCopies.findRemovedImages.mock.invocationCallOrder[0],
+      evidence.removeKnownImages.mock.invocationCallOrder[0],
     );
-    expect(identicalCopies.removeCopies).not.toHaveBeenCalled();
-    expect(evidence.discardImages).not.toHaveBeenCalled();
   });
 
   describe("a photo that turns out to be a second copy of its uploader's own photo in the event", () => {
@@ -192,7 +213,6 @@ describe("PhotoHashBackfillService", () => {
       ]);
       expect(prisma.photo.delete).not.toHaveBeenCalled();
       expect(prisma.photo.deleteMany).not.toHaveBeenCalled();
-      expect(identicalCopies.removeCopies).not.toHaveBeenCalled();
       // The scan, and one lookup for the batch.
       expect(prisma.photo.findMany).toHaveBeenCalledTimes(2);
     });
@@ -251,11 +271,10 @@ describe("PhotoHashBackfillService", () => {
 
     it("looks only after copies of a removed image are gone", async () => {
       useTable([{ ...b, sha256: null, status: "READY" }]);
-      identicalCopies.findRemovedImages.mockResolvedValue(new Map([[hashA, "report-1"]]));
 
       await service.runBackfill(now);
 
-      expect(identicalCopies.removeCopies.mock.invocationCallOrder[0]).toBeLessThan(
+      expect(evidence.removeKnownImages.mock.invocationCallOrder[0]).toBeLessThan(
         prisma.photo.findMany.mock.invocationCallOrder[1],
       );
     });

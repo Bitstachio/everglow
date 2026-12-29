@@ -162,7 +162,7 @@ describe("PlatformEnforcementService", () => {
       expect(s3Service.deleteObject).toHaveBeenCalledWith(coverS3Key);
       expect(prisma.event.update).toHaveBeenCalledWith({
         where: { id: eventId },
-        data: { coverS3Key: null, coverUpdatedById: null },
+        data: { coverS3Key: null, coverSha256: null, coverUpdatedById: null },
       });
       const [cleared, recorded, copied, deleted] = [
         prisma.event.update,

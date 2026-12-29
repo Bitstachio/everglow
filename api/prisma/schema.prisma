@@ -230,20 +230,26 @@ enum AccountDeletionOutboxAction {
 }
 
 model UserDetails {
-  id          String   @id @default(uuid()) @db.Uuid
-  userId      String   @unique @db.Uuid
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @unique @db.Uuid
   // Public handle. Required after backfill; unique and stored lowercase.
   // See EV-21.
-  username    String   @unique @db.VarChar(30)
-  name        String   @db.VarChar(255)
+  username     String   @unique @db.VarChar(30)
+  name         String   @db.VarChar(255)
   // S3 key of the profile avatar (avatars/{userId}/{uploadId}); null when none
   // is set. Unique so the orphan reconciler resolves a page of keys with one
   // indexed lookup. See docs/image-uploads.md.
-  avatarS3Key String?  @unique @db.VarChar(255)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  avatarS3Key  String?  @unique @db.VarChar(255)
+  // Hex SHA-256 of the avatar's bytes, as Photo.sha256: written with the key,
+  // null when they could not be read yet. Says nothing without a key.
+  avatarSha256 String?  @db.Char(64)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Identical copies of a removed image (docs/moderation.md §7).
+  @@index([avatarSha256])
 }
 
 // Which plan a Plan row is a version of (docs/event-quotas.md). Paid plans
@@ -336,6 +342,9 @@ model Event {
   // none is set. Unique so the orphan reconciler resolves a page of keys with
   // one indexed lookup. See docs/image-uploads.md.
   coverS3Key        String?   @unique @db.VarChar(255)
+  // Hex SHA-256 of the cover's bytes, as Photo.sha256: written with the key,
+  // null when they could not be read yet. Says nothing without a key.
+  coverSha256       String?   @db.Char(64)
   // The organizer who set the current cover, so a reviewer of an event report
   // sees whose image it is. Null with no cover, or once that account is gone.
   coverUpdatedById  String?   @db.Uuid
@@ -395,6 +404,8 @@ model Event {
 
   @@index([creatorId])
   @@index([coverUpdatedById])
+  // Identical copies of a removed image (docs/moderation.md §7).
+  @@index([coverSha256])
   @@index([deactivatedById])
   @@index([planId])
   // The close job's hourly lookups: open galleries past their close time, and

@@ -35,6 +35,7 @@ import { UpdateEventDto } from "./dto/update-event.dto";
 import {
   accessLevelOnJoin,
   lockEventAndMember,
+  lockedMemberPhotos,
   lockMembership,
   MEMBER_PHOTOS,
   MemberPhotos,
@@ -857,8 +858,9 @@ export class EventsService {
 
   /**
    * Removing a member bans them from rejoining through the invitation link
-   * until an organizer lifts it. With DELETE their photos in the event go too;
-   * rows in the transaction, objects after it.
+   * until an organizer lifts it. With DELETE their photos in the event go too,
+   * unless its gallery has closed (lockedMemberPhotos); rows in the
+   * transaction, objects after it.
    */
   async removeUserFromEvent(
     eventId: string,
@@ -866,11 +868,7 @@ export class EventsService {
     targetUserId: string,
     photos: MemberPhotos = MEMBER_PHOTOS.KEEP,
   ): Promise<void> {
-    const event = await this.getUpdatable(eventId, callerId);
-
-    if (photos === MEMBER_PHOTOS.DELETE && event.underReviewAt) {
-      throw new ApiException("EVENT_UNDER_REVIEW");
-    }
+    await this.getUpdatable(eventId, callerId);
 
     if (callerId === targetUserId) throw new ApiException("CANNOT_REMOVE_SELF");
 
@@ -888,7 +886,7 @@ export class EventsService {
           userId: targetUserId,
           removedById: callerId,
           removedByRole: ReportActorRole.ORGANIZER,
-          photos,
+          photos: await lockedMemberPhotos(tx, eventId, photos),
         });
       })
       .catch(async (error: unknown) => {
