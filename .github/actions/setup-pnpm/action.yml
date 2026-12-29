@@ -1,0 +1,32 @@
+name: Set up pnpm and Node
+description: Installs pnpm and Node, restores the pnpm cache and installs the packages of one folder. Check out first.
+
+inputs:
+  directory:
+    description: The folder with the package.json and pnpm-lock.yaml, from the root of the repository
+    required: true
+  node-version-file:
+    description: A file with the Node version, instead of the default one
+    default: ""
+  install:
+    description: Set to "false" to install the packages in a later step
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      with:
+        version: 11.25.0
+
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        node-version: ${{ inputs.node-version-file == '' && '22' || '' }}
+        node-version-file: ${{ inputs.node-version-file }}
+        cache: pnpm
+        cache-dependency-path: ${{ inputs.directory }}/pnpm-lock.yaml
+
+    - if: inputs.install == 'true'
+      shell: bash
+      working-directory: ${{ inputs.directory }}
+      run: pnpm install --frozen-lockfile
