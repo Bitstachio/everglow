@@ -540,9 +540,12 @@ export const useEventDetailScreen = () => {
   return {
     ...gallery,
     loadMore: () => void loadMore(),
-    /** Not after a failure: the list reaches its end again as the footer changes size, and would ask forever. */
+    /**
+     * Only after a page that loaded, and not after a failure: the list reaches its end again as the
+     * footer changes size, and would ask forever.
+     */
     onEndReached: () => {
-      if (!photosQuery.isFetchNextPageError) void loadMore();
+      if (pages.length > 0 && !photosQuery.isFetchNextPageError) void loadMore();
     },
     hasMore: photosQuery.hasNextPage,
     // Behind a failure, any reload counts: until it ends, nobody knows what failed.

@@ -107,8 +107,7 @@ export const GalleryGrid = ({
     contentContainerStyle={{ paddingBottom: bottomSpace }}
     refreshControl={refreshControl}
     scrollEnabled={scrollEnabled}
-    // Without photos there are none to follow, and the list reports its end again whenever the footer changes.
-    onEndReached={items.some(({ kind }) => kind === "photo") ? onEndReached : undefined}
+    onEndReached={onEndReached}
     // The next page is asked for a screen early, so a steady scroll doesn't reach the end.
     onEndReachedThreshold={1}
     // Blocks, not photos: two fill the first screen, and nine screens stay mounted instead of the

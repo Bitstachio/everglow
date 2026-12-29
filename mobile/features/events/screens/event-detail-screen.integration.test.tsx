@@ -3763,7 +3763,11 @@ describe("a reload behind the photos, with nobody asking for it", () => {
 
   test.each([
     ["stay refused", refusalOf(403), "You don't have access to that."],
-    ["get no answer", createConnectionError(new Error("Network request failed")), "No connection"],
+    [
+      "get no answer",
+      createConnectionError(new Error("Network request failed")),
+      "Can’t reach Everglow. Try again in a moment.",
+    ],
     ["fail on the server", createApiError("Server error", { status: 500 }), "Something went wrong. Try again."],
   ])("a refusal of Save all with photos that then %s ends in words and Try again, once", async (_how, error, words) => {
     const client = await renderScreen({ event: openEvent({ photoCount: 2 }), photos: two });
