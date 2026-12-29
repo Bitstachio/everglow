@@ -1,3 +1,4 @@
+/* eslint-disable no-restricted-syntax -- Native File APIs require constructable filesystem test doubles. */
 import { onAccountCleared } from "@/lib/account-cleared";
 import * as beforeSignOut from "@/lib/before-sign-out";
 import { onBeforeSignOut } from "@/lib/before-sign-out";
@@ -59,6 +60,28 @@ jest.mock("@/lib/session-cache", () => ({
   saveSessionSnapshot: (snapshot: unknown) => mockSaveSnapshot(snapshot),
   removeSessionSnapshot: () => mockRemoveSnapshot(),
 }));
+const mockFiles = new Map<string, string>();
+jest.mock("expo-file-system", () => {
+  class File {
+    uri: string;
+    constructor(...parts: string[]) {
+      this.uri = parts.join("/");
+    }
+    get exists() {
+      return mockFiles.has(this.uri);
+    }
+    write(text: string) {
+      mockFiles.set(this.uri, text);
+    }
+    textSync() {
+      return mockFiles.get(this.uri)!;
+    }
+    delete() {
+      mockFiles.delete(this.uri);
+    }
+  }
+  return { File, Paths: { document: "file://document" } };
+});
 jest.mock("@/lib/image-cache", () => ({ clearImageCaches: () => mockClearImages() }));
 jest.mock("@/lib/shared-files", () => ({ clearSharedFiles: () => mockClearShared() }));
 jest.mock("@/lib/auth0", () => ({
@@ -118,6 +141,9 @@ beforeEach(() => {
   queryClient = new QueryClient();
   // Home's events opt in to being saved, as `useEventsQuery` does in the app.
   queryClient.setQueryDefaults(["events"], { meta: { persist: true } });
+  mockFiles.clear();
+  // Ada signed in last on this phone.
+  mockFiles.set("file://document/sign-in.json", JSON.stringify({ signedInAs: ada.sub }));
   mockHasValidSession.mockReset().mockResolvedValue(true);
   mockReplace.mockReset();
   mockCanDismiss.mockReset().mockReturnValue(false);
@@ -139,6 +165,13 @@ beforeEach(() => {
 });
 
 afterAll(() => onlineManager.setOnline(true));
+
+/** The app closed, and opened again. */
+const restart = async (closed: { unmount: () => unknown }) => {
+  await closed.unmount();
+  queryClient.clear();
+  return renderAuth();
+};
 
 /** What a launch with the network saved: the profile, and Home's events. */
 const savedSession = () => {
@@ -175,7 +208,35 @@ describe("opening the app offline", () => {
     const { result } = await renderAuth();
 
     await waitFor(() => expect(result.current.identity).toEqual(ada));
-    expect(mockReadSnapshot).toHaveBeenCalledWith({ sub: undefined });
+    expect(mockReadSnapshot).toHaveBeenCalledWith({ sub: "auth0|ada" });
+  });
+
+  test("with no word on who is signed in, it waits instead of opening", async () => {
+    mockFiles.clear();
+    mockGetUserProfile.mockRejectedValue(offline());
+    mockStoredIdentity.mockResolvedValue(undefined);
+    mockReadSnapshot.mockReturnValue(savedSession());
+    onlineManager.setOnline(false);
+
+    const { result } = await renderAuth();
+
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeOnTheScreen();
+    expect(result.current.user).toBeNull();
+  });
+
+  test("a launch where Auth0 said who it is lets the next one open without it", async () => {
+    mockFiles.clear();
+    mockGetUserProfile.mockResolvedValue(profile);
+    const online = await renderAuth();
+    await waitFor(() => expect(online.result.current.identity).toEqual(ada));
+
+    mockGetUserProfile.mockRejectedValue(offline());
+    mockStoredIdentity.mockResolvedValue(undefined);
+    mockReadSnapshot.mockReturnValue(savedSession());
+    onlineManager.setOnline(false);
+    const { result } = await restart(online);
+
+    await waitFor(() => expect(result.current.user).toEqual(profile));
   });
 
   test("doesn't save what it loaded from the phone again, as if it were new", async () => {
@@ -973,6 +1034,32 @@ test("a sign-in that Everglow then answers with a 500 is kept, and goes on once 
   expect(mockLogin).toHaveBeenCalledTimes(1);
 });
 
+describe("the launch after a sign-in whose profile didn't load", () => {
+  test.each([
+    ["Auth0 takes long to answer", () => new Promise(() => undefined)],
+    ["Auth0 can't say who it is", async () => undefined],
+  ])("opens only what was saved for the person who signed in, when %s", async (_, identity) => {
+    mockHasValidSession.mockResolvedValue(false);
+    mockGetUserProfile.mockRejectedValue(offline());
+    mockReadSnapshot.mockReturnValue(savedSession());
+    const signedOut = await renderAuth();
+    await act(() => signedOut.result.current.login());
+
+    jest.useFakeTimers();
+    try {
+      mockHasValidSession.mockResolvedValue(true);
+      mockStoredIdentity.mockImplementation(identity);
+      const { result } = await restart(signedOut);
+      await act(async () => jest.advanceTimersByTimeAsync(IDENTITY_WAIT_MS));
+
+      expect(result.current?.user ?? null).toBeNull();
+      expect(queryClient.getQueryData(["events"])).toBeUndefined();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
+
 describe("the sign-in after the can't connect page", () => {
   const leaveBy = async (failure: Error, way: string) => {
     mockGetUserProfile.mockRejectedValue(failure);
@@ -980,14 +1067,14 @@ describe("the sign-in after the can't connect page", () => {
     await fireEvent.press(await screen.findByRole("button", { name: way }));
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: "/login", params: { signedOut: "1" } }));
     mockGetUserProfile.mockResolvedValue(profile);
-    return rendered.result;
+    return rendered;
   };
   const asked = () => mockLogin.mock.calls.map(([options]) => options.freshLogin);
 
   test.each([["Cancelled"], ["Failed"]])(
     "Use another account shows the login page until someone has signed in, also after one that ends as %s",
     async (how) => {
-      const result = await leaveBy(broken(), "Use another account");
+      const { result } = await leaveBy(broken(), "Use another account");
       mockLogin.mockRejectedValueOnce(new Error(how));
 
       await act(() => result.current.login().catch(() => undefined));
@@ -997,8 +1084,26 @@ describe("the sign-in after the can't connect page", () => {
     },
   );
 
+  test.each([
+    ["Signing in", "login"],
+    ["Signing up", "signup"],
+  ] as const)("%s shows the login page also after a restart, until someone has signed in", async (_, way) => {
+    const left = await leaveBy(broken(), "Use another account");
+    mockHasValidSession.mockResolvedValue(false);
+    const reopened = await restart(left);
+    mockLogin.mockRejectedValueOnce(new Error("Cancelled"));
+    await act(() => reopened.result.current[way]());
+    await act(() => reopened.result.current[way]());
+    await act(() => reopened.result.current.logout());
+
+    const later = await restart(reopened);
+    await act(() => later.result.current.login());
+
+    expect(asked()).toEqual([true, true, false]);
+  });
+
   test("once someone has signed in, the sign-in after that is like any other", async () => {
-    const result = await leaveBy(broken(), "Use another account");
+    const { result } = await leaveBy(broken(), "Use another account");
     await act(() => result.current.login());
     await act(() => result.current.logout());
     await act(() => result.current.login());
@@ -1006,13 +1111,13 @@ describe("the sign-in after the can't connect page", () => {
   });
 
   test("Use another account shows it to someone who signs up too", async () => {
-    const result = await leaveBy(broken(), "Use another account");
+    const { result } = await leaveBy(broken(), "Use another account");
     await act(() => result.current.signup());
     expect(mockLogin).toHaveBeenCalledWith({ signup: true, freshLogin: true });
   });
 
   test("Sign in again is a sign-in like any other", async () => {
-    const result = await leaveBy(createSignInCheckError(new Error("Auth0 is busy")), "Sign in again");
+    const { result } = await leaveBy(createSignInCheckError(new Error("Auth0 is busy")), "Sign in again");
     await act(() => result.current.login());
     expect(asked()).toEqual([false]);
   });

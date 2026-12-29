@@ -15,6 +15,7 @@ import { createSessionPersister } from "@/lib/query/session-persister";
 import { resolveWithin } from "@/lib/resolve-within";
 import { readSessionSnapshot, type SessionSnapshot } from "@/lib/session-cache";
 import { clearSharedFiles } from "@/lib/shared-files";
+import { askForLoginPage, asksForLoginPage, forgetSignedIn, lastSignedInAs, noteSignedIn } from "@/lib/sign-in-note";
 import { View } from "react-native";
 import {
   clearLocalCredentials,
@@ -69,27 +70,32 @@ const ACCOUNT_DELETED_ROUTE = "/account-deleted" as const;
 export const IDENTITY_WAIT_MS = 1000;
 
 /**
+ * The session saved on this phone for the person signed in: who Auth0 names, or
+ * while it can't say, who signed in last. Without either, none.
+ */
+const savedSessionOf = (signedIn: SignedInIdentity | null | undefined): SessionSnapshot | null => {
+  const sub = signedIn?.sub ?? lastSignedInAs();
+  const saved = sub === undefined ? null : readSessionSnapshot({ sub });
+  return saved?.identity?.sub === sub ? saved : null;
+};
+
+/**
  * Whether a saved session opens although Everglow didn't confirm it. When nothing
  * answered it does, as offline. When Everglow answered with an error (a 500, a
- * 429), only the session of the person Auth0 names opens.
+ * 429), it does only once Auth0 has said who is signed in.
  */
-const opensUnconfirmed = (
-  error: unknown,
-  { identity }: SessionSnapshot,
-  signedIn: SignedInIdentity | null | undefined,
-) => isConnectionError(error) || (!!signedIn && identity?.sub === signedIn.sub);
+const opensUnconfirmed = (error: unknown, signedIn: SignedInIdentity | null | undefined) =>
+  isApiError(error) && (isConnectionError(error) || !!signedIn);
 
 /** How often a profile opened from the phone is asked for again while the app stays open. */
 export const PROFILE_RELOAD_INTERVAL_MS = 30_000;
 
 /**
- * Whether a saved session can open before Everglow has confirmed it: it is the
- * signed-in person's (`signedIn` is undefined while Auth0 hasn't said), and it
- * opens Home. A suspended account, or one still onboarding, waits for the answer,
- * since that may have changed.
+ * Whether a saved session can open before Everglow has confirmed it: only one
+ * that opens Home. A suspended account, or one still onboarding, waits for the
+ * answer, since that may have changed.
  */
-const opensWithoutAsking = ({ identity, profile }: SessionSnapshot, signedIn: SignedInIdentity | undefined) =>
-  profile.isOnboarded && !profile.suspendedAt && (!signedIn || identity?.sub === signedIn.sub);
+const opensWithoutAsking = ({ profile }: SessionSnapshot) => profile.isOnboarded && !profile.suspendedAt;
 
 /** Calls `ask` when the phone reconnects and when the app comes to the front, until the returned function is called. */
 const onReturn = (ask: () => void) => {
@@ -146,6 +152,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => () => persister.stop(), [persister]);
 
+  useEffect(() => {
+    if (identity) noteSignedIn(identity.sub);
+  }, [identity]);
+
   // What was opened from this phone is already on disk; saving it again would only
   // make it look newer than it is.
   useEffect(() => {
@@ -160,8 +170,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const signedOutRef = useRef(false);
   // Set when a session ends on its own, until the next sign-in: where the person lands says why.
   const sessionEndedRef = useRef(false);
-  // Set by "Use another account" until someone has signed in: the login page shows, whoever the browser remembers.
-  const freshLoginRef = useRef(false);
   const userRef = useRef<User | null>(null);
   const checkingSuspensionRef = useRef(false);
   // Goes up each time an account is cleared, so an answer asked for before that is known to be late.
@@ -211,6 +219,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     (reason: AccountClearedReason) => {
       clearedCountRef.current += 1;
       persister.clear();
+      forgetSignedIn();
       queryClient.clear();
       clearSavedFiles();
       clearPendingInvite();
@@ -317,8 +326,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const knownSoon = await resolveWithin(identityAnswer, IDENTITY_WAIT_MS);
     // Null is Auth0 refusing the renewal: ask Everglow first.
     if (knownSoon !== null) {
-      const saved = readSessionSnapshot({ sub: knownSoon?.sub });
-      if (saved && opensWithoutAsking(saved, knownSoon)) {
+      const saved = savedSessionOf(knownSoon);
+      if (saved && opensWithoutAsking(saved)) {
         const profile = openSavedSession(saved, knownSoon ?? null);
         if (profile) return profile;
       }
@@ -333,9 +342,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     } catch (err) {
       // Offline, Auth0 may not say who is signed in; the session on this phone
       // is still theirs, and so is what it saved.
-      const saved = isApiError(err) ? readSessionSnapshot({ sub: signedIn?.sub }) : null;
-      const opens = saved && opensUnconfirmed(err, saved, signedIn);
-      const profile = opens ? openSavedSession(saved, signedIn ?? null) : null;
+      const saved = opensUnconfirmed(err, signedIn) ? savedSessionOf(signedIn) : null;
+      const profile = saved && openSavedSession(saved, signedIn ?? null);
       if (!profile) throw err;
       return profile;
     }
@@ -484,7 +492,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // so unfinished uploads wait for the same person, unlike after signing out.
   const signInAgain = useCallback(() => {
     const switching = pendingStep?.reason === "problem";
-    freshLoginRef.current = switching;
+    // Until someone has signed in, the login page then shows, whoever the browser remembers.
+    if (switching) askForLoginPage();
     setPendingStep(null);
     void handleSessionExpired(undefined, false, switching ? "switchingAccount" : "sessionLeft");
   }, [pendingStep, handleSessionExpired]);
@@ -504,8 +513,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         sessionEndedRef.current = false;
         // A new sign-in starts from nothing saved, in case an earlier account's snapshot outlived it.
         persister.clear();
-        const signedIn = await loginWithUniversalLogin({ ...options, freshLogin: freshLoginRef.current });
-        freshLoginRef.current = false;
+        const signedIn = await loginWithUniversalLogin({ ...options, freshLogin: asksForLoginPage() });
+        noteSignedIn(signedIn.sub);
         setIdentity(signedIn);
         // Whoever was signed in before is gone, even if the new profile can't load.
         setUser(null);
