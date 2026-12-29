@@ -11,6 +11,7 @@ import { ApiException } from "src/common/errors/api.exception";
 import { NOT_CHILD_SAFETY } from "./moderation.constants";
 import { withoutModeratorReports } from "./moderator-reports";
 import { PLATFORM_TEAM } from "./platform-team";
+import { NOT_REPLACED } from "./replaced-reports";
 
 /**
  * A platform moderator, or admin, who can act. A suspended account can't reach /admin,
@@ -121,9 +122,9 @@ const ABOUT_THE_EVENT = { targetType: ReportTargetType.EVENT } satisfies Prisma.
 /**
  * The events that are the moderator's own case: they organize it, filed one of
  * the OPEN reports a decision on it settles, or a report in it is about them,
- * OPEN or closed, unless it was DISMISSED. It doesn't matter what that one is
- * about: were it only one about the event, the answer would tell someone who no
- * longer organizes it what kind theirs is.
+ * OPEN or closed, unless it was DISMISSED or replaced. It doesn't matter what
+ * that one is about: were it only one about the event, the answer would tell
+ * someone who no longer organizes it what kind theirs is.
  *
  * @param settled The reports the decision closes, unless that is every one about the event.
  * @param within Only this event.
@@ -144,7 +145,7 @@ export const findOwnEventIds = async (
     where: {
       ...within,
       OR: [
-        { id: { in: aboutThem }, status: { not: ReportStatus.DISMISSED } },
+        { id: { in: aboutThem }, status: { not: ReportStatus.DISMISSED }, AND: NOT_REPLACED },
         { AND: [{ status: ReportStatus.OPEN, reporterId: moderatorId }, settled] },
       ],
     },

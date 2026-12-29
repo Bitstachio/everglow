@@ -5,6 +5,7 @@ import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { reportingDay } from "src/common/utils/reporting-day";
 import { STALE_REPORT_AFTER_HOURS } from "src/moderation/moderation.constants";
 import { findReportIdsAbout } from "src/moderation/own-case";
+import { NOT_REPLACED } from "src/moderation/replaced-reports";
 import { daysBefore, REMOVAL_DEADLINE_HOURS } from "src/moderation/report-deadlines";
 import { PrismaService } from "src/prisma/prisma.service";
 import { DailyNumbers } from "./daily-numbers";
@@ -180,7 +181,7 @@ export class SafetyMetricsService {
   private async intimateImages(range: MetricsRange, now: Date): Promise<IntimateImageReportsDto> {
     const [reports, open, overdue] = await Promise.all([
       this.prisma.report.findMany({
-        where: { removalDueAt: { not: null }, resolvedAt: during(range.from, range.to) },
+        where: { removalDueAt: { not: null }, resolvedAt: during(range.from, range.to), ...NOT_REPLACED },
         select: { removalDueAt: true, resolvedAt: true },
       }),
       this.prisma.report.count({ where: { status: ReportStatus.OPEN, removalDueAt: { not: null } } }),
@@ -200,6 +201,7 @@ export class SafetyMetricsService {
    * must not learn the reason of one (docs/moderation.md §8), and could take
    * the reports they may read away from the ones of a single day. When it was
    * filed and what became of it they can see in GET /admin/reports.
+   * A replaced report isn't an outcome of its own.
    */
   private async filed(range: MetricsRange, ownReportIds: string[]): Promise<FiledReports[]> {
     const from = startOfReportingDay(range.from);
@@ -208,7 +210,7 @@ export class SafetyMetricsService {
       SELECT ${reportingDayOf(`r."createdAt"`)}::text AS "day", r."reason"::text AS "reason",
         r."status"::text AS "status", r."id" = ANY(${ownReportIds}::uuid[]) AS "aboutCaller", count(*)::int AS "reports"
       FROM "Report" r
-      WHERE ${madeDuring(`r."createdAt"`, from, until)}
+      WHERE ${madeDuring(`r."createdAt"`, from, until)} AND r."closedReason" IS DISTINCT FROM 'REPLACED'
       GROUP BY 1, 2, 3, 4`;
   }
 }

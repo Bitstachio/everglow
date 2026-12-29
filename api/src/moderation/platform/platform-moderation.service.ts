@@ -27,6 +27,7 @@ import { EvidenceService } from "../evidence/evidence.service";
 import { CHILD_SAFETY_HOLD_DAYS } from "../moderation.constants";
 import { assertNotAboutModerator, assertNotOwnEvent, findReportIdsAbout, findReportsAbout } from "../own-case";
 import { lockEventReports } from "../report-closure";
+import { statusWithReplacement } from "../replaced-reports";
 import { ListPlatformReportsQueryDto } from "./dto/list-platform-reports-query.dto";
 import { eventHasAnotherCover } from "./event-covers";
 import { eventLossAfter } from "./event-loss";
@@ -192,12 +193,15 @@ export class PlatformModerationService {
   ): Promise<ReportWithEvidence[]> {
     const where = matchingAboutCaller(query, reportIds);
     if (query.cursor || !where || reportIds.length === 0) return [];
-    return this.prisma.report.findMany({
+    const own = await this.prisma.report.findMany({
       where,
       include: { evidence: true },
       orderBy: KEYSET_ORDER_BY_OLDEST,
-      take: MAX_PAGE_SIZE,
     });
+    return own
+      .map((report) => ({ ...report, status: statusWithReplacement(report, own) }))
+      .filter(({ status }) => statusesOf(query).includes(status))
+      .slice(0, MAX_PAGE_SIZE);
   }
 
   /** Opens a report with who filed it and what they wrote, once who looked is recorded (`report.viewed`). */

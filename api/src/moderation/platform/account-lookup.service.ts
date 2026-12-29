@@ -11,6 +11,7 @@ import { withPresentRelation } from "src/prisma/present-relation";
 import { PrismaService } from "src/prisma/prisma.service";
 import { normalizeUsername } from "src/users/username";
 import { findReportIdsAbout, findReportsAbout } from "../own-case";
+import { statusWithReplacement } from "../replaced-reports";
 import {
   AccountDetailResponseDto,
   AccountEventBanDto,
@@ -245,12 +246,13 @@ export class AccountLookupService {
    */
   private async reportsAbout(userId: string, moderatorId: string): Promise<ReportCountsDto> {
     const aboutThem = await findReportIdsAbout(this.prisma, moderatorId);
+    if (userId === moderatorId) {
+      const own = await this.prisma.report.findMany({ where: { id: { in: aboutThem } } });
+      return countReports(own.map((report) => ({ status: statusWithReplacement(report, own), count: 1 })));
+    }
     const rows = await this.prisma.report.groupBy({
       by: ["status"],
-      where:
-        userId === moderatorId
-          ? { id: { in: aboutThem } }
-          : { AND: [{ id: { notIn: aboutThem } }, reportsAboutUser(userId)] },
+      where: { AND: [{ id: { notIn: aboutThem } }, reportsAboutUser(userId)] },
       _count: { _all: true },
     });
     return countReports(rows.map(({ status, _count }) => ({ status, count: _count._all })));
