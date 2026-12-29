@@ -135,6 +135,7 @@ Route-specific params, layouts, and navigation guards can live in `app/`, but sc
 | `context/`       | Global state (for example, `AuthProvider` / `useAuth`)                                                                                                                  |
 | `lib/`           | Shared utilities and the API client                                                                                                                                     |
 | `providers/`     | App-level providers wired in `app/_layout.tsx`                                                                                                                          |
+| `modules/`       | Native code of our own, as local Expo modules; `expo prebuild` links them by themselves (for example, `network-timeouts`)                                               |
 
 Feature hooks may depend on app-wide context. Avoid the reverse: context should not import from `features/`.
 
