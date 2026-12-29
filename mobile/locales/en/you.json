@@ -69,6 +69,8 @@
   "photo": {
     "menuTitle": "Profile photo",
     "remove": "Remove the photo",
+    "removeTitle": "Remove your photo?",
+    "removeBody": "People see your initial instead.",
     "updateFailed": "Couldn’t change your photo",
     "removeFailed": "Couldn’t remove your photo",
     "updateUnconfirmed": "We couldn’t confirm your photo was changed",

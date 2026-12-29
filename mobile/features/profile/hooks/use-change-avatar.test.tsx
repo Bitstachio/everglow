@@ -1,7 +1,8 @@
 import { act, renderHook } from "@testing-library/react-native";
-import { Alert, type AlertButton } from "react-native";
+import { Alert } from "react-native";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
 import { I18nProvider } from "@/providers/i18n-provider";
+import { chooseInPhotoMenu } from "@/testing/photo-menu";
 import { useChangeAvatar } from "./use-change-avatar";
 
 const mockSetAvatar = jest.fn();
@@ -32,20 +33,14 @@ const heicAsset = { uri: "file://IMG_0001.HEIC", width: 3024, height: 4032, mime
 const picked = { uri: "file://IMG_0001.HEIC", width: 3024, height: 4032 };
 const square = { originX: 0, originY: 504, width: 3024, height: 3024 };
 
-/** Opens the photo menu and presses one of its buttons. */
-const choose = async (hook: { current: ReturnType<typeof useChangeAvatar> }, text: string) => {
+/** Opens the photo menu and chooses in it. */
+const choose = async (hook: { current: ReturnType<typeof useChangeAvatar> }, label: string) => {
   alert.mockClear();
-  await act(async () => {
-    hook.current.handleChangeAvatar();
-  });
-  const buttons = alert.mock.calls[0][2] as AlertButton[];
-  const button = buttons.find((candidate) => candidate.text === text);
-  if (!button) throw new Error(`No "${text}" button in ${buttons.map((b) => b.text).join(", ")}`);
-  alert.mockClear();
-  await act(async () => {
-    await button.onPress?.();
-  });
+  await act(async () => hook.current.handleChangeAvatar());
+  await chooseInPhotoMenu(() => hook.current.avatarMenu, label);
 };
+const labels = (hook: { current: ReturnType<typeof useChangeAvatar> }) =>
+  hook.current.avatarMenu.options.map(({ label }) => label);
 
 /** Frames the picked photo in the crop and presses Use. */
 const use = async (hook: { current: ReturnType<typeof useChangeAvatar> }) => {
@@ -123,13 +118,13 @@ test("a second change can't start while the first, from before the page was left
   const { result } = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
   expect(result.current.isUpdatingAvatar).toBe(true);
   await act(async () => result.current.handleChangeAvatar());
-  expect(alert).not.toHaveBeenCalled();
+  expect(result.current.avatarMenu.visible).toBe(false);
 });
 
 test("offers removal only when an avatar is set", async () => {
   const { result, rerender } = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
   await act(async () => result.current.handleChangeAvatar());
-  expect((alert.mock.calls[0][2] as AlertButton[]).map((button) => button.text)).not.toContain("Remove the photo");
+  expect(labels(result)).toEqual(["Take a photo", "Choose from Photos"]);
 
   mockAvatarUrl = "https://bucket.example.com/avatars/user-1/a?sig=a";
   await rerender({});
@@ -188,13 +183,8 @@ test("the menu reads in sentence case", async () => {
   mockAvatarUrl = "https://bucket.example.com/avatars/user-1/a?sig=a";
   const { result } = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
   await act(async () => result.current.handleChangeAvatar());
-  expect(alert.mock.calls[0][0]).toBe("Profile photo");
-  expect((alert.mock.calls[0][2] as AlertButton[]).map((button) => button.text)).toEqual([
-    "Take a photo",
-    "Choose from Photos",
-    "Remove the photo",
-    "Cancel",
-  ]);
+  expect(result.current.avatarMenu.title).toBe("Profile photo");
+  expect(labels(result)).toEqual(["Take a photo", "Choose from Photos", "Remove the photo"]);
 });
 
 test("after the page was left, one message says an upload or a removal failed", async () => {
@@ -213,11 +203,7 @@ test("after the page was left, one message says an upload or a removal failed", 
   expect(alert.mock.calls).toEqual([["Couldn’t change your photo", "Something went wrong. Try again."]]);
 
   const removal = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
-  alert.mockClear();
-  await act(async () => removal.result.current.handleChangeAvatar());
-  const buttons = alert.mock.calls[0][2] as AlertButton[];
-  alert.mockClear();
-  await act(async () => void buttons.find(({ text }) => text === "Remove the photo")?.onPress?.());
+  await choose(removal.result, "Remove the photo");
   await removal.unmount();
   await act(async () => fail(down));
   expect(alert.mock.calls).toEqual([["Couldn’t remove your photo", "Something went wrong. Try again."]]);

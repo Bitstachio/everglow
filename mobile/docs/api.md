@@ -20,6 +20,13 @@ Generated SDK functions are imported from `@/lib/api/generated`. Query key helpe
 
 Prefer wrapping generated helpers in feature `api/` hooks rather than calling the SDK directly from screens, components, or form hooks.
 
+### Time limits
+
+API requests end after 10 seconds (`axios-instance.ts`), and uploads have limits of their own ([Photo uploads](./photo-uploads.md)). Pictures get theirs from the phone's own networking:
+
+- **iPhone:** the image library stops a picture after 15 seconds without a byte.
+- **Android:** React Native's client has no limit, so five pictures that never get an answer would hold back every other one from the same server. [`modules/network-timeouts`](../modules/network-timeouts/android/src/main/java/social/everglow/network/Timeouts.kt), a small Expo module, gives it one: 15 seconds to connect, and 20 seconds without a byte. A slow picture goes on for as long as bytes keep arriving. It only takes effect in a new native build.
+
 ## React Query (`lib/query/`, `providers/query-provider.tsx`)
 
 - `QueryProvider` wraps the app in `app/_layout.tsx`, above `AuthProvider`, which clears the cache on sign-out and when a 401 ends the session
@@ -35,7 +42,7 @@ A query that Home needs to open without waiting for the network opts in with `me
 
 - What is written: every opted-in query that holds an answer, saved as that answer even if a later refetch failed. Nothing is written until one of them has answered, so the profile arriving first never replaces last time's events with none.
 - Where: `Paths.cache/session/snapshot.json`. That is app-private, encrypted at rest by the OS, and left out of device backups. No tokens and no upload links. The events list carries cover links that expire within minutes; offline, covers already seen come from expo-image's disk cache.
-- When it is read: at every launch with a valid session on the phone, before anything is asked of the API. The profile and the events are then loaded again behind the screen. It waits up to a second to hear from Auth0 who is signed in. An account that was suspended or still onboarding waits for `GET /users/me`, and opens from the snapshot only when that can't be reached. A snapshot for another Auth0 subject, one older than 7 days, or one that doesn't parse is deleted instead, and so is one React Query can't load. Each saved answer is also read by its own age: one loaded more than 7 days ago is left out even if the snapshot was saved since. With nothing usable the app shows "can't connect" as before.
+- When it is read: at every launch with a valid session on the phone, before anything is asked of the API. The profile and the events are then loaded again behind the screen. It waits up to a second to hear from Auth0 who is signed in; after that, who signed in last on this phone counts (`lib/sign-in-note.ts`). An account that was suspended or still onboarding waits for `GET /users/me`, and opens from the snapshot only when that can't be reached. A snapshot for another Auth0 subject, one older than 7 days, or one that doesn't parse is deleted instead, and so is one React Query can't load. Each saved answer is also read by its own age: one loaded more than 7 days ago is left out even if the snapshot was saved since. With nothing usable the app shows "can't connect" as before.
 - When it goes: every time the auth context clears the account (sign-out, account deletion, a 401), together with React Query and expo-image's memory and disk caches; and at launch with nobody signed in, or when a sign-in starts.
 - Opt in only for what Home needs to open. Never for a query whose links last longer than minutes, or for data that is not the signed-in person's to see.
 

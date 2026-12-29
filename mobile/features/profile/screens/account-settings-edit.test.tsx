@@ -60,6 +60,15 @@ jest.mock("../hooks/use-change-avatar", () => ({
     hasAvatar: false,
     isUpdatingAvatar: false,
     handleChangeAvatar: mockChangePhoto,
+    avatarMenu: {
+      visible: false,
+      title: "",
+      options: [],
+      asking: null,
+      onChoose: jest.fn(),
+      onClose: jest.fn(),
+      onClosed: jest.fn(),
+    },
     avatarCrop: { photo: null, onCancel: jest.fn(), onUse: jest.fn() },
   }),
 }));

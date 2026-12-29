@@ -21,7 +21,7 @@ import { useEventParticipantsQuery, useEventQuery, useListedEvent } from "../api
 import { useIsRefused } from "../api/refusals";
 import { deleteWaitsFor, isDeletable } from "../lib/delete-event";
 import { closedOn, hasEnded, inviteState } from "../lib/invite-status";
-import { asksAboutPhotos, leaveMenuState } from "../lib/leave-event";
+import { asksAboutPhotos, knownPhotoCount, leaveMenuState, mayBeInEvent } from "../lib/leave-event";
 import { handOverLeftEvent } from "../lib/left-event";
 import {
   DEFAULT_GALLERY_FILTERS,
@@ -66,6 +66,9 @@ type EventOnScreen = {
   participants: EventParticipantResponseDto[];
 };
 
+/** Kept while leaving: the lists it is counted from go before the page does. */
+type LeftEvent = EventOnScreen & { leavePhotoCount: number | null };
+
 /** Whose frame owner is about to be blocked from the viewer (10.11). */
 type BlockTarget = { userId: string; name: string; theyOrganize: boolean };
 
@@ -91,7 +94,7 @@ export const useEventDetailScreen = () => {
   // The roll as it was when Leave was confirmed. Leaving evicts its caches
   // before the screen is replaced, so it keeps showing this until then
   // instead of falling back to the loading spinner.
-  const [leftEvent, setLeftEvent] = useState<EventOnScreen | null>(null);
+  const [leftEvent, setLeftEvent] = useState<LeftEvent | null>(null);
   const leavingEventPreview = leftEvent !== null;
 
   const eventQuery = useEventQuery(eventId, !leavingEventPreview);
@@ -333,18 +336,31 @@ export const useEventDetailScreen = () => {
     next?.();
   };
 
-  // Frames you added, as the people list counts them.
-  const leaveFrameCount = participants.find((participant) => participant.userId === user?.id)?.photoCount ?? 0;
+  // Photos you added. An event that hasn't opened has none, and the list counts none for anyone
+  // while it is suspended. A list that says none while one of yours is on the page, or on its way,
+  // may be from before it landed, so it doesn't count.
+  const listedPhotoCount =
+    event?.galleryState === "UPCOMING"
+      ? 0
+      : event?.status === "SUSPENDED"
+        ? null
+        : knownPhotoCount({ data: participants, isError: participantsQuery.isError }, user?.id);
+  const addedSome = queue.items.some(mayBeInEvent) || photos.some((photo) => photo.addedById === user?.id);
+  const leavePhotoCount = leftEvent
+    ? leftEvent.leavePhotoCount
+    : addedSome
+      ? listedPhotoCount || null
+      : listedPhotoCount;
   const leaveInvite = event ? inviteState(event) : "open";
   const leaveCountsAsYours = event !== null && event.creatorId === user?.id && leaveInvite !== "closed" && !ended;
 
   const onConfirmLeave = () => {
     if (!eventId || !event || !leave.start()) return;
-    const photosChoice = asksAboutPhotos(leaveFrameCount, leaveInvite === "closed") ? leavePhotos : "KEEP";
+    const photosChoice = asksAboutPhotos(leavePhotoCount, leaveInvite === "closed") ? leavePhotos : "KEEP";
     setLeaveError(null);
     // Stop active readers before membership is revoked and their caches are
     // evicted, and keep the roll on screen until Home replaces it.
-    setLeftEvent({ event, photos, participants });
+    setLeftEvent({ event, photos, participants, leavePhotoCount });
     leaveEventMutation.mutate(
       { eventId, photos: photosChoice },
       {
@@ -535,7 +551,8 @@ export const useEventDetailScreen = () => {
   );
 
   const organizerCount = participants.filter((participant) => participant.accessLevel === "ORGANIZER").length;
-  const leaveState = leaveMenuState({ role, organizerCount, memberCount: participants.length });
+  const memberCount = participants.length || (event?.usage.members ?? 0);
+  const leaveState = leaveMenuState({ role, organizerCount, memberCount });
 
   return {
     ...gallery,
@@ -598,7 +615,7 @@ export const useEventDetailScreen = () => {
     },
     isLeaving: leaveEventMutation.isPending,
     leavePhotos,
-    leaveFrameCount,
+    leavePhotoCount,
     leaveInvite,
     leaveCountsAsYours,
     leaveError,

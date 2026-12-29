@@ -6,6 +6,9 @@ import { act, fireEvent, render, screen, userEvent, waitFor, within } from "@tes
 import { Alert } from "react-native";
 import EventPeopleScreen from "./event-people-screen";
 import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
+// Reload a list as coming back to the app does.
+// eslint-disable-next-line no-restricted-imports
+import { eventsKeys } from "../api/keys";
 import { pressTwice } from "@/testing/press-twice";
 import { runAccountCleared } from "@/lib/account-cleared";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
@@ -249,6 +252,26 @@ test.each([
 
   expect(await screen.findByText(says)).toBeOnTheScreen();
   expect(Alert.alert).not.toHaveBeenCalled();
+});
+
+test("removing someone after the list failed to reload asks about their photos without a number", async () => {
+  mockGetParticipants
+    .mockResolvedValueOnce({ data: { data: [organizer, { ...grace, photoCount: 0 }] } })
+    .mockRejectedValue(createConnectionError(new Error("offline")));
+  mockRemove.mockReset().mockResolvedValue({});
+  await renderScreen();
+  await screen.findByRole("button", { name: /Grace Hopper/ });
+  await act(() => clients.at(-1)!.invalidateQueries({ queryKey: eventsKeys.participants("event-1") }));
+  const user = userEvent.setup();
+  await user.press(screen.getByRole("button", { name: /Grace Hopper/ }));
+  await user.press(await screen.findByRole("button", { name: /^Remove/ }));
+
+  expect(await screen.findByRole("header", { name: "What about their photos?" })).toBeOnTheScreen();
+  await user.press(screen.getByRole("radio", { name: /Delete them too/ }));
+  await user.press(screen.getByRole("button", { name: "Remove Grace" }));
+  await waitFor(() =>
+    expect(mockRemove).toHaveBeenCalledWith(expect.objectContaining({ query: { photos: "DELETE" } })),
+  );
 });
 
 test("places the notice above the bottom safe area inset", async () => {
@@ -640,6 +663,9 @@ describe("letting removed people back in", () => {
   });
 
   test("the end of a double tap doesn't let in the person who moves up", async () => {
+    // The clock stands still, so both taps are one double tap on a slow machine too.
+    let now = Date.now();
+    jest.spyOn(Date, "now").mockImplementation(() => now);
     answerWith(luca, priya);
     await renderScreen();
     await fireEvent.press(await screen.findByRole("button", button(luca)));
@@ -648,7 +674,7 @@ describe("letting removed people back in", () => {
     expect(mockLetBackIn).toHaveBeenCalledTimes(1);
 
     // A tap that is meant for them works.
-    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 600)));
+    now += 600;
     await fireEvent.press(screen.getByRole("button", button(priya)));
     expect(mockLetBackIn).toHaveBeenCalledTimes(2);
   });

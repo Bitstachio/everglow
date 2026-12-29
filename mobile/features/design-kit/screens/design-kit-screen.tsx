@@ -71,7 +71,10 @@ const DesignKitScreen = () => {
   }>();
   if (!__DEV__) return <Redirect href="/" />;
   if (screen === "launch") return <LaunchScreen />;
-  if (screen === "cant-connect") return <CantConnectScreen onRetry={() => undefined} isRetrying={false} />;
+  if (screen === "cant-connect")
+    return (
+      <CantConnectScreen reason="unreachable" onRetry={() => undefined} isRetrying={false} onSignIn={() => undefined} />
+    );
   if (screen === "load-failed" || screen === "offline") {
     return (
       <ScreenState
