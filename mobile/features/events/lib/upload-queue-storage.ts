@@ -213,6 +213,44 @@ export const releaseUploadFile = (userId: string, uri: string) => {
   }
 };
 
+const openPickFile = (userId: string) => new File(folder(userId), "open-pick.json");
+
+/** Someone is picking photos: a start that still finds the note comes after a pick that never ended. */
+export const noteOpenPick = (userId: string) => {
+  try {
+    folder(userId).create({ intermediates: true, idempotent: true });
+    openPickFile(userId).write(JSON.stringify({ openedAt: Date.now() }));
+  } catch {
+    /* Without it a pick that is cut off is lost without a word. */
+  }
+};
+
+export const forgetOpenPick = (userId: string) => {
+  try {
+    const file = openPickFile(userId);
+    if (file.exists) file.delete();
+  } catch {
+    /* The next pick overwrites it. */
+  }
+};
+
+/** Long after the pick, the news that it was cut off helps nobody. */
+const PICK_NEWS_MS = 60 * 60 * 1000;
+
+/** Whether the app was closed behind the picker not long ago. Says so once. */
+export const takeCutOffPick = (userId: string): boolean => {
+  try {
+    const file = openPickFile(userId);
+    if (!file.exists) return false;
+    const { openedAt } = z.object({ openedAt: z.number() }).parse(JSON.parse(file.textSync()));
+    return Date.now() - openedAt < PICK_NEWS_MS;
+  } catch {
+    return false;
+  } finally {
+    forgetOpenPick(userId);
+  }
+};
+
 /** Deliberate sign-out/account deletion discards this account's pending local photos. */
 export const removeUploadStorage = (userId: string) => {
   lastSnapshot.delete(userId);
