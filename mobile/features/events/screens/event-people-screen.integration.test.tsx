@@ -663,6 +663,9 @@ describe("letting removed people back in", () => {
   });
 
   test("the end of a double tap doesn't let in the person who moves up", async () => {
+    // The clock stands still, so both taps are one double tap on a slow machine too.
+    let now = Date.now();
+    jest.spyOn(Date, "now").mockImplementation(() => now);
     answerWith(luca, priya);
     await renderScreen();
     await fireEvent.press(await screen.findByRole("button", button(luca)));
@@ -671,7 +674,7 @@ describe("letting removed people back in", () => {
     expect(mockLetBackIn).toHaveBeenCalledTimes(1);
 
     // A tap that is meant for them works.
-    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 600)));
+    now += 600;
     await fireEvent.press(screen.getByRole("button", button(priya)));
     expect(mockLetBackIn).toHaveBeenCalledTimes(2);
   });
