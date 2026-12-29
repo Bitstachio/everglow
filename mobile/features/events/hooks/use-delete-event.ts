@@ -1,6 +1,6 @@
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useWhenInFront } from "@/hooks/use-when-in-front";
-import { getErrorMessage } from "@/lib/api/errors";
+import { getErrorMessage, mayHaveReachedApi } from "@/lib/api/errors";
 import { useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -50,7 +50,11 @@ export const useDeleteEvent = (event: EventResponseDto | null, { onDeleted }: De
       onError: (failure) => {
         finish();
         deleted.current = false;
-        setError(getErrorMessage(failure, t("settings.deleteEvent.failed")));
+        setError(
+          mayHaveReachedApi(failure)
+            ? t("settings.deleteEvent.unconfirmed")
+            : getErrorMessage(failure, t("settings.deleteEvent.failed")),
+        );
       },
     });
   };

@@ -2,12 +2,13 @@ import "../testing/native-mocks";
 // The integration harness supplies the real data provider.
 // eslint-disable-next-line no-restricted-imports
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createApiError, createConnectionError } from "@/lib/api/errors";
+import { createApiError, createConnectionError, toApiError } from "@/lib/api/errors";
+import { pressInPhotoMenu } from "@/testing/photo-menu";
 import { renderWithI18n } from "@/testing/render";
 import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
 // Observe the native alert boundary without replacing screen hooks.
 // eslint-disable-next-line no-restricted-imports
-import { Alert, ScrollView, TextInput, type AlertButton } from "react-native";
+import { Alert, ScrollView, TextInput } from "react-native";
 import NewEventScreen from "./new-event-screen";
 // Seed the limits cache at the integration boundary.
 import { profileKeys } from "@/features/profile/api/keys";
@@ -263,13 +264,8 @@ test("an event for today says it opens right away and then locks, one for a late
 
 /** Opens the first photo's menu and picks a photo from the library, which opens the cover crop. */
 const pickCover = async () => {
-  const alert = jest.mocked(Alert.alert);
-  alert.mockClear();
   await userEvent.setup().press(screen.getByRole("button", { name: "Add a cover" }));
-  const buttons = (alert.mock.calls[0]?.[2] ?? []) as AlertButton[];
-  await act(async () => {
-    buttons.find((button) => button.text === "Choose from Photos")?.onPress?.();
-  });
+  await pressInPhotoMenu("Choose from Photos");
   expect(await screen.findByText("Move and scale")).toBeOnTheScreen();
 };
 
@@ -343,8 +339,13 @@ test.each([
     ["Couldn’t add a cover to Nadia turns 30", "The event is ready. Add the cover from its settings."],
   ],
   [
+    "a cover whose last step never left the phone",
+    createConnectionError(new Error("offline")),
+    ["Couldn’t add a cover to Nadia turns 30", "The event is ready. Add the cover from its settings."],
+  ],
+  [
     "a cover without an answer",
-    createConnectionError(new Error("timeout")),
+    toApiError({ request: {} }),
     ["We couldn’t confirm the cover of Nadia turns 30 was added", "The event is ready. Check its cover in settings."],
   ],
 ])("%s after the form was left is said by name, and nothing opens", async (_case, error, words) => {
@@ -372,7 +373,7 @@ test.each([
 });
 
 test("a cover without an answer isn't said to have failed, and the event is loaded again", async () => {
-  mockConfirmCover.mockRejectedValue(createConnectionError(new Error("timeout")));
+  mockConfirmCover.mockRejectedValue(toApiError({ request: {} }));
   await renderScreen();
   await chooseCover();
   await screen.findByRole("button", { name: "Change the cover" });

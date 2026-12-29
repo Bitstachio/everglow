@@ -1,6 +1,6 @@
 import { usePickPhoto, type PhotoSource } from "@/hooks/use-pick-photo";
 import { useTellIfLeft } from "@/hooks/use-tell-if-left";
-import { getErrorCode, getErrorMessage, isApiError, isConnectionError } from "@/lib/api/errors";
+import { getErrorCode, getErrorMessage, isApiError, mayHaveReachedApi } from "@/lib/api/errors";
 import type { CropRect, PickedImage } from "@/lib/prepare-image";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -39,7 +39,7 @@ export const useChangeEventCover = (eventId: string, title: string, hasCover: bo
 
   /** Without an answer the change may have been made, so it isn't said to have failed. */
   const failureMessage = (kind: "update" | "remove", error: unknown, away: "" | "Away") =>
-    isConnectionError(error)
+    mayHaveReachedApi(error)
       ? {
           title: t(`settings.editCover.${kind}Unconfirmed${away}`, { title }),
           body: t("settings.editCover.unconfirmedBody"),
@@ -103,13 +103,20 @@ export const useChangeEventCover = (eventId: string, title: string, hasCover: bo
     picker.openMenu({
       title: t("settings.editCover.menuTitle"),
       onPick: (source) => void pickFrom(source),
-      remove: hasCover ? { label: t("settings.editCover.remove"), onPress: removeCover } : undefined,
+      remove: hasCover
+        ? {
+            label: t("settings.editCover.remove"),
+            question: { title: t("settings.editCover.removeTitle"), body: t("settings.editCover.removeBody") },
+            onPress: removeCover,
+          }
+        : undefined,
     });
   };
 
   return {
     busy,
     handleChangeCover,
+    coverMenu: picker.menu,
     coverCrop: {
       photo: picked,
       onCancel: () => setPicked(null),

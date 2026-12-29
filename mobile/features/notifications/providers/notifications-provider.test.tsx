@@ -80,16 +80,19 @@ test("a cleared account takes its registration and unopened taps with it", async
   await unmount();
 });
 
-test("signing out takes the account's messages out of the phone's list, an expired session doesn't", async () => {
-  const { unmount } = await render(<NotificationsProvider />);
+test.each(["signedOut", "switchingAccount"] as const)(
+  "%s takes the account's messages out of the phone's list, an expired session doesn't",
+  async (reason) => {
+    const { unmount } = await render(<NotificationsProvider />);
 
-  runAccountCleared("sessionExpired");
-  expect(Notifications.dismissAllNotificationsAsync).not.toHaveBeenCalled();
+    runAccountCleared("sessionExpired");
+    expect(Notifications.dismissAllNotificationsAsync).not.toHaveBeenCalled();
 
-  runAccountCleared("signedOut");
-  expect(Notifications.dismissAllNotificationsAsync).toHaveBeenCalledTimes(1);
-  await unmount();
-});
+    runAccountCleared(reason);
+    expect(Notifications.dismissAllNotificationsAsync).toHaveBeenCalledTimes(1);
+    await unmount();
+  },
+);
 
 describe("after an expired session", () => {
   const signIn = async (id: string) => {

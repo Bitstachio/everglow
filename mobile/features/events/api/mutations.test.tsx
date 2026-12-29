@@ -10,12 +10,13 @@ import { useCreateEventMutation, useJoinEventMutation, useRefreshEventAfterUploa
 
 const mockCreate = jest.fn();
 const mockFindAll = jest.fn();
+const mockJoin = jest.fn();
 
 jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => ({}) } }));
 jest.mock("@/lib/api/generated", () => ({
   eventsControllerFindAll: (...args: unknown[]) => mockFindAll(...args),
   eventsControllerCreate: (...args: unknown[]) => mockCreate(...args),
-  eventsControllerJoin: async () => ({ data: { data: { id: "event-1" } } }),
+  eventsControllerJoin: (...args: unknown[]) => mockJoin(...args),
 }));
 
 const body = { title: "Meetup", date: "2030-06-15", timezone: "UTC" };
@@ -62,6 +63,7 @@ test("joining opens the event from the answer, also after it was refused for a r
   const refusal = { queryKey: eventsKeys.detail("event-1"), retry: false };
   await client.prefetchQuery({ ...refusal, queryFn: () => Promise.reject(new Error("Not on this event")) });
   expect(client.getQueryState(refusal.queryKey)?.status).toBe("error");
+  mockJoin.mockResolvedValue({ data: { data: buildEvent() } });
   const { result } = await renderHook(() => useJoinEventMutation(), {
     wrapper: ({ children }: PropsWithChildren) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
   });
@@ -70,7 +72,7 @@ test("joining opens the event from the answer, also after it was refused for a r
 
   // Marked old, so the event also loads again once it is on screen.
   expect(client.getQueryState(refusal.queryKey)).toMatchObject({ status: "success", error: null, isInvalidated: true });
-  expect(client.getQueryData(refusal.queryKey)).toEqual({ id: "event-1" });
+  expect(client.getQueryData(refusal.queryKey)).toEqual(buildEvent());
   client.clear();
 });
 
@@ -81,7 +83,6 @@ const ActiveEventsProbe = () => {
     <View>
       <Button title="Create" onPress={() => mutation.mutate(body)} disabled={mutation.isPending} />
       {query.isSuccess && <Text>Events loaded</Text>}
-      {mutation.isPending && <Text>Creating</Text>}
       {mutation.isSuccess && <Text>Created</Text>}
       {query.data?.map((event) => (
         <Text key={event.id}>{event.title}</Text>
@@ -90,7 +91,7 @@ const ActiveEventsProbe = () => {
   );
 };
 
-test("creation stays pending until the active event list has refreshed", async () => {
+test("creation doesn't wait for the event list, which refreshes behind it", async () => {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false, gcTime: 0 } },
   });
@@ -105,14 +106,12 @@ test("creation stays pending until the active event list has refreshed", async (
   const pending = deferred<unknown>();
   mockFindAll.mockReturnValue(pending.promise);
   await userEvent.setup().press(screen.getByRole("button", { name: "Create" }));
-  expect(await screen.findByText("Creating")).toBeOnTheScreen();
-  expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
-  expect(mockFindAll).toHaveBeenCalledTimes(2);
-  expect(screen.queryByText("Created")).not.toBeOnTheScreen();
-  pending.resolve({ data: { data: [buildEvent()] } });
   expect(await screen.findByText("Created")).toBeOnTheScreen();
-  expect(screen.getByText(buildEvent().title)).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Create" })).toBeEnabled();
+  expect(mockFindAll).toHaveBeenCalledTimes(2);
+  expect(screen.queryByText(buildEvent().title)).not.toBeOnTheScreen();
+  pending.resolve({ data: { data: [buildEvent()] } });
+  expect(await screen.findByText(buildEvent().title)).toBeOnTheScreen();
   await view.unmount();
   client.clear();
 });
