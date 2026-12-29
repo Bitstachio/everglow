@@ -21,7 +21,13 @@ import type { Gallery } from "../api/gallery";
 import { useJoinEventMutation } from "../api/mutations";
 import { moderationKeys } from "@/features/moderation/api/keys";
 import { takeLeftEvent } from "../lib/left-event";
-import { createApiError, createConnectionError, createSignInCheckError, toApiError } from "@/lib/api/errors";
+import {
+  createApiError,
+  createConnectionError,
+  createSignInCheckError,
+  getErrorMessage,
+  toApiError,
+} from "@/lib/api/errors";
 import { pressTwice } from "@/testing/press-twice";
 import UploadsScreen from "./uploads-screen";
 import { addToQueue, activateUploadQueues, getQueue, OFFLINE_QUEUE_LIMIT } from "../lib/upload-queue";
@@ -2450,6 +2456,33 @@ describe("saving and deleting photos", () => {
       await act(async () => onlineManager.setOnline(true));
       warn.mockRestore();
     }
+  });
+
+  describe.each(["Save to Photos", "Share"])("%s without an answer", (name) => {
+    const photos = [buildPhoto({ id: "second" }), buildPhoto({ id: "first" })];
+    const failed = name === "Share" ? "Couldn’t share. Try again." : "Didn’t save. Try again.";
+    /** The download breaks off, and then the request for a new link fails with this. */
+    const pressWhile = async (error: Error) => {
+      mockDownloadFile.mockRejectedValueOnce(new Error("Download failed"));
+      await renderScreen({ photos });
+      mockFindPhoto.mockRejectedValue(error);
+      const user = userEvent.setup();
+      await user.press(await screen.findByLabelText("Photo 2, by You"));
+      await user.press(screen.getByRole("button", { name }));
+    };
+
+    test("says Everglow can't be reached when that is why, and keeps the photo", async () => {
+      const noAnswer = createConnectionError(new Error("Network request failed"));
+      await pressWhile(noAnswer);
+      expect(await screen.findByText(getErrorMessage(noAnswer))).toBeOnTheScreen();
+      expect(screen.queryByText(failed)).not.toBeOnTheScreen();
+      expect(screen.getByTestId("photo-viewer-dialog")).toBeOnTheScreen();
+    });
+
+    test("says that it failed for any other reason", async () => {
+      await pressWhile(createApiError("Server error", { status: 500 }));
+      expect(await screen.findByText(failed)).toBeOnTheScreen();
+    });
   });
 
   test("a failed URL refresh stays recoverable, and a retry finishing after Close never reopens the viewer", async () => {

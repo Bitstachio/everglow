@@ -8,7 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useTranslation } from "react-i18next";
 import Share from "react-native-share";
 import { messageForApiErrorCode } from "@/lib/api/error-messages";
-import { getErrorMessage } from "@/lib/api/errors";
+import { getErrorMessage, isConnectionError } from "@/lib/api/errors";
 import { lift, tick } from "@/lib/haptics";
 import { keepScreenOn } from "@/lib/keep-screen-on";
 import { readAllGalleryPhotos, type SignedPhoto } from "../api/gallery";
@@ -232,6 +232,10 @@ export const useEventGallery = ({
     setDeleteTargets((asked) => (asked?.every((photo) => photo.id === id) ? asked : null));
   }, []);
 
+  /** Says what failed, or that the API couldn't be reached when that is why. */
+  const showFailure = (error: unknown, message: string) =>
+    showNotice(isConnectionError(error) ? getErrorMessage(error) : message);
+
   /** Starts a job unless another is under way, and ends it however it goes. */
   const run = (kind: Busy, work: (task: Task) => Promise<void>, onFailure: (error: unknown, task: Task) => void) => {
     const task = start(kind);
@@ -252,6 +256,7 @@ export const useEventGallery = ({
     const pending = rest.length ? rest : ids;
     const failed: string[] = [];
     const gone: string[] = [];
+    let failure: unknown;
     let done = 0;
     // A frame saved on its own counts only while a save of several is unfinished.
     const remembers = kind === "batch" || unsaved.length > 0;
@@ -277,7 +282,10 @@ export const useEventGallery = ({
         if (remembers) saved.current.add(photo.id);
       } catch (error) {
         if (isGonePhotoError(error)) gone.push(photo.id);
-        else failed.push(photo.id);
+        else {
+          failed.push(photo.id);
+          failure = error;
+        }
       }
       if (task.active()) setProgress({ kind: "save", done: tried, total: photos.length });
     }
@@ -301,7 +309,7 @@ export const useEventGallery = ({
     if (total === 0) showNotice(t("result.gone", { count: gone.length }));
     else if (done === total) showNotice(t("result.saved", { count: done }));
     else if (done === 0) {
-      if (!stopped) showNotice(t("result.saveFailed"));
+      if (!stopped) showFailure(failure, t("result.saveFailed"));
     } else showNotice(t("result.savedSome", { saved: done, total }));
   };
   const save = (ids: string[], kind: "frame" | "batch") => {
@@ -356,7 +364,7 @@ export const useEventGallery = ({
       (task) => sharePhotos(task, ids),
       (error, task) => {
         if (task.scopeGone() || isAbort(error)) return;
-        showNotice(t("gallery.shareFailed"));
+        showFailure(error, t("gallery.shareFailed"));
       },
     );
   };
