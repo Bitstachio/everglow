@@ -55,7 +55,7 @@ To create a service:
 
 1. **Migrate its database first.** Render deploys as soon as the service exists, and it runs no migrations.
 2. **Create the Blueprint** in Render's dashboard from this repository, with `api/render/staging.yaml` or `api/render/production.yaml` as the Blueprint Path.
-3. **Enter the values it asks for.** They are the secrets in the table above and the client ids. For `AUTH0_ADMIN_CLIENT_ID`, `not-set` keeps everyone out of `/admin`.
+3. **Enter the values it asks for.** They are the secrets in the table above and the client ids. `AUTH0_ADMIN_CLIENT_ID` can't stay empty in production: the API doesn't start without it. Until there is a dashboard, `not-set` keeps everyone out of `/admin`.
 4. **For production, set Auto Sync to No** in the Blueprint's settings. Otherwise a merge that changes the file can redeploy the service before its migrations have run.
 
 Auto Sync is on for staging: a merged change to `render/staging.yaml` makes Render deploy by itself, without waiting for the migrations. So a PR that adds a migration doesn't also change that file.
