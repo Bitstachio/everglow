@@ -57,6 +57,11 @@ test.each(PRIVATE)("never shows a command or what was typed: %s", (secret) => {
   expect(outOfMemoryLines(`2026-12-28T17:44:20,123456+00:00 audit: ${secret}`)).toEqual(["none"]);
 });
 
+test("leaves out a program that is named like something every object has", () => {
+  const log = ["constructor", "toString", "__proto__"].map((name) => `12-28 17:44:20.010  512  530 I ${name}: text`);
+  expect(publicLines(log.join("\n"))).toEqual(["(3 other lines left out)"]);
+});
+
 test("shows which program the runner stopped when memory was used up", () => {
   const line = "2026-12-28T17:44:20,123456+00:00 Out of memory: Killed process 99 (qemu-system-x86)";
   expect(outOfMemoryLines(`${line} total-vm:1kB\n2026-12-28T17:44:21,000000+00:00 eth0: up`)).toEqual([line]);

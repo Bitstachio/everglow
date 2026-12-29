@@ -27,21 +27,23 @@ const ADB_MESSAGES = [
 
 const SERVICE = "'(?:adbd|init|lmkd|logd|netd|servicemanager|surfaceflinger|vold|zygote|zygote_secondary)'";
 
-const MESSAGES: Record<string, RegExp[]> = {
-  adb: ADB_MESSAGES,
-  adbd: ADB_MESSAGES,
-  init: [
-    RegExp(`^starting service ${SERVICE}`),
-    RegExp(`^\\.\\.\\. started service ${SERVICE} has pid \\d+`),
-    RegExp(`^Service ${SERVICE} \\(pid \\d+\\) (?:exited with status|received signal) \\d+`),
-    RegExp(`^Sending signal \\d+ to service ${SERVICE} \\(pid \\d+\\)`),
-  ],
-  lowmemorykiller: [
-    /^Kill '(?:social\.everglow\.app|com\.(?:android|google)\.[\w.:]+)' \(\d+\), uid \d+, oom_score_adj -?\d+/,
-    /^Kill/,
-  ],
-  Watchdog: [/^\*\*\* WATCHDOG KILLING SYSTEM PROCESS/, /^\*\*\* GOODBYE!/, /^WAITED_UNTIL_PRE_WATCHDOG/],
-};
+const MESSAGES = new Map<string, RegExp[]>(
+  Object.entries({
+    adb: ADB_MESSAGES,
+    adbd: ADB_MESSAGES,
+    init: [
+      RegExp(`^starting service ${SERVICE}`),
+      RegExp(`^\\.\\.\\. started service ${SERVICE} has pid \\d+`),
+      RegExp(`^Service ${SERVICE} \\(pid \\d+\\) (?:exited with status|received signal) \\d+`),
+      RegExp(`^Sending signal \\d+ to service ${SERVICE} \\(pid \\d+\\)`),
+    ],
+    lowmemorykiller: [
+      /^Kill '(?:social\.everglow\.app|com\.(?:android|google)\.[\w.:]+)' \(\d+\), uid \d+, oom_score_adj -?\d+/,
+      /^Kill/,
+    ],
+    Watchdog: [/^\*\*\* WATCHDOG KILLING SYSTEM PROCESS/, /^\*\*\* GOODBYE!/, /^WAITED_UNTIL_PRE_WATCHDOG/],
+  }),
+);
 
 const TIME = String.raw`(?<time>\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)?)`;
 /** `12-28 17:44:20.012 +0000  512  530 I adbd    : message`. The adb server puts `file.cpp:12 ` before the message. */
@@ -59,7 +61,9 @@ export const publicLines = (log: string): string[] => {
   let leftOut = 0;
   for (const line of log.split("\n").filter((text) => text.trim() !== "")) {
     const { time, pid, program = "", message = "" } = (LINE.exec(line) ?? OLD_LINE.exec(line))?.groups ?? {};
-    const known = MESSAGES[program]?.map((pattern) => pattern.exec(message)?.[0]).find(Boolean);
+    const known = MESSAGES.get(program)
+      ?.map((pattern) => pattern.exec(message)?.[0])
+      .find(Boolean);
     if (known) lines.push(`${time} ${program} (${pid}) ${known}`);
     // Its process id alone tells whether it was restarted.
     else if (program === "adbd") lines.push(`${time} adbd (${pid}) (text left out)`);
