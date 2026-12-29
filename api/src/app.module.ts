@@ -4,6 +4,7 @@ import { ScheduleModule } from "@nestjs/schedule";
 import { LoggerModule } from "nestjs-pino";
 import { AppController } from "./app.controller";
 import { AppService } from "./app.service";
+import { AppVersionsModule } from "./app-versions/app-versions.module";
 import { AuthModule } from "./auth/auth.module";
 import { CaslModule } from "./casl/casl.module";
 import { buildLoggerConfig } from "./common/logging/logging.config";
@@ -11,6 +12,7 @@ import { RateLimitModule } from "./common/rate-limit/rate-limit.module";
 import { RequestKeysModule } from "./common/request-keys/request-keys.module";
 import { SchedulingModule } from "./common/scheduling/scheduling.module";
 import appleConfig from "./config/apple.config";
+import appVersionsConfig from "./config/app-versions.config";
 import auth0Config from "./config/auth0.config";
 import awsConfig from "./config/aws.config";
 import { validateEnv } from "./config/env";
@@ -43,6 +45,7 @@ import { UsersModule } from "./users/users.module";
       validate: validateEnv,
       load: [
         appleConfig,
+        appVersionsConfig,
         auth0Config,
         awsConfig,
         moderationConfig,
@@ -79,6 +82,7 @@ import { UsersModule } from "./users/users.module";
     MetricsModule,
     RequestKeysModule,
     HealthModule,
+    AppVersionsModule,
   ],
 
   controllers: [AppController],

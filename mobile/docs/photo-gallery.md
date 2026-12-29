@@ -128,7 +128,12 @@ is for zooming, saving and sharing:
 - **A bad network.** Only an answer of 403 or 404 means that a copy is missing
   (`lib/missing-picture.ts`). After any other failure the open photo renews its
   links and asks for the copy once more, then offers Try again. The original is
-  several times the copy's size, so it never stands in for a slow one.
+  several times the copy's size, so it never stands in for a slow one. A tile
+  keeps to the same rule: it asks for its thumbnail again, ever more slowly up
+  to once a minute (`retrying-photo.tsx`). A 403 on a tile's link that has
+  expired doesn't count either: the tile waits the same way for a new link.
+  When the phone reconnects, waiting tiles ask at once, and so do those that
+  gave up because of the network.
 - **A late thumbnail.** A new photo's tile asks for its thumbnail at 0, 1.5,
   4.5 and 9.5 s, with the frame empty (the uploader sees their own file).
   Then it shows the original and keeps asking for the thumbnail, out of
