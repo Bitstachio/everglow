@@ -253,14 +253,12 @@ test("adds a new event from the rolls list", async () => {
   expect(mockNavigate).toHaveBeenCalledWith("/events/create");
 });
 
-test("shows the offline banner and blocks a new event when the lab can't be reached", async () => {
+test("with nothing saved, says Everglow can't be reached, not that the phone is offline", async () => {
   mockFindAll.mockRejectedValue(createApiError("gateway", { status: 503 }));
   await renderScreen();
-  expect(await screen.findByText("No connection")).toBeOnTheScreen();
-  expect(screen.getByText("Back online to start an event")).toBeOnTheScreen();
-  expect(screen.getByRole("button", { name: "New event" })).toBeDisabled();
-  // Nothing saved: the offline state takes the list's place, with Try again.
-  expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Can’t reach Everglow. Try again in a moment.");
+  expect(screen.queryByText("No connection")).not.toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "New event" })).toBeEnabled();
   expect(screen.getByRole("button", { name: "Try again" })).toBeOnTheScreen();
   expect(screen.queryByText(/^No events yet\./)).not.toBeOnTheScreen();
   expect(Alert.alert).not.toHaveBeenCalled();
@@ -294,13 +292,17 @@ test("a login that can't be checked keeps the saved events and says so, not that
   expect(screen.queryByText("No connection")).not.toBeOnTheScreen();
 });
 
-test("keeps the saved rolls on screen when the connection drops", async () => {
+test("keeps the saved events on screen when Everglow stops answering, and says that", async () => {
   mockFindAll.mockResolvedValue({ data: { data: [buildEvent({ title: "Nadia turns 30" })] } });
   await renderScreen();
   await screen.findByText("Nadia turns 30");
   mockFindAll.mockRejectedValue(createApiError("gateway", { status: 503 }));
   await fireEvent(screen.getByTestId("home-refresh"), "refresh");
   expect(await screen.findByText("Showing what’s saved")).toBeOnTheScreen();
+  expect(screen.getByText("Can’t reach Everglow")).toBeOnTheScreen();
+  expect(screen.queryByText("No connection")).not.toBeOnTheScreen();
+  expect(screen.queryByText("Back online to start an event")).not.toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "New event" })).toBeEnabled();
   expect(screen.getByText("Nadia turns 30")).toBeOnTheScreen();
   // Each event says when it was loaded, in place of its timing.
   expect(screen.getByText(/^as of \d\d:\d\d$/)).toBeOnTheScreen();

@@ -24,7 +24,8 @@ event Home doesn't list waits behind a spinner, which has a Back button.
 
 A reload that fails behind photos already on screen takes nothing away: the
 open photo, a selection and a save or share under way go on. Only a 403 or 404,
-for the event or for its photos, ends them. That refusal is remembered
+for the event or for its photos, ends them, also when Save all or Select all
+gets it while reading the list. That refusal is remembered
 (`api/refusals.ts`) until the API answers with the event or the photos again,
 since React Query keeps only the last error and the data from before it. A
 refused event also leaves Home's list, so Home's copy can't stand in for it.
@@ -35,6 +36,12 @@ then, since a photo may be about to go. Offline it says there is no connection
 instead. A filter that fails to load says so, with Try again and Clear filters
 and no count; "No matching photos" is only for a filter that was answered. The refresh spinner follows a pull only (`usePullRefresh`): reloads
 after an upload, a deletion or a return to the app are silent.
+
+When the next page of photos doesn't load, the grid says so under the photos,
+and Try again asks for that page. Only that button asks again after a failure:
+the list reaches its end anew each time the footer changes size, so asking then
+would never stop. Offline, the footer says that more photos load once the phone
+is back, and they do.
 
 The contact sheet fetches 60 photos first, then 100 at a time, a screen
 before the scroll reaches the end. Select all and Save all deliberately

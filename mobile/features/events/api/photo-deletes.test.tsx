@@ -2,7 +2,7 @@ import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react
 import { act, renderHook } from "@testing-library/react-native";
 import type { PropsWithChildren } from "react";
 import { runAccountCleared } from "@/lib/account-cleared";
-import { createApiError } from "@/lib/api/errors";
+import { createApiError, createConnectionError, toApiError } from "@/lib/api/errors";
 import { buildEvent, buildParticipant, buildPhoto, deferred } from "../testing/fixtures";
 import type { EventParticipantResponseDto, EventResponseDto } from "../types";
 import type { Gallery } from "./gallery";
@@ -93,7 +93,7 @@ test("takes the photos that went out of the lists and counts, and answers with t
     refused = await result.current.mutation.mutateAsync(photos.slice(0, 3));
     await told();
   });
-  expect(refused).toEqual([photos[0]]);
+  expect(refused).toEqual({ refused: [photos[0]], unconfirmed: false });
   expect(listed()).toEqual(["photo-0", ...photos.slice(3).map((photo) => photo.id)]);
   expect(client.getQueryData<EventResponseDto>(eventsKeys.detail("event-1"))?.photoCount).toBe(28);
   expect(client.getQueryData<EventParticipantResponseDto[]>(eventsKeys.participants("event-1"))?.[0]?.photoCount).toBe(
@@ -137,16 +137,27 @@ test("an event read again during a delete isn't counted down for the photos alre
   expect(shown()).toBe(28);
 });
 
-test("offline, every photo comes back instead of waiting out of sight", async () => {
-  onlineManager.setOnline(false);
-  mockRemove.mockRejectedValue(new TypeError("Network request failed"));
+test("photos whose delete got no answer come back as unconfirmed", async () => {
+  mockRemove.mockRejectedValue(toApiError({ request: {} }));
   const result = await renderDeletes();
   let refused: unknown;
   await act(async () => {
     refused = await result.current.mutation.mutateAsync(photos.slice(0, 2));
     await told();
   });
-  expect(refused).toEqual(photos.slice(0, 2));
+  expect(refused).toEqual({ refused: photos.slice(0, 2), unconfirmed: true });
+});
+
+test("offline, every photo comes back instead of waiting out of sight", async () => {
+  onlineManager.setOnline(false);
+  mockRemove.mockRejectedValue(createConnectionError(new TypeError("Network request failed")));
+  const result = await renderDeletes();
+  let refused: unknown;
+  await act(async () => {
+    refused = await result.current.mutation.mutateAsync(photos.slice(0, 2));
+    await told();
+  });
+  expect(refused).toEqual({ refused: photos.slice(0, 2), unconfirmed: false });
   expect(listed()).toHaveLength(10);
 });
 

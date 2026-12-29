@@ -24,6 +24,8 @@ const InviteScreen = () => {
     invitationUrl,
     justCreated,
     shut,
+    heldBack,
+    notReset,
     full,
     isLoading,
     loadFailure,
@@ -105,8 +107,15 @@ const InviteScreen = () => {
       )}
       {invite && invitationUrl ? (
         <View className="gap-3 px-5 pb-footer pt-2">
+          {notReset ? <Text className="font-sans text-body text-paper-ink">{t("reset.notReset")}</Text> : null}
           {full ? <Text className="font-sans text-body text-paper-ink">{full}</Text> : null}
           <Button tone="paper" title={t("share.cta")} onPress={() => void onShare()} />
+        </View>
+      ) : null}
+      {invite && heldBack ? (
+        <View className="gap-3 px-5 pb-footer pt-2">
+          <Text className="font-sans text-body text-paper-ink">{t("reset.heldBack")}</Text>
+          <Button tone="paper" title={t("common:actions.retry")} isLoading={retryingLoad} onPress={onRetry} />
         </View>
       ) : null}
 

@@ -1,4 +1,4 @@
-import { createApiError, createConnectionError } from "@/lib/api/errors";
+import { createApiError, createConnectionError, toApiError } from "@/lib/api/errors";
 import { makeQueryClient } from "./client";
 
 const refusal = (status: number, retryAfterSeconds?: number) =>
@@ -17,6 +17,17 @@ afterEach(() => jest.useRealTimers());
 
 test.each([400, 401, 403, 404, 409, 422])("takes a %i as the final answer", async (status) => {
   const error = refusal(status);
+  const { client, request, result } = failingRead(error);
+
+  await jest.advanceTimersByTimeAsync(60_000);
+  expect(request).toHaveBeenCalledTimes(1);
+  await expect(result).resolves.toBe(error);
+  client.clear();
+});
+
+test("doesn't ask again after a request nothing answered in time", async () => {
+  // What axios rejects with after the client's `timeout`.
+  const error = toApiError({ request: {}, code: "ECONNABORTED", message: "timeout of 10000ms exceeded" });
   const { client, request, result } = failingRead(error);
 
   await jest.advanceTimersByTimeAsync(60_000);

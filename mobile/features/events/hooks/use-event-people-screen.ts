@@ -1,6 +1,6 @@
 import { useNotice } from "@/hooks/use-notice";
 import { useAuth } from "@/context/auth-context";
-import { getErrorMessage, isApiError } from "@/lib/api/errors";
+import { getErrorMessage, isApiError, mayHaveReachedApi } from "@/lib/api/errors";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
 import { useBlockMutation } from "@/features/moderation/api/mutations";
@@ -13,6 +13,7 @@ import { useRemoveEventParticipantMutation, useUpdateParticipantAccessMutation }
 import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
 import { useIsRefused } from "../api/refusals";
 import { memberRole, photosGone } from "../lib/event-page";
+import { knownPhotoCount } from "../lib/leave-event";
 import { hasEnded, inviteState, isFullOfPeople } from "../lib/invite-status";
 import { useRemovedPeople } from "./use-removed-people";
 import type { AccessLevel, EventParticipantResponseDto, MemberPhotos } from "../types";
@@ -74,6 +75,12 @@ export const useEventPeopleScreen = () => {
     event !== null && participantsQuery.data !== undefined,
   );
 
+  /** Without an answer it may have worked: the list is loaded again, and says. */
+  const sayFailed = (error: unknown, unconfirmed: string) => {
+    if (mayHaveReachedApi(error)) Alert.alert(unconfirmed, t("event:people.unconfirmedBody"));
+    else Alert.alert(getErrorMessage(error));
+  };
+
   const applyAccess = (accessLevel: AccessLevel) => {
     if (!person || !roleSave.start()) return;
     updateAccessMutation.mutate(
@@ -81,9 +88,9 @@ export const useEventPeopleScreen = () => {
       {
         onSuccess: () => closeSheet(),
         onError: (error) => {
-          // Not theirs to change any more, so trying again can't work.
-          if (isApiError(error) && error.status === 403) closeSheet();
-          Alert.alert(getErrorMessage(error));
+          // Not theirs to change any more, so trying again can't work; or it may have changed, and the list says.
+          if (mayHaveReachedApi(error) || (isApiError(error) && error.status === 403)) closeSheet();
+          sayFailed(error, t("event:role.unconfirmed"));
         },
         onSettled: roleSave.finish,
       },
@@ -111,6 +118,7 @@ export const useEventPeopleScreen = () => {
     showFull: isOrganizer && event !== null && inviteState(event) === "open" && isFullOfPeople(event),
     sheet: openSheet,
     person,
+    personPhotoCount: knownPhotoCount(participantsQuery, person?.userId),
     // An organizer still sees the photos of someone they blocked.
     showsPhotoCount: !(event && photosGone(event)) && (role === "organizer" || !person?.isBlockedByCaller),
     draftAccess: draftAccess ?? person?.accessLevel ?? "PARTICIPANT",
@@ -215,7 +223,7 @@ export const useEventPeopleScreen = () => {
           },
           onError: (error) => {
             closeSheet();
-            Alert.alert(getErrorMessage(error));
+            sayFailed(error, t("event:remove.unconfirmed", { name: name || t("event:people.unknown") }));
           },
           onSettled: removing.finish,
         },

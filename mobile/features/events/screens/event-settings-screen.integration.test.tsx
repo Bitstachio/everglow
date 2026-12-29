@@ -1,4 +1,5 @@
 import { MaxTextScale } from "@/constants/text-scale";
+import { pressInPhotoMenu } from "@/testing/photo-menu";
 import "../testing/native-mocks";
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -15,7 +16,7 @@ import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
 import type { EventResponseDto } from "../types";
 import { pressTwice } from "@/testing/press-twice";
 import { settleSheet } from "@/testing/settle-sheet";
-import { createApiError, createConnectionError } from "@/lib/api/errors";
+import { createApiError, createConnectionError, toApiError } from "@/lib/api/errors";
 import { formatDate } from "@/lib/format-date";
 
 const mockFindOne = jest.fn();
@@ -178,7 +179,7 @@ test("settings that fail to load say so in place and retry", async () => {
   expect(screen.queryByTestId("screen-state-error")).not.toBeOnTheScreen();
 });
 
-test("settings that can't reach Everglow say you're offline, and Back leaves", async () => {
+test("settings that can't reach Everglow say so, and Back leaves", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   clients.push(client);
   mockFindOne.mockRejectedValue(createConnectionError(new Error("Network request failed")));
@@ -190,7 +191,7 @@ test("settings that can't reach Everglow say you're offline, and Back leaves", a
     </QueryClientProvider>,
   );
 
-  expect(await screen.findByRole("header", { name: "You’re offline" })).toBeOnTheScreen();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Can’t reach Everglow. Try again in a moment.");
   expect(Alert.alert).not.toHaveBeenCalled();
   await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
   expect(mockBack).toHaveBeenCalledTimes(1);
@@ -396,39 +397,36 @@ test("a note saved blank is removed", async () => {
 });
 
 test("opens the cover menu to add a photo", async () => {
-  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
   await renderScreen(buildEvent({ galleryState: "UPCOMING", coverUrl: null }));
   await userEvent.setup().press(await screen.findByRole("button", { name: "Cover, Add" }));
-  expect(alert).toHaveBeenCalledWith(
-    "Cover",
-    undefined,
-    expect.arrayContaining([
-      expect.objectContaining({ text: "Take a photo" }),
-      expect.objectContaining({ text: "Choose from Photos" }),
-      expect.objectContaining({ text: "Cancel" }),
-    ]),
-    { cancelable: true },
-  );
-  const buttons = alert.mock.calls[0][2] as { text?: string }[];
-  expect(buttons.map((button) => button.text)).not.toContain("Remove the cover");
+  const menu = within(screen.getByTestId("photo-menu"));
+  expect(menu.getByRole("button", { name: "Take a photo" })).toBeOnTheScreen();
+  expect(menu.getByRole("button", { name: "Choose from Photos" })).toBeOnTheScreen();
+  expect(menu.queryByRole("button", { name: "Remove the cover" })).not.toBeOnTheScreen();
 });
 
-test("offers remove when the roll already has a cover", async () => {
-  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+test("removing the cover asks first, in the same sheet, and Cancel keeps it", async () => {
   await renderScreen(buildEvent({ galleryState: "OPEN", coverUrl: "https://cdn.example.com/cover.jpg" }));
-  await userEvent.setup().press(await screen.findByRole("button", { name: "Cover, Change" }));
-  const buttons = alert.mock.calls[0][2] as { text?: string }[];
-  expect(buttons.map((button) => button.text)).toContain("Remove the cover");
+  const user = userEvent.setup();
+  await user.press(await screen.findByRole("button", { name: "Cover, Change" }));
+  const { onDismiss } = screen.getByTestId("photo-menu").props as { onDismiss: () => void };
+  await user.press(screen.getByRole("button", { name: "Remove the cover" }));
+
+  expect(screen.getByRole("header", { name: "Remove the cover?" })).toBeOnTheScreen();
+  expect(screen.getByText("It’s removed for everyone in the event.")).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Take a photo" })).not.toBeOnTheScreen();
+
+  await user.press(screen.getByRole("button", { name: "Cancel" }));
+  await act(async () => onDismiss());
+  expect(mockRemoveCover).not.toHaveBeenCalled();
 });
 
 test("the cover's row says it is being removed, and doesn't look switched off", async () => {
-  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
   let finish!: () => void;
   mockRemoveCover.mockReturnValue(new Promise<object>((resolve) => (finish = () => resolve({}))));
   await renderScreen(buildEvent({ galleryState: "OPEN", coverUrl: "https://cdn.example.com/cover.jpg" }));
   await userEvent.setup().press(await screen.findByRole("button", { name: "Cover, Change" }));
-  const buttons = alert.mock.calls[0][2] as { text?: string; onPress?: () => void }[];
-  await act(async () => void buttons.find(({ text }) => text === "Remove the cover")?.onPress?.());
+  await pressInPhotoMenu("Remove the cover");
 
   const row = await screen.findByLabelText("Cover, Removing");
   expect(row).toBeEnabled();
@@ -440,15 +438,13 @@ test("the cover's row says it is being removed, and doesn't look switched off", 
 });
 
 test("the cover's row still says it is being removed after leaving settings and coming back", async () => {
-  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
   let finish!: () => void;
   mockRemoveCover.mockReturnValue(new Promise<object>((resolve) => (finish = () => resolve({}))));
   const client = await renderScreen(
     buildEvent({ galleryState: "OPEN", coverUrl: "https://cdn.example.com/cover.jpg" }),
   );
   await userEvent.setup().press(await screen.findByRole("button", { name: "Cover, Change" }));
-  const buttons = alert.mock.calls[0][2] as { text?: string; onPress?: () => void }[];
-  await act(async () => void buttons.find(({ text }) => text === "Remove the cover")?.onPress?.());
+  await pressInPhotoMenu("Remove the cover");
 
   await screen.unmount();
   await render(settings(client));
@@ -859,6 +855,38 @@ describe("a closed roll", () => {
     expect(await screen.findByText(/reports waiting for a decision/)).toBeOnTheScreen();
     expect(mockReplace).not.toHaveBeenCalled();
   });
+
+  test("a delete without an answer isn't said to have failed, and the event is loaded again", async () => {
+    mockRemove.mockRejectedValue(toApiError({ request: {} }));
+    await renderScreen(closed());
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Delete the event" }));
+    await settleSheet("delete-event-dialog");
+    mockFindOne.mockClear();
+    await user.press(screen.getByTestId("delete-event-confirm"));
+
+    expect(
+      await screen.findByText("We couldn’t confirm the event was deleted. Check your connection."),
+    ).toBeOnTheScreen();
+    await waitFor(() => expect(mockFindOne).toHaveBeenCalled());
+  });
+
+  test("trying again goes Home when the first try had deleted it after all", async () => {
+    mockRemove.mockRejectedValueOnce(toApiError({ request: {} }));
+    mockRemove.mockRejectedValue(createApiError("Not found", { status: 404, code: "NOT_FOUND" }));
+    await renderScreen(closed());
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Delete the event" }));
+    const { onDismiss } = (await screen.findByTestId("delete-event-dialog")).props as { onDismiss: () => void };
+    await settleSheet("delete-event-dialog");
+    await user.press(screen.getByTestId("delete-event-confirm"));
+    await screen.findByText(/We couldn’t confirm the event was deleted/);
+    await user.press(screen.getByTestId("delete-event-confirm"));
+
+    await waitFor(() => expect(screen.queryByTestId("delete-event-dialog")).toBeNull());
+    await act(async () => onDismiss());
+    expect(mockReplace).toHaveBeenCalledWith("/events");
+  });
 });
 
 test.each(["UPCOMING", "OPEN"] as const)(
@@ -916,6 +944,9 @@ test.each<[string, Partial<EventResponseDto>, string]>([
 
 test("an event that ended and has no photos left can be deleted right away", async () => {
   await renderScreen(endedEvent(NO_PHOTOS));
+  // Nothing is kept until a day.
+  expect(await screen.findByText("Ended")).toBeOnTheScreen();
+  expect(screen.queryByText(/photos until/)).not.toBeOnTheScreen();
   await userEvent.setup().press(await screen.findByRole("button", { name: "Delete the event" }));
 
   expect(await screen.findByText("The event disappears for all 3 people.")).toBeOnTheScreen();
