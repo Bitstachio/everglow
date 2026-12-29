@@ -45,22 +45,27 @@ jobs:
               # api/src/common/logging/alert-rules.spec.ts compares the alert rules with the events the API logs.
               - 'infra/new-relic/**'
               - '.github/workflows/**'
+              - '.github/actions/**'
             functions:
               - 'functions/**'
               # The job also validates the Terraform, which deploys the function.
               - 'infra/**'
               - '.github/workflows/**'
+              - '.github/actions/**'
             landing:
               - 'landing/**'
               - '.github/workflows/**'
+              - '.github/actions/**'
             admin:
               - 'admin/**'
               - 'api/openapi/**'
               - '.github/workflows/**'
+              - '.github/actions/**'
             mobile:
               - 'mobile/**'
               - 'api/openapi/**'
               - '.github/workflows/**'
+              - '.github/actions/**'
       - name: Scripts of the workflows work
         run: node --test .github/scripts/*.test.mjs
 
@@ -79,17 +84,9 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: ./.github/actions/setup-pnpm
         with:
-          version: 11.25.0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: "22"
-          cache: pnpm
-          cache-dependency-path: api/pnpm-lock.yaml
-
-      - run: pnpm install --frozen-lockfile
+          directory: api
 
       - run: pnpm run format:check
         background: true
@@ -193,15 +190,9 @@ jobs:
         working-directory: api
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: ./.github/actions/setup-pnpm
         with:
-          version: 11.25.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: "22"
-          cache: pnpm
-          cache-dependency-path: api/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
+          directory: api
       - run: pnpm exec prisma migrate deploy
       - run: pnpm run test:db ${{ matrix.files }}
 
@@ -219,17 +210,9 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: ./.github/actions/setup-pnpm
         with:
-          version: 11.25.0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: "22"
-          cache: pnpm
-          cache-dependency-path: mobile/pnpm-lock.yaml
-
-      - run: pnpm install --frozen-lockfile
+          directory: mobile
 
       - name: Generated API types are up to date
         run: pnpm run openapi:check
@@ -264,17 +247,9 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: ./.github/actions/setup-pnpm
         with:
-          version: 11.25.0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: "22"
-          cache: pnpm
-          cache-dependency-path: mobile/pnpm-lock.yaml
-
-      - run: pnpm install --frozen-lockfile
+          directory: mobile
 
       - run: pnpm test:integration --coverage
       - id: coverage
@@ -318,14 +293,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: ./.github/actions/setup-pnpm
         with:
-          version: 11.25.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: "22"
-      - run: pnpm install --frozen-lockfile
-        working-directory: functions/image-processor
+          directory: functions/image-processor
       - run: pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build
         working-directory: functions/image-processor
       - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
@@ -349,15 +319,9 @@ jobs:
         working-directory: landing
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: ./.github/actions/setup-pnpm
         with:
-          version: 11.25.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: "22"
-          cache: pnpm
-          cache-dependency-path: landing/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
+          directory: landing
       - run: pnpm format:check && pnpm lint && pnpm build
       # The tests use Node alone, so the worker's packages aren't installed.
       - run: pnpm test
@@ -374,15 +338,10 @@ jobs:
         working-directory: admin
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: ./.github/actions/setup-pnpm
         with:
-          version: 11.25.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
+          directory: admin
           node-version-file: admin/.nvmrc
-          cache: pnpm
-          cache-dependency-path: admin/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
       - name: Generated API types are up to date
         run: pnpm api:check
       - run: pnpm format:check
@@ -412,15 +371,10 @@ jobs:
       WORK_TEST_SERVER_URL: postgresql://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: ./.github/actions/setup-pnpm
         with:
-          version: 11.25.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
+          directory: admin
           node-version-file: admin/.nvmrc
-          cache: pnpm
-          cache-dependency-path: admin/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
       - run: pnpm test:db
 
   admin-secrets:
