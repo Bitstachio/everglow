@@ -1,4 +1,5 @@
 import { PhotoCropModal } from "@/components/photo-crop-modal";
+import { PhotoMenuSheet } from "@/components/photo-menu-sheet";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { FilmGrain } from "@/components/ui/film-grain";
@@ -188,6 +189,8 @@ const AccountSettingsScreen = () => {
           }
         />
       </BottomSheet>
+
+      <PhotoMenuSheet {...edit.avatarMenu} />
 
       <PhotoCropModal {...edit.avatarCrop} shape="round" />
     </SafeAreaView>
