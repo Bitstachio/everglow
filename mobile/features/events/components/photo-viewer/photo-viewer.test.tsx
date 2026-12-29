@@ -596,8 +596,15 @@ const rollWithCopies = (name: string, count: number) =>
 const copyOf = (id: string) => ({ uri: `https://cdn.example.com/${id}-display.jpg`, cacheKey: `photo:${id}:display` });
 const originalOf = (id: string) => ({ uri: `https://cdn.example.com/${id}.jpg`, cacheKey: `photo:${id}:original` });
 const shownSource = () => screen.getByTestId("photo-viewer-photo").props.source[0];
+// What Android says of a file that isn't there, and what an iPhone says of a bad network.
 // A new one each time: the event keeps the object it is given.
-const imageError = () => ({ nativeEvent: { error: "HTTP 403" } });
+const imageError = () => ({
+  nativeEvent: {
+    error:
+      "Failed to load resource\nThere was 1 root cause:\ncom.bumptech.glide.load.HttpException(Forbidden, status code: 403)",
+  },
+});
+const networkError = () => ({ nativeEvent: { error: "The request timed out." } });
 
 const pinchTo = (scale: number) =>
   act(async () => {
@@ -661,13 +668,47 @@ test("a new photo's missing copy is asked for again on the next visit, since it 
   expect(shownSource()).toEqual(copyOf("young-1"));
 });
 
-test("a photo whose thumbnail never came goes straight to its original", async () => {
-  giveUpOnImage("photo:unprocessed-1:thumbnail");
+test("on a bad network the copy is asked for again, then Try again shows, and no original is loaded", async () => {
+  const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
   const input = props();
-  input.frames = rollWithCopies("unprocessed", 1);
+  input.frames = rollWithCopies("bad-network", 1);
   input.frame = input.frames[0];
   await render(<PhotoViewer {...input} />);
-  expect(shownSource()).toEqual(originalOf("unprocessed-1"));
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "error", networkError());
+  await act(async () => {});
+  expect(input.onRetry).toHaveBeenCalledTimes(1);
+  expect(shownSource()).toEqual(copyOf("bad-network-1"));
+  await fireEvent(screen.getByTestId("photo-viewer-photo"), "error", networkError());
+  expect(screen.getByText("Couldn’t load this photo.")).toBeOnTheScreen();
+  await userEvent.press(screen.getByRole("button", { name: "Try again" }));
+  expect(shownSource()).toEqual(copyOf("bad-network-1"));
+  warn.mockRestore();
+});
+
+test.each([
+  ["the network", networkError, copyOf],
+  ["a missing copy", imageError, originalOf],
+])("a neighbour that fails because of %s loads no original until it is opened", async (reason, error, opened) => {
+  const name = `next-${reason.replaceAll(" ", "-")}`;
+  const input = props();
+  input.frames = rollWithCopies(name, 2);
+  input.frame = input.frames[0];
+  const view = await render(<PhotoViewer {...input} />);
+  const neighbour = () => screen.getByTestId(`photo-original-${name}-2`, { includeHiddenElements: true });
+  await fireEvent(neighbour(), "error", error());
+  expect(neighbour().props.source[0]).toEqual(copyOf(`${name}-2`));
+  await view.rerender(<PhotoViewer {...input} frame={input.frames[1]} />);
+  await act(async () => {});
+  expect(shownSource()).toEqual(opened(`${name}-2`));
+});
+
+test("a thumbnail that was given up on doesn't bring the original: a bad network does that too", async () => {
+  giveUpOnImage("photo:no-thumbnail-1:thumbnail");
+  const input = props();
+  input.frames = rollWithCopies("no-thumbnail", 1);
+  input.frame = input.frames[0];
+  await render(<PhotoViewer {...input} />);
+  expect(shownSource()).toEqual(copyOf("no-thumbnail-1"));
 });
 
 test("a photo that never gets copies opens its original, with no thumbnail asked for under it", async () => {
