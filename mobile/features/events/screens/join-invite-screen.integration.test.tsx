@@ -130,11 +130,28 @@ describe("06.4 The envelope", () => {
     expect(stampText("by Sam")).toBeOnTheScreen();
   });
 
-  test("names the organizer plainly when their profile is gone, and leaves pick-up out on a roll that never closes", async () => {
+  test.each([
+    ["Christopher Montgomery", null, 1],
+    ["Mehrshad Rivera", "by Mehrshad", 0],
+  ])(
+    "says once who invited them, on the paper when the name is too long for the stamp: %s",
+    async (name, onStamp, rows) => {
+      mockPreview.mockImplementation(() => previewed({ host: { userId: null, name } }));
+      await renderScreen();
+
+      expect(await screen.findByText("Invited", { includeHiddenElements: true })).toBeOnTheScreen();
+      if (onStamp) expect(stampText(onStamp)).toBeOnTheScreen();
+      else expect(screen.queryByText(/^by /, { includeHiddenElements: true })).toBeNull();
+      expect(screen.queryAllByText("Christopher")).toHaveLength(rows);
+    },
+  );
+
+  test("names nobody on the stamp when the organizer's profile is gone, and leaves pick-up out on a roll that never closes", async () => {
     mockPreview.mockImplementation(() => previewed({ host: null, galleryClosesAt: null }));
     await renderScreen();
 
-    expect(await screen.findByText("by the organizer", { includeHiddenElements: true })).toBeOnTheScreen();
+    expect(await screen.findByText("Invited", { includeHiddenElements: true })).toBeOnTheScreen();
+    expect(screen.queryByText(/^by /, { includeHiddenElements: true })).toBeNull();
     expect(screen.getByText("No end date")).toBeOnTheScreen();
   });
 

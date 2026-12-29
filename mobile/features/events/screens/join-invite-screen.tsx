@@ -4,7 +4,7 @@ import { Display, Wordmark } from "@/components/ui/display";
 import { PaperScreen } from "@/components/ui/paper-screen";
 import { PencilNote } from "@/components/ui/pencil-note";
 import { ScreenState } from "@/components/ui/screen-state";
-import { Stamp } from "@/components/ui/stamp";
+import { fitsUnderStamp, Stamp } from "@/components/ui/stamp";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { isLaunchScreenUp } from "@/components/launch-screen";
 import { useAfter } from "@/hooks/use-after";
@@ -142,8 +142,10 @@ const JoinInviteScreen = () => {
 
   const isViewerInvite = invite?.admits === "viewer";
   const refused = refusal ? refusalCopy(t, refusal, { organizer, memberLimit, closedOn, neverOpened }) : null;
-  const organizerName = organizer ?? t("open.theOrganizer");
   const named = invite ?? publicInvite;
+  const stampBy = organizer ? t("open.stampBy", { organizer }) : undefined;
+  // The stamp says who invites them. A name too long for it is on the paper instead.
+  const longName = !refused && organizer && stampBy && !fitsUnderStamp(stampBy) ? organizer : undefined;
   // An invite that doesn't open, or leads to a suspended event, has no name to print.
   const refusedEdge = refusal === "NOT_VALID" || !named ? t("refused.edgeUnnamed") : named.title;
 
@@ -267,7 +269,7 @@ const JoinInviteScreen = () => {
           dimmed={!!refused}
           title={named?.title ?? ""}
           leadName={!refused}
-          from={publicInvite?.from}
+          from={publicInvite?.from ?? longName}
           startsAt={named?.startsAt}
           pickUpBy={publicInvite || neverOpened ? undefined : (invite?.pickUpBy ?? "")}
           stampAt={refused ? "middle" : "corner"}
@@ -275,7 +277,7 @@ const JoinInviteScreen = () => {
             refused ? (
               <Stamp title={refused.stamp} tone="pencil" size={refusalStampSize(width, height)} />
             ) : (
-              <Stamp title={t("open.stamp")} subtitle={t("open.stampBy", { organizer: organizerName })} />
+              <Stamp title={t("open.stamp")} subtitle={stampBy} />
             )
           }
           accessibilityLabel={named ? t("invite.label", { title: named.title }) : refusedEdge}
