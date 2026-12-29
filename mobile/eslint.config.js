@@ -1,17 +1,7 @@
 // https://docs.expo.dev/guides/using-eslint/
-const fs = require("fs");
-const path = require("path");
 const { defineConfig } = require("eslint/config");
 const expoConfig = require("eslint-config-expo/flat");
 const localPlugin = require("./eslint-local");
-
-const featuresDir = path.join(__dirname, "features");
-const featureNames = fs.existsSync(featuresDir)
-  ? fs
-      .readdirSync(featuresDir, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name)
-  : [];
 
 // Profile (features/profile/) is the reference structure. Legacy feature folders listed here
 // are exempt from layer rules until refactored to match profile. Do not copy their patterns.
@@ -70,28 +60,11 @@ const codebaseConventionRules = {
   "local/kebab-case-filename": "error",
   // Flat by default; same-named folders only when colocating a hook/util (not just a test). No index.tsx. Skips app/.
   "local/no-component-folder": "error",
+  // A rule of its own: a later `no-restricted-imports` for a folder replaces an earlier one.
+  "local/no-own-feature-alias": "error",
   // Prefer NativeWind className over StyleSheet.create. See docs/theme.md.
   "local/no-stylesheet": "error",
 };
-
-// A feature references its own files relatively, so renaming or extracting the folder never
-// rewrites internal paths, and `@/features/*` is left to mean "coupling to another feature".
-const featureSelfImportConfigs = featureNames.map((feature) => ({
-  files: [`features/${feature}/**/*.{ts,tsx}`],
-  rules: {
-    "no-restricted-imports": [
-      "error",
-      {
-        patterns: [
-          {
-            group: [`@/features/${feature}`, `@/features/${feature}/*`, `@/features/${feature}/**`],
-            message: `Use a relative import (e.g. "../types") for files inside features/${feature}.`,
-          },
-        ],
-      },
-    ],
-  },
-}));
 
 module.exports = defineConfig([
   expoConfig,
@@ -105,7 +78,6 @@ module.exports = defineConfig([
     },
     rules: codebaseConventionRules,
   },
-  ...featureSelfImportConfigs,
   {
     files: ["features/**/components/**/*.{ts,tsx}"],
     rules: {
