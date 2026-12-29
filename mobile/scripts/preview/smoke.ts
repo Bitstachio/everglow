@@ -12,9 +12,10 @@ import type {
   JoinEventDto,
 } from "../../lib/api/generated/types.gen";
 import { type Answer, type Api, defaultApi } from "./api";
-import { BUILD, MOBILE, PREVIEW } from "./build";
+import { BUILD, build, MOBILE, PREVIEW } from "./build";
 import { drawPhoto, newPerson, person, world } from "./data";
 import { TYPES } from "./app";
+import { removeColons } from "../scrub-maestro-results";
 
 // Runs the smoke tests' own Maestro flows on the browser build, in a hidden Chrome. See docs/smoke-tests.md.
 
@@ -321,6 +322,10 @@ const serve = async (name: string, onePageLogin: boolean, missing: Set<string>) 
   return { origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, left, stop: () => server.close() };
 };
 
+/** Steps for a popup that only a phone shows. Maestro would wait 7 seconds for each before it goes on without it. */
+const PHONE_POPUP =
+  /^( *)- runFlow:\n\1 {4}when:\n\1 {6}visible: "(?:\.\*Wants to Use\.\*|Not [Nn]ow)"\n\1 {4}commands:\n\1 {6}- tapOn: .*\n/gm;
+
 /**
  * The flows as they are, but opened at an address: Maestro wants `url` in a browser and `appId` on a phone.
  * An id next to a text goes too: a phone has both on one element, a browser on two, so nothing would match.
@@ -331,7 +336,7 @@ const copyFlows = (to: string, origin: string) => {
     if (!/^(flows|helpers)\/.*\.yaml$/.test(file)) continue;
     const target = path.join(to, file);
     const flow = readFileSync(target, "utf8").replace(/^appId: .*$/m, `url: ${origin}`);
-    writeFileSync(target, flow.replace(/^( +)id: .*\n(?=\1text: )/gm, ""));
+    writeFileSync(target, flow.replace(PHONE_POPUP, "").replace(/^( +)id: .*\n(?=\1text: )/gm, ""));
   }
   const cleanUp = `url: ${origin}
 ---
@@ -353,6 +358,7 @@ const runFlow = async (name: string, out: string, onePageLogin: boolean) => {
   const values = [`E2E_EMAIL=${ADA}`, "E2E_PASSWORD=preview", `E2E_GUEST_EMAIL=${GUEST}`, "E2E_GUEST_PASSWORD=preview"];
   const account = values.flatMap((value) => ["-e", value]);
   let printed = "";
+  const started = Date.now();
   const finished = await new Promise<boolean>((resolve, reject) => {
     const maestro = spawn("maestro", [...args, ...account, path.join(out, ".maestro/flows", `${name}.yaml`)]);
     maestro.stdout.on("data", (text) => (printed += text));
@@ -364,10 +370,14 @@ const runFlow = async (name: string, out: string, onePageLogin: boolean) => {
   // Maestro can pass without deleting: "no such event" is also true when it looks in the wrong place.
   const notDeleted = left();
   const passed = finished && notDeleted.length === 0;
-  console.log(`${passed ? "passed" : "FAILED"}  ${path.basename(out)}`);
+  console.log(
+    `${passed ? "passed" : "FAILED"}  ${path.basename(out)} (${Math.round((Date.now() - started) / 1000)} s)`,
+  );
   missing.forEach((line) => console.log(`        ${line}`));
   notDeleted.forEach((title) => console.log(`        not deleted: ${title}`));
-  if (!passed) console.log(printed);
+  // Keep only what belongs to a failure.
+  if (passed) rmSync(out, { recursive: true, force: true });
+  else console.log(printed);
   return passed;
 };
 
@@ -375,18 +385,20 @@ const runFlow = async (name: string, out: string, onePageLogin: boolean) => {
 const PHONE_ONLY = "join-paste-invalid";
 
 /**
- * All flows that a browser can run at once, or one by its file name. The login runs twice: with the email and the
- * password on two pages, as on staging, and with both on one.
+ * Builds the app, then runs all flows that a browser can at once, or one by its file name. The login runs twice:
+ * with the email and the password on two pages, as on staging, and with both on one.
  */
 export const smoke = async (only?: string) => {
-  const out = path.join(PREVIEW, "out/smoke");
-  rmSync(out, { recursive: true, force: true });
+  if (only === PHONE_ONLY) throw new Error(`${only} opens a link that only a phone can. Run it there: docs/e2e.md`);
   const all = readdirSync(path.join(MOBILE, ".maestro/flows"))
     .map((file) => path.parse(file).name)
     .filter((name) => name !== PHONE_ONLY)
     .concat(CLEAN_UP);
   const flows = all.filter((name) => !only || name === only);
   if (flows.length === 0) throw new Error(`No flow is named ${only}. There are: ${all.join(", ")}`);
+  build();
+  const out = path.join(PREVIEW, "out/smoke");
+  rmSync(out, { recursive: true, force: true });
   const runs = flows.map((name) => ({ name, folder: name, onePageLogin: false }));
   if (flows.includes(LOGIN)) runs.push({ name: LOGIN, folder: `${LOGIN}-one-page`, onePageLogin: true });
   const results = await Promise.all(
@@ -395,5 +407,7 @@ export const smoke = async (only?: string) => {
       return runFlow(name, path.join(out, folder), onePageLogin);
     }),
   );
-  if (results.includes(false)) throw new Error(`Maestro's pictures and logs are in ${out}`);
+  if (!results.includes(false)) return;
+  removeColons(out);
+  throw new Error(`Maestro's pictures and logs are in ${out}`);
 };
