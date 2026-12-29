@@ -165,6 +165,7 @@ The TAKE IT DOWN Act requires removal within 48 hours of a valid request (47 U.S
 
 1. Check it is plausibly the person shown asking. A request by the person shown is enough. You don't have to prove it.
 2. `PATCH` with `REMOVE_PHOTO`. Removing it also deletes our evidence copies of it, those of other reports on the same image included, and keeps only the hash, so we don't hold a copy of the image the person asked us to remove. Only a report under a hold and a child-safety report keep theirs. On an event's cover it removes the cover. Either way every identical photo in any event goes too, and every identical cover and profile picture, for good, so judge the image first.
+   - **A report about an identical profile picture may have no copy of its own**, only the hash, when the person's own deletion came first. That is expected: the hash is enough to refuse the same file.
 
 ### A request by email
 
