@@ -167,7 +167,8 @@
       "bodyNoPhotos_other": "The event disappears for all {{count}} people.",
       "confirm": "Delete the event",
       "cancel": "Keep it",
-      "failed": "Couldn’t delete the event. Try again."
+      "failed": "Couldn’t delete the event. Try again.",
+      "unconfirmed": "We couldn’t confirm the event was deleted. Check your connection."
     },
     "scheduleLockedNote": "The date and duration are locked once the event opens, so nobody’s time is cut short.",
     "editName": {

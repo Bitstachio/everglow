@@ -16,7 +16,7 @@ import {
   eventsControllerUpdateParticipantAccess,
 } from "@/lib/api/generated";
 import { unwrapEnvelope } from "@/lib/api/envelope";
-import { isApiError, mayHaveReachedApi } from "@/lib/api/errors";
+import { createApiError, getErrorCode, getErrorMessage, isApiError, mayHaveReachedApi } from "@/lib/api/errors";
 import { isConflict, retryOnceOnConflict, uploadImage } from "@/lib/api/upload-image";
 import type { CropRect, PickedImage } from "@/lib/prepare-image";
 import { prepareCoverImage, type CoverImage } from "../lib/cover-image";
@@ -104,7 +104,9 @@ export const useJoinEventMutation = () => {
         if (!mayHaveReachedApi(error)) throw error;
         // They may be in without the answer. The invite says, and which event it is.
         const invite = await fetchInvitePreview(tokenOf(body)).catch(() => null);
-        if (invite?.state !== "ALREADY_A_MEMBER" || !invite.eventId) throw error;
+        if (!invite) throw error;
+        // They aren't in, so this is certain: no longer an error that may have worked.
+        if (invite.state !== "ALREADY_A_MEMBER" || !invite.eventId) throw createApiError(getErrorMessage(error));
         return { id: invite.eventId };
       }
     },
@@ -146,7 +148,10 @@ export const useDeleteEventMutation = () => {
 
   return useMutation<void, Error, string>({
     mutationFn: async (eventId) => {
-      await eventsControllerRemove({ path: { eventId }, throwOnError: true });
+      await eventsControllerRemove({ path: { eventId }, throwOnError: true }).catch((error: unknown) => {
+        // Gone already, as after a first try whose answer was lost: that is what they asked for.
+        if (getErrorCode(error) !== "NOT_FOUND") throw error;
+      });
     },
     onSuccess: (_data, eventId) => {
       // Only Home's list: the roll's own queries would refetch to a 404 on the
@@ -154,6 +159,7 @@ export const useDeleteEventMutation = () => {
       setListedEvent(queryClient, eventId, null);
       void queryClient.invalidateQueries({ queryKey: eventsKeys.all });
     },
+    onError: (error, eventId) => reloadIfUnanswered(queryClient, eventId, error),
   });
 };
 

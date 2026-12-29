@@ -289,9 +289,17 @@ describe("06.6 Joining", () => {
   });
 
   test.each([
-    ["the invite says they aren't in", () => previewed()],
-    ["the invite doesn't answer either", () => Promise.reject(toApiError({ request: {} }))],
-  ])("without an answer says it couldn't join when %s", async (_when, answer) => {
+    [
+      "couldn't join when the invite says they aren't in",
+      () => previewed(),
+      ["Couldn’t join", "Network error. Please check your connection."],
+    ],
+    [
+      "can't confirm it when the invite doesn't answer either",
+      () => Promise.reject(toApiError({ request: {} })),
+      ["We couldn’t confirm you joined", "Check your connection, then try again."],
+    ],
+  ])("without an answer says it %s", async (_when, answer, words) => {
     await renderScreen();
     await screen.findByText("Sam & Jo’s wedding");
     mockJoin.mockRejectedValue(toApiError({ request: {} }));
@@ -299,7 +307,7 @@ describe("06.6 Joining", () => {
 
     await press("Join and add photos");
 
-    await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith("Couldn’t join", expect.any(String)));
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith(...words));
     // Asked once more, not over and over while they wait.
     expect(mockPreview).toHaveBeenCalledTimes(2);
     expect(mockRouter.replace).not.toHaveBeenCalled();
