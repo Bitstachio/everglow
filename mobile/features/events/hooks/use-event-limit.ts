@@ -42,13 +42,15 @@ export const useEventLimit = (
     : running;
   // They can't end one they left, or where they aren't an organizer any more.
   const canEndOne = !events || running.some((event) => memberRole(event) === "organizer");
+  // Over the limit, ending one isn't enough to start a new one.
+  const endingOneIsEnough = canEndOne && used <= limit;
   const notInList = events && !isFetching && !isReading ? Math.max(used - running.length, 0) : 0;
 
   return {
     edge: t("full.edge", { plan: t(`full.plans.${limits.plan}`), used, limit }),
     title: t("full.title"),
     runs: t(`full.runs.${limits.plan}`, { count: limit }),
-    frees: canEndOne ? t("full.frees", { count: limit }) : t("full.freesLater"),
+    frees: endingOneIsEnough ? t("full.frees", { count: limit }) : t("full.freesLater"),
     left: notInList > 0 ? t("full.left", { count: notInList }) : null,
     events: rolls,
   };

@@ -127,6 +127,14 @@ test("doesn't offer to end one when none of them is theirs to end", async () => 
   expect((await run(limits())).result.current?.frees).toMatch(/^End one now/);
 });
 
+test("over the limit, where ending one isn't enough, doesn't promise a new one", async () => {
+  const { result } = await run(limits({ usage: { activeEvents: 3 } }));
+  expect(result.current).toMatchObject({
+    edge: "Free plan · 3 of 2 running",
+    frees: "Once an event ends, a spot opens.",
+  });
+});
+
 test("believes a refused create over limits read earlier", async () => {
   const { result } = await run(limits({ usage: { activeEvents: 1 } }), true);
   expect(result.current?.edge).toBe("Free plan · 1 of 2 running");
