@@ -193,16 +193,16 @@ Full patterns: [Exception handling](./exception-handling.md).
 
 ### ESLint (global)
 
-| Rule                        | What it enforces                                                               |
-| --------------------------- | ------------------------------------------------------------------------------ |
-| `func-style`                | No `function` declarations; use `const` + arrow                                |
-| `prefer-arrow-callback`     | Arrow callbacks in `.map`, `.then`, etc.                                       |
-| `no-restricted-syntax`      | No `function` expressions; use arrows                                          |
-| `no-var`                    | `var` is forbidden                                                             |
-| `prefer-const`              | Use `const` when a binding is never reassigned                                 |
-| `local/kebab-case-filename` | Kebab-case filenames                                                           |
-| `local/no-component-folder` | No `index` entries; no same-named folders that only wrap a component (+ tests) |
-| `local/no-stylesheet`       | No React Native `StyleSheet` (use NativeWind)                                  |
+| Rule                        | What it enforces                                                                                                           |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `func-style`                | No `function` declarations; use `const` + arrow. Misses `export default function`                                          |
+| `prefer-arrow-callback`     | Arrow callbacks in `.map`, `.then`, etc.                                                                                   |
+| `no-restricted-syntax`      | No `function` expressions; use arrows                                                                                      |
+| `no-var`                    | `var` is forbidden                                                                                                         |
+| `prefer-const`              | Use `const` when a binding is never reassigned                                                                             |
+| `local/kebab-case-filename` | Kebab-case filenames                                                                                                       |
+| `local/no-component-folder` | No `index` entries; no same-named folders that only wrap a component (+ tests). Not in `app/`, `lib/`, `i18n/`, `locales/` |
+| `local/no-stylesheet`       | No React Native `StyleSheet` (use NativeWind)                                                                              |
 
 Styling: prefer NativeWind `className` and theme tokens. Do not use `StyleSheet` — see [Theme](./theme.md#no-stylesheet). For conditional or composed class lists, use `cn` from `@/lib/cn` — see [Theme](./theme.md#conditional-classname). Do not add new array + `.filter(Boolean).join(" ")` className builders.
 
@@ -216,7 +216,7 @@ Styling: prefer NativeWind `className` and theme tokens. Do not use `StyleSheet`
 export { default } from "@/features/profile/screens/profile-screen";
 ```
 
-ESLint blocks imports of feature `hooks/`, `components/`, and `api/` (legacy `app/events/**` is exempt until refactor).
+ESLint blocks imports of feature `hooks/`, `components/`, and `api/`.
 
 ### `components/`: shared UI
 
@@ -264,17 +264,7 @@ Feature modules live under `features/<name>/` with layers: `screens/`, `hooks/`,
 
 **Full guide:** [Feature code organization](./feature-code-organization.md)
 
-Summary of what ESLint adds on top of codebase conventions:
-
-| Rule                      | Scope                       | What it enforces                                           |
-| ------------------------- | --------------------------- | ---------------------------------------------------------- |
-| Feature self-imports      | `features/<name>/**`        | Relative imports inside the same feature                   |
-| Presentational components | `features/**/components/**` | No `api/`, hooks, React Query, or SDK; named exports only  |
-| Thin screens              | `features/**/screens/**`    | No `api/`, React Query, SDK, or `Alert`; use a screen hook |
-| Screen hooks              | `features/**/hooks/**`      | No SDK, screens, or components; named exports only         |
-| API hooks                 | `features/**/api/**`        | Named exports only                                         |
-
-Legacy exemptions (`features/events/**` screens via `legacyFeatureNames`, and `app/events/**`) exist so old code keeps passing lint until refactored to match `features/profile/` and NativeWind.
+What ESLint checks in features and routes, and what it misses: [ESLint enforcement](./feature-code-organization.md#eslint-enforcement).
 
 ## 4. Code review
 
@@ -295,12 +285,3 @@ Lint covers filename case and many structure rules. It cannot cover identifier n
 | Component / hook tests     | [Testing](./testing.md)                                     |
 | Mobile E2E / Maestro       | [E2E](./e2e.md)                                             |
 | Reviewing a PR             | Checklist + `pnpm lint`                                     |
-
-## Migrating legacy code
-
-When refactoring `events`, gallery, or other pre-profile code:
-
-1. Match `features/profile/` structure and patterns.
-2. Convert `function` declarations to arrow `const` bindings.
-3. Keep file and folder names kebab-case (`local/kebab-case-filename`). Prefer flat component files; extract non-trivial component logic into a hook and colocate it in a same-named folder when private (`local/no-component-folder`).
-4. Remove the relevant ESLint legacy exemptions in the same PR.

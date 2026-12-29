@@ -6,9 +6,7 @@ It does not define how to call the API, build forms, or write TypeScript style. 
 
 **Convention hierarchy:** Feature modules follow [codebase conventions](./code-conventions.md) plus the structural rules in this document.
 
-**Reference implementation:** `features/profile/` is the only feature module that follows this structure today. Copy that layout when building new features.
-
-**Legacy code:** parts of `features/events/` (screens, components, and some StyleSheet usage) still predate this structure and will be heavily refactored. Do not use them as examples for new features. Event server calls already live under `features/events/api/`. ESLint exempts legacy paths where old code would fail; see [ESLint enforcement](#eslint-enforcement).
+**Reference implementation:** `features/profile/`. Copy its layout for a new feature.
 
 ```
 mobile/
@@ -170,45 +168,25 @@ Use the `@/` path alias for cross-folder imports. Use relative imports only for 
 
 ## ESLint enforcement
 
-`mobile/eslint.config.js` layers rules on top of each other. Run `pnpm lint` locally and in CI to catch violations early. The script runs ESLint across all app source folders (not only `app/` and `components/`). See [Code conventions](./code-conventions.md) for the full hierarchy.
+`mobile/eslint.config.js` layers rules on top of each other. Run `pnpm lint` locally and in CI to catch violations early. The script runs ESLint across all app source folders (not only `app/` and `components/`).
 
-### Codebase rules (all linted source)
+The rules for all code are in [Code conventions](./code-conventions.md#eslint-global).
 
-| Rule                        | Scope                                                                                        | What it enforces                                                               |
-| --------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Arrow functions             | `app/`, `components/`, `context/`, `features/`, `hooks/`, `lib/`, `providers/`, `constants/` | No `function` declarations or expressions                                      |
-| `no-var` / `prefer-const`   | Same                                                                                         | `let`/`const` only; prefer `const`                                             |
-| `local/kebab-case-filename` | Same                                                                                         | Kebab-case filenames                                                           |
-| `local/no-component-folder` | Same (skips `app/`)                                                                          | No `index` entries; no same-named folders that only wrap a component (+ tests) |
+### Feature rules
 
-### Feature rules (additional)
-
-| Rule                      | Scope                                    | What it enforces                                                                      |
-| ------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------- |
-| Feature self-imports      | `features/<name>/**`                     | Import files inside the same feature with relative paths, not `@/features/<name>/...` |
-| Presentational components | `features/**/components/**`              | No `api/`, hooks, React Query, or generated SDK imports; named exports only           |
-| Thin screens              | `features/**/screens/**`                 | No `api/`, React Query, generated SDK, or `Alert` imports (use a screen hook)         |
-| Screen hooks              | `features/**/hooks/**`                   | No generated SDK, screens, or components; named exports only                          |
-| API hooks                 | `features/**/api/**`                     | Named exports only                                                                    |
-| Context boundary          | `context/**`                             | No imports from `@/features/*`                                                        |
-| Thin app routes           | `app/**` (except legacy `app/events/**`) | Routes may import feature screens only, not hooks, components, or `api/`              |
-
-Layer rules target the profile pattern (`components/`, screen hooks, thin routes). Legacy exemptions exist only so old code keeps passing lint until refactor:
-
-| Legacy path                  | ESLint exemption                                   |
-| ---------------------------- | -------------------------------------------------- |
-| `features/events/**` screens | Thin-screen rules (listed in `legacyFeatureNames`) |
-| `app/events/**`              | Thin-route rules                                   |
-
-Photos/gallery has no `features/` module yet and is not part of this structure.
+| Rule                      | Scope                       | What it enforces                                                                      |
+| ------------------------- | --------------------------- | ------------------------------------------------------------------------------------- |
+| Feature self-imports      | `features/<name>/**`        | Import files inside the same feature with relative paths, not `@/features/<name>/...` |
+| Presentational components | `features/**/components/**` | No `api/`, hooks, React Query, or generated SDK imports; named exports only           |
+| Thin screens              | `features/**/screens/**`    | No `api/`, React Query, generated SDK, or `Alert` imports (use a screen hook)         |
+| Screen hooks              | `features/**/hooks/**`      | No generated SDK, screens, or components; named exports only                          |
+| API hooks                 | `features/**/api/**`        | Named exports only                                                                    |
+| Context boundary          | `context/**`                | No imports from `@/features/*`                                                        |
+| Thin app routes           | `app/**`                    | Routes may import feature screens only, not hooks, components, or `api/`              |
 
 ### Not enforced by ESLint
 
 Lint cannot cover identifier naming quality or how thin a screen really is. Use the [code review checklist](./code-review-checklist.md) during review for everything ESLint misses.
-
-## Migrating legacy code
-
-When refactoring `events`, gallery, or other pre-profile code, match `features/profile/` and remove the relevant ESLint exemptions (`legacyFeatureNames`, `legacyAppRoutePaths`) in the same PR.
 
 ## Display name editing
 
