@@ -7,3 +7,55 @@ id = "everglow-agent-key"
 description = "A key that lets an AI agent use the issue tracker. Revoke it on the Agents page."
 regex = '''everglow_agent_[0-9a-f]{64}'''
 keywords = ["everglow_agent_"]
+
+# False alarms, each for one rule, in exact files, and only for a value of that shape.
+# A real secret never goes here: revoke it first, because it stays in the public history.
+
+[[allowlists]]
+description = "Made-up ids in tests"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = [
+  '''^api/src/common/filters/all-exceptions\.filter\.spec\.ts$''',
+  '''^api/src/common/logging/logging\.config\.spec\.ts$''',
+  '''^api/src/common/logging/redact-url\.spec\.ts$''',
+  '''^api/src/common/request-keys/request-keys\.spec\.ts$''',
+  '''^api/src/events/events\.service\.spec\.ts$''',
+  '''^api/src/photos/photo-storage\.service\.spec\.ts$''',
+  '''^api/src/photos/photos\.service\.spec\.ts$''',
+  '''^api/test/integration/events\.integration\.spec\.ts$''',
+  '''^api/test/integration/helpers/events\.fixtures\.ts$''',
+  '''^api/test/integration/photos\.integration\.spec\.ts$''',
+]
+regexes = ['''^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$''']
+
+[[allowlists]]
+description = "A made-up session token in a test"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^api/src/sdk/aws/s3/download-url-signer\.spec\.ts$''']
+regexTarget = "line"
+regexes = ['''clientWith\(\{ credentials: \{ \.\.\.credentials, sessionToken: "''']
+
+[[allowlists]]
+description = "A made-up push token in a test"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^api/test/integration/devices\.integration\.spec\.ts$''']
+regexTarget = "line"
+regexes = ['''\["a raw APNs token", \{ token: "''']
+
+[[allowlists]]
+description = "The name of a database column, not a value"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^api/src/moderation/evidence/evidence\.service\.ts$''']
+regexes = ['''^row\.evidenceS3Key$''']
+
+[[allowlists]]
+description = "The app's Auth0 client id, which is public: every copy of the app has it. The file is gone, its history isn't"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^api/copilot/api/manifest\.yml$''']
+regexTarget = "match"
+regexes = ['''AUTH0_NATIVE_CLIENT_ID:''']
