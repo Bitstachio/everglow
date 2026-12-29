@@ -216,7 +216,7 @@ Styling: prefer NativeWind `className` and theme tokens. Do not use `StyleSheet`
 export { default } from "@/features/profile/screens/profile-screen";
 ```
 
-ESLint blocks imports of feature `hooks/`, `components/`, and `api/` (`app/events/**` is exempt).
+ESLint blocks imports of feature `hooks/`, `components/`, and `api/`.
 
 ### `components/`: shared UI
 

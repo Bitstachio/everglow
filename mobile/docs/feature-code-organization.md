@@ -174,15 +174,15 @@ The rules for all code are in [Code conventions](./code-conventions.md#eslint-gl
 
 ### Feature rules
 
-| Rule                      | Scope                                                                       | What it enforces                                                                      |
-| ------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Feature self-imports      | `features/<name>/**`, but not in its `screens/`, `hooks/` and `components/` | Import files inside the same feature with relative paths, not `@/features/<name>/...` |
-| Presentational components | `features/**/components/**`                                                 | No `api/`, hooks, React Query, or generated SDK imports; named exports only           |
-| Thin screens              | `features/**/screens/**`                                                    | No `api/`, React Query, generated SDK, or `Alert` imports (use a screen hook)         |
-| Screen hooks              | `features/**/hooks/**`                                                      | No generated SDK, screens, or components; named exports only                          |
-| API hooks                 | `features/**/api/**`                                                        | Named exports only                                                                    |
-| Context boundary          | `context/**`                                                                | No imports from `@/features/*`                                                        |
-| Thin app routes           | `app/**` (except `app/events/**`)                                           | Routes may import feature screens only, not hooks, components, or `api/`              |
+| Rule                      | Scope                       | What it enforces                                                                      |
+| ------------------------- | --------------------------- | ------------------------------------------------------------------------------------- |
+| Feature self-imports      | `features/<name>/**`        | Import files inside the same feature with relative paths, not `@/features/<name>/...` |
+| Presentational components | `features/**/components/**` | No `api/`, hooks, React Query, or generated SDK imports; named exports only           |
+| Thin screens              | `features/**/screens/**`    | No `api/`, React Query, generated SDK, or `Alert` imports (use a screen hook)         |
+| Screen hooks              | `features/**/hooks/**`      | No generated SDK, screens, or components; named exports only                          |
+| API hooks                 | `features/**/api/**`        | Named exports only                                                                    |
+| Context boundary          | `context/**`                | No imports from `@/features/*`                                                        |
+| Thin app routes           | `app/**`                    | Routes may import feature screens only, not hooks, components, or `api/`              |
 
 ### Not enforced by ESLint
 
