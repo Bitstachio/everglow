@@ -1,10 +1,11 @@
 import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { missingPicture, networkFailure } from "@/testing/picture-errors";
 import { askAgainForBlankImages, gaveUpOnImage, RetryingPhoto } from "./retrying-photo";
 
 afterEach(() => onlineManager.setOnline(true));
 
-const fail = () => fireEvent(screen.getByTestId("preview"), "error", { nativeEvent: { error: "not ready" } });
+const fail = () => fireEvent(screen.getByTestId("preview"), "error", missingPicture());
 
 /** An image that can't be late gives up after its one retry: fail, wait it out, fail again. Needs fake timers. */
 const failForGood = async () => {
@@ -154,7 +155,7 @@ describe("fallback", () => {
   const sources = () => screen.getAllByTestId("preview").map((photo) => photo.props.source);
   const found = () => fireEvent(late()!, "load", { nativeEvent: { source: { width: 1, height: 1 } } });
   const late = () => screen.queryByTestId("preview-late", { includeHiddenElements: true });
-  const failLate = () => fireEvent(late()!, "error", { nativeEvent: { error: "404" } });
+  const failLate = () => fireEvent(late()!, "error", missingPicture());
 
   test("a late image shows the fallback after its quick tries, and is asked for again out of sight", async () => {
     jest.useFakeTimers();
@@ -261,7 +262,7 @@ describe("fallback", () => {
           jest.advanceTimersByTime(delay);
         });
         await found();
-        await fireEvent(screen.getAllByTestId("preview")[1]!, "error", { nativeEvent: { error: "403" } });
+        await fireEvent(screen.getAllByTestId("preview")[1]!, "error", missingPicture());
         expect(sources()).toEqual([[original("a4")]]);
       }
       // Still capped at about two minutes, with the same original on screen throughout.
@@ -514,6 +515,81 @@ describe("asking again", () => {
     await act(async () => askAgainForBlankImages());
 
     expect(screen.getByTestId("preview").props.source).toEqual([original]);
+    await view.unmount();
+  });
+});
+
+describe("on a bad network", () => {
+  const original = (id: string) => ({ uri: `https://bucket/${id}.jpg`, cacheKey: `photo:${id}:original` });
+  const tile = (id: string, mayBeLate = false) => (
+    <RetryingPhoto
+      testID="preview"
+      uri={`https://bucket/${id}.webp`}
+      cacheKey={`photo:${id}:thumbnail`}
+      fallback={original(id)}
+      mayBeLate={mayBeLate}
+    />
+  );
+  const failNetwork = () => fireEvent(screen.getByTestId("preview"), "error", networkFailure());
+  const wait = (ms: number) => act(async () => jest.advanceTimersByTime(ms));
+  const shownUri = () => screen.getByTestId("preview").props.source[0].uri;
+
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  test.each([
+    ["an old photo", false],
+    ["a new photo", true],
+  ])("%s never loads its original instead, and is asked for again ever more slowly", async (name, mayBeLate) => {
+    const id = name.replaceAll(" ", "-");
+    const view = await render(tile(id, mayBeLate));
+    for (const delay of [1500, 3000, 5000, 10_000, 20_000, 30_000, 60_000, 60_000]) {
+      await failNetwork();
+      await wait(delay - 1);
+      expect(screen.queryByTestId("preview")).not.toBeOnTheScreen();
+      await wait(1);
+      expect(shownUri()).toBe(`https://bucket/${id}.webp`);
+    }
+    expect(gaveUpOnImage(`photo:${id}:thumbnail`)).toBe(false);
+    await view.unmount();
+  });
+
+  test("still loads the original once the storage says that the image isn't there", async () => {
+    const view = await render(tile("net-then-missing"));
+    await failNetwork();
+    await wait(1500);
+    await failForGood();
+    expect(shownUri()).toBe("https://bucket/net-then-missing.jpg");
+    await view.unmount();
+  });
+
+  test("an image the viewer couldn't load doesn't bring the original to its tile", async () => {
+    const viewer = await render(
+      <RetryingPhoto testID="preview" uri="https://bucket/net-viewer.webp" cacheKey="photo:net-viewer:thumbnail" />,
+    );
+    for (const delay of [1500, 3000, 5000]) {
+      await failNetwork();
+      await wait(delay);
+    }
+    await failNetwork();
+    expect(screen.queryByTestId("preview")).not.toBeOnTheScreen();
+    await viewer.unmount();
+
+    const view = await render(tile("net-viewer"));
+    expect(shownUri()).toBe("https://bucket/net-viewer.webp");
+    await view.unmount();
+  });
+
+  test("a pull to refresh asks at once", async () => {
+    const view = await render(tile("net-pull"));
+    for (const delay of [1500, 3000, 5000, 10_000]) {
+      await failNetwork();
+      await wait(delay);
+    }
+    await failNetwork();
+    expect(screen.queryByTestId("preview")).not.toBeOnTheScreen();
+    await act(async () => askAgainForBlankImages());
+    expect(shownUri()).toBe("https://bucket/net-pull.webp");
     await view.unmount();
   });
 });

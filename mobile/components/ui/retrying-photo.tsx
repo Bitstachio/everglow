@@ -1,5 +1,6 @@
 import { onlineManager } from "@tanstack/react-query";
 import { useEffect, useState, type ComponentProps } from "react";
+import { isMissingPicture } from "@/lib/missing-picture";
 import { Photo } from "./photo";
 
 /** One copy of a remote photo. Its URL is presigned, so the cache key names it instead. */
@@ -13,8 +14,9 @@ export type PhotoPreview = {
   uri?: string;
   cacheKey?: string;
   /**
-   * Shown once `uri` has failed for good, or when there is no `uri`: the
-   * photo itself, when its thumbnail was never written.
+   * Shown once `uri` turned out not to be there, or when there is no `uri`:
+   * the photo itself, when its thumbnail was never written. Never because of a
+   * bad network, which a larger picture would only make worse.
    */
   fallback?: PhotoVariant;
   /**
@@ -41,6 +43,9 @@ const RETRY_DELAYS_MS = [1500, 3000, 5000] as const;
  */
 const WITH_FALLBACK_DELAYS_MS = [...RETRY_DELAYS_MS, 10_000, 20_000, 30_000, 60_000] as const;
 
+/** With a fallback, an image a bad network kept away is asked for at these waits, and then goes on at the last one. */
+const BAD_NETWORK_DELAYS_MS = WITH_FALLBACK_DELAYS_MS;
+
 /** An image that can't be late is tried once more. */
 const SETTLED_DELAYS_MS = RETRY_DELAYS_MS.slice(0, 1);
 
@@ -51,7 +56,8 @@ const GAVE_UP = Number.POSITIVE_INFINITY;
  * Failed loads per image, for the session. Keyed by the image's stable cache
  * key rather than its URL: the API signs URLs anew on every fetch, and a new
  * signature must not start the attempts over. An image that used them all up
- * isn't asked for again, even when its frame remounts.
+ * isn't asked for again, even when its frame remounts. Failures of the network
+ * aren't kept here: they say nothing about the image.
  */
 const failedLoads = new Map<string, number>();
 
@@ -148,6 +154,8 @@ const HIDDEN = { position: "absolute", width: 1, height: 1, opacity: 0 } as cons
 
 const RemotePhoto = ({ uri, cacheKey, retryKey, mayBeLate, fallback, insteadOf, ...props }: RemotePhotoProps) => {
   const [failures, setFailures] = useState(() => failedLoads.get(retryKey) ?? 0);
+  /** Failures in a row that were the network's, while a fallback would be there. */
+  const [unreached, setUnreached] = useState(0);
   const [waiting, setWaiting] = useState(false);
   const [offline, setOffline] = useState(false);
   // A late image's out-of-sight try loaded: it is shown over the fallback,
@@ -158,23 +166,30 @@ const RemotePhoto = ({ uri, cacheKey, retryKey, mayBeLate, fallback, insteadOf, 
   // Past the quick tries, the fallback shows while the image is still asked for.
   const late = fallback && failures > RETRY_DELAYS_MS.length && failures < GAVE_UP;
 
+  const delay = unreached
+    ? BAD_NETWORK_DELAYS_MS[Math.min(unreached, BAD_NETWORK_DELAYS_MS.length) - 1]
+    : delays[failures - 1];
+
   useEffect(() => {
     if (!waiting) return;
-    const timer = setTimeout(() => setWaiting(false), delays[failures - 1]);
+    const timer = setTimeout(() => setWaiting(false), delay);
     return () => clearTimeout(timer);
-  }, [waiting, failures, delays]);
+  }, [waiting, delay]);
 
-  // Given up on, until the person asks again.
+  // Given up on, or waiting for a better network, until the person asks again.
   useEffect(() => {
-    if (failures < GAVE_UP) return;
+    if (failures < GAVE_UP && !unreached) return;
     const again = () => {
-      if (!failedLoads.has(retryKey)) setFailures(0);
+      if (unreached) {
+        setUnreached(0);
+        setWaiting(false);
+      } else if (!failedLoads.has(retryKey)) setFailures(0);
     };
     askAgainListeners.add(again);
     return () => {
       askAgainListeners.delete(again);
     };
-  }, [failures, retryKey]);
+  }, [failures, unreached, retryKey]);
 
   // Asked for again once the phone has a network.
   useEffect(() => {
@@ -186,7 +201,7 @@ const RemotePhoto = ({ uri, cacheKey, retryKey, mayBeLate, fallback, insteadOf, 
     return onlineManager.subscribe(retry);
   }, [offline]);
 
-  const onError = () => {
+  const onError = ({ error }: { error: string }) => {
     // Without a network a failed load says nothing about the image: it isn't
     // counted, so the preview neither gives up for the session nor goes on to
     // download the full photo once the network is back.
@@ -194,10 +209,17 @@ const RemotePhoto = ({ uri, cacheKey, retryKey, mayBeLate, fallback, insteadOf, 
       setOffline(true);
       return;
     }
+    const missing = isMissingPicture(error);
+    if (fallback && !missing) {
+      setUnreached(unreached + 1);
+      setWaiting(true);
+      return;
+    }
+    setUnreached(0);
     // An image that can't be late isn't coming by waiting long for it, but
-    // it gets one more try: by then a re-signed link or the network is back.
+    // it gets one more try: by then the link may be signed again.
     const next = failures + 1 > delays.length ? GAVE_UP : failures + 1;
-    failedLoads.set(retryKey, next);
+    if (missing) failedLoads.set(retryKey, next);
     if (next === GAVE_UP && !fallback) {
       leftBlank.add(retryKey);
       if (insteadOf) {
@@ -216,14 +238,15 @@ const RemotePhoto = ({ uri, cacheKey, retryKey, mayBeLate, fallback, insteadOf, 
   // but then fails can't start them over.
   const onShown: typeof props.onDisplay = () => {
     failedLoads.delete(retryKey);
+    setUnreached(0);
     setShown(true);
     props.onDisplay?.();
   };
 
-  const onFoundError = () => {
+  const onFoundError: typeof onError = (event) => {
     setFound(false);
     setShown(false);
-    onError();
+    onError(event);
   };
 
   if (failures >= GAVE_UP) {
@@ -291,7 +314,7 @@ export const RetryingPhoto = ({ uri, cacheKey, fallback, mayBeLate = true, ...pr
   return fallback ? <FallbackPhoto {...props} fallback={fallback} /> : null;
 };
 
-/** Whether an image failed so often this session that it isn't asked for again. */
+/** Whether an image turned out not to be there this session, so that it isn't asked for again. */
 export const gaveUpOnImage = (cacheKey: string) => (failedLoads.get(cacheKey) ?? 0) >= GAVE_UP;
 
 /** Don't ask for this image again this session: it isn't there. */
