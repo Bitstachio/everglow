@@ -15,6 +15,8 @@ import { buildEvent, buildParticipant, buildPhoto, deferred } from "../testing/f
 // Seed and inspect caches at the integration boundary.
 // eslint-disable-next-line no-restricted-imports
 import { eventsKeys } from "../api/keys";
+// eslint-disable-next-line no-restricted-imports -- only its shape, for the cache.
+import type { Gallery } from "../api/gallery";
 // eslint-disable-next-line no-restricted-imports -- joins as the join page does, on the same client.
 import { useJoinEventMutation } from "../api/mutations";
 import { moderationKeys } from "@/features/moderation/api/keys";
@@ -232,6 +234,8 @@ type DetailSeed = {
   event?: ReturnType<typeof buildEvent>;
   photos?: ReturnType<typeof buildPhoto>[];
   participants?: ReturnType<typeof buildParticipant>[];
+  /** How the people list answers, instead of with `participants`. */
+  people?: () => Promise<unknown>;
   /** What the roll reads as when it's fetched again. */
   refetched?: ReturnType<typeof buildEvent>;
   /** The first page of photos fails with this. */
@@ -255,6 +259,7 @@ const mockDetailResponses = ({
   event = openEvent(),
   photos = [],
   participants = [organizer],
+  people,
   photosError,
 }: DetailSeed = {}) => {
   mockFindPhoto.mockImplementation(async ({ path }: { path: { photoId: string } }) => ({
@@ -264,6 +269,7 @@ const mockDetailResponses = ({
   if (photosError) mockListPhotos.mockRejectedValue(photosError);
   else mockListPhotos.mockResolvedValue({ data: { data: { items: photos, nextCursor: null } } });
   mockGetParticipants.mockResolvedValue({ data: { data: participants } });
+  if (people) mockGetParticipants.mockImplementation(people);
 };
 
 const renderScreen = async (seed: DetailSeed = {}) => {
@@ -3142,6 +3148,97 @@ describe("people and the menu", () => {
     );
   });
 
+  const noAnswer = () => new Promise(() => {});
+  const failing = () => Promise.reject(createConnectionError(new Error("offline")));
+  const openLeave = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.press(await screen.findByRole("button", { name: "Event menu" }));
+    await user.press(screen.getByRole("button", { name: "Leave the event" }));
+  };
+
+  test.each([
+    ["is still loading", noAnswer],
+    ["failed to load", failing],
+  ])("leaving while the people list %s asks about your photos all the same", async (_, people) => {
+    mockUser = { id: "user-2" };
+    await renderScreen({ participants: [organizer, participant], people, photos: oneFrame });
+    const user = userEvent.setup();
+    await openLeave(user);
+
+    expect(screen.getByRole("header", { name: "What about your photos?" })).toBeOnTheScreen();
+    await user.press(screen.getByRole("radio", { name: /Delete them/ }));
+    await user.press(screen.getByRole("button", { name: "Leave the event" }));
+    await waitFor(() =>
+      expect(mockLeave).toHaveBeenCalledWith(expect.objectContaining({ query: { photos: "DELETE" } })),
+    );
+  });
+
+  test("a people list from before your photo landed doesn't mean you have none", async () => {
+    mockUser = { id: "user-2" };
+    await renderScreen({
+      participants: [organizer, { ...participant, photoCount: 0 }],
+      photos: [buildPhoto({ addedById: "user-2" })],
+    });
+    await screen.findByLabelText(/^Photo 1/);
+    await openLeave(userEvent.setup());
+
+    expect(screen.getByRole("header", { name: "What about your photos?" })).toBeOnTheScreen();
+  });
+
+  test("a suspended event, where the people list counts none for anyone, asks about your photos", async () => {
+    mockUser = { id: "user-2" };
+    await renderScreen({
+      event: openEvent({ status: "SUSPENDED" }),
+      participants: [organizer, { ...participant, photoCount: 0 }],
+    });
+    await openLeave(userEvent.setup());
+
+    expect(screen.getByRole("header", { name: "What about your photos?" })).toBeOnTheScreen();
+  });
+
+  test("a photo that is still being sent may land, so leaving asks although the list says none", async () => {
+    mockUser = { id: "user-2" };
+    mockCreateUploadUrls.mockImplementation(mintSlotPerFile());
+    mockFileSize.mockReturnValue(3);
+    mockUploadAsync.mockReturnValueOnce(new Promise(() => {}));
+    await renderScreen({ participants: [organizer, { ...participant, photoCount: 0 }], photos: oneFrame });
+    const file = { key: "k", name: "IMG_1", uri: "file://a.jpg", contentType: "image/jpeg" as const, sizeBytes: 3 };
+    await act(async () => addToQueue("event-1", [{ ...file, status: { kind: "waiting" } }], async () => undefined));
+    await waitFor(() => expect(getQueue("event-1").items[0]?.status.kind).toBe("sending"));
+    await openLeave(userEvent.setup());
+
+    expect(screen.getByRole("header", { name: "What about your photos?" })).toBeOnTheScreen();
+  });
+
+  test.each([
+    ["has closed", { galleryState: "CLOSED" }],
+    ["hasn't opened", { galleryState: "UPCOMING", galleryOpensAt: fromNow(2 * DAY) }],
+  ] as const)("an event that %s has no photos to ask about, whatever the people list does", async (_, state) => {
+    mockUser = { id: "user-2" };
+    await renderScreen({ event: openEvent(state), participants: [organizer, participant], people: noAnswer });
+    const user = userEvent.setup();
+    if (state.galleryState === "CLOSED")
+      await user.press(await screen.findByRole("button", { name: "Leave the event" }));
+    else await openLeave(user);
+
+    expect(screen.getByRole("header", { name: "Leave Weekend meetup?" })).toBeOnTheScreen();
+    expect(screen.queryByRole("radio")).not.toBeOnTheScreen();
+  });
+
+  test("an organizer keeps Leave while the people list hasn't loaded, unless the event says they're alone", async () => {
+    const event = openEvent({ usage: { members: 5, storageBytes: "0" } });
+    await renderScreen({ event, people: failing, photos: oneFrame });
+    await openLeave(userEvent.setup());
+    expect(screen.getByRole("header", { name: "What about your photos?" })).toBeOnTheScreen();
+  });
+
+  test("an organizer who is alone has no Leave while the people list loads", async () => {
+    await renderScreen({ people: noAnswer, photos: oneFrame });
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Event menu" }));
+
+    expect(screen.getByRole("button", { name: "End now" })).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Leave the event" })).not.toBeOnTheScreen();
+  });
+
   test("a closed roll does not ask about frames that are already gone", async () => {
     mockUser = { id: "user-2" };
     await renderScreen({
@@ -3255,7 +3352,7 @@ describe("people and the menu", () => {
   });
 
   test("a co-organizer on an open roll can open the leave slip", async () => {
-    await renderScreen({ participants: [organizer, coOrganizer, participant], photos: oneFrame });
+    await renderScreen({ participants: [organizer, coOrganizer, participant], photos: [] });
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Event menu" }));
     await user.press(screen.getByRole("button", { name: "Leave the event" }));
@@ -3267,7 +3364,7 @@ describe("people and the menu", () => {
 
   // The API doesn't count a co-organizer who is suspended, and the app can't say that they are.
   test("an organizer refused although the event has another is asked to make one more", async () => {
-    await renderScreen({ participants: [organizer, coOrganizer, participant], photos: oneFrame });
+    await renderScreen({ participants: [organizer, coOrganizer, participant], photos: [] });
     mockLeave.mockRejectedValueOnce(createApiError("", { status: 422, code: "LAST_ORGANIZER" }));
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Event menu" }));
@@ -3758,6 +3855,72 @@ describe("a reload behind the photos, with nobody asking for it", () => {
     await reloadFailing(client, refusalOf(status), refused);
     await waitFor(() => expect(screen.queryByTestId("photo-viewer-dialog")).not.toBeOnTheScreen());
     expect(screen.queryByLabelText("Photo 2, by You")).not.toBeOnTheScreen();
+  });
+
+  test("a refusal of Save all takes the photos off the page at once, which then says why", async () => {
+    await renderScreen({ photos: two });
+    await screen.findByLabelText("Photo 2, by You");
+    mockListPhotos.mockRejectedValue(refusalOf(403));
+    const answer = deferred<unknown>();
+    mockFindOne.mockReturnValue(answer.promise);
+
+    await userEvent.setup().press(screen.getByRole("button", { name: "Save all photos to Photos" }));
+
+    await waitFor(() => expect(screen.queryByLabelText(/^Photo \d/)).not.toBeOnTheScreen());
+    await act(async () => answer.reject(refusalOf(403)));
+    expect(await screen.findByText("You can’t open this event")).toBeOnTheScreen();
+    expect(mockDownloadFile).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["answers normally", () => Promise.resolve({ data: { data: openEvent({ photoCount: 2 }) } })],
+    ["gets no answer", () => Promise.reject(createConnectionError(new Error("Network request failed")))],
+    ["fails on the server", () => Promise.reject(createApiError("Server error", { status: 500 }))],
+  ])("a refusal of Save all with an event that %s brings the photos back once they answer", async (_how, event) => {
+    await renderScreen({ event: openEvent({ photoCount: 2 }), photos: two });
+    await screen.findByLabelText("Photo 2, by You");
+    mockFindOne.mockImplementation(event);
+    mockListPhotos.mockRejectedValueOnce(refusalOf(403));
+
+    await userEvent.setup().press(screen.getByRole("button", { name: "Save all photos to Photos" }));
+
+    // The first time, for Save all, and once more.
+    await waitFor(() => expect(mockListPhotos).toHaveBeenCalledTimes(3));
+    expect(await screen.findByLabelText("Photo 2, by You")).toBeOnTheScreen();
+  });
+
+  test.each([
+    ["stay refused", refusalOf(403), "You don't have access to that."],
+    [
+      "get no answer",
+      createConnectionError(new Error("Network request failed")),
+      "Can’t reach Everglow. Try again in a moment.",
+    ],
+    ["fail on the server", createApiError("Server error", { status: 500 }), "Something went wrong. Try again."],
+  ])("a refusal of Save all with photos that then %s ends in words and Try again, once", async (_how, error, words) => {
+    const client = await renderScreen({ event: openEvent({ photoCount: 2 }), photos: two });
+    await screen.findByLabelText("Photo 2, by You");
+    // There are more photos after these.
+    await act(async () =>
+      client.setQueryData<Gallery>(eventsKeys.gallery("event-1"), (list) => ({
+        ...list!,
+        pages: list!.pages.map((page) => ({ ...page, nextCursor: "next" })),
+      })),
+    );
+    mockListPhotos.mockReset().mockRejectedValueOnce(refusalOf(403)).mockRejectedValue(error);
+
+    await userEvent.setup().press(screen.getByRole("button", { name: "Save all photos to Photos" }));
+
+    expect(await screen.findByText(words)).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeOnTheScreen();
+    // The list reports its end again whenever the footer changes, and nobody may be listening then.
+    screen.getByTestId("event-gallery").props.onEndReached?.();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(mockListPhotos).toHaveBeenCalledTimes(2);
+
+    mockListPhotos.mockReset().mockResolvedValue({ data: { data: { items: two, nextCursor: null } } });
+    await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByLabelText("Photo 2, by You")).toBeOnTheScreen();
   });
 
   const noAnswer = createConnectionError(new Error("Network request failed"));

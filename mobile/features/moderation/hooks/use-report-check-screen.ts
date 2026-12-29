@@ -7,6 +7,7 @@ import {
 import { useMayShowPhotos } from "@/features/events/api/refusals";
 import { formatEventMoment } from "@/features/events/lib/event-clock";
 import { inviteState } from "@/features/events/lib/invite-status";
+import { knownPhotoCount } from "@/features/events/lib/leave-event";
 import { useAuth } from "@/context/auth-context";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
@@ -170,6 +171,7 @@ export const useReportCheckScreen = () => {
     withEverglow,
     photo,
     subject,
+    subjectPhotoCount: knownPhotoCount(participantsQuery, subject?.userId),
     revealed,
     // With one report the count says nothing the title doesn't.
     /** Every reason on the reports the API lists for organizers. */

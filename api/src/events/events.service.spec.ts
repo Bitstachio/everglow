@@ -2645,6 +2645,18 @@ describe("EventsService", () => {
       expect(photoPurgeService.purgeObjects).not.toHaveBeenCalled();
     });
 
+    it("refuses an event that is open again when it is read under the row lock", async () => {
+      prisma.event.findUnique
+        .mockResolvedValueOnce(eventWithCallerAccess(deactivatedEvent, [organizerAccess]))
+        .mockResolvedValueOnce(eventCreatedByUser);
+
+      await expect(service.delete(eventId, callerId)).rejects.toMatchObject({
+        response: { code: "EVENT_STILL_ACTIVE" },
+      });
+      expect(prisma.event.delete).not.toHaveBeenCalled();
+      expect(photoPurgeService.purgeObjects).not.toHaveBeenCalled();
+    });
+
     describe("an event that was ended, before its gallery closes", () => {
       const endedEvent: Event = { ...deactivatedEvent, galleryClosesAt: new Date(Date.now() + DAY_MS) };
 

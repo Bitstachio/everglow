@@ -9,7 +9,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
-import { ASK_AGAIN_MS } from "../api/clock-says";
+import { ASK_AGAIN_MS, watchClock } from "../api/clock-says";
 import { useEventsQuery } from "../api/queries";
 import { filterHomeEvents, sortHomeEventGroups } from "../lib/home-events-filters";
 import { LEAVE_MOTION, LEAVE_SETTLE_MS, takeLeftEvent, type LeftEvent } from "../lib/left-event";
@@ -19,7 +19,6 @@ import { asClosed, clockSays, groupEvents } from "../lib/events";
 import type { Event } from "../types";
 import { useHomeEventsFilters } from "./use-home-events-filters";
 
-const MINUTE_MS = 60 * 1000;
 const NO_EVENTS: Event[] = [];
 
 export const useEventsScreen = () => {
@@ -47,9 +46,7 @@ export const useEventsScreen = () => {
   const now = useMemo(() => new Date(Math.max(clock.getTime(), dataUpdatedAt)), [clock, dataUpdatedAt]);
   const anyCloses = loadedEvents.some((event) => event.galleryState !== "CLOSED" && event.galleryClosesAt !== null);
   useEffect(() => {
-    if (!anyCloses) return;
-    const timer = setInterval(() => setClock(new Date()), MINUTE_MS);
-    return () => clearInterval(timer);
+    if (anyCloses) return watchClock(() => setClock(new Date()));
   }, [anyCloses]);
   const said = loadedEvents.map((event) => clockSays(event, dataUpdatedAt, now.getTime()));
   const events = loadedEvents.map((event, index) => (said[index] === "closed" ? asClosed(event) : event));
@@ -107,6 +104,7 @@ export const useEventsScreen = () => {
     useCallback(() => {
       const roll = takeLeftEvent();
       if (roll) setLeaving({ roll, phase: "holding" });
+      setClock(new Date());
       if (user?.id) void refetch({ cancelRefetch: false });
     }, [refetch, user?.id]),
   );
