@@ -109,9 +109,8 @@ describe("06.4 The envelope", () => {
     expect(screen.queryByText("Viewer")).not.toBeOnTheScreen();
     // Nothing to scan on the invitee's invite.
     expect(screen.queryByLabelText(/^QR code/)).not.toBeOnTheScreen();
-    // Stamped on the card: who invited you.
     expect(stampText("Invited")).toBeOnTheScreen();
-    expect(stampText("by Sam")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Invite for Sam & Jo’s wedding from Sam Rivera")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Join and add photos" })).toBeOnTheScreen();
     expect(mockPreview).toHaveBeenCalledWith({
       path: { token: "k8Qm2" },
@@ -127,31 +126,29 @@ describe("06.4 The envelope", () => {
     await renderScreen();
 
     expect(await screen.findByRole("button", { name: "Join to look" })).toBeOnTheScreen();
-    expect(stampText("by Sam")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Invite for Sam & Jo’s wedding from Sam Rivera")).toBeOnTheScreen();
   });
 
-  test.each([
-    ["Christopher Montgomery", null, 1],
-    ["Mehrshad Rivera", "by Mehrshad", 0],
-  ])(
-    "says once who invited them, on the paper when the name is too long for the stamp: %s",
-    async (name, onStamp, rows) => {
+  test.each(["Sam Rivera", "Christopher Montgomery", "王小明陈志强"])(
+    "names the host on the paper, in text that grows with the phone's: %s",
+    async (name) => {
       mockPreview.mockImplementation(() => previewed({ host: { userId: null, name } }));
       await renderScreen();
 
-      expect(await screen.findByText("Invited", { includeHiddenElements: true })).toBeOnTheScreen();
-      if (onStamp) expect(stampText(onStamp)).toBeOnTheScreen();
-      else expect(screen.queryByText(/^by /, { includeHiddenElements: true })).toBeNull();
-      expect(screen.queryAllByText("Christopher")).toHaveLength(rows);
+      expect(await screen.findByLabelText(`Invite for Sam & Jo’s wedding from ${name}`)).toBeOnTheScreen();
+      expect(screen.getByText("From")).toBeOnTheScreen();
+      expect(screen.getByText(name).props.allowFontScaling).not.toBe(false);
+      expect(stampText("Invited")).toBeOnTheScreen();
     },
   );
 
-  test("names nobody on the stamp when the organizer's profile is gone, and leaves pick-up out on a roll that never closes", async () => {
+  test("names nobody when the organizer's profile is gone, and leaves pick-up out on a roll that never closes", async () => {
     mockPreview.mockImplementation(() => previewed({ host: null, galleryClosesAt: null }));
     await renderScreen();
 
     expect(await screen.findByText("Invited", { includeHiddenElements: true })).toBeOnTheScreen();
-    expect(screen.queryByText(/^by /, { includeHiddenElements: true })).toBeNull();
+    expect(screen.getByLabelText("Invite for Sam & Jo’s wedding")).toBeOnTheScreen();
+    expect(screen.queryByText("From")).toBeNull();
     expect(screen.getByText("No end date")).toBeOnTheScreen();
   });
 
@@ -167,7 +164,7 @@ describe("06.4 The envelope", () => {
     await screen.findByTestId("invite-body");
     expect(screen.getByText("Sam & Jo’s wedding")).toBeOnTheScreen();
     expect(screen.getByText("Sun, 18 Oct")).toBeOnTheScreen();
-    expect(stampText("by Sam")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Invite for Sam & Jo’s wedding from Sam Rivera")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Join and add photos" })).toBeEnabled();
   });
 
@@ -727,6 +724,7 @@ describe("Not signed in yet", () => {
     expect(scrolls.queryByRole("button")).not.toBeOnTheScreen();
     // The bar every other page has.
     expect(screen.getByTestId("top-bar-start")).toHaveTextContent("Everglow");
+    expect(screen.getByLabelText("Invite for Sam & Jo’s wedding from Sam Rivera")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Create an account" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
     expect(screen.queryByLabelText("A sealed invite")).not.toBeOnTheScreen();
@@ -929,7 +927,7 @@ describe("Signing in from an invite", () => {
     expect(await screen.findByRole("button", { name: "Join and add photos" })).toBeEnabled();
     expect(screen.getByTestId("invite-paper")).toBe(paper);
     expect(screen.getByText("Tue, 17 Nov")).toBeOnTheScreen();
-    expect(screen.queryByText("Sam Rivera")).not.toBeOnTheScreen();
+    expect(screen.getByText("Sam Rivera")).toBeOnTheScreen();
   });
 
   /** Signed in from the paper with `way`, in the new screen the auth context opens for the same invite. */

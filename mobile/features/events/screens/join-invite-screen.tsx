@@ -4,7 +4,7 @@ import { Display, Wordmark } from "@/components/ui/display";
 import { PaperScreen } from "@/components/ui/paper-screen";
 import { PencilNote } from "@/components/ui/pencil-note";
 import { ScreenState } from "@/components/ui/screen-state";
-import { fitsUnderStamp, Stamp } from "@/components/ui/stamp";
+import { Stamp } from "@/components/ui/stamp";
 import { BackButton, TopBar } from "@/components/ui/top-bar";
 import { isLaunchScreenUp } from "@/components/launch-screen";
 import { useAfter } from "@/hooks/use-after";
@@ -143,9 +143,9 @@ const JoinInviteScreen = () => {
   const isViewerInvite = invite?.admits === "viewer";
   const refused = refusal ? refusalCopy(t, refusal, { organizer, memberLimit, closedOn, neverOpened }) : null;
   const named = invite ?? publicInvite;
-  const stampBy = organizer ? t("open.stampBy", { organizer }) : undefined;
-  // The stamp says who invites them. A name too long for it is on the paper instead.
-  const longName = !refused && organizer && stampBy && !fitsUnderStamp(stampBy) ? organizer : undefined;
+  // A returned invite needs the room for its reason, which names the organizer where that matters.
+  const from = publicInvite?.from ?? (refused ? undefined : invite?.from);
+  const label = (title: string) => (from ? t("invite.labelFrom", { title, host: from }) : t("invite.label", { title }));
   // An invite that doesn't open, or leads to a suspended event, has no name to print.
   const refusedEdge = refusal === "NOT_VALID" || !named ? t("refused.edgeUnnamed") : named.title;
 
@@ -177,11 +177,7 @@ const JoinInviteScreen = () => {
         />
         <InviteBody>
           {publicInvite ? (
-            <EventInvite
-              {...publicInvite}
-              leadName
-              accessibilityLabel={t("invite.label", { title: publicInvite.title })}
-            />
+            <EventInvite {...publicInvite} leadName accessibilityLabel={label(publicInvite.title)} />
           ) : (
             <EventInvite
               title=""
@@ -269,7 +265,7 @@ const JoinInviteScreen = () => {
           dimmed={!!refused}
           title={named?.title ?? ""}
           leadName={!refused}
-          from={publicInvite?.from ?? longName}
+          from={from}
           startsAt={named?.startsAt}
           pickUpBy={publicInvite || neverOpened ? undefined : (invite?.pickUpBy ?? "")}
           stampAt={refused ? "middle" : "corner"}
@@ -277,10 +273,10 @@ const JoinInviteScreen = () => {
             refused ? (
               <Stamp title={refused.stamp} tone="pencil" size={refusalStampSize(width, height)} />
             ) : (
-              <Stamp title={t("open.stamp")} subtitle={stampBy} />
+              <Stamp title={t("open.stamp")} />
             )
           }
-          accessibilityLabel={named ? t("invite.label", { title: named.title }) : refusedEdge}
+          accessibilityLabel={named ? label(named.title) : refusedEdge}
         />
 
         {refused ? (

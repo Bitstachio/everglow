@@ -27,26 +27,23 @@ const drawn = (text: string) => {
 const { ended, closed, onHold, suspended } = inviteCopy;
 const stamps = [
   ...[ended, closed, onHold, suspended].map(({ stamp, stampLine }) => [stamp, stampLine]),
-  [joinCopy.open.stamp, joinCopy.open.stampBy.replace("{{organizer}}", "Mehrshad")],
+  [joinCopy.open.stamp],
   [youCopy.deleted.stamp, youCopy.deleted.stampSub],
 ];
 
-test.each(stamps)("%s / %s fits inside the ring, whatever the phone's text size", async (title, subtitle) => {
-  await render(<Stamp title={title} subtitle={subtitle} />);
-  for (const text of [title, subtitle]) {
-    const { fontSize, width, allowFontScaling } = drawn(text);
-    expect(width).toBeLessThanOrEqual(LINE_WIDTH);
-    expect(fontSize).toBeGreaterThanOrEqual(SMALLEST_TYPE);
-    // The ring has a fixed size, so its words do too. The text beside it grows and says the same.
-    expect(allowFontScaling).toBe(false);
-  }
-});
-
-test("leaves out a second line that would be cut, such as a long name", async () => {
-  await render(<Stamp title="Invited" subtitle="by Christopher" />);
-  expect(screen.getByText("Invited", { includeHiddenElements: true })).toBeTruthy();
-  expect(screen.queryByText("by Christopher", { includeHiddenElements: true })).toBeNull();
-});
+test.each(stamps.map((lines) => [lines.join(" / "), lines] as const))(
+  "%s fits inside the ring, whatever the phone's text size",
+  async (_, lines) => {
+    await render(<Stamp title={lines[0]} subtitle={lines[1]} />);
+    for (const text of lines) {
+      const { fontSize, width, allowFontScaling } = drawn(text);
+      expect(width).toBeLessThanOrEqual(LINE_WIDTH);
+      expect(fontSize).toBeGreaterThanOrEqual(SMALLEST_TYPE);
+      // The ring has a fixed size, so its words do too. The page says the same in text that grows.
+      expect(allowFontScaling).toBe(false);
+    }
+  },
+);
 
 test("a larger stamp scales its ring, and its word still fits inside", async () => {
   await render(<Stamp title="Event full" tone="pencil" size={234} />);

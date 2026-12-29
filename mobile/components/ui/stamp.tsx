@@ -3,10 +3,7 @@ import { Text, View } from "react-native";
 type StampProps = {
   /** The stamped word, for example "Join". */
   title: string;
-  /**
-   * The line under it, for example "Account": up to 11 letters. A longer one,
-   * such as a long name, is left out rather than cut.
-   */
+  /** The line under it, for example "Account": our own words, up to 11 letters. Never a name, which can be any length. */
   subtitle?: string;
   /** `stamp` on the invite; `pencil` for a returned invite. Default: stamp. */
   tone?: "stamp" | "pencil";
@@ -30,12 +27,8 @@ const fittedSize = (text: string, ring: number, share: number) =>
 
 /** The room for a line in the 96pt stamp, between its border and its padding. */
 const LINE_WIDTH = 74;
-/** The size of `text-leader-label`, and the width of a letter of `text-frame-label`. */
+/** The size of `text-leader-label`. */
 const TITLE_SIZE = 13.5;
-const SUBTITLE_LETTER = 6.6;
-
-/** Whether the 96pt stamp has room for this as its second line. If not, say it elsewhere on the page. */
-export const fitsUnderStamp = (subtitle: string) => subtitle.length * SUBTITLE_LETTER <= LINE_WIDTH;
 
 /** Smaller than `text-leader-label` only for a word that is too long for it, such as "Suspended". */
 const titleType = (title: string) => {
@@ -50,12 +43,12 @@ const scaledType = (fontSize: number) => ({
 });
 
 /**
- * A round rubber stamp. Decorative: it repeats the button or the reason in
- * the text beside it, so assistive tech skips it. The ring has a fixed size,
- * so its words don't follow the phone's text size; the text beside it does.
+ * A round rubber stamp. Decorative: the page also has the button or the reason
+ * it repeats in text, so assistive tech skips it. The ring has a fixed size, so
+ * its words don't follow the phone's text size. Never put something on it that
+ * the page doesn't also say in text that grows.
  */
 export const Stamp = ({ title, subtitle, tone = "stamp", size, className = "" }: StampProps) => {
-  const showsSubtitle = subtitle && (size || fitsUnderStamp(subtitle));
   const ink = tone === "stamp" ? "text-stamp" : "text-pencil";
   return (
     <View
@@ -82,7 +75,7 @@ export const Stamp = ({ title, subtitle, tone = "stamp", size, className = "" }:
       >
         {title}
       </Text>
-      {showsSubtitle ? (
+      {subtitle ? (
         <Text
           numberOfLines={1}
           allowFontScaling={false}
