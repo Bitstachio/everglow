@@ -20,6 +20,15 @@ const readRows = (guide) =>
       return { mistake, prs, stops };
     });
 
+/** Whether the check still works: a test that isn't skipped, a lint rule that gives an error. No match behind "//". */
+const isOn = (file, text, name) => {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const starts = (pattern) => new RegExp(`^\\s*${pattern}`, "m").test(text);
+  if (/\.(test|spec)\.\w+$/.test(file)) return starts(`(it|test)\\(\\s*["'\`]${escaped}`);
+  if (/eslint\.config\.\w+$/.test(file)) return starts(`["']?${escaped}["']?:\\s*\\[?\\s*["']error["']`);
+  return text.includes(name);
+};
+
 /** What is wrong with "What stops it now". Each `file` is followed by the `names` of the rules or tests in it. */
 const problemsOf = (stops) => {
   if (NOTHING_YET.test(stops)) return [];
@@ -37,7 +46,7 @@ const problemsOf = (stops) => {
     if (!existsSync(path)) return [`${file} does not exist`];
     if (names.length === 0) return [`${file} needs the name of its rule or test`];
     const text = readFileSync(path, "utf8");
-    return names.filter((name) => !text.includes(name)).map((name) => `${file} has no "${name}"`);
+    return names.filter((name) => !isOn(file, text, name)).map((name) => `${file} has no "${name}" that is on`);
   });
 };
 
@@ -59,10 +68,23 @@ test("each row names at least two PRs", () => {
 test("a missing file or name is a problem", () => {
   const lint = "mobile/eslint.config.js";
   assert.deepEqual(problemsOf(`\`${lint}\`, \`no-var\``), []);
-  assert.deepEqual(problemsOf(`\`${lint}\`, \`no-such-rule\``), [`${lint} has no "no-such-rule"`]);
+  assert.deepEqual(problemsOf(`\`${lint}\`, \`no-such-rule\``), [`${lint} has no "no-such-rule" that is on`]);
   assert.deepEqual(problemsOf("`mobile/gone.test.ts`, `a test`"), ["mobile/gone.test.ts does not exist"]);
   assert.deepEqual(problemsOf(`\`${lint}\``), [`${lint} needs the name of its rule or test`]);
   assert.deepEqual(problemsOf("`no-var`"), ['"no-var" has no file before it']);
   assert.deepEqual(problemsOf("We are careful now"), ["names no file and no issue"]);
   assert.deepEqual(problemsOf("Nothing yet"), ["names no file and no issue"]);
+});
+
+test("a check that is commented out, skipped or off doesn't count", () => {
+  const isTestOn = (text) => isOn("a.test.ts", text, "stays (whole)");
+  assert.ok(isTestOn('  it("stays (whole) at 2x", () => {'));
+  assert.ok(isTestOn('test(\n  "stays (whole)",'));
+  for (const off of ['// test("', 'test.skip("', 'it.todo("', 'xit("'])
+    assert.ok(!isTestOn(`${off}stays (whole)"`), off);
+
+  const isRuleOn = (text) => isOn("eslint.config.js", text, "no-var");
+  assert.ok(isRuleOn('  "no-var": "error",'));
+  assert.ok(isRuleOn('"no-var": [\n  "error",'));
+  for (const off of ['// "no-var": "error"', '"no-var": "off"', '"no-var": "warn"']) assert.ok(!isRuleOn(off), off);
 });
