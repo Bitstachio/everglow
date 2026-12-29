@@ -120,17 +120,13 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/everglow-app
-          key: ${{ runner.os }}-${{ runner.arch }}-app-${{ env.CACHE_EPOCH }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('mobile/**', '.github/workflows/ios-smoke.yml', '!mobile/.maestro/**', '!mobile/docs/**', '!mobile/scripts/**', '!mobile/**/*.test.ts', '!mobile/**/*.test.tsx') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-app-${{ env.CACHE_EPOCH }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('mobile/**', '.github/workflows/ios-smoke.yml', '.github/actions/setup-pnpm/**', '!mobile/.maestro/**', '!mobile/docs/**', '!mobile/scripts/**', '!mobile/**/*.test.ts', '!mobile/**/*.test.tsx') }}
 
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      # Without the packages: they come after the simulator has started to boot.
+      - uses: ./.github/actions/setup-pnpm
         with:
-          version: 11.25.0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: "22"
-          cache: pnpm
-          cache-dependency-path: mobile/pnpm-lock.yaml
+          directory: mobile
+          install: "false"
 
       # Boot starts here and finishes while dependencies install and the app
       # builds. "Wait for the simulator" blocks on it before install.
