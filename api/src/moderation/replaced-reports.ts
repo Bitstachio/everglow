@@ -3,6 +3,7 @@ import {
   Report,
   ReportActorRole,
   ReportClosedReason,
+  ReportQueue,
   ReportReason,
   ReportStatus,
   ReportTargetType,
@@ -41,6 +42,8 @@ export const closeReplacedReport = async (
       closedReason: ReportClosedReason.REPLACED,
       closedByRole: ReportActorRole.SYSTEM,
       resolvedAt: new Date(),
+      // Read-only for the organizers from here on, like any report with the platform.
+      queue: ReportQueue.PLATFORM,
     },
   });
   return replaced ?? null;
@@ -63,21 +66,39 @@ export const NOT_REPLACED = {
 } satisfies Prisma.ReportWhereInput;
 
 /**
- * The status to show for one of these reports. A replaced report isn't an
- * outcome of its own: it has the status of the one that took its place, which
- * was filed the moment it closed.
+ * These reports as the people they are not for may see them: a replaced report
+ * isn't an outcome of its own, so it reads as one that is with the platform. It
+ * is OPEN until the report that took its place is decided, and then has that
+ * one's outcome. The two are matched by time: one was filed the moment the
+ * other closed.
  */
-export const statusWithReplacement = (report: Report, reports: Report[]): ReportStatus => {
-  if (report.closedReason !== ReportClosedReason.REPLACED) return report.status;
-  const next = reports.find(
-    (other) =>
-      reasonsReplacedBy(other.reason).includes(report.reason) &&
-      other.createdAt.getTime() === report.resolvedAt?.getTime() &&
-      other.reporterId === report.reporterId &&
-      other.targetType === report.targetType &&
-      other.eventId === report.eventId &&
-      other.photoId === report.photoId &&
-      (other.targetType !== ReportTargetType.MEMBER || other.reportedUserId === report.reportedUserId),
+export const withReplacementOutcome = async <T extends Report>(
+  db: Prisma.TransactionClient,
+  reports: T[],
+): Promise<T[]> => {
+  const replaced = reports.filter(({ closedReason }) => closedReason === ReportClosedReason.REPLACED);
+  if (replaced.length === 0) return reports;
+
+  const pairs = await Promise.all(
+    replaced.map(async ({ id, reason, resolvedAt, reporterId, targetType, eventId, photoId, reportedUserId }) => {
+      const next = await db.report.findFirst({
+        where: {
+          createdAt: resolvedAt!,
+          reason: { in: Object.values(ReportReason).filter((other) => reasonsReplacedBy(other).includes(reason)) },
+          reporterId,
+          targetType,
+          eventId,
+          photoId,
+          ...(targetType === ReportTargetType.MEMBER && { reportedUserId }),
+        },
+      });
+      // A replacement may have been replaced itself.
+      return [id, next && (await withReplacementOutcome(db, [next]))[0]] as const;
+    }),
   );
-  return next ? statusWithReplacement(next, reports) : report.status;
+  const shown = new Map(pairs);
+  return reports.map((report) => {
+    const next = shown.get(report.id);
+    return next ? { ...report, status: next.status, resolvedAt: next.resolvedAt } : report;
+  });
 };

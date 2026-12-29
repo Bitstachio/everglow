@@ -1422,7 +1422,7 @@ describe("ReportsService", () => {
 
       expect(page).toEqual({ items: [buildReport()], nextCursor: null });
       expect(prisma.report.findMany).toHaveBeenCalledWith({
-        where: { AND: [{ eventId }, NOT_REPLACED, expect.anything()] },
+        where: { AND: [{ eventId }, expect.anything()] },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: 51,
       });
@@ -1439,8 +1439,7 @@ describe("ReportsService", () => {
         expect.objectContaining({
           where: {
             AND: [
-              { eventId, status: "OPEN" },
-              NOT_REPLACED,
+              { eventId, OR: [{ status: "OPEN", AND: NOT_REPLACED }, { id: { in: [] } }] },
               expect.anything(),
               { OR: [{ createdAt: { lt: last.createdAt } }, { createdAt: last.createdAt, id: { lt: last.id } }] },
             ],

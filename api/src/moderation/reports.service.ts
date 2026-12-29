@@ -12,6 +12,7 @@ import {
   Prisma,
   Report,
   ReportActorRole,
+  ReportClosedReason,
   ReportEscalation,
   ReportEvidence,
   ReportHoldReason,
@@ -78,7 +79,13 @@ import { EventLossDto } from "./platform/dto/event-loss.dto";
 import { ShownBeforeDismissalDto } from "./platform/dto/platform-report-actions.dto";
 import { NOTHING } from "./platform/event-loss";
 import { assertNoMoreLost, assertNoNewerReport } from "./platform/shown-state";
-import { closeReplacedReport, keepFormerOrganizers, NOT_REPLACED, reasonsReplacedBy } from "./replaced-reports";
+import {
+  closeReplacedReport,
+  keepFormerOrganizers,
+  NOT_REPLACED,
+  reasonsReplacedBy,
+  withReplacementOutcome,
+} from "./replaced-reports";
 import { lockEventReports, lockEvents, writeFreeReports } from "./report-closure";
 import {
   ageInDays,
@@ -338,12 +345,12 @@ export class ReportsService {
     });
 
     const limit = query.limit ?? DEFAULT_PAGE_SIZE;
+    const readable = accessibleBy(ability, REPORT_ACTIONS.READ).ofType(REPORT_SUBJECT) as Prisma.ReportWhereInput;
     const reports = await this.prisma.report.findMany({
       where: {
         AND: [
-          { eventId, ...(query.status && { status: query.status }) },
-          NOT_REPLACED,
-          accessibleBy(ability, REPORT_ACTIONS.READ).ofType(REPORT_SUBJECT) as Prisma.ReportWhereInput,
+          { eventId, ...(query.status && (await this.shownAs(query.status, { AND: [{ eventId }, readable] }))) },
+          readable,
           ...keysetAfter(query.cursor),
         ],
       },
@@ -351,7 +358,17 @@ export class ReportsService {
       take: limit + 1,
     });
 
-    return toKeysetPage(reports, limit);
+    const page = toKeysetPage(reports, limit);
+    return { ...page, items: await withReplacementOutcome(this.prisma, page.items) };
+  }
+
+  /** The reports with this status in an organizer's list, where a replaced one has another's. */
+  private async shownAs(status: ReportStatus, reports: Prisma.ReportWhereInput): Promise<Prisma.ReportWhereInput> {
+    const replaced = await this.prisma.report.findMany({
+      where: { AND: [reports, { closedReason: ReportClosedReason.REPLACED }] },
+    });
+    const shown = (await withReplacementOutcome(this.prisma, replaced)).filter((report) => report.status === status);
+    return { OR: [{ status, AND: NOT_REPLACED }, { id: { in: shown.map(({ id }) => id) } }] };
   }
 
   /**
@@ -1388,7 +1405,7 @@ export class ReportsService {
             // An intimate image must be removed within 48 hours (§7), also
             // once a child-safety report has taken the place of the first one.
             removalDueAt: replaced?.removalDueAt ?? removalDueAtFor(dto.reason, new Date()),
-            // Filed the moment the first one closed, which is how the two are matched (statusWithReplacement).
+            // Filed the moment the first one closed, which is how the two are matched (withReplacementOutcome).
             ...(replaced?.resolvedAt && { createdAt: replaced.resolvedAt }),
             ...(dto.reason === ReportReason.CHILD_SAFETY && {
               holdUntil: new Date(Date.now() + CHILD_SAFETY_HOLD_DAYS * 24 * 60 * 60 * 1000),

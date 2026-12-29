@@ -7,7 +7,6 @@ import { DEFAULT_REPORT_DAILY_LIMIT, REPORT_NOTE_MAX_LENGTH } from "src/moderati
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
 import request from "supertest";
-import { NOT_REPLACED } from "src/moderation/replaced-reports";
 import { expectApiError } from "./helpers/expect-api-error";
 import { BAD_REQUEST_CODE, FORBIDDEN_CODE, NOT_FOUND_CODE } from "src/common/errors/http.errors";
 import { TEST_TARGET_USER_ID, authHeader } from "./helpers/auth.fixtures";
@@ -481,7 +480,7 @@ describe("Moderation (integration)", () => {
       expect(body.data.nextCursor).toBe(encodeKeysetCursor(first));
       expect(prisma.report.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { AND: [{ eventId: TEST_EVENT_ID, status: "OPEN" }, NOT_REPLACED, expect.anything()] },
+          where: { AND: [{ eventId: TEST_EVENT_ID, OR: expect.any(Array) as unknown }, expect.anything()] },
           orderBy: [{ createdAt: "desc" }, { id: "desc" }],
           take: 2,
         }),
