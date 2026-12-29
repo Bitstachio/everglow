@@ -188,6 +188,8 @@ export const useReportCheckScreen = () => {
     canRemoveFrame: !!photo,
     canRemovePerson,
     joining: eventQuery.data ? inviteState(eventQuery.data) : undefined,
+    /** Their other photos can't be deleted while Everglow reviews the event, nor once it has closed. */
+    photosStay: eventQuery.data?.status === "UNDER_REVIEW" || eventQuery.data?.galleryState === "CLOSED",
     error,
     pending: resolve.isPending ? resolve.variables?.action : undefined,
     /** What the last button does: hand it to Everglow, keep what is there, or only close the organizers' reports. */
