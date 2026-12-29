@@ -3,7 +3,10 @@ import { Text, View } from "react-native";
 type StampProps = {
   /** The stamped word, for example "Join". */
   title: string;
-  /** The line under it, for example "The roll". */
+  /**
+   * The line under it, for example "Account": up to 11 letters. A longer one,
+   * such as a long name, is left out rather than cut.
+   */
   subtitle?: string;
   /** `stamp` on the invite; `pencil` for a returned invite. Default: stamp. */
   tone?: "stamp" | "pencil";
@@ -25,6 +28,21 @@ const WORDS_SPAN = 0.74;
 const fittedSize = (text: string, ring: number, share: number) =>
   Math.floor(Math.min(ring * share, (ring * WORDS_SPAN) / (Math.max(text.length, 1) * ADVANCE_EM)));
 
+/** The room for a line in the 96pt stamp, between its border and its padding. */
+const LINE_WIDTH = 74;
+/** The size of `text-leader-label`, and the width of a letter of `text-frame-label`. */
+const TITLE_SIZE = 13.5;
+const SUBTITLE_LETTER = 6.6;
+
+/** Whether the 96pt stamp has room for this as its second line. If not, say it elsewhere on the page. */
+export const fitsUnderStamp = (subtitle: string) => subtitle.length * SUBTITLE_LETTER <= LINE_WIDTH;
+
+/** Smaller than `text-leader-label` only for a word that is too long for it, such as "Suspended". */
+const titleType = (title: string) => {
+  const fits = LINE_WIDTH / (title.length * ADVANCE_EM);
+  return fits < TITLE_SIZE ? scaledType(Math.floor(fits * 2) / 2) : undefined;
+};
+
 const scaledType = (fontSize: number) => ({
   fontSize,
   lineHeight: Math.round(fontSize * 1.2),
@@ -33,9 +51,11 @@ const scaledType = (fontSize: number) => ({
 
 /**
  * A round rubber stamp. Decorative: it repeats the button or the reason in
- * the text beside it, so assistive tech skips it.
+ * the text beside it, so assistive tech skips it. The ring has a fixed size,
+ * so its words don't follow the phone's text size; the text beside it does.
  */
 export const Stamp = ({ title, subtitle, tone = "stamp", size, className = "" }: StampProps) => {
+  const showsSubtitle = subtitle && (size || fitsUnderStamp(subtitle));
   const ink = tone === "stamp" ? "text-stamp" : "text-pencil";
   return (
     <View
@@ -54,16 +74,18 @@ export const Stamp = ({ title, subtitle, tone = "stamp", size, className = "" }:
     >
       <Text
         numberOfLines={1}
+        allowFontScaling={false}
         adjustsFontSizeToFit
         minimumFontScale={0.75}
-        style={size ? scaledType(fittedSize(title, size, 0.17)) : undefined}
+        style={size ? scaledType(fittedSize(title, size, 0.17)) : titleType(title)}
         className={`font-mono-semibold uppercase ${size ? "" : "text-leader-label"} ${ink}`}
       >
         {title}
       </Text>
-      {subtitle ? (
+      {showsSubtitle ? (
         <Text
           numberOfLines={1}
+          allowFontScaling={false}
           adjustsFontSizeToFit
           minimumFontScale={0.75}
           style={size ? scaledType(fittedSize(subtitle, size, 0.09)) : undefined}
