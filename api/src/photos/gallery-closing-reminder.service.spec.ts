@@ -13,6 +13,8 @@ interface FakeGallery {
   galleryWindowDays: number | null;
   galleryClosesAt: Date;
   photoStatuses: PhotoStatus[];
+  suspendedAt?: Date;
+  underReviewAt?: Date;
 }
 
 type EventRow = {
@@ -23,7 +25,7 @@ type EventRow = {
   deactivatedById: string | null;
 };
 
-const OPEN_STATE_FIELDS = ["galleryClosedAt", "suspendedAt", "underReviewAt"];
+const HELD_FIELDS = ["suspendedAt", "underReviewAt"] as const;
 
 const matchesDate = (value: Date, filter: Prisma.DateTimeFilter): boolean =>
   Object.entries(filter).every(([op, bound]) => {
@@ -59,7 +61,9 @@ const fakeEventTable =
       galleries
         .filter((gallery) =>
           Object.entries(where).every(([field, filter]) => {
-            if (OPEN_STATE_FIELDS.includes(field)) return filter === null;
+            if (field === "galleryClosedAt") return filter === null;
+            const held = HELD_FIELDS.find((name) => name === field);
+            if (held) return filter === null && !gallery[held];
             if (field === "galleryClosesAt")
               return matchesDate(gallery.galleryClosesAt, filter as Prisma.DateTimeFilter);
             if (field === "photos") {
@@ -200,7 +204,6 @@ describe("GalleryClosingReminderService", () => {
       where: {
         galleryClosedAt: null,
         suspendedAt: null,
-        underReviewAt: null,
         galleryClosesAt: { gt: now, lte: inHours(49) },
         photos: { some: { status: PhotoStatus.READY } },
       },
@@ -210,12 +213,27 @@ describe("GalleryClosingReminderService", () => {
       where: {
         galleryClosedAt: null,
         suspendedAt: null,
-        underReviewAt: null,
         galleryClosesAt: { gt: inHours(167), lte: inHours(193) },
         photos: { some: { status: PhotoStatus.READY } },
       },
       select: { id: true, timezone: true, galleryWindowDays: true, galleryClosesAt: true, deactivatedById: true },
     });
+  });
+
+  it("reminds people while the event is under review, which doesn't stop its clock, but not while it is suspended", async () => {
+    const closing = { galleryWindowDays: 7, galleryClosesAt: lastDayIn(1), photoStatuses: [PhotoStatus.READY] };
+    prisma.event.findMany.mockImplementation(
+      fakeEventTable([
+        { ...closing, id: "e-review", underReviewAt: now },
+        { ...closing, id: "e-suspended", suspendedAt: now },
+      ]),
+    );
+
+    const result = await service.remindClosingGalleries(now);
+
+    expect(result).toMatchObject({ events1d: 1 });
+    expect(notifications.notify).toHaveBeenCalledTimes(1);
+    expect(notifications.notify.mock.calls[0]).toContainEqual(expect.objectContaining({ eventId: "e-review" }));
   });
 
   it("does not send the 7-day reminder to a gallery that closes tomorrow", async () => {

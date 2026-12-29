@@ -164,6 +164,12 @@ describe("NOTIFICATION_CATALOGUE", () => {
     expect(
       GALLERY_CLOSING_WINDOWS.map((window) => render({ eventId, window }, "en", AccessLevel.VIEWER).title),
     ).toEqual(["An event closes today", "An event closes tomorrow", "An event closes in 7 days"]);
+    // True under review too: the photos are kept then, but nobody sees them any more.
+    for (const window of GALLERY_CLOSING_WINDOWS) {
+      expect(render({ eventId, window }, "en", AccessLevel.VIEWER).body).toBe(
+        "You can't see the photos after that. Save the ones you want.",
+      );
+    }
     // The keys already stored for "1d" and "7d" keep working.
     expect(GALLERY_CLOSING_WINDOWS.map((window) => dedupeKey("u1", { eventId, window }))).toEqual([
       "gallery_closing:1d:e1:u1",

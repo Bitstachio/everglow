@@ -94,6 +94,7 @@ test("keeps only the listed files", () => {
     "report.xml",
     "attempts.json",
     "attempt-1.log",
+    "attempt-1-device-lost.log",
     "attempt-1/report.xml",
     `attempt-1/${flow}/commands.json`,
     `${flow}/commands.json`,
