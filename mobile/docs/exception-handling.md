@@ -51,7 +51,7 @@ On every failed response:
    A login that can't be renewed never gets this far unless Auth0 refused it: the
    request interceptor fails the request first, with `createConnectionError`
    offline or `createSignInCheckError` online. Both are `isConnectionError`
-   (nothing was refused, try again); use `isOfflineError` to pick the words. See
+   (nothing was refused, try again); use `isUnreachableError` to pick the words. See
    [Opening the app](../../docs/authentication.md#12-opening-the-app).
 3. Reject with **`toApiError(error)`** so callers always see an `ApiError`
    (or a safe wrapper), never a raw Axios error.
@@ -71,7 +71,7 @@ Source: [`lib/api/errors.ts`](../lib/api/errors.ts),
 | ------------------------------------ | -------------------------------------------------------------------------------------------------------- |
 | HTTP response with `data.code` (4xx) | `messageForApiErrorCode(code)` via i18n `errors:<code>`, or a generic safe string if the code is unknown |
 | HTTP 5xx                             | Generic safe string from i18n (`common:error.generic`) — never the server body                           |
-| Request made, no response            | `common:error.network`                                                                                   |
+| No response, or a 502, 503 or 504    | `common:error.unreachable` when the phone has a network, `common:error.offline` when it has none         |
 | Already an `ApiError`                | Unchanged                                                                                                |
 | Other `Error` / unknown              | Wrapped; UI should prefer `getErrorMessage`’s fallback                                                   |
 
@@ -171,7 +171,8 @@ Every query follows one default rule, in
 
 | A read that failed with              | What happens                                                                      |
 | ------------------------------------ | --------------------------------------------------------------------------------- |
-| No answer, 408 or a 5xx              | Two more tries, after 1 and 2 seconds                                             |
+| A lost connection, 408 or a 5xx      | Two more tries, after 1 and 2 seconds                                             |
+| Nothing answered within 10 seconds   | Not tried again: the screen says so, with Try again, or keeps what it has         |
 | 429 that asks for 10 seconds or less | Waits as long as `Retry-After` asks, then tries again, twice at most              |
 | 429 that asks for longer             | Not tried again: the screen shows its error instead of loading for up to a minute |
 | Any other 4xx, a refusal             | It is final: no second request, so the screen gets the error at once              |

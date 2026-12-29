@@ -1,10 +1,11 @@
 import { useIsOnline } from "@/hooks/use-is-online";
 import i18n from "@/i18n/instance";
-import { createConnectionError, getErrorMessage, isApiError, isOfflineError } from "@/lib/api/errors";
+import { createConnectionError, getErrorMessage, isApiError } from "@/lib/api/errors";
 import type { FetchStatus } from "@tanstack/react-query";
 
-/** Why a screen has nothing to show: no connection, or what the API said. */
+/** Why a screen has nothing to show: no network, no answer, or what the API said. */
 export type LoadFailure = {
+  /** The phone has no network. With one, a request nothing answered says so in `message`. */
   offline: boolean;
   message: string;
   /** The API won't show it to this person (403), or it's gone (404): trying again can't help. */
@@ -39,7 +40,7 @@ export const useLoadFailure = (queries: LoadQuery | LoadQuery[], hasContent = fa
   const refused = isApiError(failed.error) && [403, 404].includes(failed.error.status ?? 0);
   return {
     refused,
-    offline: !refused && (!isOnline || isOfflineError(failed.error)),
+    offline: !refused && !isOnline,
     // Not from the API (a thrown bug, a bad response): the generic line, not "An unexpected error occurred".
     message: getErrorMessage(failed.error, i18n.t("error.generic", { ns: "common" })),
   };

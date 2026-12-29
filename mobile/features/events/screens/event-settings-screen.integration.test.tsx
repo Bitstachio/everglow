@@ -179,7 +179,7 @@ test("settings that fail to load say so in place and retry", async () => {
   expect(screen.queryByTestId("screen-state-error")).not.toBeOnTheScreen();
 });
 
-test("settings that can't reach Everglow say you're offline, and Back leaves", async () => {
+test("settings that can't reach Everglow say so, and Back leaves", async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   clients.push(client);
   mockFindOne.mockRejectedValue(createConnectionError(new Error("Network request failed")));
@@ -191,7 +191,7 @@ test("settings that can't reach Everglow say you're offline, and Back leaves", a
     </QueryClientProvider>,
   );
 
-  expect(await screen.findByRole("header", { name: "You’re offline" })).toBeOnTheScreen();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Can’t reach Everglow. Try again in a moment.");
   expect(Alert.alert).not.toHaveBeenCalled();
   await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
   expect(mockBack).toHaveBeenCalledTimes(1);
