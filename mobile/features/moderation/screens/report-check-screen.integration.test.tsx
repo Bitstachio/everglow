@@ -342,7 +342,7 @@ test("tells when a photo was added on the event's clock, and doesn't cut the lab
 
 test("a failed decision says so and stays", async () => {
   mockListReports.mockImplementation(() => listed([report()]));
-  mockResolve.mockRejectedValue(createApiError("Network error. Please check your connection."));
+  mockResolve.mockRejectedValue(createApiError("Can’t reach Everglow. Try again in a moment."));
   await renderWithClient(<ReportCheckScreen />);
 
   await removeTheFrame();
@@ -574,21 +574,19 @@ test("a serious report still goes to Everglow when the photo or the person is go
   expect(screen.queryByRole("button", { name: "Close the report" })).not.toBeOnTheScreen();
 });
 
-test("10.8 offline, the list says so instead of what failed", async () => {
+test("10.8 when Everglow can't be reached, the list says so", async () => {
   mockParams.mockReturnValue({ id: "event-1" });
   mockListReports.mockRejectedValue(createConnectionError(new Error("Network request failed")));
   await renderWithClient(<ReportsScreen />);
 
-  expect(await screen.findByText("No connection")).toBeOnTheScreen();
-  expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Can’t reach Everglow. Try again in a moment.");
 });
 
 test("10.9 a report that can't load isn't called handled", async () => {
   mockListReports.mockRejectedValue(createConnectionError(new Error("Network request failed")));
   await renderWithClient(<ReportCheckScreen />);
 
-  expect(await screen.findByText("No connection")).toBeOnTheScreen();
-  expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Can’t reach Everglow. Try again in a moment.");
   expect(screen.queryByText("Already handled.")).not.toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Keep it, it’s fine" })).not.toBeOnTheScreen();
 });

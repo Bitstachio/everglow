@@ -1,7 +1,8 @@
 {
   "error": {
     "generic": "Something went wrong. Try again.",
-    "network": "Network error. Please check your connection.",
+    "offline": "You’re offline. Check your Wi-Fi or mobile data, then try again.",
+    "unreachable": "Can’t reach Everglow. Try again in a moment.",
     "signInCheck": "Everglow can’t check your sign-in right now. Try again in a moment.",
     "unexpected": "An unexpected error occurred"
   },
