@@ -46,7 +46,9 @@ export class PlatformReportListItemDto extends ReportResponseDto {
     enum: ReportClosedReason,
     enumName: "ReportClosedReason",
     nullable: true,
-    description: "Why the report closed. Null while OPEN, and on reports closed before it was recorded.",
+    description:
+      "Why the report closed. Null while OPEN, and on reports closed before it was recorded. REPLACED: the same " +
+      "person reported the same thing again for a graver reason.",
   })
   closedReason: ReportClosedReason | null;
 

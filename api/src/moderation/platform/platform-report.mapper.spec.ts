@@ -108,7 +108,7 @@ describe("PlatformReportMapper", () => {
     }
   });
 
-  it("gives a moderator only the id, status, age and deadline of a report about them", () => {
+  it("gives a moderator only the id, status and age of a report about them, and no deadline", () => {
     const page = PlatformReportMapper.toListResponseDto({
       items: [],
       aboutCaller: [report({ note: "Look at this" })],
@@ -120,7 +120,7 @@ describe("PlatformReportMapper", () => {
         id: reportId,
         status: "OPEN",
         createdAt: now,
-        removalDueAt: new Date("2026-06-12T12:00:00.000Z"),
+        removalDueAt: null,
         waitsForAnotherModerator: true,
       },
     ]);

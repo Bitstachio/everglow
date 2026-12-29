@@ -39,6 +39,7 @@ describe("AbilityFactory", () => {
       username: "caller",
       name: "Caller",
       avatarS3Key: null,
+      avatarSha256: null,
       createdAt: now,
       updatedAt: now,
     },

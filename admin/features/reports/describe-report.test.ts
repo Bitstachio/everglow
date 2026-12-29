@@ -78,6 +78,10 @@ describe("describeClosing", () => {
       { closedReason: "PHOTO_DELETED", closedByRole: "SUBJECT" },
       "The person who added the photo deleted it before anyone decided.",
     ],
+    [
+      { closedReason: "REPLACED", closedByRole: "SYSTEM", resolvedById: null },
+      "The person who filed it reported the same thing again for a more serious reason. That report replaced it.",
+    ],
     [{ closedReason: null, closedByRole: null }, "Closed. The reason isn’t known."],
     [{ closedReason: "UNKNOWN" }, "Closed by a moderator. The reason isn’t known."],
   ] as const)("%j", (changes, text) => {

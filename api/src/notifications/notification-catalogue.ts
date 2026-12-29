@@ -188,6 +188,7 @@ const GALLERY_OPENED_COPY: Record<NotificationLocale, (canAddPhotos: boolean) =>
   }),
 };
 
+// Not that the photos are removed: those of an event under review are only hidden until it is decided.
 const GALLERY_CLOSING_COPY: Record<
   GalleryClosingWindow,
   Record<NotificationLocale, Omit<RenderedNotification, "url">>
@@ -195,19 +196,19 @@ const GALLERY_CLOSING_COPY: Record<
   today: {
     en: {
       title: "An event closes today",
-      body: "The photos are removed when it closes. Save the ones you want.",
+      body: "You can't see the photos after that. Save the ones you want.",
     },
   },
   "1d": {
     en: {
       title: "An event closes tomorrow",
-      body: "The photos are removed when it closes. Save the ones you want.",
+      body: "You can't see the photos after that. Save the ones you want.",
     },
   },
   "7d": {
     en: {
       title: "An event closes in 7 days",
-      body: "The photos are removed when it closes. Save the ones you want.",
+      body: "You can't see the photos after that. Save the ones you want.",
     },
   },
 };

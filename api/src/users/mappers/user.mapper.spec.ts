@@ -41,6 +41,7 @@ describe("UserMapper", () => {
       username: "jane",
       name: "Jane Doe",
       avatarS3Key: null,
+      avatarSha256: null,
       createdAt: now,
       updatedAt: now,
     },

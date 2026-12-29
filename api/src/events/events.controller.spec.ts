@@ -66,6 +66,7 @@ describe("EventsController", () => {
       creatorId: callerId,
       invitationUrl: `token-${id}`,
       coverS3Key: null,
+      coverSha256: null,
       coverUpdatedById: null,
       underReviewAt: null,
       suspendedAt: null,

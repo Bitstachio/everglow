@@ -22,7 +22,7 @@ const envSchema = z.object({
   ),
 });
 
-type Env = z.infer<typeof envSchema>;
+export type Env = z.infer<typeof envSchema>;
 
 export const parseEnv = (raw: Record<string, string | undefined>): Env => {
   const result = envSchema.safeParse({
