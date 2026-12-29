@@ -176,18 +176,21 @@ const RemotePhoto = ({ uri, cacheKey, retryKey, mayBeLate, fallback, insteadOf, 
     return () => clearTimeout(timer);
   }, [waiting, delay]);
 
-  // Given up on, or waiting for a better network, until the person asks again.
+  // Asked for again at once, with its waits from the beginning, when the person
+  // asks or the phone reconnects. What the storage said of the image still counts.
   useEffect(() => {
-    if (failures < GAVE_UP && !unreached) return;
     const again = () => {
-      if (unreached) {
-        setUnreached(0);
-        setWaiting(false);
-      } else if (!failedLoads.has(retryKey)) setFailures(0);
+      const learned = failedLoads.get(retryKey) ?? 0;
+      if (!unreached && failures === learned) return;
+      setUnreached(0);
+      setFailures(learned);
+      setWaiting(false);
     };
     askAgainListeners.add(again);
+    const stopWatchingNetwork = onlineManager.subscribe((online) => online && again());
     return () => {
       askAgainListeners.delete(again);
+      stopWatchingNetwork();
     };
   }, [failures, unreached, retryKey]);
 

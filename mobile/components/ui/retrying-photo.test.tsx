@@ -594,6 +594,83 @@ describe("on a bad network", () => {
   });
 });
 
+describe("when the phone reconnects", () => {
+  const wait = (ms: number) => act(async () => jest.advanceTimersByTime(ms));
+  const failNetwork = () => fireEvent(screen.getByTestId("preview"), "error", networkFailure());
+  const reconnect = async () => {
+    await act(async () => onlineManager.setOnline(false));
+    await act(async () => onlineManager.setOnline(true));
+  };
+  const original = (id: string) => ({ uri: `https://bucket/${id}.jpg`, cacheKey: `photo:${id}:original` });
+
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  test("a tile in a long wait asks at once, and its waits start from the beginning", async () => {
+    const view = await render(
+      <RetryingPhoto
+        testID="preview"
+        uri="https://bucket/back.webp"
+        cacheKey="photo:back:thumbnail"
+        fallback={original("back")}
+      />,
+    );
+    for (const delay of [1500, 3000, 5000, 10_000, 20_000, 30_000]) {
+      await failNetwork();
+      await wait(delay);
+    }
+    await failNetwork();
+    expect(screen.queryByTestId("preview")).not.toBeOnTheScreen();
+
+    await reconnect();
+
+    expect(screen.getByTestId("preview").props.source[0].uri).toBe("https://bucket/back.webp");
+    await failNetwork();
+    await wait(1500);
+    expect(screen.getByTestId("preview")).toBeOnTheScreen();
+    await view.unmount();
+  });
+
+  test("a photo with only an original is asked for again after it was given up on", async () => {
+    const view = await render(
+      <RetryingPhoto testID="preview" cacheKey="photo:heic:thumbnail" fallback={original("heic")} />,
+    );
+    for (const delay of [1500, 3000, 5000]) {
+      await failNetwork();
+      await wait(delay);
+    }
+    await failNetwork();
+    await wait(60_000);
+    expect(screen.queryByTestId("preview")).not.toBeOnTheScreen();
+
+    await reconnect();
+
+    // With all its tries: the first of them is followed by another.
+    for (const delay of [1500, 3000, 5000]) {
+      await failNetwork();
+      await wait(delay);
+    }
+    expect(screen.getByTestId("preview").props.source).toEqual([original("heic")]);
+    await view.unmount();
+  });
+
+  test("an image the storage doesn't have yet keeps its wait, and one it never had stays given up on", async () => {
+    const view = await render(
+      <RetryingPhoto testID="preview" uri="https://bucket/none.webp" cacheKey="photo:none:thumbnail" />,
+    );
+    for (const delay of [1500, 3000, 5000]) {
+      await fail();
+      await reconnect();
+      expect(screen.queryByTestId("preview")).not.toBeOnTheScreen();
+      await wait(delay);
+    }
+    await fail();
+    await reconnect();
+    expect(screen.queryByTestId("preview")).not.toBeOnTheScreen();
+    await view.unmount();
+  });
+});
+
 describe("without a network", () => {
   const original = { uri: "https://bucket/original.jpg", cacheKey: "photo:20:original" };
 
