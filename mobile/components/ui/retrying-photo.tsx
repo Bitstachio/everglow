@@ -193,6 +193,8 @@ const RemotePhoto = ({ uri, cacheKey, retryKey, mayBeLate, fallback, insteadOf, 
   // asks or the phone reconnects. What the storage said of the image still counts.
   useEffect(() => {
     const again = () => {
+      // Loading or on screen: starting over would make it blink.
+      if (!waiting && !unreached && failures < GAVE_UP) return;
       const learned = failedLoads.get(retryKey) ?? 0;
       if (!unreached && failures === learned) return;
       setUnreached(0);
@@ -205,7 +207,7 @@ const RemotePhoto = ({ uri, cacheKey, retryKey, mayBeLate, fallback, insteadOf, 
       askAgainListeners.delete(again);
       stopWatchingNetwork();
     };
-  }, [failures, unreached, retryKey]);
+  }, [failures, unreached, waiting, retryKey]);
 
   // Asked for again once the phone has a network.
   useEffect(() => {

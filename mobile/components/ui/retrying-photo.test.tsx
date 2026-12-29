@@ -654,6 +654,22 @@ describe("when the phone reconnects", () => {
     await view.unmount();
   });
 
+  test("a picture that loaded after a failure stays as it is", async () => {
+    const view = await render(
+      <RetryingPhoto testID="preview" cacheKey="photo:steady:thumbnail" fallback={original("steady")} />,
+    );
+    await failNetwork();
+    await wait(1500);
+    const photo = screen.getByTestId("preview");
+    await fireEvent(photo, "display");
+
+    await reconnect();
+
+    // The same view: a new one would make the picture blink.
+    expect(screen.getByTestId("preview")).toBe(photo);
+    await view.unmount();
+  });
+
   test("an image the storage doesn't have yet keeps its wait, and one it never had stays given up on", async () => {
     const view = await render(
       <RetryingPhoto testID="preview" uri="https://bucket/none.webp" cacheKey="photo:none:thumbnail" />,
