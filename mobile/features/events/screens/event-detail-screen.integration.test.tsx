@@ -21,6 +21,10 @@ import type { Gallery } from "../api/gallery";
 import { useJoinEventMutation } from "../api/mutations";
 import { moderationKeys } from "@/features/moderation/api/keys";
 import { takeLeftEvent } from "../lib/left-event";
+// eslint-disable-next-line no-restricted-imports -- what the app starts with the account
+import { watchCachedPhotos } from "../api/watch-cached-photos";
+import { savePhotoList } from "../lib/saved-photo-lists";
+import { savedLink } from "@/lib/saved-link";
 import {
   createApiError,
   createConnectionError,
@@ -148,16 +152,31 @@ jest.mock("../lib/upload-queue-storage", () => ({
   releaseUploadFile: jest.fn(),
   removeUploadStorage: jest.fn(),
 }));
+const mockSavedLists = new Map<string, string>();
 jest.mock("expo-file-system", () => ({
   Paths: { cache: "file://cache" },
   // `new File(uri)` for the size of a picked photo; `File.downloadFileAsync` to save one.
   File: Object.assign(
-    jest.fn().mockImplementation((uri: string, filename?: string) => ({
-      uri: filename ? `${uri}/${filename}` : uri,
-      size: mockFileSize(uri),
-    })),
+    jest.fn().mockImplementation((folder: string | { uri: string }, filename?: string) => {
+      const start = typeof folder === "string" ? folder : folder.uri;
+      const uri = filename ? `${start}/${filename}` : start;
+      const file = { uri, size: mockFileSize(uri) };
+      if (start !== "file://cache/photo-lists") return file;
+      return {
+        ...file,
+        exists: mockSavedLists.has(uri),
+        textSync: () => mockSavedLists.get(uri),
+        write: (text: string) => mockSavedLists.set(uri, text),
+        delete: () => mockSavedLists.delete(uri),
+      };
+    }),
     { downloadFileAsync: (...args: unknown[]) => mockDownloadFile(...args) },
   ),
+  // The one folder this phone has: the saved photo lists.
+  Directory: jest.fn((parent: string, name: string) => {
+    if (name !== "photo-lists") throw new Error("No such folder");
+    return { uri: `${parent}/${name}`, create: () => {} };
+  }),
   // The PUT of each photo to storage.
   UploadTask: jest
     .fn()
@@ -240,6 +259,10 @@ type DetailSeed = {
   refetched?: ReturnType<typeof buildEvent>;
   /** The first page of photos fails with this. */
   photosError?: unknown;
+  /** The people haven't loaded. */
+  peopleMissing?: boolean;
+  /** When Home was last answered: now, unless the app was closed since. */
+  answeredAt?: number;
   /** Another client than the test one, such as the app's own. */
   client?: QueryClient;
 };
@@ -288,10 +311,11 @@ const renderScreen = async (seed: DetailSeed = {}) => {
     photoCount: photoCount === 0 ? (seed.photos?.length ?? 0) : photoCount,
   };
   mockDetailResponses({ ...seed, event });
+  if (seed.peopleMissing) mockGetParticipants.mockReturnValue(new Promise(() => {}));
   if (seed.refetched) {
     mockFindOne.mockResolvedValueOnce({ data: { data: event } }).mockResolvedValue({ data: { data: seed.refetched } });
   }
-  client.setQueryData(eventsKeys.list("user-1"), [event]);
+  client.setQueryData(eventsKeys.list("user-1"), [event], { updatedAt: seed.answeredAt });
   await render(
     <QueryClientProvider client={client}>
       <EventDetailScreen />
@@ -4444,6 +4468,21 @@ describe("holding a photo", () => {
     return { user, client };
   };
 
+  test.each([
+    { people: "is missing", label: "Photo 1" },
+    { people: "is there without them", label: "Photo by Unknown photographer" },
+  ])("is called $label when the people list $people", async ({ people, label }) => {
+    const client = await renderScreen({
+      photos: [buildPhoto({ addedById: "user-9" })],
+      peopleMissing: people === "is missing",
+    });
+    const user = userEvent.setup();
+    if (people !== "is missing")
+      await waitFor(() => expect(client.getQueryData(eventsKeys.participants("event-1"))).toBeDefined());
+    await user.longPress(await screen.findByLabelText("Photo 1"));
+    expect(within(screen.getByTestId("hold-preview")).getByLabelText(label)).toBeOnTheScreen();
+  });
+
   test("lifts with one knock and renders no tile, neither then nor when it closes", async () => {
     const photos = Array.from({ length: 9 }, (_, index) => buildPhoto({ id: `photo-${index}` }));
     await renderScreen({ event: openEvent({ photoCount: 9 }), photos });
@@ -5569,4 +5608,147 @@ test("a role changed meanwhile shows on the next refresh, before the people list
   mockFindOne.mockResolvedValue({ data: { data: openEvent({ accessLevel: "ORGANIZER" }) } });
   await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
   expect(await screen.findByRole("button", { name: "Invite" })).toBeOnTheScreen();
+});
+
+describe("an event opened before, on a phone that starts without a network", () => {
+  const photos = ["third", "second", "first"].map((id) => buildPhoto({ id, addedById: "user-1" }));
+  const HOUR = DAY / 24;
+  const HALF_HOUR = HOUR / 2;
+  /** The API answered an hour ago; since then the app was closed. */
+  const openOffline = async (
+    event = openEvent({ photoCount: 3 }),
+    savedFor = "user-1",
+    listClosesAt: string | null = null,
+  ) => {
+    savePhotoList(
+      "event-1",
+      { userId: savedFor, closesAt: listClosesAt },
+      {
+        pages: [{ items: photos, nextCursor: null, signedAt: Date.now() - HOUR }],
+        pageParams: [undefined],
+      },
+    );
+    onlineManager.setOnline(false);
+    return renderScreen({ event, photos, answeredAt: Date.now() - HOUR });
+  };
+  const backOnline = () => act(async () => onlineManager.setOnline(true));
+
+  let stopWatching = () => {};
+
+  afterEach(async () => {
+    stopWatching();
+    await backOnline();
+    mockSavedLists.clear();
+  });
+
+  test("shows its photos from the phone, then the API's list, without one that was deleted", async () => {
+    await openOffline();
+    expect(await screen.findAllByTestId("photo-tile-photo")).toHaveLength(3);
+    expect(screen.queryByText("No connection")).not.toBeOnTheScreen();
+    expect(mockListPhotos).not.toHaveBeenCalled();
+    // By the key its picture is cached under: there is no link on the phone.
+    expect(screen.getAllByTestId("photo-tile-photo")[0]!.props.source).toEqual([
+      { uri: savedLink("third/thumbnail"), cacheKey: "photo:third:thumbnail" },
+    ]);
+
+    mockListPhotos.mockResolvedValue({ data: { data: { items: photos.slice(1), nextCursor: null } } });
+    mockFindOne.mockResolvedValue({ data: { data: openEvent({ photoCount: 2 }) } });
+    await backOnline();
+    await waitFor(() => expect(screen.getAllByTestId("photo-tile-photo")).toHaveLength(2));
+    expect(screen.queryByLabelText(/^Photo 3/)).not.toBeOnTheScreen();
+  });
+
+  test("shows them with a network too while the API doesn't answer or fails, and says it couldn't refresh", async () => {
+    await openOffline();
+    mockListPhotos.mockRejectedValue(createApiError("Server error", { status: 500 }));
+    await backOnline();
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeOnTheScreen();
+    expect(screen.getAllByTestId("photo-tile-photo")).toHaveLength(3);
+  });
+
+  test("shows all of them when nothing answers although there is a network, and still says so at the end", async () => {
+    const older = buildPhoto({ id: "older", addedById: "user-1" });
+    const signedAt = Date.now() - HOUR;
+    savePhotoList(
+      "event-1",
+      { userId: "user-1", closesAt: null },
+      {
+        pages: [
+          { items: photos, nextCursor: "older", signedAt },
+          { items: [older], nextCursor: null, signedAt },
+        ],
+        pageParams: [undefined, "older"],
+      },
+    );
+    let fail!: (error: Error) => void;
+    mockListPhotos.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    const noAnswer = createConnectionError(new Error("Network request failed"));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    stopWatching = watchCachedPhotos(client, "user-1");
+    await renderScreen({ event: openEvent({ photoCount: 4, galleryClosesAt: null }), client });
+    expect(await screen.findAllByTestId("photo-tile-photo")).toHaveLength(3);
+
+    // The list reaches its end while the first request is still on its way.
+    await act(async () => screen.getByTestId("event-gallery").props.onEndReached());
+    mockListPhotos.mockRejectedValue(noAnswer);
+    await act(async () => fail(noAnswer));
+
+    await waitFor(() => expect(screen.getAllByTestId("photo-tile-photo")).toHaveLength(4));
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeOnTheScreen();
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t refresh the photos");
+  });
+
+  test("asks for no more pages behind a saved list that couldn't be refreshed, until Try again loads the new one", async () => {
+    savePhotoList(
+      "event-1",
+      { userId: "user-1", closesAt: null },
+      {
+        pages: [{ items: photos, nextCursor: "older", signedAt: Date.now() - HOUR }],
+        pageParams: [undefined],
+      },
+    );
+    mockListPhotos.mockRejectedValueOnce(createApiError("Server error", { status: 500 }));
+    // From then on the API answers, and one photo is gone.
+    await renderScreen({ event: openEvent({ photoCount: 2 }), photos: photos.slice(1) });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t refresh the photos");
+
+    await act(async () => screen.getByTestId("event-gallery").props.onEndReached());
+    expect(mockListPhotos).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t refresh the photos");
+
+    await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.getAllByTestId("photo-tile-photo")).toHaveLength(2));
+    expect(screen.queryByRole("alert")).not.toBeOnTheScreen();
+  });
+
+  test("takes them away when the API's first answer is a refusal", async () => {
+    await openOffline();
+    mockListPhotos.mockRejectedValue(refusalOf(403));
+    await backOnline();
+    await waitFor(() => expect(screen.queryByTestId("photo-tile-photo")).not.toBeOnTheScreen());
+  });
+
+  test.each([
+    ["closed", openEvent({ galleryState: "CLOSED" }), "user-1"],
+    ["passed its closing time since", openEvent({ photoCount: 3, galleryClosesAt: fromNow(-HALF_HOUR) }), "user-1"],
+    ["was suspended", openEvent({ status: "SUSPENDED" }), "user-1"],
+    ["was opened by another account", openEvent({ photoCount: 3 }), "user-2"],
+  ])("shows none of an event that %s", async (_, event, savedFor) => {
+    await openOffline(event, savedFor);
+    await screen.findByText("Weekend meetup");
+    expect(screen.queryByTestId("photo-tile-photo")).not.toBeOnTheScreen();
+  });
+
+  test("shows none once the closing time the list knows has passed, whatever Home says", async () => {
+    await openOffline(openEvent({ photoCount: 3 }), "user-1", fromNow(-HALF_HOUR));
+    expect(await screen.findByText("No connection")).toBeOnTheScreen();
+    expect(screen.queryByTestId("photo-tile-photo")).not.toBeOnTheScreen();
+  });
+
+  test("without a list on the phone it says there is no connection", async () => {
+    onlineManager.setOnline(false);
+    await renderScreen({ photos });
+    expect(await screen.findByText("No connection")).toBeOnTheScreen();
+    expect(screen.queryByTestId("photo-tile-photo")).not.toBeOnTheScreen();
+  });
 });
