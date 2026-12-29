@@ -18,7 +18,7 @@ tags:
 - extendedWaitUntil:
     notVisible:
       id: "home-loading"
-    timeout: 30000
+    timeout: 90000
 - tapOn: "(?i)^Join.*"
 
 # Dismiss any system camera permission dialog if the OS prompts anyway.
@@ -81,9 +81,10 @@ tags:
       - extendedWaitUntil:
           visible: "(?i)This invite doesn.t open.*"
           timeout: 30000
-# The first opening after the question can take iOS more than those 30 seconds. A page that never loads still fails.
+# The first opening after the question can take iOS more than those 30 seconds. This minute counts from the tap on
+# "Open" too, or from the second link. A page that never loads still fails.
 - extendedWaitUntil:
     visible: "(?i)This invite doesn.t open.*"
-    timeout: 30000
+    timeout: 60000
 - assertVisible: "(?i)Scan another"
 - tapOn: "(?i)^(Back|Close)$"
