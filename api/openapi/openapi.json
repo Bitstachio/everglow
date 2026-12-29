@@ -5404,7 +5404,7 @@
             "maxLength": 500
           },
           "status": {
-            "description": "ACTIONED: something was removed. DISMISSED: judged and left as it is. TARGET_GONE: closed without a verdict because what was reported was deleted.",
+            "description": "ACTIONED: something was removed. DISMISSED: judged and left as it is. TARGET_GONE: closed without a verdict because what was reported was deleted, or the same person reported it again for a graver reason.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/ReportStatus"
@@ -7049,7 +7049,8 @@
           "DISMISSED",
           "PHOTO_DELETED",
           "ACCOUNT_DELETED",
-          "REPORTER_REMOVED"
+          "REPORTER_REMOVED",
+          "REPLACED"
         ],
         "description": "Why the report closed. Null while OPEN, and on reports closed before it was recorded."
       },
@@ -7177,7 +7178,7 @@
             "maxLength": 500
           },
           "status": {
-            "description": "ACTIONED: something was removed. DISMISSED: judged and left as it is. TARGET_GONE: closed without a verdict because what was reported was deleted.",
+            "description": "ACTIONED: something was removed. DISMISSED: judged and left as it is. TARGET_GONE: closed without a verdict because what was reported was deleted, or the same person reported it again for a graver reason.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/ReportStatus"
@@ -7435,7 +7436,7 @@
             "maxLength": 500
           },
           "status": {
-            "description": "ACTIONED: something was removed. DISMISSED: judged and left as it is. TARGET_GONE: closed without a verdict because what was reported was deleted.",
+            "description": "ACTIONED: something was removed. DISMISSED: judged and left as it is. TARGET_GONE: closed without a verdict because what was reported was deleted, or the same person reported it again for a graver reason.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/ReportStatus"

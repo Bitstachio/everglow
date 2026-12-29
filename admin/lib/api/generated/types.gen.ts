@@ -417,7 +417,7 @@ export type EventDetailResponseDto = {
 /**
  * Why the report closed. Null while OPEN, and on reports closed before it was recorded.
  */
-export type ReportClosedReason = 'PHOTO_REMOVED' | 'MEMBER_REMOVED' | 'ACCOUNT_SUSPENDED' | 'EVENT_SUSPENDED' | 'EVENT_DELETED' | 'DISMISSED' | 'PHOTO_DELETED' | 'ACCOUNT_DELETED' | 'REPORTER_REMOVED';
+export type ReportClosedReason = 'PHOTO_REMOVED' | 'MEMBER_REMOVED' | 'ACCOUNT_SUSPENDED' | 'EVENT_SUSPENDED' | 'EVENT_DELETED' | 'DISMISSED' | 'PHOTO_DELETED' | 'ACCOUNT_DELETED' | 'REPORTER_REMOVED' | 'REPLACED';
 
 /**
  * In which capacity it was closed: ORGANIZER, PLATFORM, SUBJECT (the person it is about, e.g. deleting their own photo) or SYSTEM. Null while OPEN, and on reports closed before it was recorded.
@@ -470,7 +470,7 @@ export type PlatformReportListItemDto = {
     reason: ReportReason;
     note: string | null;
     /**
-     * ACTIONED: something was removed. DISMISSED: judged and left as it is. TARGET_GONE: closed without a verdict because what was reported was deleted.
+     * ACTIONED: something was removed. DISMISSED: judged and left as it is. TARGET_GONE: closed without a verdict because what was reported was deleted, or the same person reported it again for a graver reason.
      */
     status: ReportStatus;
     /**
@@ -573,7 +573,7 @@ export type PlatformReportResponseDto = {
     reason: ReportReason;
     note: string | null;
     /**
-     * ACTIONED: something was removed. DISMISSED: judged and left as it is. TARGET_GONE: closed without a verdict because what was reported was deleted.
+     * ACTIONED: something was removed. DISMISSED: judged and left as it is. TARGET_GONE: closed without a verdict because what was reported was deleted, or the same person reported it again for a graver reason.
      */
     status: ReportStatus;
     /**

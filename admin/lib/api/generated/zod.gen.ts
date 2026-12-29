@@ -259,7 +259,8 @@ export const zReportClosedReason = z.enum([
     'DISMISSED',
     'PHOTO_DELETED',
     'ACCOUNT_DELETED',
-    'REPORTER_REMOVED'
+    'REPORTER_REMOVED',
+    'REPLACED'
 ]);
 
 /**
