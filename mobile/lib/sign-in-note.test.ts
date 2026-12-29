@@ -63,8 +63,8 @@ test("a note the disk doesn't take counts until the app closes, and the one befo
   expect(asksForLoginPage()).toBe(true);
 });
 
-test("a note that can't be read is no note", () => {
-  mockFiles.set("file://document/sign-in.json", "{");
+test.each([["{"], ["null"]])("a file that holds %s is no note", (text) => {
+  mockFiles.set("file://document/sign-in.json", text);
   expect(lastSignedInAs()).toBeUndefined();
   expect(asksForLoginPage()).toBe(false);
 });

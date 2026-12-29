@@ -69,8 +69,22 @@ test that counts the tiles drawn or built:
 
 Nine screens of photos stay mounted. Pictures come from the memory cache when
 a tile is built again, and fade in only the first time they are shown. On an
-iPhone that cache has a limit (`limitImageMemory` in `lib/image-cache.ts`); what
+iPhone that cache has a limit (`limitImageCaches` in `lib/image-cache.ts`); what
 goes is read from the disk cache, never downloaded again.
+
+The disk cache has a limit too. A picture that had to go is downloaded again
+when it is next shown, and can't be shown offline.
+
+- **iPhone: 500 MB.** It is checked when the app goes to the background or is
+  closed: pictures unused for seven days go, and if the rest is over 500 MB,
+  the ones unused for longest go until less than 250 MB is left. While someone
+  is using the app it can be over the limit.
+- **Android: 250 MB,** expo-image's own limit, which it has no setting for. As
+  soon as it is over, the pictures unused for longest go. There is no limit in
+  days.
+- **A phone low on space.** Neither limit looks at the space that is free. Both
+  systems may delete this cache themselves, since it is in the app's cache
+  folder; the pictures then load again.
 
 Opening a photo requests its screen-sized copy (below). Swiping, the thumbnail strip, and the header’s screen-reader adjustment
 actions move the same viewer. The strip and grid use stable thumbnail cache
