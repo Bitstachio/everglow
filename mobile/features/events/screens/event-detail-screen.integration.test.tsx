@@ -19,6 +19,8 @@ import { eventsKeys } from "../api/keys";
 import { useJoinEventMutation } from "../api/mutations";
 import { moderationKeys } from "@/features/moderation/api/keys";
 import { takeLeftEvent } from "../lib/left-event";
+// eslint-disable-next-line no-restricted-imports -- what the app starts with the account
+import { watchCachedPhotos } from "../api/watch-cached-photos";
 import { savePhotoList } from "../lib/saved-photo-lists";
 import { savedLink } from "@/lib/saved-link";
 import { createApiError, createConnectionError, createSignInCheckError, toApiError } from "@/lib/api/errors";
@@ -5494,7 +5496,10 @@ describe("an event opened before, on a phone that starts without a network", () 
   };
   const backOnline = () => act(async () => onlineManager.setOnline(true));
 
+  let stopWatching = () => {};
+
   afterEach(async () => {
+    stopWatching();
     await backOnline();
     mockSavedLists.clear();
   });
@@ -5522,6 +5527,38 @@ describe("an event opened before, on a phone that starts without a network", () 
     await backOnline();
     expect(await screen.findByRole("button", { name: "Try again" })).toBeOnTheScreen();
     expect(screen.getAllByTestId("photo-tile-photo")).toHaveLength(3);
+  });
+
+  test("shows all of them when nothing answers although there is a network, and still says so at the end", async () => {
+    const older = buildPhoto({ id: "older", addedById: "user-1" });
+    const signedAt = Date.now() - HOUR;
+    savePhotoList(
+      "event-1",
+      { userId: "user-1", closesAt: null },
+      {
+        pages: [
+          { items: photos, nextCursor: "older", signedAt },
+          { items: [older], nextCursor: null, signedAt },
+        ],
+        pageParams: [undefined, "older"],
+      },
+    );
+    let fail!: (error: Error) => void;
+    mockListPhotos.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    const noAnswer = createConnectionError(new Error("Network request failed"));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    stopWatching = watchCachedPhotos(client, "user-1");
+    await renderScreen({ event: openEvent({ photoCount: 4, galleryClosesAt: null }), client });
+    expect(await screen.findAllByTestId("photo-tile-photo")).toHaveLength(3);
+
+    // The list reaches its end while the first request is still on its way.
+    await act(async () => screen.getByTestId("event-gallery").props.onEndReached());
+    mockListPhotos.mockRejectedValue(noAnswer);
+    await act(async () => fail(noAnswer));
+
+    await waitFor(() => expect(screen.getAllByTestId("photo-tile-photo")).toHaveLength(4));
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeOnTheScreen();
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t refresh the photos");
   });
 
   test("takes them away when the API's first answer is a refusal", async () => {

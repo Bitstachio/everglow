@@ -366,7 +366,9 @@ app's cache folder: a file for each event, read only when that event opens.
   counting as a failed load.
 - **How much.** The pages that were loaded when the event was last open, up to the
   newest 560 photos. With a network only the first page shows until the API
-  answers, so that one request brings it up to date.
+  answers, so that one request brings it up to date. If nothing answers, as on a Wi-Fi
+  without internet, the rest comes in once that request has given up, and the page still
+  says that it couldn't refresh.
 - **When it is written.** A second after the API answers with the event's
   unfiltered list, or as soon as the app goes to the background. Not while a change to
   photos waits for its answer: a list read meanwhile may still have what it takes out.

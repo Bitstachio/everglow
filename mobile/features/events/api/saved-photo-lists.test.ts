@@ -544,10 +544,56 @@ describe("the closing time", () => {
 });
 
 describe("without an answer from the API", () => {
+  const second = photosOf("older", 2);
+  /** The event opens with a network after a start, and its photos are asked for. */
+  const openWith = async (error: Error) => {
+    await read("lake", {
+      pages: [...listOf("lake", undefined, "older").pages, ...listOf("lake", second).pages],
+      pageParams: [undefined, "older"],
+    });
+    await reopen();
+    const text = mockFiles.get(LAKE)!.text;
+    const page = new InfiniteQueryObserver(client, {
+      queryKey: eventsKeys.gallery("lake"),
+      queryFn: () => Promise.reject(error),
+      initialPageParam: undefined as string | undefined,
+      getNextPageParam: ({ nextCursor }) => nextCursor ?? undefined,
+      initialData: () => savedPhotoList("lake", "user-1"),
+      initialDataUpdatedAt: 0,
+    });
+    const close = page.subscribe(() => {});
+    expect(page.getCurrentResult().data?.pages).toHaveLength(1);
+    await settle();
+    const { data, isError, dataUpdatedAt } = page.getCurrentResult();
+    close();
+    return { ids: data?.pages.flatMap(({ items }) => items.map(({ id }) => id)), isError, dataUpdatedAt, text };
+  };
+
+  test("the rest of the saved list comes in once the first request failed, which still counts as failed", async () => {
+    const { ids, text, ...state } = await openWith(createConnectionError(new Error("Network request failed")));
+    expect(ids).toEqual([...lake, "older-2", "older-1"]);
+    expect(state).toEqual({ isError: true, dataUpdatedAt: 0 });
+    // Nothing new was heard, so the phone keeps the list it has.
+    expect(mockFiles.get(LAKE)!.text).toBe(text);
+  });
+
+  test.each([
+    ["an error", createApiError("INTERNAL", { status: 500 }), true],
+    ["a refusal", createApiError("FORBIDDEN", { status: 403, code: "FORBIDDEN" }), false],
+  ])("it doesn't when the API answers with %s", async (_, error, stays) => {
+    expect((await openWith(error)).ids).toEqual(lake);
+    expect(mockFiles.has(LAKE)).toBe(stays);
+  });
+
+  test("a list the API answered with is left as it is", async () => {
+    await fail(eventsKeys.gallery("lake"), createConnectionError(new Error("Network request failed")));
+    expect(client.getQueryData<Gallery>(eventsKeys.gallery("lake"))?.pages[0]?.signedAt).toBeGreaterThan(0);
+  });
+
   test("it shows for its lifetime and no longer", async () => {
     const { confirmedAt } = JSON.parse(mockFiles.get(LAKE)!.text);
-    expect(savedPhotoList("lake", "user-1", confirmedAt + SAVED_LIST_LIFETIME_MS - 1)).toBeDefined();
-    expect(savedPhotoList("lake", "user-1", confirmedAt + SAVED_LIST_LIFETIME_MS)).toBeUndefined();
+    expect(savedPhotoList("lake", "user-1", { now: confirmedAt + SAVED_LIST_LIFETIME_MS - 1 })).toBeDefined();
+    expect(savedPhotoList("lake", "user-1", { now: confirmedAt + SAVED_LIST_LIFETIME_MS })).toBeUndefined();
     expect(mockFiles.has(LAKE)).toBe(false);
   });
 

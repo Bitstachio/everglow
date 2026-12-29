@@ -290,8 +290,10 @@ export const useEventDetailScreen = () => {
     if (!photosQuery.hasNextPage || photosQuery.isFetchingNextPage || loadingMoreRef.current) return;
     loadingMoreRef.current = true;
     // After a reload under way or waiting for the network, not instead of it: the list won't ask again for the same end.
-    if (photosQuery.fetchStatus !== "idle") await photosQuery.refetch({ cancelRefetch: false });
-    await photosQuery.fetchNextPage({ cancelRefetch: false });
+    const { data } =
+      photosQuery.fetchStatus === "idle" ? photosQuery : await photosQuery.refetch({ cancelRefetch: false });
+    // The list may end differently now. Asked for a page after the last, the query would count as loaded without asking.
+    if (data?.pages.at(-1)?.nextCursor) await photosQuery.fetchNextPage({ cancelRefetch: false });
     loadingMoreRef.current = false;
   };
 

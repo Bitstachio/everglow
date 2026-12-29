@@ -1,11 +1,11 @@
-import { hashKey, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { hashKey, type Query, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { File } from "expo-file-system";
 import { Image } from "expo-image";
 import { AppState, Platform } from "react-native";
 import { z } from "zod";
 import { onAccountCleared } from "@/lib/account-cleared";
 import { onApiChange } from "@/lib/api/changes";
-import { getErrorCode } from "@/lib/api/errors";
+import { getErrorCode, isConnectionError } from "@/lib/api/errors";
 import { cachedPhotosFile, removeSavedPhotoLists } from "@/lib/cached-photos-file";
 import {
   blurredCacheKey,
@@ -22,6 +22,7 @@ import {
   forgetPhotoList,
   isPastSavedPages,
   keepPhotoListsOf,
+  savedPhotoList,
   savePhotoList,
 } from "../lib/saved-photo-lists";
 import type { EventResponseDto, PhotoResponseDto } from "../types";
@@ -233,6 +234,17 @@ export const watchCachedPhotos = (queryClient: QueryClient, userId: string) => {
     changed();
   };
 
+  /**
+   * With a network an event opens with the first page of its saved list. If nothing answers, the
+   * rest comes in too. The query stays failed and as old as it was, so the page still says so.
+   */
+  const showWholeSavedList = (eventId: string, query: Query) => {
+    const shown = query.state.data as Gallery | undefined;
+    if (!shown?.pages.every(({ signedAt }) => signedAt === 0)) return;
+    const whole = savedPhotoList(eventId, userId, { whole: true });
+    if (whole && whole.pages.length > shown.pages.length) query.setState({ data: whole });
+  };
+
   const stopWatching = queryClient.getQueryCache().subscribe((change) => {
     if (change.type !== "updated") return;
     const { action, query } = change;
@@ -250,6 +262,7 @@ export const watchCachedPhotos = (queryClient: QueryClient, userId: string) => {
     }
     // The page's own list, without a filter, and all of it, not one more page.
     const isPageList = eventId && query.queryHash === hashKey(eventsKeys.gallery(eventId));
+    if (isPageList && action.type === "error" && isConnectionError(action.error)) showWholeSavedList(eventId, query);
     if (isPageList && action.type === "fetch" && !action.meta?.fetchMore) askedAt.set(eventId, changes);
     // What the app itself puts in a list (`manual`) may be older than the last answer.
     if (action.type !== "success" || action.manual || !query.state.data) return;

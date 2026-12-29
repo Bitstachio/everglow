@@ -128,9 +128,14 @@ export const savePhotoList = (
 /**
  * The event's photos as they were last listed, for before the API's first
  * answer. With a network that is the first page: the API is asked for every
- * page that shows, one after the other, before any of it is new.
+ * page that shows, one after the other, before any of it is new. `whole` is for
+ * when it turned out not to answer.
  */
-export const savedPhotoList = (eventId: string, userId: string, now = Date.now()): Gallery | undefined => {
+export const savedPhotoList = (
+  eventId: string,
+  userId: string,
+  { now = Date.now(), whole = !onlineManager.isOnline() }: { now?: number; whole?: boolean } = {},
+): Gallery | undefined => {
   const list = read(eventId);
   if (!list) return undefined;
   // By the clock, as on the event's page: the clean-up after a start comes later than the first page may open.
@@ -139,7 +144,7 @@ export const savedPhotoList = (eventId: string, userId: string, now = Date.now()
     forgetPhotoList(eventId);
     return undefined;
   }
-  const pages = onlineManager.isOnline() ? list.pages.slice(0, 1) : list.pages;
+  const pages = whole ? list.pages : list.pages.slice(0, 1);
   return {
     pages: pages.map(({ photos, nextCursor }) => ({
       items: photos.map(({ hasCopies, ...photo }) => ({
