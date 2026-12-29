@@ -1,4 +1,5 @@
 import { PhotoCropModal } from "@/components/photo-crop-modal";
+import { PhotoMenuSheet } from "@/components/photo-menu-sheet";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { FilmGrain } from "@/components/ui/film-grain";
@@ -42,6 +43,7 @@ const NewEventScreen = () => {
     onNameSubmit,
     film,
     cover,
+    coverMenu,
     coverCrop,
     when,
     full,
@@ -174,6 +176,8 @@ const NewEventScreen = () => {
       )}
 
       {status === "full" ? null : <FilmGrain />}
+
+      <PhotoMenuSheet {...coverMenu} />
 
       <PhotoCropModal {...coverCrop} shape={{ aspect: COVER_ASPECT }} />
 

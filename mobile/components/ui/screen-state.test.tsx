@@ -52,7 +52,7 @@ test("offline, it says so instead of what failed", async () => {
       state="error"
       offline
       title="Couldn’t load this event"
-      message="Network error. Please check your connection."
+      message="Something went wrong. Try again."
       onRetry={jest.fn()}
       onBack={jest.fn()}
     />,

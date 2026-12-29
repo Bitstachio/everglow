@@ -171,7 +171,7 @@ const EventPeopleScreen = () => {
           {sheet === "remove" && screen.person ? (
             <RemovePersonDialog
               name={screen.person.name || t("event:people.unknown")}
-              frameCount={screen.person.photoCount}
+              photoCount={screen.personPhotoCount}
               joining={screen.joining}
               busy={screen.isRemoving}
               onConfirm={screen.onConfirmRemove}
