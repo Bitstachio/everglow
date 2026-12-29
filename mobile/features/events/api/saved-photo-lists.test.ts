@@ -376,6 +376,7 @@ describe("a saved list is kept in step with changes", () => {
     "put /users/me/blocks/user-2",
     "delete /users/me/blocks/user-2",
     "patch /reports/report-1",
+    "delete /users/me",
     "delete /photos/one-this-phone-never-listed",
     "post /an-action-of-the-future",
   ])("%s drops every list", async (request) => {

@@ -4,8 +4,9 @@
  * new and not named here costs a saved list, never leaves an old one.
  */
 const KEEPS_LISTS = [
-  // The person's own account. Blocking (`/users/me/blocks`) isn't here.
-  /^\w+ \/users\/me(\/(onboarding|avatar(\/upload-url)?|password-change-ticket|devices(\/[^/]+)?))?$/,
+  // The person's own account. Blocking (`/users/me/blocks`) and deleting it aren't here.
+  /^patch \/users\/me$/,
+  /^\w+ \/users\/me\/(onboarding|avatar(\/upload-url)?|password-change-ticket|devices(\/[^/]+)?)$/,
   /^post \/events(\/join)?$/,
   // The event's own details, cover and invites.
   /^patch \/events\/[^/]+$/,
