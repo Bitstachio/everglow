@@ -415,7 +415,7 @@ export type EventDetailResponseDto = {
 };
 
 /**
- * Why the report closed. Null while OPEN, and on reports closed before it was recorded.
+ * Why the report closed. Null while OPEN, and on reports closed before it was recorded. REPLACED: the same person reported the same thing again for a graver reason.
  */
 export type ReportClosedReason = 'PHOTO_REMOVED' | 'MEMBER_REMOVED' | 'ACCOUNT_SUSPENDED' | 'EVENT_SUSPENDED' | 'EVENT_DELETED' | 'DISMISSED' | 'PHOTO_DELETED' | 'ACCOUNT_DELETED' | 'REPORTER_REMOVED' | 'REPLACED';
 
@@ -470,7 +470,7 @@ export type PlatformReportListItemDto = {
     reason: ReportReason;
     note: string | null;
     /**
-     * ACTIONED: something was removed. DISMISSED: judged and left as it is. TARGET_GONE: closed without a verdict because what was reported was deleted, or the same person reported it again for a graver reason.
+     * ACTIONED: something was removed. DISMISSED: judged and left as it is. TARGET_GONE: closed without a verdict because what was reported was deleted.
      */
     status: ReportStatus;
     /**
@@ -488,7 +488,7 @@ export type PlatformReportListItemDto = {
      */
     eventTitle: string;
     /**
-     * Why the report closed. Null while OPEN, and on reports closed before it was recorded.
+     * Why the report closed. Null while OPEN, and on reports closed before it was recorded. REPLACED: the same person reported the same thing again for a graver reason.
      */
     closedReason: ReportClosedReason | null;
     /**
@@ -532,7 +532,7 @@ export type ReportAboutCallerDto = {
     status: ReportStatus;
     createdAt: string;
     /**
-     * The legal removal deadline, null when it has none.
+     * Always null: only another moderator is told a deadline.
      */
     removalDueAt: string | null;
     /**
@@ -573,7 +573,7 @@ export type PlatformReportResponseDto = {
     reason: ReportReason;
     note: string | null;
     /**
-     * ACTIONED: something was removed. DISMISSED: judged and left as it is. TARGET_GONE: closed without a verdict because what was reported was deleted, or the same person reported it again for a graver reason.
+     * ACTIONED: something was removed. DISMISSED: judged and left as it is. TARGET_GONE: closed without a verdict because what was reported was deleted.
      */
     status: ReportStatus;
     /**
@@ -591,7 +591,7 @@ export type PlatformReportResponseDto = {
      */
     eventTitle: string;
     /**
-     * Why the report closed. Null while OPEN, and on reports closed before it was recorded.
+     * Why the report closed. Null while OPEN, and on reports closed before it was recorded. REPLACED: the same person reported the same thing again for a graver reason.
      */
     closedReason: ReportClosedReason | null;
     /**

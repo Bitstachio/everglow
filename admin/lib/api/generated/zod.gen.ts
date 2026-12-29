@@ -248,7 +248,7 @@ export const zEventDetailResponseDto = z.object({
 });
 
 /**
- * Why the report closed. Null while OPEN, and on reports closed before it was recorded.
+ * Why the report closed. Null while OPEN, and on reports closed before it was recorded. REPLACED: the same person reported the same thing again for a graver reason.
  */
 export const zReportClosedReason = z.enum([
     'PHOTO_REMOVED',

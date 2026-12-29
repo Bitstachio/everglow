@@ -5404,7 +5404,7 @@
             "maxLength": 500
           },
           "status": {
-            "description": "ACTIONED: something was removed. DISMISSED: judged and left as it is. TARGET_GONE: closed without a verdict because what was reported was deleted, or the same person reported it again for a graver reason.",
+            "description": "ACTIONED: something was removed. DISMISSED: judged and left as it is. TARGET_GONE: closed without a verdict because what was reported was deleted.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/ReportStatus"
@@ -7052,7 +7052,7 @@
           "REPORTER_REMOVED",
           "REPLACED"
         ],
-        "description": "Why the report closed. Null while OPEN, and on reports closed before it was recorded."
+        "description": "Why the report closed. Null while OPEN, and on reports closed before it was recorded. REPLACED: the same person reported the same thing again for a graver reason."
       },
       "ReportActorRole": {
         "type": "string",
@@ -7178,7 +7178,7 @@
             "maxLength": 500
           },
           "status": {
-            "description": "ACTIONED: something was removed. DISMISSED: judged and left as it is. TARGET_GONE: closed without a verdict because what was reported was deleted, or the same person reported it again for a graver reason.",
+            "description": "ACTIONED: something was removed. DISMISSED: judged and left as it is. TARGET_GONE: closed without a verdict because what was reported was deleted.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/ReportStatus"
@@ -7214,7 +7214,7 @@
           },
           "closedReason": {
             "nullable": true,
-            "description": "Why the report closed. Null while OPEN, and on reports closed before it was recorded.",
+            "description": "Why the report closed. Null while OPEN, and on reports closed before it was recorded. REPLACED: the same person reported the same thing again for a graver reason.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/ReportClosedReason"
@@ -7340,7 +7340,7 @@
             "format": "date-time",
             "type": "string",
             "nullable": true,
-            "description": "The legal removal deadline, null when it has none."
+            "description": "Always null: only another moderator is told a deadline."
           },
           "waitsForAnotherModerator": {
             "type": "boolean",
@@ -7436,7 +7436,7 @@
             "maxLength": 500
           },
           "status": {
-            "description": "ACTIONED: something was removed. DISMISSED: judged and left as it is. TARGET_GONE: closed without a verdict because what was reported was deleted, or the same person reported it again for a graver reason.",
+            "description": "ACTIONED: something was removed. DISMISSED: judged and left as it is. TARGET_GONE: closed without a verdict because what was reported was deleted.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/ReportStatus"
@@ -7472,7 +7472,7 @@
           },
           "closedReason": {
             "nullable": true,
-            "description": "Why the report closed. Null while OPEN, and on reports closed before it was recorded.",
+            "description": "Why the report closed. Null while OPEN, and on reports closed before it was recorded. REPLACED: the same person reported the same thing again for a graver reason.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/ReportClosedReason"

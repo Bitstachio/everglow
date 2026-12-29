@@ -54,7 +54,7 @@ export class ReportResponseDto {
     enumName: "ReportStatus",
     description:
       "ACTIONED: something was removed. DISMISSED: judged and left as it is. TARGET_GONE: closed without a " +
-      "verdict because what was reported was deleted, or the same person reported it again for a graver reason.",
+      "verdict because what was reported was deleted.",
   })
   status: ReportStatus;
 
