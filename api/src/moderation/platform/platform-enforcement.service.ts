@@ -22,7 +22,7 @@ import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { hashProviderSub } from "src/users/deleted-provider-sub";
 import { recordAdminAction } from "../admin-audit";
 import { EvidenceService } from "../evidence/evidence.service";
-import { NOT_CHILD_SAFETY } from "../moderation.constants";
+import { NOT_JUDGED_ON_ITS_OWN } from "../moderation.constants";
 import { keepModeratorReports } from "../moderator-reports";
 import { assertNoOwnReportWaits, assertNotOwnCase, assertNotOwnEvent } from "../own-case";
 import { isOnPlatformTeam } from "../platform-team";
@@ -250,8 +250,9 @@ export class PlatformEnforcementService {
   /**
    * Deletes the event as the platform's verdict, whatever its state. Its OPEN
    * reports close first, as EVENT_DELETED, so they outlive it as a record
-   * with the event's title. Child-safety ones and those about a moderator
-   * outlive it OPEN, to be decided on what is kept of them (NOT_CHILD_SAFETY,
+   * with the event's title. Child-safety ones, intimate-image ones about a
+   * member's profile picture, and those about a moderator
+   * outlive it OPEN, to be decided on what is kept of them (NOT_JUDGED_ON_ITS_OWN,
    * keepModeratorReports). Then it goes as an organizer's delete does: rows
    * in the transaction, objects after, with evidence copies made first.
    */
@@ -269,7 +270,7 @@ export class PlatformEnforcementService {
       const { settled, moved } = await keepModeratorReports(tx, {
         eventId,
         status: ReportStatus.OPEN,
-        ...NOT_CHILD_SAFETY,
+        ...NOT_JUDGED_ON_ITS_OWN,
       });
       const reports = await tx.report.updateManyAndReturn({
         where: settled,
@@ -322,7 +323,7 @@ export class PlatformEnforcementService {
   /**
    * Suspends an account everywhere. Its OPEN member reports close as
    * ACCOUNT_SUSPENDED: this is the verdict on them, except on the child-safety
-   * ones (NOT_CHILD_SAFETY). Reports on its photos stay
+   * and intimate-image ones (NOT_JUDGED_ON_ITS_OWN). Reports on its photos stay
    * open, since closing them would show the photos again; the platform
    * removes those with its verdicts. Events it leaves without a working
    * organizer (WORKING_ORGANIZER) are suspended with it: nobody in them could
@@ -367,7 +368,7 @@ export class PlatformEnforcementService {
         throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("User", "ID", userId));
       }
       const reports = await tx.report.updateMany({
-        where: { ...aboutMember, status: ReportStatus.OPEN, ...NOT_CHILD_SAFETY },
+        where: { ...aboutMember, status: ReportStatus.OPEN, ...NOT_JUDGED_ON_ITS_OWN },
         data: this.closure(ReportStatus.ACTIONED, ReportClosedReason.ACCOUNT_SUSPENDED, moderatorId),
       });
       // Read again under the locks: who organizes what may have changed since

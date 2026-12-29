@@ -51,6 +51,12 @@ describe("PlatformEnforcementService", () => {
     resolvedAt: expect.any(Date) as unknown,
   });
 
+  // An account's or an event's end closes neither: each waits for its own verdict.
+  const notJudgedOnItsOwn = {
+    reason: { not: "CHILD_SAFETY" },
+    NOT: { reason: "NON_CONSENSUAL_INTIMATE_IMAGE", targetType: "MEMBER" },
+  };
+
   beforeEach(() => {
     prisma = mockDeep<PrismaClient>();
     // Nobody is a moderator, so no report is kept for a verdict of its own.
@@ -225,7 +231,7 @@ describe("PlatformEnforcementService", () => {
     await service.deleteEvent(eventId, moderatorId);
 
     expect(prisma.report.updateManyAndReturn).toHaveBeenCalledWith({
-      where: { eventId, status: "OPEN", reason: { not: "CHILD_SAFETY" } },
+      where: { eventId, status: "OPEN", ...notJudgedOnItsOwn },
       data: closure("ACTIONED", "EVENT_DELETED"),
       select: { id: true },
     });
@@ -367,7 +373,7 @@ describe("PlatformEnforcementService", () => {
       });
       expect(prisma.report.updateMany).toHaveBeenCalledWith({
         // Member reports only: closing photo reports would show the photos again.
-        where: { reportedUserId: userId, targetType: "MEMBER", status: "OPEN", reason: { not: "CHILD_SAFETY" } },
+        where: { reportedUserId: userId, targetType: "MEMBER", status: "OPEN", ...notJudgedOnItsOwn },
         data: closure("ACTIONED", "ACCOUNT_SUSPENDED"),
       });
       expect(prisma.event.updateMany).toHaveBeenCalledWith({
@@ -389,7 +395,7 @@ describe("PlatformEnforcementService", () => {
       expect(prisma.report.updateMany).toHaveBeenCalledTimes(1);
       expect(prisma.report.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { reportedUserId: userId, targetType: "MEMBER", status: "OPEN", reason: { not: "CHILD_SAFETY" } },
+          where: { reportedUserId: userId, targetType: "MEMBER", status: "OPEN", ...notJudgedOnItsOwn },
         }),
       );
       expect(prisma.report.updateManyAndReturn).not.toHaveBeenCalled();
