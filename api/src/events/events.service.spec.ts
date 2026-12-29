@@ -4217,23 +4217,46 @@ describe("EventsService", () => {
       );
     });
 
-    it("refuses to remove a member with their photos with 403 EVENT_UNDER_REVIEW while the platform reviews the event", async () => {
-      prisma.event.findUnique.mockResolvedValue(
-        eventWithCallerAccess({ ...eventCreatedByUser, underReviewAt: new Date("2026-06-09T12:00:00.000Z") }, [
-          organizerAccess,
-        ]),
-      );
-      prisma.eventAccess.findUnique.mockResolvedValue(targetParticipantAccess);
-      prisma.photo.findMany.mockResolvedValue([
-        { id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", s3Key: "photos/a", sizeBytes: 1000 },
-      ] as never);
-      prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
+    describe("with DELETE, as the event is under its lock", () => {
+      const lockedAs = (state: object) =>
+        prisma.$queryRaw.mockResolvedValueOnce([
+          { suspendedAt: null, underReviewAt: null, galleryClosedAt: null, galleryClosesAt: null, ...state },
+        ]);
 
-      await expect(service.removeUserFromEvent(eventId, callerId, targetUserId, "DELETE")).rejects.toMatchObject({
-        response: { code: "EVENT_UNDER_REVIEW" },
+      beforeEach(() => {
+        setupOrganizerRemove();
+        prisma.photo.findMany.mockResolvedValue([
+          { id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", s3Key: "photos/a", sizeBytes: 1000 },
+        ] as never);
+        prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
       });
 
-      expect(prisma.photo.deleteMany).not.toHaveBeenCalled();
+      it.each([
+        ["EVENT_UNDER_REVIEW", { underReviewAt: new Date() }],
+        ["EVENT_SUSPENDED", { suspendedAt: new Date() }],
+      ])("is refused with %s and changes nothing", async (code, state) => {
+        lockedAs(state);
+
+        await expect(service.removeUserFromEvent(eventId, callerId, targetUserId, "DELETE")).rejects.toMatchObject({
+          response: { code },
+        });
+        expect(prisma.eventAccess.deleteMany).not.toHaveBeenCalled();
+        expect(prisma.photo.deleteMany).not.toHaveBeenCalled();
+      });
+
+      it("removes them and keeps their photos once the gallery has closed", async () => {
+        lockedAs({ galleryClosesAt: new Date("2020-01-01T00:00:00.000Z") });
+
+        await service.removeUserFromEvent(eventId, callerId, targetUserId, "DELETE");
+
+        expect(prisma.eventAccess.deleteMany).toHaveBeenCalled();
+        expect(prisma.photo.deleteMany).not.toHaveBeenCalled();
+      });
+
+      it("asks nothing about the event when the photos stay anyway", async () => {
+        await service.removeUserFromEvent(eventId, callerId, targetUserId, "KEEP");
+        expect(prisma.$queryRaw).not.toHaveBeenCalled();
+      });
     });
 
     it("removes a viewer when the caller is an organizer", async () => {

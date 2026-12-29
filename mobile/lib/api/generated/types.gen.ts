@@ -349,7 +349,7 @@ export type ReportListResponseDto = {
 export type ReportResolutionAction = "REMOVE_PHOTO" | "REMOVE_MEMBER" | "DISMISS";
 
 /**
- * REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed, except the child-safety ones.
+ * REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed, except the child-safety ones; nothing of theirs is deleted once the gallery has closed. 403 EVENT_UNDER_REVIEW for DELETE during a review.
  */
 export type MemberPhotos = "KEEP" | "DELETE";
 
@@ -366,7 +366,7 @@ export type ResolveReportDto = {
    */
   action: ReportResolutionAction;
   /**
-   * REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed, except the child-safety ones.
+   * REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed, except the child-safety ones; nothing of theirs is deleted once the gallery has closed. 403 EVENT_UNDER_REVIEW for DELETE during a review.
    */
   photos?: MemberPhotos;
   /**
@@ -1350,7 +1350,7 @@ export type ShownBeforeDismissalDto = {
 
 export type ResolvePlatformReportDto = {
   /**
-   * REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed, except the child-safety ones.
+   * REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed, except the child-safety ones; nothing of theirs is deleted once the gallery has closed. 403 EVENT_UNDER_REVIEW for DELETE during a review.
    */
   photos?: MemberPhotos;
   /**
@@ -2333,6 +2333,28 @@ export type AppHealthResponseDto = {
   jobs: Array<JobHealthDto>;
   notifications: NotificationDeliveriesDto;
   stuck: StuckWorkDto;
+};
+
+export type MinimumVersionDto = {
+  /**
+   * The oldest version that still works. An older one has to update.
+   */
+  minimumVersion: string;
+  /**
+   * Where to get the new version
+   */
+  storeUrl: string;
+};
+
+export type MinimumVersionsResponseDto = {
+  /**
+   * null: every version works
+   */
+  ios: MinimumVersionDto | null;
+  /**
+   * null: every version works
+   */
+  android: MinimumVersionDto | null;
 };
 
 export type LastStaffChangeDto = {
@@ -3762,7 +3784,7 @@ export type EventsControllerRemoveParticipantData = {
   };
   query?: {
     /**
-     * What happens to the photos the member uploaded to this event. KEEP (default): they stay, still credited to the member. DELETE: they are all deleted, and their open reports are closed. Either way the member is banned from rejoining through the invitation link until an organizer lifts the ban.
+     * What happens to the photos the member uploaded to this event. KEEP (default): they stay, still credited to the member. DELETE: they are all deleted, and their open reports are closed, unless the gallery has already closed, in which case nothing is deleted. 403 EVENT_UNDER_REVIEW for DELETE during a review. Either way the member is banned from rejoining through the invitation link until an organizer lifts the ban.
      */
     photos?: MemberPhotos;
   };
@@ -5433,3 +5455,33 @@ export type HealthControllerGetDatabaseHealthResponses = {
    */
   200: unknown;
 };
+
+export type AppVersionsControllerGetMinimumVersionsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/api/v2/app/minimum-versions";
+};
+
+export type AppVersionsControllerGetMinimumVersionsErrors = {
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type AppVersionsControllerGetMinimumVersionsError =
+  AppVersionsControllerGetMinimumVersionsErrors[keyof AppVersionsControllerGetMinimumVersionsErrors];
+
+export type AppVersionsControllerGetMinimumVersionsResponses = {
+  /**
+   * The limit for each phone system, or null without one
+   */
+  200: {
+    data: MinimumVersionsResponseDto;
+    meta: ResponseMetaDto;
+  };
+};
+
+export type AppVersionsControllerGetMinimumVersionsResponse =
+  AppVersionsControllerGetMinimumVersionsResponses[keyof AppVersionsControllerGetMinimumVersionsResponses];

@@ -55,7 +55,7 @@ To create a service:
 
 1. **Migrate its database first.** Render deploys as soon as the service exists, and it runs no migrations.
 2. **Create the Blueprint** in Render's dashboard from this repository, with `api/render/staging.yaml` or `api/render/production.yaml` as the Blueprint Path.
-3. **Enter the values it asks for.** They are the secrets in the table above and the client ids. For `AUTH0_ADMIN_CLIENT_ID`, `not-set` keeps everyone out of `/admin`.
+3. **Enter the values it asks for.** They are the secrets in the table above and the client ids. `AUTH0_ADMIN_CLIENT_ID` can't stay empty in production: the API doesn't start without it. Until there is a dashboard, `not-set` keeps everyone out of `/admin`.
 4. **For production, set Auto Sync to No** in the Blueprint's settings. Otherwise a merge that changes the file can redeploy the service before its migrations have run.
 
 Auto Sync is on for staging: a merged change to `render/staging.yaml` makes Render deploy by itself, without waiting for the migrations. So a PR that adds a migration doesn't also change that file.
@@ -108,6 +108,21 @@ Don't merge a change to `render/*.yaml` meanwhile: a sync puts the old values ba
 Render starts no deploy for a new commit by itself (`autoDeployTrigger: "off"`), because it runs no migrations. Only a change to `render/staging.yaml` does that ([Render](#render)). A deploy started by hand in its dashboard skips them as well.
 
 A staging deploy from `main` that fails opens a GitHub issue labelled `staging-deploy`, with the run, the commit and the step that failed. A later failure adds a comment only when another step fails than last time, and the next deploy that works closes it. A cancelled run changes nothing.
+
+## When an old app has to update
+
+The API can say which app versions still work. An older app then shows one page, "Update Everglow", with a button to its store. Use it only when an old version would do harm or can't work any more.
+
+Four settings, all optional: `IOS_MINIMUM_VERSION` and `ANDROID_MINIMUM_VERSION` (such as `1.2.0`), and `IOS_STORE_URL` and `ANDROID_STORE_URL`. Empty means no limit. The API doesn't start with a version written wrongly, or without its link.
+
+The number is compared with `version` in `mobile/app.json`, not with the release name in Google Play. If `version` wasn't raised for the new build, the limit stops the newest app too.
+
+1. **Wait for the store.** Raise a limit only once people in both Canada and the US can download that version, or they are locked out with nothing to install. With a staged rollout on Google Play, wait until it has reached everyone. Phones too old for the new version can't install it and stay locked out.
+2. **Install the new version from the store** and open it.
+3. **Set the version** for that phone system, and the first time the link to the app's own page in the store. They aren't in `render/*.yaml`, so add them in Render's dashboard.
+4. **Check** `GET /api/v2/app/minimum-versions`, then open the new version again. If it asks to update, empty the setting.
+
+The app asks at each start and each time someone returns to it. Without an answer it opens as usual, so a phone that is offline can still open an old version. To undo a limit, empty the setting: the page goes away at the next return.
 
 ## Behind Render's proxy
 
