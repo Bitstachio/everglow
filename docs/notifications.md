@@ -397,10 +397,10 @@ The mobile side lives in `mobile/features/notifications/`.
   removed the phones with the account. When the API does not confirm in time, the phone switches its own push
   off. An iPhone should need no network for that. Android does, so what is left is noted on the phone and tried again when
   the network is back, when the app comes to the front and at launch. The note goes once push is off or the next
-  account has registered, so it never switches off that account's push. A session that ended by itself does the
+  account has registered, so it never switches off that account's push. A session that ended by itself, or left with "Use another account", does the
   same; one that only could not be checked (`sessionLeft`) does not. Signing in turns push on again by registering
   the phone. A failing handler never stops the
-  Auth0 sign-out. After a sign-out or a deleted account, its messages leave the phone's list too. After an expired
+  Auth0 sign-out. After a sign-out, a deleted account or "Use another account", its messages leave the phone's list too. After an expired
   session they stay for the same person to come back to, and go when someone else signs in.
 - **Tapping.** Opens the notification's `url` once an account is signed in and onboarded and the app is past the
   launch redirect, sign-in and onboarding, so the screen opens on top of Home. Only `/events/<id>`,
