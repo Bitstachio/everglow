@@ -98,12 +98,16 @@ is for zooming, saving and sharing:
 
 - **No copy.** The API sends no link for HEIC, which the image worker can't
   decode. One job writes the thumbnail and the copy, so such a photo isn't
-  asked for its thumbnail (`thumbnailUri()` in `lib/photo-preview.ts`), and one
-  whose thumbnail was given up on this session isn't asked for its copy. Both open
-  their original straight away. Any other missing copy costs one failed
-  request, then the original takes over, and the copy isn't asked for again
-  this session, unless the photo is under ten minutes old: then its copy may
-  still be on its way, and the next visit asks again.
+  asked for its thumbnail (`thumbnailUri()` in `lib/photo-preview.ts`) and opens
+  its original straight away. Any other missing copy costs one failed
+  request, then the original takes over, once the photo is the open one. The
+  copy isn't asked for again this session, unless the photo is under ten
+  minutes old: then its copy may still be on its way, and the next visit asks
+  again.
+- **A bad network.** Only an answer of 403 or 404 means that a copy is missing
+  (`lib/missing-picture.ts`). After any other failure the open photo renews its
+  links and asks for the copy once more, then offers Try again. The original is
+  several times the copy's size, so it never stands in for a slow one.
 - **A late thumbnail.** A new photo's tile asks for its thumbnail at 0, 1.5,
   4.5 and 9.5 s, with the frame empty (the uploader sees their own file).
   Then it shows the original and keeps asking for the thumbnail, out of
