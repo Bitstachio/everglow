@@ -5690,6 +5690,29 @@ describe("an event opened before, on a phone that starts without a network", () 
     expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t refresh the photos");
   });
 
+  test("asks for no more pages behind a saved list that couldn't be refreshed, until Try again loads the new one", async () => {
+    savePhotoList(
+      "event-1",
+      { userId: "user-1", closesAt: null },
+      {
+        pages: [{ items: photos, nextCursor: "older", signedAt: Date.now() - HOUR }],
+        pageParams: [undefined],
+      },
+    );
+    mockListPhotos.mockRejectedValueOnce(createApiError("Server error", { status: 500 }));
+    // From then on the API answers, and one photo is gone.
+    await renderScreen({ event: openEvent({ photoCount: 2 }), photos: photos.slice(1) });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t refresh the photos");
+
+    await act(async () => screen.getByTestId("event-gallery").props.onEndReached());
+    expect(mockListPhotos).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn’t refresh the photos");
+
+    await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.getAllByTestId("photo-tile-photo")).toHaveLength(2));
+    expect(screen.queryByRole("alert")).not.toBeOnTheScreen();
+  });
+
   test("takes them away when the API's first answer is a refusal", async () => {
     await openOffline();
     mockListPhotos.mockRejectedValue(refusalOf(403));

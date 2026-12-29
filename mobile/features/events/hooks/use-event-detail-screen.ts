@@ -292,8 +292,8 @@ export const useEventDetailScreen = () => {
     // After a reload under way or waiting for the network, not instead of it: the list won't ask again for the same end.
     const { data } =
       photosQuery.fetchStatus === "idle" ? photosQuery : await photosQuery.refetch({ cancelRefetch: false });
-    // The list may end differently now. Asked for a page after the last, the query would count as loaded without asking.
-    if (data?.pages.at(-1)?.nextCursor) await photosQuery.fetchNextPage({ cancelRefetch: false });
+    // Not behind the list saved on this phone: one more page would make all of it count as loaded, and it may be old.
+    if (data?.pages.every(({ signedAt }) => signedAt > 0)) await photosQuery.fetchNextPage({ cancelRefetch: false });
     loadingMoreRef.current = false;
   };
 
