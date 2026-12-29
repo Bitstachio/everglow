@@ -69,8 +69,22 @@ test that counts the tiles drawn or built:
 
 Nine screens of photos stay mounted. Pictures come from the memory cache when
 a tile is built again, and fade in only the first time they are shown. On an
-iPhone that cache has a limit (`limitImageMemory` in `lib/image-cache.ts`); what
+iPhone that cache has a limit (`limitImageCaches` in `lib/image-cache.ts`); what
 goes is read from the disk cache, never downloaded again.
+
+The disk cache has a limit too. A picture that had to go is downloaded again
+when it is next shown, and can't be shown offline.
+
+- **iPhone: 500 MB.** It is checked when the app goes to the background or is
+  closed: pictures unused for seven days go, and if the rest is over 500 MB,
+  the ones unused for longest go until less than 250 MB is left. While someone
+  is using the app it can be over the limit.
+- **Android: 250 MB,** expo-image's own limit, which it has no setting for. As
+  soon as it is over, the pictures unused for longest go. There is no limit in
+  days.
+- **A phone low on space.** Neither limit looks at the space that is free. Both
+  systems may delete this cache themselves, since it is in the app's cache
+  folder; the pictures then load again.
 
 Opening a photo requests its screen-sized copy (below). Swiping, the thumbnail strip, and the header’s screen-reader adjustment
 actions move the same viewer. The strip and grid use stable thumbnail cache
@@ -114,7 +128,12 @@ is for zooming, saving and sharing:
 - **A bad network.** Only an answer of 403 or 404 means that a copy is missing
   (`lib/missing-picture.ts`). After any other failure the open photo renews its
   links and asks for the copy once more, then offers Try again. The original is
-  several times the copy's size, so it never stands in for a slow one.
+  several times the copy's size, so it never stands in for a slow one. A tile
+  keeps to the same rule: it asks for its thumbnail again, ever more slowly up
+  to once a minute (`retrying-photo.tsx`). A 403 on a tile's link that has
+  expired doesn't count either: the tile waits the same way for a new link.
+  When the phone reconnects, waiting tiles ask at once, and so do those that
+  gave up because of the network.
 - **A late thumbnail.** A new photo's tile asks for its thumbnail at 0, 1.5,
   4.5 and 9.5 s, with the frame empty (the uploader sees their own file).
   Then it shows the original and keeps asking for the thumbnail, out of

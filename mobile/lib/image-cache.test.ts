@@ -1,5 +1,5 @@
 import { Platform } from "react-native";
-import { clearImageCaches, IMAGE_MEMORY_LIMIT_BYTES, limitImageMemory } from "./image-cache";
+import { clearImageCaches, IMAGE_DISK_LIMIT_BYTES, IMAGE_MEMORY_LIMIT_BYTES, limitImageCaches } from "./image-cache";
 
 const mockConfigure = jest.fn();
 jest.mock("expo-image", () => ({ Image: { configureCache: (...args: unknown[]) => mockConfigure(...args) } }));
@@ -13,15 +13,17 @@ afterEach(() => {
   mockConfigure.mockReset();
 });
 
-test("an iPhone keeps a limited amount of pictures in memory, and its disk cache as it was", () => {
+test("an iPhone keeps a limited amount of pictures in memory and on its disk", () => {
   Platform.OS = "ios";
-  limitImageMemory();
-  expect(mockConfigure.mock.calls).toEqual([[{ maxMemoryCost: IMAGE_MEMORY_LIMIT_BYTES }]]);
+  limitImageCaches();
+  expect(mockConfigure.mock.calls).toEqual([
+    [{ maxMemoryCost: IMAGE_MEMORY_LIMIT_BYTES, maxDiskSize: IMAGE_DISK_LIMIT_BYTES }],
+  ]);
 });
 
-test("Android, which has no such setting, isn't asked for one", () => {
+test("Android, which has no such settings, isn't asked for them", () => {
   Platform.OS = "android";
-  limitImageMemory();
+  limitImageCaches();
   expect(mockConfigure).not.toHaveBeenCalled();
 });
 

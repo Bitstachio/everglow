@@ -33,6 +33,7 @@ import {
   toApiError,
 } from "@/lib/api/errors";
 import { pressTwice } from "@/testing/press-twice";
+import { missingPicture } from "@/testing/picture-errors";
 import UploadsScreen from "./uploads-screen";
 import { addToQueue, activateUploadQueues, getQueue, OFFLINE_QUEUE_LIMIT } from "../lib/upload-queue";
 import { runAccountCleared } from "@/lib/account-cleared";
@@ -2661,23 +2662,20 @@ describe("saving and deleting photos", () => {
     const thumbnail = await screen.findByTestId("photo-tile-photo");
     jest.useFakeTimers();
     try {
-      await fireEvent(thumbnail, "error", { nativeEvent: { error: "404" } });
+      await fireEvent(thumbnail, "error", missingPicture());
       // One failure could be an expired link: the photo isn't downloaded for it.
       expect(screen.queryByTestId("photo-tile-photo")).not.toBeOnTheScreen();
       await act(async () => {
         jest.advanceTimersByTime(2000);
       });
-      await fireEvent(screen.getByTestId("photo-tile-photo"), "error", { nativeEvent: { error: "404" } });
+      await fireEvent(screen.getByTestId("photo-tile-photo"), "error", missingPicture());
     } finally {
       jest.useRealTimers();
     }
   };
 
   /** The open photo has no screen-sized copy either. */
-  const failViewerCopy = () =>
-    fireEvent(screen.getByTestId("photo-viewer-photo"), "error", {
-      nativeEvent: { error: "Download marked as failed because of invalid response status code 403" },
-    });
+  const failViewerCopy = () => fireEvent(screen.getByTestId("photo-viewer-photo"), "error", missingPicture());
 
   test("an older photo whose thumbnail was never written shows the original instead", async () => {
     const legacy = buildPhoto({
@@ -2742,7 +2740,7 @@ describe("saving and deleting photos", () => {
   test("a new photo waits for its thumbnail before downloading the original", async () => {
     const fresh = buildPhoto({ id: "photo-fresh", createdAt: fromNow(-60_000) });
     await renderScreen({ photos: [fresh] });
-    await fireEvent(await screen.findByTestId("photo-tile-photo"), "error", { nativeEvent: { error: "not ready" } });
+    await fireEvent(await screen.findByTestId("photo-tile-photo"), "error", missingPicture());
     // Still processing: the empty preview stays while the thumbnail is asked for again.
     expect(screen.queryByTestId("photo-tile-photo")).not.toBeOnTheScreen();
     expect(screen.getByLabelText("Photo 1, by You")).toBeOnTheScreen();
@@ -2756,13 +2754,13 @@ describe("saving and deleting photos", () => {
     jest.useFakeTimers();
     try {
       for (const delay of [2000, 5000, 10000]) {
-        await fireEvent(screen.getByTestId("photo-tile-photo"), "error", { nativeEvent: { error: "403" } });
+        await fireEvent(screen.getByTestId("photo-tile-photo"), "error", missingPicture());
         expect(screen.queryByTestId("photo-tile-photo")).not.toBeOnTheScreen();
         await act(async () => {
           jest.advanceTimersByTime(delay);
         });
       }
-      await fireEvent(screen.getByTestId("photo-tile-photo"), "error", { nativeEvent: { error: "403" } });
+      await fireEvent(screen.getByTestId("photo-tile-photo"), "error", missingPicture());
       await act(async () => {
         jest.advanceTimersByTime(60_000);
       });
