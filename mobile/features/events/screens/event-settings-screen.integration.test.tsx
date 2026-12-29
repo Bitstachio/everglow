@@ -1,4 +1,5 @@
 import { MaxTextScale } from "@/constants/text-scale";
+import { pressInPhotoMenu } from "@/testing/photo-menu";
 import "../testing/native-mocks";
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -396,39 +397,36 @@ test("a note saved blank is removed", async () => {
 });
 
 test("opens the cover menu to add a photo", async () => {
-  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
   await renderScreen(buildEvent({ galleryState: "UPCOMING", coverUrl: null }));
   await userEvent.setup().press(await screen.findByRole("button", { name: "Cover, Add" }));
-  expect(alert).toHaveBeenCalledWith(
-    "Cover",
-    undefined,
-    expect.arrayContaining([
-      expect.objectContaining({ text: "Take a photo" }),
-      expect.objectContaining({ text: "Choose from Photos" }),
-      expect.objectContaining({ text: "Cancel" }),
-    ]),
-    { cancelable: true },
-  );
-  const buttons = alert.mock.calls[0][2] as { text?: string }[];
-  expect(buttons.map((button) => button.text)).not.toContain("Remove the cover");
+  const menu = within(screen.getByTestId("photo-menu"));
+  expect(menu.getByRole("button", { name: "Take a photo" })).toBeOnTheScreen();
+  expect(menu.getByRole("button", { name: "Choose from Photos" })).toBeOnTheScreen();
+  expect(menu.queryByRole("button", { name: "Remove the cover" })).not.toBeOnTheScreen();
 });
 
-test("offers remove when the roll already has a cover", async () => {
-  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+test("removing the cover asks first, in the same sheet, and Cancel keeps it", async () => {
   await renderScreen(buildEvent({ galleryState: "OPEN", coverUrl: "https://cdn.example.com/cover.jpg" }));
-  await userEvent.setup().press(await screen.findByRole("button", { name: "Cover, Change" }));
-  const buttons = alert.mock.calls[0][2] as { text?: string }[];
-  expect(buttons.map((button) => button.text)).toContain("Remove the cover");
+  const user = userEvent.setup();
+  await user.press(await screen.findByRole("button", { name: "Cover, Change" }));
+  const { onDismiss } = screen.getByTestId("photo-menu").props as { onDismiss: () => void };
+  await user.press(screen.getByRole("button", { name: "Remove the cover" }));
+
+  expect(screen.getByRole("header", { name: "Remove the cover?" })).toBeOnTheScreen();
+  expect(screen.getByText("It’s removed for everyone in the event.")).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Take a photo" })).not.toBeOnTheScreen();
+
+  await user.press(screen.getByRole("button", { name: "Cancel" }));
+  await act(async () => onDismiss());
+  expect(mockRemoveCover).not.toHaveBeenCalled();
 });
 
 test("the cover's row says it is being removed, and doesn't look switched off", async () => {
-  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
   let finish!: () => void;
   mockRemoveCover.mockReturnValue(new Promise<object>((resolve) => (finish = () => resolve({}))));
   await renderScreen(buildEvent({ galleryState: "OPEN", coverUrl: "https://cdn.example.com/cover.jpg" }));
   await userEvent.setup().press(await screen.findByRole("button", { name: "Cover, Change" }));
-  const buttons = alert.mock.calls[0][2] as { text?: string; onPress?: () => void }[];
-  await act(async () => void buttons.find(({ text }) => text === "Remove the cover")?.onPress?.());
+  await pressInPhotoMenu("Remove the cover");
 
   const row = await screen.findByLabelText("Cover, Removing");
   expect(row).toBeEnabled();
@@ -440,15 +438,13 @@ test("the cover's row says it is being removed, and doesn't look switched off", 
 });
 
 test("the cover's row still says it is being removed after leaving settings and coming back", async () => {
-  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
   let finish!: () => void;
   mockRemoveCover.mockReturnValue(new Promise<object>((resolve) => (finish = () => resolve({}))));
   const client = await renderScreen(
     buildEvent({ galleryState: "OPEN", coverUrl: "https://cdn.example.com/cover.jpg" }),
   );
   await userEvent.setup().press(await screen.findByRole("button", { name: "Cover, Change" }));
-  const buttons = alert.mock.calls[0][2] as { text?: string; onPress?: () => void }[];
-  await act(async () => void buttons.find(({ text }) => text === "Remove the cover")?.onPress?.());
+  await pressInPhotoMenu("Remove the cover");
 
   await screen.unmount();
   await render(settings(client));
