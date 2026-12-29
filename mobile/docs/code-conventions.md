@@ -216,7 +216,7 @@ Styling: prefer NativeWind `className` and theme tokens. Do not use `StyleSheet`
 export { default } from "@/features/profile/screens/profile-screen";
 ```
 
-ESLint blocks imports of feature `hooks/`, `components/`, and `api/` (legacy `app/events/**` is exempt until refactor).
+ESLint blocks imports of feature `hooks/`, `components/`, and `api/` (`app/events/**` is exempt).
 
 ### `components/`: shared UI
 
@@ -274,8 +274,6 @@ Summary of what ESLint adds on top of codebase conventions:
 | Screen hooks              | `features/**/hooks/**`      | No SDK, screens, or components; named exports only         |
 | API hooks                 | `features/**/api/**`        | Named exports only                                         |
 
-Legacy exemptions (`features/events/**` screens via `legacyFeatureNames`, and `app/events/**`) exist so old code keeps passing lint until refactored to match `features/profile/` and NativeWind.
-
 ## 4. Code review
 
 Lint covers filename case and many structure rules. It cannot cover identifier naming quality, whether a mutation invalidates the right keys, or how thin a screen really is. Use the [code review checklist](./code-review-checklist.md) during PR review.
@@ -295,12 +293,3 @@ Lint covers filename case and many structure rules. It cannot cover identifier n
 | Component / hook tests     | [Testing](./testing.md)                                     |
 | Mobile E2E / Maestro       | [E2E](./e2e.md)                                             |
 | Reviewing a PR             | Checklist + `pnpm lint`                                     |
-
-## Migrating legacy code
-
-When refactoring `events`, gallery, or other pre-profile code:
-
-1. Match `features/profile/` structure and patterns.
-2. Convert `function` declarations to arrow `const` bindings.
-3. Keep file and folder names kebab-case (`local/kebab-case-filename`). Prefer flat component files; extract non-trivial component logic into a hook and colocate it in a same-named folder when private (`local/no-component-folder`).
-4. Remove the relevant ESLint legacy exemptions in the same PR.
