@@ -240,6 +240,7 @@
     "bodyLead": "Ending closes the gallery now. Nobody can add photos or join.",
     "bodyLeadPhotos": "Nobody can add photos or join from now.",
     "bodyPhotos": "The photos stay until {{day}} so everyone can save them, then they’re removed.",
+    "bodyPhotosKept": "The photos stay until {{day}} so everyone can save them. After that nobody can see them.",
     "bodyTold": "We tell everyone who allows notifications.",
     "bodyPhotosHidden": "Its photos stay hidden.",
     "bodyStays_one": "The event and its {{count}} person stay.",
