@@ -10,13 +10,20 @@ import { removeCachedPhotosFile } from "./cached-photos-file";
 export const IMAGE_MEMORY_LIMIT_BYTES = 150_000_000;
 
 /**
- * Limits the pictures kept in memory. What goes is read from the phone's disk
- * again, not downloaded, and a picture on screen always stays. Android has a
- * limit of its own, and no such setting.
+ * How many bytes of downloaded pictures an iPhone keeps on its disk. Over it,
+ * the ones unused for longest are deleted until half is left, when the app goes
+ * to the background.
  */
-export const limitImageMemory = () => {
+export const IMAGE_DISK_LIMIT_BYTES = 500_000_000;
+
+/**
+ * Limits the pictures an iPhone keeps. What goes from memory is read from the
+ * phone's disk again, not downloaded, and a picture on screen always stays.
+ * Android has limits of its own, and no such settings.
+ */
+export const limitImageCaches = () => {
   if (Platform.OS !== "ios") return;
-  Image.configureCache({ maxMemoryCost: IMAGE_MEMORY_LIMIT_BYTES });
+  Image.configureCache({ maxMemoryCost: IMAGE_MEMORY_LIMIT_BYTES, maxDiskSize: IMAGE_DISK_LIMIT_BYTES });
 };
 
 /**
