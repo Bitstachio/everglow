@@ -51,6 +51,7 @@ const home = (change: Partial<typeof mockScreen> = {}): typeof mockScreen => ({
   retryingLoad: false,
   isRefreshing: false,
   isOffline: false,
+  isUnreachable: false,
   savedAtLabel: null,
   now: NOW,
   profileAvatar: { userId: "user-1", name: "Ada", uri: null },

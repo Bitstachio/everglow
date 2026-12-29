@@ -135,6 +135,7 @@ Route-specific params, layouts, and navigation guards can live in `app/`, but sc
 | `context/`       | Global state (for example, `AuthProvider` / `useAuth`)                                                                                                                  |
 | `lib/`           | Shared utilities and the API client                                                                                                                                     |
 | `providers/`     | App-level providers wired in `app/_layout.tsx`                                                                                                                          |
+| `modules/`       | Native code of our own, as local Expo modules; `expo prebuild` links them by themselves (for example, `network-timeouts`)                                               |
 
 Feature hooks may depend on app-wide context. Avoid the reverse: context should not import from `features/`.
 
@@ -221,11 +222,13 @@ retry. The email action continues to use the existing profile modal.
 
 Every place that asks for a photo (the profile photo in onboarding and in
 account settings, the new event's cover and the cover in event settings) uses
-`usePickPhoto` (`hooks/use-pick-photo.ts`) for the take / choose menu, the
-camera's permission and the system picker, and frames the photo in
-`PhotoCropModal` (`components/photo-crop-modal.tsx`): a round window for the
-profile photo, a 16:9 one for a cover. The system picker never crops; iOS's
-editor only crops square.
+`usePickPhoto` (`hooks/use-pick-photo.ts`) for the take / choose / remove menu,
+the camera's permission and the system picker. A screen with the menu draws it
+with `PhotoMenuSheet` (`components/photo-menu-sheet.tsx`), which asks before a
+saved photo is removed. The photo is framed in `PhotoCropModal`
+(`components/photo-crop-modal.tsx`): a round window for the profile photo, a
+16:9 one for a cover. The system picker never crops; iOS's editor only crops
+square.
 
 Choosing from Photos never asks for access: the system's picker runs outside
 the app and hands over only what the person picks. The camera and saving to

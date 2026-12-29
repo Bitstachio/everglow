@@ -20,12 +20,19 @@ Generated SDK functions are imported from `@/lib/api/generated`. Query key helpe
 
 Prefer wrapping generated helpers in feature `api/` hooks rather than calling the SDK directly from screens, components, or form hooks.
 
+### Time limits
+
+API requests end after 10 seconds (`axios-instance.ts`), and uploads have limits of their own ([Photo uploads](./photo-uploads.md)). Pictures get theirs from the phone's own networking:
+
+- **iPhone:** the image library stops a picture after 15 seconds without a byte.
+- **Android:** React Native's client has no limit, so five pictures that never get an answer would hold back every other one from the same server. [`modules/network-timeouts`](../modules/network-timeouts/android/src/main/java/social/everglow/network/Timeouts.kt), a small Expo module, gives it one: 15 seconds to connect, and 20 seconds without a byte. A slow picture goes on for as long as bytes keep arriving. It only takes effect in a new native build.
+
 ## React Query (`lib/query/`, `providers/query-provider.tsx`)
 
 - `QueryProvider` wraps the app in `app/_layout.tsx`, above `AuthProvider`, which clears the cache on sign-out and when a 401 ends the session
-- Default query options: 60s stale time, 2 retries, refetch on focus
+- Default query options: 60s stale time, 2 retries (none after a timeout, see [Reads that are tried again](./exception-handling.md#reads-that-are-tried-again)), refetch on focus
 - Feature mutations should update or invalidate keys from the feature's `keys.ts`
-- `onlineManager` follows NetInfo. Offline, queries pause instead of failing, so a screen that must say it is offline reads `useIsOnline()` (`hooks/use-is-online.ts`) as well as connection errors
+- `onlineManager` follows NetInfo. Offline, queries pause instead of failing, so a screen that must say it is offline reads `useIsOnline()` (`hooks/use-is-online.ts`). A connection error with a network isn't "offline": Everglow can't be reached
 - Whether this phone may still show an event's photos and invites is one rule, worked out from the last answers and never kept anywhere else. **Refused:** a 403 or 404 about the event or its photos counts until the API answers with them again, whatever fails in between (`api/refusals.ts` in `features/events`). **Closed:** once its closing time has passed, `useEventQuery`, `useListedEvent` and Home give the event as closed until the API answers (`clockSays` in `features/events/lib/events.ts`), and ask again every minute while the page is open. An answer from after the closing time that it is still open counts for five minutes, since the phone's clock may be ahead. A page that shows an event's photos asks `useMayShowPhotos`. A change the app makes to an event itself keeps `updatedAt`, because only the API's answers count
 - Offline, mutations fail at once with a connection error (`networkMode: "always"`), so the screen can say so. They are not sent later
 

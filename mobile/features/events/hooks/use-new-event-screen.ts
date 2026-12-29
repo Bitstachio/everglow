@@ -30,7 +30,7 @@ export const useNewEventScreen = () => {
   const navigation = useNavigation();
   const limitsQuery = useMyLimitsQuery();
   const newEvent = limitsQuery.data?.newEvent;
-  const { cover, isPreparing: isPreparingCover, onPickCover, crop: coverCrop } = useNewEventCover();
+  const { cover, isPreparing: isPreparingCover, onPickCover, menu: coverMenu, crop: coverCrop } = useNewEventCover();
   const setCoverMutation = useSetNewEventCoverMutation();
   const cantOpenEvent = useCantOpenEvent();
   const tellIfLeft = useTellIfLeft(navigation.isFocused);
@@ -137,6 +137,7 @@ export const useNewEventScreen = () => {
         onPickCover();
       },
     },
+    coverMenu,
     coverCrop,
     when: {
       date,

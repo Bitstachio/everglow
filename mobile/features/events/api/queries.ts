@@ -11,7 +11,7 @@ import {
   publicInvitesControllerFindOne,
 } from "@/lib/api/generated";
 import { unwrapEnvelope } from "@/lib/api/envelope";
-import { isApiError } from "@/lib/api/errors";
+import { isApiError, isTimeoutError } from "@/lib/api/errors";
 import { asClosed, clockSays } from "../lib/events";
 import { ASK_AGAIN_MS, useClockSays } from "./clock-says";
 import type { GalleryPage } from "./gallery";
@@ -226,9 +226,9 @@ export const useRemovedPeopleQuery = (eventId: string | undefined, enabled: bool
     queryFn: ({ signal }) => fetchRemovedPeople(eventId!, signal),
   });
 
-/** Whether to ask about an invite again: after a dropped connection or a server error, never after a refusal (4xx). */
+/** Whether to ask about an invite again: after a dropped connection or a server error, never after a refusal (4xx) or a timeout. */
 const retryInvite = (failureCount: number, error: unknown) =>
-  failureCount < 2 && !(isApiError(error) && (error.status ?? 500) < 500);
+  failureCount < 2 && !isTimeoutError(error) && !(isApiError(error) && (error.status ?? 500) < 500);
 
 /**
  * The invite behind an invite token. Previews share join's rate limit

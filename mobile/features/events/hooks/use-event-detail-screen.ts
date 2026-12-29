@@ -4,7 +4,7 @@ import { useGalleryQuery, type GalleryPage, type SignedPhoto } from "../api/gall
 import { useDeletingPhotos } from "../api/photo-deletes";
 import { uploadingPhotos, summarizeQueue } from "../lib/upload-queue-view";
 import { useAuth } from "@/context/auth-context";
-import { getErrorMessage, isOfflineError } from "@/lib/api/errors";
+import { getErrorMessage } from "@/lib/api/errors";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { NOTICE_MS, useNotice } from "@/hooks/use-notice";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
@@ -13,6 +13,7 @@ import { useWhenInFront } from "@/hooks/use-when-in-front";
 import { openLegalPage } from "@/lib/website";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { onlineManager } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useLeaveEventMutation } from "../api/mutations";
 import { useDeleteEvent } from "./use-delete-event";
@@ -20,7 +21,7 @@ import { useEventParticipantsQuery, useEventQuery, useListedEvent } from "../api
 import { isRefusal, useIsRefused } from "../api/refusals";
 import { deleteWaitsFor, isDeletable } from "../lib/delete-event";
 import { closedOn, hasEnded, inviteState } from "../lib/invite-status";
-import { asksAboutPhotos, leaveMenuState } from "../lib/leave-event";
+import { asksAboutPhotos, knownPhotoCount, leaveMenuState, mayBeInEvent } from "../lib/leave-event";
 import { handOverLeftEvent } from "../lib/left-event";
 import {
   DEFAULT_GALLERY_FILTERS,
@@ -65,6 +66,9 @@ type EventOnScreen = {
   participants: EventParticipantResponseDto[];
 };
 
+/** Kept while leaving: the lists it is counted from go before the page does. */
+type LeftEvent = EventOnScreen & { leavePhotoCount: number | null };
+
 /** Whose frame owner is about to be blocked from the viewer (10.11). */
 type BlockTarget = { userId: string; name: string; theyOrganize: boolean };
 
@@ -90,7 +94,7 @@ export const useEventDetailScreen = () => {
   // The roll as it was when Leave was confirmed. Leaving evicts its caches
   // before the screen is replaced, so it keeps showing this until then
   // instead of falling back to the loading spinner.
-  const [leftEvent, setLeftEvent] = useState<EventOnScreen | null>(null);
+  const [leftEvent, setLeftEvent] = useState<LeftEvent | null>(null);
   const leavingEventPreview = leftEvent !== null;
 
   const eventQuery = useEventQuery(eventId, !leavingEventPreview);
@@ -262,6 +266,11 @@ export const useEventDetailScreen = () => {
 
   const { refreshing, onRefresh } = usePullRefresh(async () => {
     setNow(new Date());
+    // React Query would hold the reads until the network is back, without a word.
+    if (!onlineManager.isOnline()) {
+      showNotice(t("refresh.offline"));
+      return;
+    }
     const [refreshed] = await Promise.all([
       eventQuery.refetch(),
       participantsQuery.refetch(),
@@ -270,17 +279,29 @@ export const useEventDetailScreen = () => {
     ]);
     askAgainForBlankImages();
     // The roll stays on screen; say the refresh failed instead of leaving.
-    if (refreshed.isError) {
-      showNotice(isOfflineError(refreshed.error) ? t("refresh.offline") : t("refresh.failed"));
-    }
+    if (refreshed.isError) showNotice(t("refresh.failed"));
   });
 
+  const loadingMoreRef = useRef(false);
   const loadMore = async () => {
-    if (!photosQuery.hasNextPage || photosQuery.isFetchingNextPage) return;
-    // After a reload under way, not instead of it: the list won't ask again for the same end.
-    if (photosQuery.isFetching) await photosQuery.refetch({ cancelRefetch: false });
+    // One at a time: offline it waits, and the list reaches its end again as the footer changes size.
+    if (!photosQuery.hasNextPage || photosQuery.isFetchingNextPage || loadingMoreRef.current) return;
+    loadingMoreRef.current = true;
+    // After a reload under way or waiting for the network, not instead of it: the list won't ask again for the same end.
+    if (photosQuery.fetchStatus !== "idle") await photosQuery.refetch({ cancelRefetch: false });
     await photosQuery.fetchNextPage({ cancelRefetch: false });
+    loadingMoreRef.current = false;
   };
+
+  /** The next page of photos failed, or waits for the network. The ones above it stay. */
+  const morePhotos =
+    pages.length === 0
+      ? null
+      : photosQuery.hasNextPage && photosQuery.isPaused
+        ? ("offline" as const)
+        : photosQuery.isFetchNextPageError
+          ? ("failed" as const)
+          : null;
 
   const onBack = () => (router.canGoBack() ? router.back() : router.replace("/events"));
 
@@ -315,18 +336,31 @@ export const useEventDetailScreen = () => {
     next?.();
   };
 
-  // Frames you added, as the people list counts them.
-  const leaveFrameCount = participants.find((participant) => participant.userId === user?.id)?.photoCount ?? 0;
+  // Photos you added. An event that hasn't opened has none, and the list counts none for anyone
+  // while it is suspended. A list that says none while one of yours is on the page, or on its way,
+  // may be from before it landed, so it doesn't count.
+  const listedPhotoCount =
+    event?.galleryState === "UPCOMING"
+      ? 0
+      : event?.status === "SUSPENDED"
+        ? null
+        : knownPhotoCount({ data: participants, isError: participantsQuery.isError }, user?.id);
+  const addedSome = queue.items.some(mayBeInEvent) || photos.some((photo) => photo.addedById === user?.id);
+  const leavePhotoCount = leftEvent
+    ? leftEvent.leavePhotoCount
+    : addedSome
+      ? listedPhotoCount || null
+      : listedPhotoCount;
   const leaveInvite = event ? inviteState(event) : "open";
   const leaveCountsAsYours = event !== null && event.creatorId === user?.id && leaveInvite !== "closed" && !ended;
 
   const onConfirmLeave = () => {
     if (!eventId || !event || !leave.start()) return;
-    const photosChoice = asksAboutPhotos(leaveFrameCount, leaveInvite === "closed") ? leavePhotos : "KEEP";
+    const photosChoice = asksAboutPhotos(leavePhotoCount, leaveInvite === "closed") ? leavePhotos : "KEEP";
     setLeaveError(null);
     // Stop active readers before membership is revoked and their caches are
     // evicted, and keep the roll on screen until Home replaces it.
-    setLeftEvent({ event, photos, participants });
+    setLeftEvent({ event, photos, participants, leavePhotoCount });
     leaveEventMutation.mutate(
       { eventId, photos: photosChoice },
       {
@@ -517,18 +551,26 @@ export const useEventDetailScreen = () => {
   );
 
   const organizerCount = participants.filter((participant) => participant.accessLevel === "ORGANIZER").length;
-  const leaveState = leaveMenuState({ role, organizerCount, memberCount: participants.length });
+  const memberCount = participants.length || (event?.usage.members ?? 0);
+  const leaveState = leaveMenuState({ role, organizerCount, memberCount });
 
   return {
     ...gallery,
     loadMore: () => void loadMore(),
+    /** Not after a failure: the list reaches its end again as the footer changes size, and would ask forever. */
+    onEndReached: () => {
+      if (!photosQuery.isFetchNextPageError) void loadMore();
+    },
     hasMore: photosQuery.hasNextPage,
-    loadingMore: photosQuery.isFetchingNextPage,
+    // Behind a failure, any reload counts: until it ends, nobody knows what failed.
+    loadingMore: photosQuery.isFetchingNextPage || (pages.length > 0 && photosQuery.isError && photosQuery.isFetching),
     galleryError: photosQuery.isError,
     galleryFailure,
+    morePhotos,
     retryingGallery: photosQuery.isFetching,
     onRetryGallery: () => {
-      void photosQuery.refetch();
+      if (morePhotos === "failed") void loadMore();
+      else void photosQuery.refetch();
       if (eventQuery.isError) void eventQuery.refetch();
     },
     photosWaiting,
@@ -570,7 +612,7 @@ export const useEventDetailScreen = () => {
     },
     isLeaving: leaveEventMutation.isPending,
     leavePhotos,
-    leaveFrameCount,
+    leavePhotoCount,
     leaveInvite,
     leaveCountsAsYours,
     leaveError,

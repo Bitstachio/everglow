@@ -1,7 +1,8 @@
-import { createApiError, createConnectionError } from "@/lib/api/errors";
+import { createApiError, createConnectionError, toApiError } from "@/lib/api/errors";
 import { focusManager, onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 import { Alert, Button, Text, View } from "react-native";
+import { makeQueryClient } from "@/lib/query/client";
 import { isLastDay } from "../lib/events";
 import { buildEvent } from "../testing/fixtures";
 import { useEventsScreen } from "./use-events-screen";
@@ -16,22 +17,31 @@ jest.mock("@/lib/api/generated", () => ({
 jest.mock("@/context/auth-context", () => ({
   useAuth: () => ({ user: { id: "user-1", details: { name: "Ada", avatarUrl: null } } }),
 }));
+/** What the screen does each time it comes in front. */
+const mockOnFocus = new Set<() => void>();
 jest.mock("expo-router", () => ({
   useRouter: () => ({ navigate: mockNavigate }),
-  useFocusEffect: (callback: () => void) => {
+  useFocusEffect: (callback: () => (() => void) | undefined) => {
     const { useEffect } = jest.requireActual<typeof import("react")>("react");
-    useEffect(callback, [callback]);
+    useEffect(() => {
+      mockOnFocus.add(callback);
+      const stop = callback();
+      return () => {
+        mockOnFocus.delete(callback);
+        stop?.();
+      };
+    }, [callback]);
   },
 }));
 
 const Probe = () => {
-  const { groups, now, isLoading, isOffline, loadFailure, onNewEvent, onOpenEvent, onScan, onRefresh } =
+  const { groups, now, isLoading, isOffline, isUnreachable, loadFailure, onNewEvent, onOpenEvent, onScan, onRefresh } =
     useEventsScreen();
   const firstLive = groups.live[0];
   return (
     <View>
       <Text>{isLoading ? "Loading" : "Loaded"}</Text>
-      <Text testID="offline">{isOffline ? "offline" : "online"}</Text>
+      <Text testID="offline">{isOffline ? "offline" : isUnreachable ? "unreachable" : "online"}</Text>
       <Text testID="load-failed">{loadFailure ? (loadFailure.offline ? "offline" : "failed") : "ok"}</Text>
       <Text testID="live">{groups.live.length}</Text>
       <Text testID="last-day">{firstLive && isLastDay(firstLive, now) ? "last day" : "later"}</Text>
@@ -45,10 +55,12 @@ const Probe = () => {
   );
 };
 
-const renderHome = async () => {
-  const client = new QueryClient({
+const testClient = () =>
+  new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false, gcTime: 0 } },
   });
+
+const renderHome = async (client = testClient()) => {
   return render(
     <QueryClientProvider client={client}>
       <Probe />
@@ -94,12 +106,12 @@ test("routes to create, to the scanner and to a roll's page", async () => {
   expect(mockNavigate).toHaveBeenCalledWith("/events/roll-7");
 });
 
-test("a connection failure shows the offline state without alerting", async () => {
+test("a gateway error says Everglow can't be reached, without alerting or calling the phone offline", async () => {
   mockFindAll.mockRejectedValue(createApiError("gateway", { status: 503 }));
   await renderHome();
-  await waitFor(() => expect(screen.getByTestId("offline")).toHaveTextContent("offline"));
-  // Nothing saved to show, so it is Home's offline state.
-  expect(screen.getByTestId("load-failed")).toHaveTextContent("offline");
+  await waitFor(() => expect(screen.getByTestId("offline")).toHaveTextContent("unreachable"));
+  // Nothing saved to show, so it is Home's failed load.
+  expect(screen.getByTestId("load-failed")).toHaveTextContent("failed");
   expect(Alert.alert).not.toHaveBeenCalled();
 });
 
@@ -161,6 +173,35 @@ describe("an event that closes while Home is open", () => {
     expect(mockFindAll).not.toHaveBeenCalled();
   });
 
+  test.each([
+    {
+      way: "the app",
+      comeBack: () => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      },
+    },
+    { way: "Home from another page", comeBack: () => mockOnFocus.forEach((onFocus) => onFocus()) },
+  ])("offline, it has moved below as soon as somebody comes back to $way", async ({ comeBack }) => {
+    const event = buildEvent({ galleryClosesAt: new Date(Date.now() + MINUTE / 6).toISOString() });
+    mockFindAll.mockResolvedValue({ data: { data: [event] } });
+    await renderHome();
+    await waitFor(() => expect(screen.getByTestId("live")).toHaveTextContent("1"));
+    try {
+      await act(async () => onlineManager.setOnline(false));
+      // The time passes, but no timer has run yet.
+      jest.setSystemTime(Date.now() + MINUTE / 2);
+      expect(screen.getByTestId("live")).toHaveTextContent("1");
+      await act(async () => comeBack());
+      expect(screen.getByTestId("closed")).toHaveTextContent("1");
+    } finally {
+      await act(async () => {
+        focusManager.setFocused(undefined);
+        onlineManager.setOnline(true);
+      });
+    }
+  });
+
   test("shows no alert for a question of its own that fails, only for one the person asked", async () => {
     const event = buildEvent({ galleryClosesAt: new Date(Date.now() + MINUTE / 2).toISOString() });
     mockFindAll.mockResolvedValue({ data: { data: [event] } });
@@ -175,6 +216,35 @@ describe("an event that closes while Home is open", () => {
     await fireEvent.press(screen.getByText("Refresh"));
     await pass(100);
     expect(Alert.alert).toHaveBeenCalledTimes(1);
+  });
+
+  test("on a network that never answers, asks once a minute and says so in one place, without an alert", async () => {
+    const event = buildEvent({ galleryClosesAt: new Date(Date.now() + MINUTE / 2).toISOString() });
+    mockFindAll.mockResolvedValue({ data: { data: [event] } });
+    // The app's own client: how often it asks again is what this is about.
+    await renderHome(makeQueryClient());
+    await waitFor(() => expect(screen.getByTestId("live")).toHaveTextContent("1"));
+    mockFindAll
+      .mockClear()
+      .mockImplementation(
+        () =>
+          new Promise((_resolve, reject) =>
+            setTimeout(
+              () => reject(toApiError({ request: {}, code: "ECONNABORTED", message: "timeout of 10000ms exceeded" })),
+              10_000,
+            ),
+          ),
+      );
+
+    await pass(2 * MINUTE);
+    for (let minute = 0; minute < 5; minute++) {
+      expect(screen.getByTestId("offline")).toHaveTextContent("unreachable");
+      expect(screen.getByTestId("closed")).toHaveTextContent("1");
+      await pass(MINUTE);
+    }
+    expect(mockFindAll.mock.calls.length).toBeGreaterThan(4);
+    expect(mockFindAll.mock.calls.length).toBeLessThanOrEqual(8);
+    expect(Alert.alert).not.toHaveBeenCalled();
   });
 });
 
