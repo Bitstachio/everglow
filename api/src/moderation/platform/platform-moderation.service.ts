@@ -27,7 +27,7 @@ import { EvidenceService } from "../evidence/evidence.service";
 import { CHILD_SAFETY_HOLD_DAYS } from "../moderation.constants";
 import { assertNotAboutModerator, assertNotOwnEvent, findReportIdsAbout, findReportsAbout } from "../own-case";
 import { lockEventReports } from "../report-closure";
-import { statusWithReplacement } from "../replaced-reports";
+import { withReplacementOutcome } from "../replaced-reports";
 import { ListPlatformReportsQueryDto } from "./dto/list-platform-reports-query.dto";
 import { eventHasAnotherCover } from "./event-covers";
 import { eventLossAfter } from "./event-loss";
@@ -198,8 +198,7 @@ export class PlatformModerationService {
       include: { evidence: true },
       orderBy: KEYSET_ORDER_BY_OLDEST,
     });
-    return own
-      .map((report) => ({ ...report, status: statusWithReplacement(report, own) }))
+    return (await withReplacementOutcome(this.prisma, own))
       .filter(({ status }) => statusesOf(query).includes(status))
       .slice(0, MAX_PAGE_SIZE);
   }

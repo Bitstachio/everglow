@@ -410,8 +410,7 @@ describe("PlatformEnforcementService", () => {
     });
 
     it("looks nothing up about the account while a report about the moderator waits", async () => {
-      prisma.report.findMany.mockResolvedValue([{ id: "about-them" }] as never);
-      prisma.report.count.mockResolvedValue(1);
+      prisma.report.findMany.mockResolvedValue([{ id: "about-them", status: "OPEN" }] as never);
 
       await expect(service.suspendUser(userId, moderatorId)).rejects.toMatchObject({
         response: { code: "OWN_REPORT_WAITS" },

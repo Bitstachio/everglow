@@ -58,7 +58,7 @@ export const matchingReports = (
  * so theirs are all listed from the start: a report on a member that goes
  * straight to the platform is about child safety or an intimate image. The
  * status is the caller's to compare, as a replaced report has another's
- * (statusWithReplacement).
+ * (withReplacementOutcome).
  */
 export const matchingAboutCaller = (
   query: ListPlatformReportsQueryDto,
