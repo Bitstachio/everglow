@@ -105,12 +105,16 @@ is for zooming, saving and sharing:
 
 - **No copy.** The API sends no link for HEIC, which the image worker can't
   decode. One job writes the thumbnail and the copy, so such a photo isn't
-  asked for its thumbnail (`thumbnailUri()` in `lib/photo-preview.ts`), and one
-  whose thumbnail was given up on this session isn't asked for its copy. Both open
-  their original straight away. Any other missing copy costs one failed
-  request, then the original takes over, and the copy isn't asked for again
-  this session, unless the photo is under ten minutes old: then its copy may
-  still be on its way, and the next visit asks again.
+  asked for its thumbnail (`thumbnailUri()` in `lib/photo-preview.ts`) and opens
+  its original straight away. Any other missing copy costs one failed
+  request, then the original takes over, once the photo is the open one. The
+  copy isn't asked for again this session, unless the photo is under ten
+  minutes old: then its copy may still be on its way, and the next visit asks
+  again.
+- **A bad network.** Only an answer of 403 or 404 means that a copy is missing
+  (`lib/missing-picture.ts`). After any other failure the open photo renews its
+  links and asks for the copy once more, then offers Try again. The original is
+  several times the copy's size, so it never stands in for a slow one.
 - **A late thumbnail.** A new photo's tile asks for its thumbnail at 0, 1.5,
   4.5 and 9.5 s, with the frame empty (the uploader sees their own file).
   Then it shows the original and keeps asking for the thumbnail, out of
@@ -120,15 +124,15 @@ is for zooming, saving and sharing:
   more, then shows its original. A tile left empty, with its original given up
   on too, is asked for again when someone pulls to refresh.
 - **Zooming in** past 1.2× shows the original of the current frame, faded in
-  over the copy (`use-zoomed-original.ts`). On Wi-Fi that isn't metered, it is
-  fetched into the disk cache once someone has stayed on the photo for a second,
-  so the zoom is sharp from the start. On mobile data it is fetched at the zoom,
-  as it is several megabytes. Until it arrives the zoom shows all the copy's
+  over the copy (`use-zoomed-original.ts`). It is fetched at the zoom and not
+  before, on Wi-Fi too: it is several megabytes, and swiping through photos
+  shouldn't download them all. Until it arrives the zoom shows all the copy's
   pixels, so the copy isn't shrunk to the screen (`allowDownscaling`). It sits inside the page that
   carries the zoom, in exactly the copy's place, and the copy stays mounted
   under it, so nothing moves, blinks or loses its place. It goes when another
   frame becomes current; its download stays in the cache. If it can't be had,
-  its link is renewed once, and after that the copy simply stays.
+  its link is renewed once, and after that the copy simply stays; only zooming
+  out and in again tries once more.
 - **Its size on screen.** `expo-image` shrinks a picture to the size of its
   view, so an original drawn at the screen's size is no sharper than its copy
   when zoomed. The zoomed original is laid out two or three times larger and

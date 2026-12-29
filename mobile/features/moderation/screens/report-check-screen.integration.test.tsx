@@ -436,7 +436,10 @@ describe("a reported photo that doesn't load", () => {
     data: { data: { ...mockPhotos[0], displayUrl: null, url: `https://photos.test/renewed-${n}` }, meta: {} },
   });
   const photo = () => screen.findByTestId("report-check-photo", { includeHiddenElements: true });
-  const failToLoad = async () => fireEvent(await photo(), "error", { nativeEvent: { error: "403" } });
+  const failToLoad = async () =>
+    fireEvent(await photo(), "error", {
+      nativeEvent: { error: "Download marked as failed because of invalid response status code 403" },
+    });
   /** The copy, the original, and the original with a renewed link. */
   const failForGood = async () => {
     await failToLoad();
