@@ -689,7 +689,10 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
         outcome,
         photos: await a.photo.count({ where: { id: photoId } }),
         members: await a.eventAccess.count({ where: { eventId, userId: memberId } }),
-        open: { onPhoto: open.some(({ id }) => id === onPhoto), aboutMember: open.some(({ id }) => id === aboutMember) },
+        open: {
+          onPhoto: open.some(({ id }) => id === onPhoto),
+          aboutMember: open.some(({ id }) => id === aboutMember),
+        },
       };
     };
 
