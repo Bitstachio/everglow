@@ -168,28 +168,21 @@ Use the `@/` path alias for cross-folder imports. Use relative imports only for 
 
 ## ESLint enforcement
 
-`mobile/eslint.config.js` layers rules on top of each other. Run `pnpm lint` locally and in CI to catch violations early. The script runs ESLint across all app source folders (not only `app/` and `components/`). See [Code conventions](./code-conventions.md) for the full hierarchy.
+`mobile/eslint.config.js` layers rules on top of each other. Run `pnpm lint` locally and in CI to catch violations early. The script runs ESLint across all app source folders (not only `app/` and `components/`).
 
-### Codebase rules (all linted source)
+The rules for all code are in [Code conventions](./code-conventions.md#eslint-global).
 
-| Rule                        | Scope                                                                                        | What it enforces                                                               |
-| --------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Arrow functions             | `app/`, `components/`, `context/`, `features/`, `hooks/`, `lib/`, `providers/`, `constants/` | No `function` declarations or expressions                                      |
-| `no-var` / `prefer-const`   | Same                                                                                         | `let`/`const` only; prefer `const`                                             |
-| `local/kebab-case-filename` | Same                                                                                         | Kebab-case filenames                                                           |
-| `local/no-component-folder` | Same (skips `app/`)                                                                          | No `index` entries; no same-named folders that only wrap a component (+ tests) |
+### Feature rules
 
-### Feature rules (additional)
-
-| Rule                      | Scope                             | What it enforces                                                                      |
-| ------------------------- | --------------------------------- | ------------------------------------------------------------------------------------- |
-| Feature self-imports      | `features/<name>/**`              | Import files inside the same feature with relative paths, not `@/features/<name>/...` |
-| Presentational components | `features/**/components/**`       | No `api/`, hooks, React Query, or generated SDK imports; named exports only           |
-| Thin screens              | `features/**/screens/**`          | No `api/`, React Query, generated SDK, or `Alert` imports (use a screen hook)         |
-| Screen hooks              | `features/**/hooks/**`            | No generated SDK, screens, or components; named exports only                          |
-| API hooks                 | `features/**/api/**`              | Named exports only                                                                    |
-| Context boundary          | `context/**`                      | No imports from `@/features/*`                                                        |
-| Thin app routes           | `app/**` (except `app/events/**`) | Routes may import feature screens only, not hooks, components, or `api/`              |
+| Rule                      | Scope                                                                       | What it enforces                                                                      |
+| ------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Feature self-imports      | `features/<name>/**`, but not in its `screens/`, `hooks/` and `components/` | Import files inside the same feature with relative paths, not `@/features/<name>/...` |
+| Presentational components | `features/**/components/**`                                                 | No `api/`, hooks, React Query, or generated SDK imports; named exports only           |
+| Thin screens              | `features/**/screens/**`                                                    | No `api/`, React Query, generated SDK, or `Alert` imports (use a screen hook)         |
+| Screen hooks              | `features/**/hooks/**`                                                      | No generated SDK, screens, or components; named exports only                          |
+| API hooks                 | `features/**/api/**`                                                        | Named exports only                                                                    |
+| Context boundary          | `context/**`                                                                | No imports from `@/features/*`                                                        |
+| Thin app routes           | `app/**` (except `app/events/**`)                                           | Routes may import feature screens only, not hooks, components, or `api/`              |
 
 ### Not enforced by ESLint
 
