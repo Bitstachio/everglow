@@ -74,6 +74,7 @@ const UPLOADED = [
   /(^|\/)report\.xml$/,
   /^attempts\.json$/,
   /^attempt-\d+\.log$/,
+  /^attempt-\d+-device-lost\.log$/,
   /(^|\/)commands\.json$/,
   /(^|\/)maestro\.log$/,
   /(^|\/)screenshots\/[^/]+\.png$/,
@@ -117,7 +118,7 @@ const idsIn = (node: ScreenNode): string[] => [
 ];
 
 /** By letters and digits only: a flow's folder has its name, but not always each other character. */
-const sameFlow = (folder: string, flow: string): boolean =>
+export const sameFlow = (folder: string, flow: string): boolean =>
   folder.replace(/[^a-z0-9]/gi, "") === flow.replace(/[^a-z0-9]/gi, "");
 
 /** Whether the picture of a failed step may be kept, by the screen's texts and ids that Maestro saved with it. */

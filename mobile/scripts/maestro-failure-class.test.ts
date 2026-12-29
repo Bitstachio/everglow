@@ -5,6 +5,9 @@ import {
   classifyMaestroFailure,
   failedHierarchyPaths,
   hierarchyText,
+  isLostDevice,
+  runsAgain,
+  type MaestroFailureClass,
   shouldRetryMaestroFailure,
 } from "./maestro-failure-class";
 
@@ -204,4 +207,77 @@ test("retries a run stuck on Auth0's consent page, which the login helper accept
     ],
   };
   expect(classifyMaestroFailure(hierarchyText(root).join("\n"))).toBe("ambiguous");
+});
+
+describe("a lost emulator", () => {
+  const OFFLINE = "Command failed (host:transport:emulator-5554): device offline";
+  type Step = [depth: number, status: string, error?: string];
+  const steps = (...list: Step[]) =>
+    list.map(([depth, status, message], sequenceNumber) => ({
+      command: {},
+      metadata: { status, depth, sequenceNumber, ...(message && { error: { message } }) },
+    }));
+
+  test.each([OFFLINE, "Command failed (host:transport:emulator-5554): device 'emulator-5554' not found"])(
+    "is found when the first step that failed got adb's answer: %s",
+    (answer) => {
+      const commands = steps([0, "COMPLETED"], [0, "FAILED", answer], [1, "FAILED", answer], [0, "FAILED", answer]);
+      expect(isLostDevice(commands, "Unknown error")).toBe(true);
+    },
+  );
+
+  test("is found in the report when the step never ended", () => {
+    const commands = steps([0, "COMPLETED"], [0, "RUNNING"], [0, "FAILED", OFFLINE]);
+    const died = "maestro.android.DeviceServerDiedException: Device server died during 'takeScreenshot'";
+    expect(isLostDevice(commands, `${died}\n\tat maestro.X\nCaused by: java.io.IOException: ${OFFLINE}\n`)).toBe(true);
+    expect(isLostDevice(commands, `${died}\n`)).toBe(false);
+  });
+
+  test("is not found when another step failed first and the clean-up lost the emulator", () => {
+    const commands = steps([0, "FAILED", "Assertion is false: x is visible"], [0, "FAILED", OFFLINE]);
+    expect(isLostDevice(commands, "Assertion is false: x is visible")).toBe(false);
+  });
+
+  test("does not mind a step that failed and passed when it was tried again", () => {
+    const commands = steps(
+      [0, "COMPLETED"],
+      [1, "FAILED", "Assertion is false: x is visible"],
+      [1, "COMPLETED"],
+      [0, "WARNED"],
+      [0, "FAILED", OFFLINE],
+    );
+    expect(isLostDevice(commands, "Unknown error")).toBe(true);
+  });
+
+  test("is not found in a text that only quotes adb, or without steps", () => {
+    expect(isLostDevice(steps([0, "FAILED", `Assertion is false: "${OFFLINE}" is visible`]), "")).toBe(false);
+    expect(isLostDevice(steps([0, "COMPLETED"]), OFFLINE)).toBe(false);
+    expect(isLostDevice(null, OFFLINE)).toBe(false);
+  });
+});
+
+describe("running the suite again", () => {
+  /** Runs until the suite may not run again, and returns how many attempts that took. */
+  const attempts = (failures: MaestroFailureClass[], mayRepeat = true): number => {
+    let count = 1;
+    while (count < failures.length && runsAgain(failures.slice(0, count), mayRepeat)) count += 1;
+    return count;
+  };
+
+  test.each<[number, MaestroFailureClass[]]>([
+    [2, ["lost-device", "lost-device", "ambiguous"]],
+    [3, ["lost-device", "ambiguous", "lost-device", "ambiguous"]],
+    [3, ["lost-device", "flake", "ambiguous", "ambiguous"]],
+    [3, ["flake", "lost-device", "ambiguous", "ambiguous"]],
+    [3, ["flake", "lost-device", "lost-device", "ambiguous"]],
+    [2, ["ambiguous", "flake", "lost-device"]],
+    [2, ["lost-device", "clear", "ambiguous"]],
+    [1, ["clear", "ambiguous"]],
+  ])("stops after %i attempts: %j", (count, failures) => {
+    expect(attempts(failures)).toBe(count);
+  });
+
+  test("stops after a lost emulator that is not back, or when the app crashed", () => {
+    expect(attempts(["lost-device", "ambiguous"], false)).toBe(1);
+  });
 });
