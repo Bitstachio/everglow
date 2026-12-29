@@ -168,6 +168,15 @@ describe("galleryPhotos", () => {
     ]);
   });
 
+  it("can't say yet whose the others are without a list of people", () => {
+    const from = [...photos, buildPhoto({ id: "d", addedById: "departed" })];
+    const pending = (people: typeof participants | null) =>
+      galleryPhotos(from, people, "user-1", null, "You").map((frame) => frame.namePending);
+    // Maya's, the caller's own, a deleted account's, and one of someone who left.
+    expect(pending(null)).toEqual([true, false, false, true]);
+    expect(pending(participants)).toEqual([false, false, false, false]);
+  });
+
   it("marks only a frame whose uploader is gone from the row as from a deleted account", () => {
     const frames = galleryPhotos(
       [buildPhoto({ addedById: "departed" }), buildPhoto({ addedById: null }), buildPhoto({ addedById: "maya" })],

@@ -138,6 +138,7 @@ export const useEventDetailScreen = () => {
     hasPhotos && !leavingEventPreview,
     appliedFilters,
     event?.timezone,
+    user?.id,
   );
   const participantsQuery = useEventParticipantsQuery(eventId, !leavingEventPreview);
   const reports = useOrganizerReports(event, { enabled: !leavingEventPreview });
@@ -207,9 +208,10 @@ export const useEventDetailScreen = () => {
   const reloading = eventQuery.isFetching || photosQuery.isFetching;
   const total = (reloading ? sameNumbersTotal(numbering, photos) : null) ?? galleryCount;
   if (numbering.photos !== photos || numbering.total !== total) setNumbering({ photos, total });
+  const hasPeople = !!(leftEvent ?? participantsQuery.data);
   const frames = useMemo(
-    () => galleryPhotos(photos, participants, user?.id, lastVisit, you, total),
-    [photos, participants, user?.id, lastVisit, you, total],
+    () => galleryPhotos(photos, hasPeople ? participants : null, user?.id, lastVisit, you, total),
+    [photos, hasPeople, participants, user?.id, lastVisit, you, total],
   );
   // Uploading photos are always the caller's; hide them when filtering them out.
   const uploading =
@@ -288,8 +290,10 @@ export const useEventDetailScreen = () => {
     if (!photosQuery.hasNextPage || photosQuery.isFetchingNextPage || loadingMoreRef.current) return;
     loadingMoreRef.current = true;
     // After a reload under way or waiting for the network, not instead of it: the list won't ask again for the same end.
-    if (photosQuery.fetchStatus !== "idle") await photosQuery.refetch({ cancelRefetch: false });
-    await photosQuery.fetchNextPage({ cancelRefetch: false });
+    const { data } =
+      photosQuery.fetchStatus === "idle" ? photosQuery : await photosQuery.refetch({ cancelRefetch: false });
+    // Not behind the list saved on this phone: one more page would make all of it count as loaded, and it may be old.
+    if (data?.pages.every(({ signedAt }) => signedAt > 0)) await photosQuery.fetchNextPage({ cancelRefetch: false });
     loadingMoreRef.current = false;
   };
 
