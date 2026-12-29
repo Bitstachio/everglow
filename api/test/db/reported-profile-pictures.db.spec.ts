@@ -158,5 +158,34 @@ describeDbSuite("reported profile pictures")("reports about a profile picture ag
       expect(await statusOf(ordinary)).toBe("ACTIONED");
       expect(await statusOf(intimate)).toBe("OPEN");
     });
+
+    it.each([
+      ["REMOVE_MEMBER", "ACTIONED"],
+      ["DISMISS", "DISMISSED"],
+    ] as const)("and %s on one settles only those that keep the same picture", async (action, closed) => {
+      const same = await report("NON_CONSENSUAL_INTIMATE_IMAGE");
+      const another = await report("NON_CONSENSUAL_INTIMATE_IMAGE", { picture: `avatars/${memberId}/2` });
+      const unknown = await report("NON_CONSENSUAL_INTIMATE_IMAGE", { picture: null });
+
+      await reports.resolveAsPlatform(intimate, moderatorId, action);
+
+      expect(await statusOf(intimate)).toBe(closed);
+      expect(await statusOf(same)).toBe(closed);
+      expect(await statusOf(another)).toBe("OPEN");
+      expect(await statusOf(unknown)).toBe("OPEN");
+    });
+
+    it.each(["REMOVE_MEMBER", "DISMISS"] as const)(
+      "and %s on one with no picture kept settles no other",
+      async (action) => {
+        const unknown = await report("NON_CONSENSUAL_INTIMATE_IMAGE", { picture: null });
+        const alsoUnknown = await report("NON_CONSENSUAL_INTIMATE_IMAGE", { picture: null });
+
+        await reports.resolveAsPlatform(unknown, moderatorId, action);
+
+        expect(await statusOf(intimate)).toBe("OPEN");
+        expect(await statusOf(alsoUnknown)).toBe("OPEN");
+      },
+    );
   });
 });
