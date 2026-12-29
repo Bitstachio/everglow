@@ -101,7 +101,6 @@ See [API](./api.md) for the full checklist. Spot-check in review:
 
 ## App routes (`app/`)
 
-- [ ] Routes in `app/events/` import only a screen: lint skips most of them
 - [ ] Route file is a thin entry point, ideally a one-line re-export:
 
 ```ts
@@ -122,7 +121,6 @@ See [Exception handling](./exception-handling.md).
 
 ## Imports
 
-- [ ] Files of the same feature are imported relatively: lint misses `@/features/<own feature>/` in `screens/`, `hooks/` and `components/`
 - [ ] Cross-feature imports use `@/features/<other-feature>/...` and are intentional (prefer shared `lib/` or `@/components/` when coupling is not needed)
 
 ## React Query and cache
