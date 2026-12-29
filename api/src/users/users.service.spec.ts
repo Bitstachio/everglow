@@ -92,6 +92,7 @@ describe("UsersService", () => {
       username: "jane.doe",
       name: "Jane Doe",
       avatarS3Key: null,
+      avatarSha256: null,
       createdAt: now,
       updatedAt: now,
     },

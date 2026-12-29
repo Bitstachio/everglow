@@ -100,6 +100,7 @@ export class DailyTotalsService {
    *
    * What a gallery that has ended held comes from its summary, which outlives
    * its photos and its event. The rows themselves answer for every other one.
+   * A replaced report isn't an outcome of its own, so it isn't counted as closed.
    */
   private countWhatHappened(tx: Prisma.TransactionClient, days: string[]): Promise<number> {
     const during = (column: string) =>
@@ -131,7 +132,8 @@ export class DailyTotalsService {
         ${liveGalleries(`e."galleryClosesAt"`)}
           + (SELECT count(*) FROM "GallerySummary" s WHERE ${during(`s."closedAt"`)} AND s."openedAt" IS NOT NULL),
         (SELECT count(*) FROM "Report" r WHERE ${during(`r."createdAt"`)}),
-        (SELECT count(*) FROM "Report" r WHERE ${during(`r."resolvedAt"`)})
+        (SELECT count(*) FROM "Report" r
+          WHERE ${during(`r."resolvedAt"`)} AND r."closedReason" IS DISTINCT FROM 'REPLACED')
       FROM unnest(${days}::text[]::date[]) AS d("day")
       CROSS JOIN LATERAL (
         SELECT d."day"::timestamp AT TIME ZONE ${REPORTING_TIME_ZONE}::text AT TIME ZONE 'UTC' AS "from",

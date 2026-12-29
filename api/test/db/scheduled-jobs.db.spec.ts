@@ -91,19 +91,13 @@ const newInstance = () => {
     config as never,
     logger as never,
     {
+      findRemovedImages: (hashes: string[], now: Date) => copies.findRemovedImages(hashes, now),
       removeCopies: (ids: string[], now: Date) => copies.removeCopies(ids, now),
       findReportsWithCopiesLeft: (now: Date) => copies.findReportsWithCopiesLeft(now),
     } as never,
   );
   const copies = new IdenticalCopiesService(prisma, fakeS3 as never, config as never, evidence, logger as never);
-  const backfill = new PhotoHashBackfillService(
-    prisma,
-    fakeS3 as never,
-    copies,
-    evidence,
-    config as never,
-    logger as never,
-  );
+  const backfill = new PhotoHashBackfillService(prisma, fakeS3 as never, evidence, config as never, logger as never);
   const memberless = { run: () => Promise.resolve({ memberlessEventsDeleted: 0, memberlessEventsKept: 0 }) };
   return {
     evidenceJob: new EvidenceScheduler(evidence, memberless as never, lock, config as never, logger as never),
