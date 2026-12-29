@@ -10,8 +10,11 @@
  * logger are stubs.
  */
 import { AccessLevel, PlatformRole, Prisma, ReportReason, ReportStatus } from "generated/prisma/client";
+import { AbilityFactory } from "src/casl/ability.factory";
 import { hiddenAvatarUserIds } from "src/moderation/avatar-visibility";
+import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
+import { ReportsService } from "src/moderation/reports.service";
 import { userWithDetailsInclude } from "src/users/users.types";
 import { addMember, cleanUp, createEvent, createUser, describeDbSuite, newClient, quietLogger } from "./helpers";
 
@@ -25,14 +28,22 @@ describeDbSuite("reported profile pictures")("reports about a profile picture ag
   let viewerId: string;
   let memberId: string;
 
-  const enforcement = new PlatformEnforcementService(
+  const s3 = { deleteObject: jest.fn() } as never;
+  const evidence = {
+    preserveBeforeDelete: (keys: string[]) => Promise.resolve({ deletable: keys, retained: [] }),
+    discardImages: () => Promise.resolve(),
+  } as never;
+  const purge = { purgeObjects: jest.fn() } as never;
+  const enforcement = new PlatformEnforcementService(prisma as never, s3, evidence, purge, quietLogger() as never);
+  const reports = new ReportsService(
     prisma as never,
-    { deleteObject: jest.fn() } as never,
-    {
-      preserveBeforeDelete: (keys: string[]) => Promise.resolve({ deletable: keys, retained: [] }),
-      discardImages: () => Promise.resolve(),
-    } as never,
-    { purgeObjects: jest.fn() } as never,
+    new AbilityFactory(prisma as never),
+    new PhotoVisibilityService(prisma as never),
+    s3,
+    purge,
+    evidence,
+    { notify: jest.fn().mockResolvedValue(0), kick: jest.fn() } as never,
+    { getOrThrow: () => 365 } as never,
     quietLogger() as never,
   );
 
@@ -132,6 +143,15 @@ describeDbSuite("reported profile pictures")("reports about a profile picture ag
     it.each<[string, () => Promise<unknown>]>([
       ["their account is suspended", () => enforcement.suspendUser(memberId, moderatorId)],
       ["the event is deleted", () => enforcement.deleteEvent(eventId, moderatorId)],
+      ["another report removes them", () => reports.resolveAsPlatform(ordinary, moderatorId, "REMOVE_MEMBER")],
+      [
+        "another report removes them and their photos",
+        () => reports.resolveAsPlatform(ordinary, moderatorId, "REMOVE_MEMBER", "DELETE"),
+      ],
+      [
+        "a child-safety report removes them",
+        async () => reports.resolveAsPlatform(await report("CHILD_SAFETY"), moderatorId, "REMOVE_MEMBER"),
+      ],
     ])("when %s", async (_, decide) => {
       await decide();
 
