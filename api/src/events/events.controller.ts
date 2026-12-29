@@ -149,10 +149,10 @@ export class EventsController {
   @ApiOperation({
     summary: "Delete an event",
     description:
-      "Organizers only, and only once the event's gallery has closed, on schedule or after deactivating it. " +
-      "Otherwise 403 EVENT_STILL_ACTIVE. Moderation has to finish first: 403 EVENT_UNDER_REVIEW " +
-      "while the event is under review, and 403 EVENT_HAS_OPEN_REPORTS while any report about it, its " +
-      "photos or its members is open. A suspended event, closed or not, is the platform's: 403 EVENT_SUSPENDED.",
+      "Organizers only, and only once the event's gallery has closed, or once it was deactivated and no photo is " +
+      "left in it, uploads in progress included. Otherwise 403 EVENT_STILL_ACTIVE. Moderation has to finish " +
+      "first: 403 EVENT_UNDER_REVIEW while the event is under review, and 403 EVENT_HAS_OPEN_REPORTS while any " +
+      "report about it, its photos or its members is open. A suspended event, closed or not, is the platform's: 403 EVENT_SUSPENDED.",
   })
   @ApiNoContentResponse({ description: "Event deleted (empty data envelope at runtime)" })
   async remove(

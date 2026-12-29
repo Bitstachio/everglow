@@ -242,7 +242,7 @@ is named on iOS only.
 `useChangeAvatar` owns the account settings flow: pick or take a photo, frame
 it in the round crop, then `prepareAvatarImage` hands it to the shared
 `prepareImage` (`lib/prepare-image.ts`), which cuts out the framed square,
-downscales to 1024px and re-encodes as JPEG. Onboarding's photo step does the
+downscales to 640px and re-encodes as JPEG. Onboarding's photo step does the
 same on its own screen (`useOnboardingPhotoScreen`). Re-encoding is what makes HEIC
 from the camera roll work, since the API only accepts JPEG, PNG and WebP up to
 5 MB. The upload goes through `uploadImage` (`lib/api/upload-image.ts`), which

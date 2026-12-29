@@ -51,7 +51,7 @@ void test("rotates portrait EXIF, bounds dimensions and strips metadata from bot
     .toBuffer();
   const output = await createDerivatives(input);
   for (const [bytes, edge, format] of [
-    [output.thumbWebp, 512, "webp"],
+    [output.thumbWebp, 768, "webp"],
     [output.largeJpeg, 2048, "jpeg"],
   ] as const) {
     const metadata = await sharp(bytes).metadata();
@@ -80,15 +80,25 @@ void test("does not enlarge a small photo", async () => {
   assert.deepEqual({ width: output.width, height: output.height }, { width: 20, height: 10 });
 });
 
-void test("keeps transparency in the thumb and flattens it in the JPEG", async () => {
-  const input = await sharp({
+void test("puts white behind a transparent picture, in both outputs", async () => {
+  const half = sharp({
     create: { width: 40, height: 30, channels: 4, background: { r: 0, g: 0, b: 255, alpha: 0.5 } },
-  })
-    .png()
-    .toBuffer();
-  const output = await createDerivatives(input);
-  assert.equal((await sharp(output.thumbWebp).metadata()).hasAlpha, true);
-  assert.equal((await sharp(output.largeJpeg).metadata()).hasAlpha, false);
+  });
+  // Black, as dark text on nothing often is: without white behind it, it would vanish.
+  const nothing = sharp({ create: { width: 40, height: 30, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } });
+  for (const [input, expected] of [
+    [await half.clone().png().toBuffer(), [127, 127, 255]],
+    [await half.clone().toColourspace("rgb16").png().toBuffer(), [127, 127, 255]],
+    [await half.clone().webp({ lossless: true }).toBuffer(), [127, 127, 255]],
+    [await nothing.png().toBuffer(), [255, 255, 255]],
+  ] as const) {
+    const output = await createDerivatives(input);
+    for (const bytes of [output.thumbWebp, output.largeJpeg]) {
+      const { hasAlpha, format } = await sharp(bytes).metadata();
+      assert.equal(hasAlpha, false);
+      assertColour(await pixelAt(bytes, 20, 15), [...expected], format, 5);
+    }
+  }
 });
 
 void test("renders an iPhone's HEIC upright, in sRGB and without its metadata", async () => {
@@ -338,7 +348,26 @@ void test("keeps at least one pixel on the short edge of an extreme panorama", a
   const output = await createDerivatives(input);
   assert.deepEqual({ width: output.width, height: output.height }, { width: 2048, height: 1 });
   const thumb = await sharp(output.thumbWebp).metadata();
-  assert.deepEqual({ width: thumb.width, height: thumb.height }, { width: 512, height: 1 });
+  assert.deepEqual({ width: thumb.width, height: thumb.height }, { width: 1536, height: 1 });
+});
+
+void test("sizes the thumb so that its short edge fills a square tile", async () => {
+  for (const [name, original, expected] of [
+    ["4:3, as before", [4032, 3024], [512, 384]],
+    ["square, as before", [3000, 3000], [512, 512]],
+    ["16:9", [3840, 2160], [683, 384]],
+    ["a phone's screenshot", [1206, 2622], [384, 835]],
+    ["a long screenshot, at the limit", [1290, 6000], [330, 1536]],
+    ["a panorama, at the limit", [12_000, 2600], [1536, 333]],
+    ["a small wide picture, not enlarged", [900, 200], [900, 200]],
+  ] as const) {
+    const [width, height] = original;
+    const input = await sharp({ create: { width, height, channels: 3, background: "green" } })
+      .jpeg()
+      .toBuffer();
+    const thumb = await sharp((await createDerivatives(input)).thumbWebp).metadata();
+    assert.deepEqual([thumb.width, thumb.height], expected, name);
+  }
 });
 
 void test("bounds a landscape original to 2048 px wide and 512 px for the thumb", async () => {

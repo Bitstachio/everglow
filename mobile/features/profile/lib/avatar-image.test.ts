@@ -1,4 +1,4 @@
-import { AVATAR_MAX_DIMENSION, prepareAvatarImage } from "./avatar-image";
+import { prepareAvatarImage } from "./avatar-image";
 
 const mockContext = {
   crop: jest.fn(),
@@ -18,11 +18,11 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockManipulate.mockReturnValue(mockContext);
   mockContext.renderAsync.mockResolvedValue(mockImage);
-  mockImage.saveAsync.mockResolvedValue({ uri: "file://avatar.jpg", width: 1024, height: 1024 });
+  mockImage.saveAsync.mockResolvedValue({ uri: "file://avatar.jpg", width: 640, height: 640 });
 });
 
 test("re-encodes a HEIC photo as JPEG", async () => {
-  await expect(prepareAvatarImage({ uri: "file://IMG_0001.HEIC", width: 800, height: 800 })).resolves.toEqual({
+  await expect(prepareAvatarImage({ uri: "file://IMG_0001.HEIC", width: 600, height: 600 })).resolves.toEqual({
     uri: "file://avatar.jpg",
     contentType: "image/jpeg",
   });
@@ -35,7 +35,7 @@ test("re-encodes a HEIC photo as JPEG", async () => {
 test("centre-crops to a square and downscales a large photo", async () => {
   await prepareAvatarImage({ uri: "file://photo.jpg", width: 4032, height: 3024 });
   expect(mockContext.crop).toHaveBeenCalledWith({ originX: 504, originY: 0, width: 3024, height: 3024 });
-  expect(mockContext.resize).toHaveBeenCalledWith({ width: AVATAR_MAX_DIMENSION, height: AVATAR_MAX_DIMENSION });
+  expect(mockContext.resize).toHaveBeenCalledWith({ width: 640, height: 640 });
 });
 
 test("releases native images even when saving fails", async () => {

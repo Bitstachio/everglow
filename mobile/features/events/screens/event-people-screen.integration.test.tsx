@@ -6,6 +6,9 @@ import { act, fireEvent, render, screen, userEvent, waitFor, within } from "@tes
 import { Alert } from "react-native";
 import EventPeopleScreen from "./event-people-screen";
 import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
+// Reload a list as coming back to the app does.
+// eslint-disable-next-line no-restricted-imports
+import { eventsKeys } from "../api/keys";
 import { pressTwice } from "@/testing/press-twice";
 import { runAccountCleared } from "@/lib/account-cleared";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
@@ -214,7 +217,7 @@ test("a role change refused because you were taken off the event takes the organ
   await user.press(await screen.findByRole("button", { name: "Change role" }));
   await user.press(await screen.findByRole("radio", { name: /^Viewer/ }));
 
-  const refused = createApiError("You are not on this event.", { status: 403 });
+  const refused = createApiError("You are not on this event.", { status: 403, code: "FORBIDDEN" });
   mockUpdateAccess.mockRejectedValue(refused);
   mockFindOne.mockRejectedValue(refused);
   mockGetParticipants.mockRejectedValue(refused);
@@ -223,6 +226,14 @@ test("a role change refused because you were taken off the event takes the organ
   await waitFor(() => expect(screen.queryByRole("button", { name: "Save" })).not.toBeOnTheScreen());
   await user.press(await screen.findByRole("button", { name: /Grace Hopper/ }));
   expect(await screen.findByRole("button", { name: /^Report/ })).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Change role" })).not.toBeOnTheScreen();
+
+  // A reload that gets no answer doesn't bring them back.
+  mockFindOne.mockRejectedValue(createConnectionError(new Error("Network request failed")));
+  await act(async () => {
+    await clients.at(-1)!.refetchQueries({ type: "active" });
+    await new Promise((resolve) => setTimeout(resolve));
+  });
   expect(screen.queryByRole("button", { name: "Change role" })).not.toBeOnTheScreen();
 });
 
@@ -241,6 +252,26 @@ test.each([
 
   expect(await screen.findByText(says)).toBeOnTheScreen();
   expect(Alert.alert).not.toHaveBeenCalled();
+});
+
+test("removing someone after the list failed to reload asks about their photos without a number", async () => {
+  mockGetParticipants
+    .mockResolvedValueOnce({ data: { data: [organizer, { ...grace, photoCount: 0 }] } })
+    .mockRejectedValue(createConnectionError(new Error("offline")));
+  mockRemove.mockReset().mockResolvedValue({});
+  await renderScreen();
+  await screen.findByRole("button", { name: /Grace Hopper/ });
+  await act(() => clients.at(-1)!.invalidateQueries({ queryKey: eventsKeys.participants("event-1") }));
+  const user = userEvent.setup();
+  await user.press(screen.getByRole("button", { name: /Grace Hopper/ }));
+  await user.press(await screen.findByRole("button", { name: /^Remove/ }));
+
+  expect(await screen.findByRole("header", { name: "What about their photos?" })).toBeOnTheScreen();
+  await user.press(screen.getByRole("radio", { name: /Delete them too/ }));
+  await user.press(screen.getByRole("button", { name: "Remove Grace" }));
+  await waitFor(() =>
+    expect(mockRemove).toHaveBeenCalledWith(expect.objectContaining({ query: { photos: "DELETE" } })),
+  );
 });
 
 test("places the notice above the bottom safe area inset", async () => {
@@ -303,11 +334,11 @@ test("People that fail to load say so in place and retry", async () => {
   expect(screen.queryByTestId("screen-state-error")).not.toBeOnTheScreen();
 });
 
-test("People offline say you're offline, and Back leaves", async () => {
+test("People that can't reach Everglow say so, and Back leaves", async () => {
   mockFindOne.mockRejectedValue(createConnectionError(new Error("Network request failed")));
   await renderScreen();
 
-  expect(await screen.findByRole("header", { name: "You’re offline" })).toBeOnTheScreen();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Can’t reach Everglow. Try again in a moment.");
   await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
