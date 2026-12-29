@@ -103,13 +103,20 @@ export const useChangeEventCover = (eventId: string, title: string, hasCover: bo
     picker.openMenu({
       title: t("settings.editCover.menuTitle"),
       onPick: (source) => void pickFrom(source),
-      remove: hasCover ? { label: t("settings.editCover.remove"), onPress: removeCover } : undefined,
+      remove: hasCover
+        ? {
+            label: t("settings.editCover.remove"),
+            question: { title: t("settings.editCover.removeTitle"), body: t("settings.editCover.removeBody") },
+            onPress: removeCover,
+          }
+        : undefined,
     });
   };
 
   return {
     busy,
     handleChangeCover,
+    coverMenu: picker.menu,
     coverCrop: {
       photo: picked,
       onCancel: () => setPicked(null),

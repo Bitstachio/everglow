@@ -1,4 +1,5 @@
 import { PhotoCropModal } from "@/components/photo-crop-modal";
+import { PhotoMenuSheet } from "@/components/photo-menu-sheet";
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { Display } from "@/components/ui/display";
@@ -97,6 +98,8 @@ const EventSettingsScreen = () => {
       </ScrollView>
 
       <FilmGrain />
+
+      <PhotoMenuSheet {...screen.coverMenu} />
 
       <PhotoCropModal {...screen.coverCrop} shape={{ aspect: COVER_ASPECT }} />
 

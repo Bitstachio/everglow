@@ -13,6 +13,7 @@ import { useRemoveEventParticipantMutation, useUpdateParticipantAccessMutation }
 import { useEventParticipantsQuery, useEventQuery } from "../api/queries";
 import { useIsRefused } from "../api/refusals";
 import { memberRole, photosGone } from "../lib/event-page";
+import { knownPhotoCount } from "../lib/leave-event";
 import { hasEnded, inviteState, isFullOfPeople } from "../lib/invite-status";
 import { useRemovedPeople } from "./use-removed-people";
 import type { AccessLevel, EventParticipantResponseDto, MemberPhotos } from "../types";
@@ -117,6 +118,7 @@ export const useEventPeopleScreen = () => {
     showFull: isOrganizer && event !== null && inviteState(event) === "open" && isFullOfPeople(event),
     sheet: openSheet,
     person,
+    personPhotoCount: knownPhotoCount(participantsQuery, person?.userId),
     // An organizer still sees the photos of someone they blocked.
     showsPhotoCount: !(event && photosGone(event)) && (role === "organizer" || !person?.isBlockedByCaller),
     draftAccess: draftAccess ?? person?.accessLevel ?? "PARTICIPANT",

@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'social.everglow'
+version = '1.0.0'
+
+android {
+  namespace "social.everglow.network"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // Brings OkHttp with it.
+  implementation 'com.facebook.react:react-android'
+}

@@ -1,4 +1,5 @@
 import "@/testing/photo-cropper-mock";
+import { pressInPhotoMenu } from "@/testing/photo-menu";
 // The integration harness supplies the real data provider.
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -10,7 +11,7 @@ import { router, Stack, usePathname } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
 // Observe the native alert boundary without replacing screen hooks.
 // eslint-disable-next-line no-restricted-imports
-import { Alert, Text, type AlertButton } from "react-native";
+import { Alert, Text } from "react-native";
 // Home reads the list the create must refresh.
 // eslint-disable-next-line no-restricted-imports
 import { useEventsQuery } from "../api/queries";
@@ -114,11 +115,9 @@ const renderCreating = async ({ withCover = false } = {}) => {
   const user = userEvent.setup();
   if (withCover) {
     await user.press(screen.getByRole("button", { name: "Add a cover" }));
-    const buttons = alert.mock.calls[0][2] as AlertButton[];
-    await act(async () => buttons.find((button) => button.text === "Choose from Photos")?.onPress?.());
+    await pressInPhotoMenu("Choose from Photos");
     await user.press(await screen.findByRole("button", { name: "Use" }));
     await screen.findByRole("button", { name: "Change the cover" });
-    alert.mockClear();
   }
   await user.paste(screen.getByLabelText("Event name"), "Nadia turns 30");
   const answer = deferred<unknown>();

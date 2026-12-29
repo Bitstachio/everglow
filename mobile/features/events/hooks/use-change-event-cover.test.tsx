@@ -1,7 +1,8 @@
 import { createApiError, createConnectionError, toApiError } from "@/lib/api/errors";
 import { I18nProvider } from "@/providers/i18n-provider";
+import { chooseInPhotoMenu } from "@/testing/photo-menu";
 import { act, renderHook } from "@testing-library/react-native";
-import { Alert, type AlertButton } from "react-native";
+import { Alert } from "react-native";
 import { useChangeEventCover } from "./use-change-event-cover";
 
 const wrapper = ({ children }: { children: React.ReactNode }) => <I18nProvider>{children}</I18nProvider>;
@@ -33,23 +34,11 @@ const heicAsset = { uri: "file://IMG_0001.HEIC", width: 4032, height: 3024, mime
 const picked = { uri: heicAsset.uri, width: heicAsset.width, height: heicAsset.height };
 const frame = { originX: 0, originY: 378, width: 4032, height: 2268 };
 
-const menuButtons = async (hook: { current: ReturnType<typeof useChangeEventCover> }) => {
+/** Opens the cover menu and chooses in it. */
+const choose = async (hook: { current: ReturnType<typeof useChangeEventCover> }, label: string) => {
   alert.mockClear();
-  await act(async () => {
-    hook.current.handleChangeCover();
-  });
-  return alert.mock.calls[0][2] as AlertButton[];
-};
-
-/** Opens the cover menu and presses one of its buttons. */
-const choose = async (hook: { current: ReturnType<typeof useChangeEventCover> }, text: string) => {
-  const buttons = await menuButtons(hook);
-  const button = buttons.find((candidate) => candidate.text === text);
-  if (!button) throw new Error(`No "${text}" button in ${buttons.map((b) => b.text).join(", ")}`);
-  alert.mockClear();
-  await act(async () => {
-    await button.onPress?.();
-  });
+  await act(async () => hook.current.handleChangeCover());
+  await chooseInPhotoMenu(() => hook.current.coverMenu, label);
 };
 
 /** Uses the photo in the cover crop as framed. */
@@ -94,7 +83,11 @@ test("uploads nothing when the crop is cancelled", async () => {
 
 test("offers to remove the cover only when the event has one", async () => {
   const withoutCover = await renderCover("event-1", false);
-  expect((await menuButtons(withoutCover.result)).map((b) => b.text)).not.toContain("Remove the cover");
+  await act(async () => withoutCover.result.current.handleChangeCover());
+  expect(withoutCover.result.current.coverMenu.options.map(({ label }) => label)).toEqual([
+    "Take a photo",
+    "Choose from Photos",
+  ]);
 
   const withCover = await renderCover("event-1", true);
   await choose(withCover.result, "Remove the cover");
@@ -221,9 +214,7 @@ describe("after settings were left", () => {
     let fail!: (reason: Error) => void;
     mockRemoveCover.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
     const { result, unmount } = await renderCover("event-1", true);
-    const remove = (await menuButtons(result)).find(({ text }) => text === "Remove the cover");
-    alert.mockClear();
-    await act(async () => void remove?.onPress?.());
+    await choose(result, "Remove the cover");
     await unmount();
     await act(async () => fail(createApiError("down", { status: 500 })));
     expect(alert.mock.calls).toEqual([

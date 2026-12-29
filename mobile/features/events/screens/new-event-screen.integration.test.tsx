@@ -3,11 +3,12 @@ import "../testing/native-mocks";
 // eslint-disable-next-line no-restricted-imports
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createApiError, createConnectionError, toApiError } from "@/lib/api/errors";
+import { pressInPhotoMenu } from "@/testing/photo-menu";
 import { renderWithI18n } from "@/testing/render";
 import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
 // Observe the native alert boundary without replacing screen hooks.
 // eslint-disable-next-line no-restricted-imports
-import { Alert, ScrollView, TextInput, type AlertButton } from "react-native";
+import { Alert, ScrollView, TextInput } from "react-native";
 import NewEventScreen from "./new-event-screen";
 // Seed the limits cache at the integration boundary.
 import { profileKeys } from "@/features/profile/api/keys";
@@ -263,13 +264,8 @@ test("an event for today says it opens right away and then locks, one for a late
 
 /** Opens the first photo's menu and picks a photo from the library, which opens the cover crop. */
 const pickCover = async () => {
-  const alert = jest.mocked(Alert.alert);
-  alert.mockClear();
   await userEvent.setup().press(screen.getByRole("button", { name: "Add a cover" }));
-  const buttons = (alert.mock.calls[0]?.[2] ?? []) as AlertButton[];
-  await act(async () => {
-    buttons.find((button) => button.text === "Choose from Photos")?.onPress?.();
-  });
+  await pressInPhotoMenu("Choose from Photos");
   expect(await screen.findByText("Move and scale")).toBeOnTheScreen();
 };
 
