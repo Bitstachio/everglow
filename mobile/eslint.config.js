@@ -3,13 +3,6 @@ const { defineConfig } = require("eslint/config");
 const expoConfig = require("eslint-config-expo/flat");
 const localPlugin = require("./eslint-local");
 
-// Profile (features/profile/) is the reference structure. Legacy feature folders listed here
-// are exempt from layer rules until refactored to match profile. Do not copy their patterns.
-const legacyFeatureNames = [];
-
-// App routes exempt from thin-route rules while legacy event screens live outside features/.
-const legacyAppRoutePaths = ["app/events/**"];
-
 const lintedSourceGlobs = [
   "app/**/*.{ts,tsx}",
   "components/**/*.{ts,tsx}",
@@ -118,7 +111,6 @@ module.exports = defineConfig([
   },
   {
     files: ["features/**/screens/**/*.{ts,tsx}"],
-    ignores: legacyFeatureNames.map((feature) => `features/${feature}/**`),
     rules: {
       "no-restricted-imports": [
         "error",
@@ -207,7 +199,6 @@ module.exports = defineConfig([
   },
   {
     files: ["app/**/*.{ts,tsx}"],
-    ignores: [...legacyAppRoutePaths, "!app/events/create.tsx"],
     rules: {
       "no-restricted-imports": [
         "error",
