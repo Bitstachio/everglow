@@ -1,21 +1,34 @@
 import { registerAs } from "@nestjs/config";
 
-const STORE_HOSTS = { IOS: "apps.apple.com", ANDROID: "play.google.com" } as const;
+/** The app's own page in each store. The store's front page would leave people to search for it. */
+const STORES = {
+  IOS: {
+    example: "https://apps.apple.com/app/id1234567890",
+    isAppPage: (url: URL) => url.host === "apps.apple.com" && /\/app\/(.+\/)?id\d+\/?$/.test(url.pathname),
+  },
+  ANDROID: {
+    example: "https://play.google.com/store/apps/details?id=com.example.app",
+    isAppPage: (url: URL) =>
+      url.host === "play.google.com" && url.pathname === "/store/apps/details" && !!url.searchParams.get("id"),
+  },
+} as const;
 
-const isStoreLink = (value: string, host: string): boolean => {
+const isAppPage = (value: string, platform: keyof typeof STORES): boolean => {
   const url = URL.parse(value);
-  return url?.protocol === "https:" && url.host === host;
+  return url?.protocol === "https:" && STORES[platform].isAppPage(url);
 };
 
 /**
  * One phone system's limit, or null without one. Every older app is locked out by it, so a version written wrongly,
  * or one with no link to the new app, refuses to boot.
  */
-const readMinimum = (platform: keyof typeof STORE_HOSTS) => {
+const readMinimum = (platform: keyof typeof STORES) => {
   const minimumVersion = process.env[`${platform}_MINIMUM_VERSION`]?.trim();
   const storeUrl = process.env[`${platform}_STORE_URL`]?.trim();
-  if (storeUrl && !isStoreLink(storeUrl, STORE_HOSTS[platform])) {
-    throw new Error(`Invalid API env: ${platform}_STORE_URL must be a link on https://${STORE_HOSTS[platform]}`);
+  if (storeUrl && !isAppPage(storeUrl, platform)) {
+    throw new Error(
+      `Invalid API env: ${platform}_STORE_URL must be the app's page, such as ${STORES[platform].example}`,
+    );
   }
   if (!minimumVersion) return null;
   if (!/^\d+\.\d+\.\d+$/.test(minimumVersion)) {

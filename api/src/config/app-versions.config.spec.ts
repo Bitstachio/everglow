@@ -51,13 +51,32 @@ describe("appVersionsConfig", () => {
   });
 
   it.each([
-    "apps.apple.com/app/id1",
-    "http://apps.apple.com/app/id1",
-    "https://apps.apple.com.example.com",
-    GOOGLE_PLAY,
-  ])("refuses to boot with the App Store link %s", (link) => {
-    process.env.IOS_STORE_URL = link;
+    ["IOS", APP_STORE],
+    ["IOS", "https://apps.apple.com/ca/app/example-app/id1234567890"],
+    ["ANDROID", GOOGLE_PLAY],
+    ["ANDROID", `${GOOGLE_PLAY}&hl=en_CA`],
+  ])("takes the app's own page for %s: %s", (platform, link) => {
+    process.env[`${platform}_STORE_URL`] = link;
 
-    expect(() => appVersionsConfig()).toThrow("IOS_STORE_URL must be a link on https://apps.apple.com");
+    expect(() => appVersionsConfig()).not.toThrow();
+  });
+
+  it.each([
+    ["IOS", "apps.apple.com/app/id1"],
+    ["IOS", "http://apps.apple.com/app/id1"],
+    ["IOS", "https://apps.apple.com.example.com/app/id1"],
+    ["IOS", "https://apps.apple.com"],
+    ["IOS", "https://apps.apple.com/ca/app/example-app"],
+    ["IOS", "https://apps.apple.com/ca/developer/example/id1234567890"],
+    ["IOS", GOOGLE_PLAY],
+    ["ANDROID", "https://play.google.com"],
+    ["ANDROID", "https://play.google.com/store/apps/details"],
+    ["ANDROID", "https://play.google.com/store/apps/details?id="],
+    ["ANDROID", "https://play.google.com/store/apps/dev?id=1234567890"],
+    ["ANDROID", APP_STORE],
+  ])("refuses to boot with the link for %s: %s", (platform, link) => {
+    process.env[`${platform}_STORE_URL`] = link;
+
+    expect(() => appVersionsConfig()).toThrow(`${platform}_STORE_URL must be the app's page, such as https://`);
   });
 });
