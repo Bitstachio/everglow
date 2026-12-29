@@ -675,6 +675,43 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
     });
   });
 
+  describe("an organizer removing a reported member with their photos while the event changes", () => {
+    const removeAfter = async (change: object) => {
+      const photoId = await createPhoto(a, eventId, memberId);
+      const onPhoto = await newReport({ targetType: "PHOTO", photoId });
+      const aboutMember = await newReport();
+      const late = reportsOn(
+        changedAfter(a, "Report", "findUnique", () => b.event.update({ where: { id: eventId }, data: change })),
+      );
+      const outcome = await outcomeOf(late.resolveReport(aboutMember, organizerId, "REMOVE_MEMBER", "DELETE"));
+      const open = await a.report.findMany({ where: { eventId, status: ReportStatus.OPEN }, select: { id: true } });
+      return {
+        outcome,
+        photos: await a.photo.count({ where: { id: photoId } }),
+        members: await a.eventAccess.count({ where: { eventId, userId: memberId } }),
+        open: { onPhoto: open.some(({ id }) => id === onPhoto), aboutMember: open.some(({ id }) => id === aboutMember) },
+      };
+    };
+
+    it("changes nothing when a review started first", async () => {
+      expect(await removeAfter({ underReviewAt: new Date() })).toEqual({
+        outcome: "EVENT_UNDER_REVIEW",
+        photos: 1,
+        members: 1,
+        open: { onPhoto: true, aboutMember: true },
+      });
+    });
+
+    it("keeps the photo and the report on it when the gallery closed first", async () => {
+      expect(await removeAfter({ galleryClosesAt: new Date(Date.now() - 1000) })).toEqual({
+        outcome: "succeeded",
+        photos: 1,
+        members: 0,
+        open: { onPhoto: true, aboutMember: false },
+      });
+    });
+  });
+
   it.each<[string, (service: ReportsService, reportId: string) => Promise<unknown>]>([
     ["organizer", (service, reportId) => service.resolveReport(reportId, organizerId, "REMOVE_MEMBER")],
     ["moderator", (service, reportId) => service.resolveAsPlatform(reportId, moderatorId, "REMOVE_MEMBER")],
