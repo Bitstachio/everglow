@@ -912,6 +912,9 @@ test.each<[string, Partial<EventResponseDto>, string]>([
 
 test("an event that ended and has no photos left can be deleted right away", async () => {
   await renderScreen(endedEvent(NO_PHOTOS));
+  // Nothing is kept until a day.
+  expect(await screen.findByText("Ended")).toBeOnTheScreen();
+  expect(screen.queryByText(/photos until/)).not.toBeOnTheScreen();
   await userEvent.setup().press(await screen.findByRole("button", { name: "Delete the event" }));
 
   expect(await screen.findByText("The event disappears for all 3 people.")).toBeOnTheScreen();
