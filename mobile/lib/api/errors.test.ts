@@ -1,6 +1,16 @@
 import { onlineManager } from "@tanstack/react-query";
 import { API_ERROR_MESSAGES } from "./error-messages";
-import { createApiError, getErrorCode, getErrorMessage, isApiError, isConnectionError, toApiError } from "./errors";
+import {
+  createApiError,
+  createConnectionError,
+  createSignInCheckError,
+  getErrorCode,
+  getErrorMessage,
+  isApiError,
+  isConnectionError,
+  mayHaveReachedApi,
+  toApiError,
+} from "./errors";
 
 describe("toApiError", () => {
   it("hides 5xx response bodies from the UI", () => {
@@ -133,5 +143,17 @@ describe("isConnectionError", () => {
     expect(isConnectionError(toApiError({ response: { status: 500 } }))).toBe(false);
     expect(isConnectionError(toApiError({ response: { status: 403, data: { code: "FORBIDDEN" } } }))).toBe(false);
     expect(isConnectionError(new Error("boom"))).toBe(false);
+  });
+});
+
+describe("mayHaveReachedApi", () => {
+  it.each([
+    ["a request that got no response", true, toApiError({ request: {} })],
+    ["a gateway that gave up on the API", true, toApiError({ response: { status: 504 } })],
+    ["a request that was never sent, for want of a network", false, createConnectionError(new Error("offline"))],
+    ["a login that couldn't be renewed", false, createSignInCheckError(new Error("busy"))],
+    ["an answer from the API", false, toApiError({ response: { status: 403 } })],
+  ])("%s: %s", (_, expected, error) => {
+    expect(mayHaveReachedApi(error)).toBe(expected);
   });
 });

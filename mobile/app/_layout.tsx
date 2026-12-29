@@ -9,7 +9,7 @@ import { QueryProvider } from "@/providers/query-provider";
 import { CachedPhotosProvider } from "@/features/events/providers/cached-photos-provider";
 import { UploadQueueProvider } from "@/features/events/providers/upload-queue-provider";
 import { NotificationsProvider } from "@/features/notifications/providers/notifications-provider";
-import { limitImageMemory } from "@/lib/image-cache";
+import { limitImageCaches } from "@/lib/image-cache";
 import { AppThemeProvider } from "@/theme/provider";
 import "./global.css";
 
@@ -18,7 +18,7 @@ import "./global.css";
 void SplashScreen.preventAutoHideAsync();
 
 // Before the first picture loads.
-limitImageMemory();
+limitImageCaches();
 
 // A screen that throws while rendering stays on this placeholder, and the stack
 // stays up. A throw in this layout (providers, navigator) has no stack left.

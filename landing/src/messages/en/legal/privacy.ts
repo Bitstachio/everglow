@@ -26,7 +26,7 @@ const privacy: LegalDocument = {
     {
       id: "what-we-collect",
       source:
-        "docs/authentication.md §1; api/prisma/schema.prisma (User, UserDetails, UsernameChange, UserDevice, Event, Photo, Report, UserBlock, EventBan); docs/moderation.md §1, §10; docs/photo-privacy.md (logs); docs/rate-limiting.md; .github/workflows/deploy-landing.yml (website host); infra/auth0 (sign-in); mobile/features/events/lib/photo-location.ts; mobile/features/events/hooks/use-join-scan-screen.ts; mobile/lib/session-cache.ts; mobile/lib/auth0.ts; mobile/features/events/lib/upload-queue-storage.ts; mobile/features/events/lib/event-visits.ts; mobile/features/notifications/lib/notes-offer.ts; landing/README.md (waitlist)",
+        "docs/authentication.md §1; api/prisma/schema.prisma (User, UserDetails, UsernameChange, UserDevice, Event, Photo, Report, UserBlock, EventBan); docs/moderation.md §1, §10; docs/photo-privacy.md (logs); docs/rate-limiting.md; .github/workflows/deploy-landing.yml (website host); infra/auth0 (sign-in); mobile/features/events/lib/photo-location.ts; mobile/features/events/hooks/use-join-scan-screen.ts; mobile/lib/session-cache.ts; mobile/lib/auth0.ts; mobile/features/events/lib/upload-queue-storage.ts; mobile/features/events/lib/event-visits.ts; mobile/features/events/lib/saved-photo-lists.ts; mobile/features/notifications/lib/notes-offer.ts; landing/README.md (waitlist)",
       heading: "What we collect",
       blocks: [
         {
@@ -51,7 +51,7 @@ const privacy: LegalDocument = {
         },
         {
           kind: "p",
-          text: "The app and this website have no third-party ads, analytics tools or cross-app tracking. This website has no sign-in and sets no cookies. The app keeps what it needs on your phone, such as your sign-in, your profile and list of events, photos you viewed or that wait to upload, when you last opened an event, and whether it asked you about notifications. The page where you sign in to the app may use cookies to keep you signed in.",
+          text: "The app and this website have no third-party ads, analytics tools or cross-app tracking. This website has no sign-in and sets no cookies. The app keeps what it needs on your phone, such as your sign-in, your profile and list of events, photos you viewed or that wait to upload, the list of photos in events you opened (used for up to 48 hours after it last loaded), when you last opened an event, and whether it asked you about notifications. The page where you sign in to the app may use cookies to keep you signed in.",
         },
       ],
     },

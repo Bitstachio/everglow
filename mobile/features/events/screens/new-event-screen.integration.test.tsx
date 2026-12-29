@@ -2,7 +2,7 @@ import "../testing/native-mocks";
 // The integration harness supplies the real data provider.
 // eslint-disable-next-line no-restricted-imports
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createApiError, createConnectionError } from "@/lib/api/errors";
+import { createApiError, createConnectionError, toApiError } from "@/lib/api/errors";
 import { pressInPhotoMenu } from "@/testing/photo-menu";
 import { renderWithI18n } from "@/testing/render";
 import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
@@ -339,8 +339,13 @@ test.each([
     ["Couldn’t add a cover to Nadia turns 30", "The event is ready. Add the cover from its settings."],
   ],
   [
+    "a cover whose last step never left the phone",
+    createConnectionError(new Error("offline")),
+    ["Couldn’t add a cover to Nadia turns 30", "The event is ready. Add the cover from its settings."],
+  ],
+  [
     "a cover without an answer",
-    createConnectionError(new Error("timeout")),
+    toApiError({ request: {} }),
     ["We couldn’t confirm the cover of Nadia turns 30 was added", "The event is ready. Check its cover in settings."],
   ],
 ])("%s after the form was left is said by name, and nothing opens", async (_case, error, words) => {
@@ -368,7 +373,7 @@ test.each([
 });
 
 test("a cover without an answer isn't said to have failed, and the event is loaded again", async () => {
-  mockConfirmCover.mockRejectedValue(createConnectionError(new Error("timeout")));
+  mockConfirmCover.mockRejectedValue(toApiError({ request: {} }));
   await renderScreen();
   await chooseCover();
   await screen.findByRole("button", { name: "Change the cover" });
@@ -731,7 +736,9 @@ test("shows the open events as cards instead of the form when the plan's slots a
   expect(await screen.findByText("Free plan · 2 of 2 running")).toBeOnTheScreen();
   expect(screen.getByText("Limit reached.")).toBeOnTheScreen();
   expect(
-    screen.getByText(/A free account runs 2 events at a time\. Once an event ends, a spot opens\./),
+    screen.getByText(
+      "A free account runs 2 events at a time. End one now to start a new one, or wait until it closes.",
+    ),
   ).toBeOnTheScreen();
   expect(await screen.findByLabelText(/Nadia turns 30,/)).toBeOnTheScreen();
   expect(screen.getByLabelText(/Sam & Jo,/)).toBeOnTheScreen();

@@ -1,13 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { gaveUpOnImage, giveUpOnImage } from "@/components/ui/retrying-photo";
 import { useIsOnline } from "@/hooks/use-is-online";
-import {
-  copiesMayBeLate,
-  displayCacheKey,
-  originalCacheKey,
-  thumbnailCacheKey,
-  thumbnailUri,
-} from "../../lib/photo-preview";
+import { isMissingPicture } from "@/lib/missing-picture";
+import { copiesMayBeLate, displayCacheKey, originalCacheKey, thumbnailUri } from "../../lib/photo-preview";
 import type { PhotoResponseDto } from "../../types";
 
 /** How long a photo may go without a byte arriving before the viewer offers Try again. */
@@ -31,19 +26,13 @@ type Sources = {
   copy?: string;
 };
 
-/**
- * The links an attempt starts with. One job writes the thumbnail and the copy,
- * so a photo whose thumbnail never came has no copy to ask for either.
- */
+/** The links an attempt starts with. A copy found missing isn't asked for again this session. */
 const sourcesFor = (photoId: string, attempt: number, links: Links): Sources => ({
   photoId,
   attempt,
   original: links.url,
   thumbnail: thumbnailUri(links),
-  copy:
-    gaveUpOnImage(thumbnailCacheKey(photoId)) || gaveUpOnImage(displayCacheKey(photoId))
-      ? undefined
-      : links.displayUrl || undefined,
+  copy: gaveUpOnImage(displayCacheKey(photoId)) ? undefined : links.displayUrl || undefined,
 });
 
 /**
@@ -57,12 +46,14 @@ const sourcesFor = (photoId: string, attempt: number, links: Links): Sources => 
  * stalls for `STALL_MS` gives up, since giving up unmounts the image and
  * cancels what has arrived so far.
  *
- * A copy that fails gives way to the original at once; a photo that turns out
- * to have none isn't asked for it again this session, unless it is new enough
- * that its copy may still be on its way.
+ * Only a copy that isn't there gives way to the original, and only in the
+ * current frame. A copy that failed because of the network is asked for again:
+ * the original is several times its size, so it would do worse. A photo that
+ * turns out to have no copy isn't asked for it again this session, unless it is
+ * new enough that its copy may still be on its way.
  *
  * A cached contact sheet can outlive its signed links, so the current frame's
- * first failed original on each visit renews the links once by itself, with
+ * first failure on each visit renews the links once by itself, with
  * the spinner still up, and starts over from the copy. A second error, a
  * failed renewal or a stall offers Try again. A neighbour that fails waits
  * until it is current, then does the same.
@@ -96,15 +87,15 @@ export const useViewerPhoto = ({
   if (sources.photoId !== photoId || sources.attempt !== attempt) {
     setSources(sourcesFor(photoId, attempt, renewedLinks ?? photo));
   }
-  const copyFailed = useRef(false);
+  const copyMissing = useRef(false);
   const stallTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const renewed = useRef(false);
   const pending = useRef(false);
   const mounted = useRef(true);
-  // A neighbour's failure waits until it is current, then renews like any
-  // other: renewal always targets the open frame.
-  const failedWhileInactive = useRef(false);
-  const renewOrFailLatest = useRef<() => void>(() => {});
+  // A neighbour's failure waits until it is current, then is handled like any
+  // other: renewal always targets the open frame, and so does an original.
+  const failedWhileInactive = useRef<{ missing: boolean } | null>(null);
+  const handleFailureLatest = useRef<(missing: boolean) => void>(() => {});
   const isOnline = useIsOnline();
   const wasOffline = useRef(false);
 
@@ -119,10 +110,9 @@ export const useViewerPhoto = ({
   useEffect(() => {
     if (!active) return;
     renewed.current = false;
-    if (failedWhileInactive.current) {
-      failedWhileInactive.current = false;
-      renewOrFailLatest.current();
-    }
+    const failure = failedWhileInactive.current;
+    failedWhileInactive.current = null;
+    if (failure) handleFailureLatest.current(failure.missing);
   }, [active]);
 
   const fail = useCallback(
@@ -171,7 +161,12 @@ export const useViewerPhoto = ({
     }
   };
 
-  const renewOrFail = () => {
+  const handleFailure = (missing: boolean) => {
+    if (sources.copy && missing) {
+      copyMissing.current = true;
+      setSources({ ...sources, copy: undefined });
+      return;
+    }
     if (renewed.current) {
       fail("image_error");
       return;
@@ -180,7 +175,7 @@ export const useViewerPhoto = ({
     void retry();
   };
   useLayoutEffect(() => {
-    renewOrFailLatest.current = renewOrFail;
+    handleFailureLatest.current = handleFailure;
   });
 
   // Once per time the network comes back: a photo that fails again waits for the next one.
@@ -193,25 +188,18 @@ export const useViewerPhoto = ({
     wasOffline.current = false;
     if (status !== "failed") return;
     if (!active) {
-      failedWhileInactive.current = true;
+      failedWhileInactive.current = { missing: false };
       return;
     }
     renewed.current = false;
-    renewOrFailLatest.current();
+    handleFailureLatest.current(false);
   }, [isOnline, status, active]);
 
-  const onError = () => {
+  const onError = ({ error }: { error: string }) => {
     if (pending.current || !mounted.current) return;
-    if (sources.copy) {
-      copyFailed.current = true;
-      setSources({ ...sources, copy: undefined });
-      return;
-    }
-    if (!active) {
-      failedWhileInactive.current = true;
-      return;
-    }
-    renewOrFail();
+    const missing = isMissingPicture(error);
+    if (active) handleFailure(missing);
+    else failedWhileInactive.current = { missing };
   };
 
   return {
@@ -230,12 +218,12 @@ export const useViewerPhoto = ({
       if (active && status === "loading" && !refreshing) startStallTimer();
     },
     onDisplay: () => {
-      failedWhileInactive.current = false;
+      failedWhileInactive.current = null;
       // The original loads with a link as old as the copy's, so the copy isn't
       // expired but missing. A new photo's may not be written yet, so the next
       // visit asks for it again.
-      if (copyFailed.current && !sources.copy && !copiesMayBeLate(photo)) giveUpOnImage(displayCacheKey(photoId));
-      copyFailed.current = false;
+      if (copyMissing.current && !sources.copy && !copiesMayBeLate(photo)) giveUpOnImage(displayCacheKey(photoId));
+      copyMissing.current = false;
       setStatus("loaded");
     },
     onError,
