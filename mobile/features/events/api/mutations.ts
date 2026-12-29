@@ -46,6 +46,8 @@ const invalidateEventCaches = (queryClient: QueryClient, eventId: string) =>
     queryClient.invalidateQueries({ queryKey: eventsKeys.removed(eventId) }),
     // Ending the event or removing someone settles reports too, or hands them to Everglow.
     queryClient.invalidateQueries({ queryKey: moderationKeys.reports(eventId) }),
+    // Ending the event frees its place.
+    queryClient.invalidateQueries({ queryKey: profileKeys.limits() }),
   ]);
 
 /** Refused because it's no longer theirs to do, or the person has left: what's on screen is old, so load it again. */

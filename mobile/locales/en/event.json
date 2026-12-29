@@ -240,6 +240,7 @@
     "bodyPhotosHidden": "Its photos stay hidden.",
     "bodyStays_one": "The event and its {{count}} person stay.",
     "bodyStays_other": "The event and its {{count}} people stay.",
+    "bodySpot": "You can start a new event right away.",
     "undone": "Can’t be undone.",
     "confirm": "End now",
     "cancel": "Keep open",
