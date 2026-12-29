@@ -27,7 +27,7 @@ const envSchema = z
     AUTH0_DOMAIN: hostName,
     AUTH0_AUDIENCE: nonEmptyString,
     AUTH0_NATIVE_CLIENT_ID: nonEmptyString,
-    // Optional: the dashboard has no Auth0 application everywhere yet, and requiring it would stop those deploys.
+    // Required in production (below). Elsewhere the API starts without it, and warns.
     AUTH0_ADMIN_CLIENT_ID: z.preprocess(emptyToUndefined, nonEmptyString.optional()),
     AWS_REGION: z.preprocess(emptyToUndefined, nonEmptyString.default("us-east-1")),
     AWS_S3_BUCKET: nonEmptyString,
@@ -43,6 +43,10 @@ const envSchema = z
   .refine((env) => env.NODE_ENV !== "production" || env.APP_ENV !== undefined, {
     path: ["APP_ENV"],
     message: "must be development, staging or production when NODE_ENV is production",
+  })
+  .refine((env) => env.APP_ENV !== "production" || env.AUTH0_ADMIN_CLIENT_ID !== undefined, {
+    path: ["AUTH0_ADMIN_CLIENT_ID"],
+    message: "must be set when APP_ENV is production (api/docs/deployment.md)",
   })
   // The two clients open different routes, so one id for both would open /admin to every phone.
   .refine((env) => env.AUTH0_ADMIN_CLIENT_ID !== env.AUTH0_NATIVE_CLIENT_ID, {

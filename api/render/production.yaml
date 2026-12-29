@@ -66,7 +66,7 @@ services:
         sync: false
       - key: AUTH0_MANAGEMENT_CLIENT_SECRET
         sync: false
-      # Not a secret. Without it, /admin accepts the mobile app's tokens.
+      # Not a secret: the admin dashboard's client id. The API won't start without it.
       - key: AUTH0_ADMIN_CLIENT_ID
         sync: false
       # Deleting an account that signed in with Apple: Apple requires its token to be revoked.

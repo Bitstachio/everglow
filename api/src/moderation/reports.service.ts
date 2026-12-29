@@ -12,6 +12,7 @@ import {
   Prisma,
   Report,
   ReportActorRole,
+  ReportClosedReason,
   ReportEscalation,
   ReportEvidence,
   ReportHoldReason,
@@ -28,7 +29,12 @@ import { ApiException } from "src/common/errors/api.exception";
 import { ALERT_EVENTS, ALERT_SEVERITY } from "src/common/logging/alert-events.constants";
 import { DEFAULT_PAGE_SIZE } from "src/common/pagination/pagination.constants";
 import { KEYSET_ORDER_BY, KeysetPage, keysetAfter, toKeysetPage } from "src/common/pagination/keyset-cursor";
-import { MEMBER_PHOTOS, type MemberPhotos, removeMemberInTransaction } from "src/events/event-membership";
+import {
+  lockedMemberPhotos,
+  MEMBER_PHOTOS,
+  type MemberPhotos,
+  removeMemberInTransaction,
+} from "src/events/event-membership";
 import { assertNotLastOrganizer } from "src/events/last-organizer";
 import { eventWithCallerAccessInclude, LISTED_MEMBER } from "src/events/events.types";
 import { WORKING_ORGANIZER } from "src/events/last-organizer";
@@ -78,6 +84,13 @@ import { EventLossDto } from "./platform/dto/event-loss.dto";
 import { ShownBeforeDismissalDto } from "./platform/dto/platform-report-actions.dto";
 import { NOTHING } from "./platform/event-loss";
 import { assertNoMoreLost, assertNoNewerReport } from "./platform/shown-state";
+import {
+  closeReplacedReport,
+  keepFormerOrganizers,
+  NOT_REPLACED,
+  reasonsReplacedBy,
+  withReplacementOutcome,
+} from "./replaced-reports";
 import { lockEventReports, lockEvents, writeFreeReports } from "./report-closure";
 import {
   ageInDays,
@@ -208,11 +221,11 @@ export class ReportsService {
     // A photo the caller cannot see (blocked, or already hidden from everyone)
     // does not exist for them and must not be reportable by id either. The one
     // exception is a photo hidden by their own open report: that is a repeat,
-    // and it gets the report back.
+    // and it gets the report back, unless the new one takes its place.
     if (!(await this.photoVisibilityService.isVisibleTo(photoId, callerId, photo.event))) {
       const existing = await this.findOpenReport(callerId, target);
       if (!existing) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Photo", "ID", photoId));
-      return existing;
+      if (!reasonsReplacedBy(dto.reason).includes(existing.reason)) return existing;
     }
 
     const uploaderAccess = photo.addedById
@@ -337,11 +350,12 @@ export class ReportsService {
     });
 
     const limit = query.limit ?? DEFAULT_PAGE_SIZE;
+    const readable = accessibleBy(ability, REPORT_ACTIONS.READ).ofType(REPORT_SUBJECT) as Prisma.ReportWhereInput;
     const reports = await this.prisma.report.findMany({
       where: {
         AND: [
-          { eventId, ...(query.status && { status: query.status }) },
-          accessibleBy(ability, REPORT_ACTIONS.READ).ofType(REPORT_SUBJECT) as Prisma.ReportWhereInput,
+          { eventId, ...(query.status && (await this.shownAs(query.status, { AND: [{ eventId }, readable] }))) },
+          readable,
           ...keysetAfter(query.cursor),
         ],
       },
@@ -349,7 +363,17 @@ export class ReportsService {
       take: limit + 1,
     });
 
-    return toKeysetPage(reports, limit);
+    const page = toKeysetPage(reports, limit);
+    return { ...page, items: await withReplacementOutcome(this.prisma, page.items) };
+  }
+
+  /** The reports with this status in an organizer's list, where a replaced one has another's. */
+  private async shownAs(status: ReportStatus, reports: Prisma.ReportWhereInput): Promise<Prisma.ReportWhereInput> {
+    const replaced = await this.prisma.report.findMany({
+      where: { AND: [reports, { closedReason: ReportClosedReason.REPLACED }] },
+    });
+    const shown = (await withReplacementOutcome(this.prisma, replaced)).filter((report) => report.status === status);
+    return { OR: [{ status, AND: NOT_REPLACED }, { id: { in: shown.map(({ id }) => id) } }] };
   }
 
   /**
@@ -424,7 +448,6 @@ export class ReportsService {
       resolvedById: callerId,
       resolvedAt: new Date(),
     };
-    const sameTarget = this.sameTargetWhere(loaded, action, memberPhotos);
     const dismissing = action === REPORT_RESOLUTION_ACTIONS.DISMISS;
 
     // Only what this organizer may close: reports still with the organizers,
@@ -440,12 +463,14 @@ export class ReportsService {
     ];
 
     if (dismissing && SEVERE_REPORT_REASONS.includes(loaded.reason)) {
-      return this.dismissSevere(loaded, callerId, sameTarget, closable, shown);
+      return this.dismissSevere(loaded, callerId, this.sameTargetWhere(loaded, action), closable, shown);
     }
 
     const { resolved, closedReports, removedMember, movedReports, queued } = await this.prisma.$transaction(
       async (tx) => {
         await lockEventReports(tx, event.id);
+        const photos = await lockedMemberPhotos(tx, event.id, memberPhotos ?? MEMBER_PHOTOS.KEEP);
+        const sameTarget = this.sameTargetWhere(loaded, action, photos);
         // Before any report's row, as filing takes it: a repeat could wait for the row while this waits for the lock.
         if (dismissing && shown) await lockForTransaction(tx, reportTargetLockKey(loaded));
         // Guarded on OPEN and the queue so that, of two organizers acting at
@@ -487,7 +512,7 @@ export class ReportsService {
               userId: removedMemberId,
               removedById: callerId,
               removedByRole: ReportActorRole.ORGANIZER,
-              photos: memberPhotos ?? MEMBER_PHOTOS.KEEP,
+              photos,
               excludePhotoIds: photo ? [photo.id] : [],
             }).catch((error: unknown) => this.rethrowMemberGone(error, reportId))
           : null;
@@ -1322,9 +1347,10 @@ export class ReportsService {
 
   /**
    * Creates the report with its evidence snapshot, or returns the caller's
-   * OPEN report on the same target. The partial unique indexes are the only
-   * duplicate check, on purpose: a lookup before the insert would still lose
-   * to a concurrent submission.
+   * OPEN report on the same target, unless the new one is for a graver reason
+   * and takes its place (reasonsReplacedBy). The partial unique indexes are
+   * the only duplicate check, on purpose: a lookup before the insert would
+   * still lose to a concurrent submission.
    */
   private async saveReport(
     callerId: string,
@@ -1352,16 +1378,24 @@ export class ReportsService {
     // Reports on one target take turns, so each counts every one before it. So
     // do one member's in an event, for the daily limit.
     const isLimited = !PLATFORM_ONLY_REPORT_REASONS.includes(dto.reason);
+    const mayReplace = reasonsReplacedBy(dto.reason).length > 0;
     const saved = await this.prisma.$transaction(async (tx) => {
       // A report about the event takes turns with its organizers leaving it:
       // each of them has either left before it is filed, or is kept with it.
-      if (context.targetIsEvent) await lockEvents(tx, { organizers: [target.eventId], reports: [] });
+      // One that may close the caller's first report takes turns with the verdicts too.
+      await lockEvents(tx, {
+        organizers: context.targetIsEvent ? [target.eventId] : [],
+        reports: mayReplace ? [target.eventId] : [],
+      });
       if (isLimited) await lockForTransaction(tx, `report-limit:${target.eventId}:${callerId}`);
       await lockForTransaction(tx, reportTargetLockKey(target));
       // The insert locks the photo and then the event, a delete of the event the other way round.
       if (target.photoId) {
         await tx.$executeRaw`SELECT 1 FROM "Event" WHERE "id" = ${target.eventId}::uuid FOR KEY SHARE`;
       }
+      const replaced = mayReplace
+        ? await closeReplacedReport(tx, this.callersReportsOn(callerId, target), dto.reason)
+        : null;
       const [row] = await tx.report.createManyAndReturn({
         data: [
           {
@@ -1374,8 +1408,11 @@ export class ReportsService {
             escalationReasons: routing,
             // A child-safety report is held from the start, so its evidence
             // outlives any delete until the platform has decided (§7).
-            // An intimate image must be removed within 48 hours (§7).
-            removalDueAt: removalDueAtFor(dto.reason, new Date()),
+            // An intimate image must be removed within 48 hours (§7), also
+            // once a child-safety report has taken the place of the first one.
+            removalDueAt: replaced?.removalDueAt ?? removalDueAtFor(dto.reason, new Date()),
+            // Filed the moment the first one closed, which is how the two are matched (withReplacementOutcome).
+            ...(replaced?.resolvedAt && { createdAt: replaced.resolvedAt }),
             ...(dto.reason === ReportReason.CHILD_SAFETY && {
               holdUntil: new Date(Date.now() + CHILD_SAFETY_HOLD_DAYS * 24 * 60 * 60 * 1000),
               holdReason: ReportHoldReason.CHILD_SAFETY,
@@ -1384,7 +1421,12 @@ export class ReportsService {
         ],
         skipDuplicates: true,
       });
-      if (!row) return null;
+      if (!row) {
+        // Never close the first one without the second: this takes it back.
+        if (replaced) throw new ApiException("REPORT_CHANGED_CONCURRENTLY");
+        return null;
+      }
+      if (replaced && context.targetIsEvent) await keepFormerOrganizers(tx, replaced.id, row.id);
       if (isLimited) await this.assertWithinDailyLimit(tx, callerId, target.eventId);
       await this.evidenceService.writeSnapshot(tx, row.id, snapshot);
 
@@ -1396,7 +1438,7 @@ export class ReportsService {
         await tx.report.update({ where: { id: row.id }, data: { escalationReasons: { push: consequences } } });
       }
       const created = { ...row, escalationReasons: [...row.escalationReasons, ...consequences] };
-      return { created, consequences, queued: await this.notifyReportCreated(tx, created) };
+      return { created, consequences, replaced, queued: await this.notifyReportCreated(tx, created) };
     });
     if (!saved) {
       const existing = await this.findOpenReport(callerId, target);
@@ -1405,7 +1447,7 @@ export class ReportsService {
       return existing;
     }
 
-    const { created, consequences, queued } = saved;
+    const { created, consequences, replaced, queued } = saved;
     if (queued > 0) this.notifications.kick();
 
     // Ids, reason and target type only: the note is free text and never logged.
@@ -1418,6 +1460,7 @@ export class ReportsService {
       reportedUserId: created.reportedUserId,
       reason: created.reason,
       queue: created.queue,
+      ...(replaced && { replacedReportId: replaced.id, replacedReason: replaced.reason }),
       // Whose cover it is, so the reviewer of an event report knows where to look.
       ...(context.targetIsEvent && { coverUpdatedById: context.coverUpdatedById ?? null }),
       audit: true,

@@ -17,7 +17,7 @@ describe("EvidenceService", () => {
   let prisma: DeepMockProxy<PrismaClient>;
   let s3Service: { copyObject: jest.Mock; deleteObject: jest.Mock; headObject: jest.Mock; deleteObjects: jest.Mock };
   let logger: { setContext: jest.Mock; info: jest.Mock; warn: jest.Mock; error: jest.Mock };
-  let identicalCopies: { removeCopies: jest.Mock; findReportsWithCopiesLeft: jest.Mock };
+  let identicalCopies: { findRemovedImages: jest.Mock; removeCopies: jest.Mock; findReportsWithCopiesLeft: jest.Mock };
   let service: EvidenceService;
 
   beforeEach(() => {
@@ -36,6 +36,7 @@ describe("EvidenceService", () => {
       ),
     };
     identicalCopies = {
+      findRemovedImages: jest.fn().mockResolvedValue(new Map()),
       removeCopies: jest.fn().mockResolvedValue([]),
       findReportsWithCopiesLeft: jest.fn().mockResolvedValue([]),
     };
@@ -221,6 +222,7 @@ describe("EvidenceService", () => {
       prisma.reportEvidence.findUnique.mockResolvedValue({ ...evidence, report } as never);
       prisma.photo.count.mockResolvedValue(0);
       prisma.event.count.mockResolvedValue(0);
+      prisma.userDetails.count.mockResolvedValue(0);
       prisma.reportEvidence.count.mockResolvedValue(0);
     };
 
@@ -400,6 +402,29 @@ describe("EvidenceService", () => {
     });
   });
 
+  describe("removeKnownImages", () => {
+    const hash = "ab".repeat(32);
+
+    it("removes what has the bytes of a removed image, then discards the evidence of those reports", async () => {
+      identicalCopies.findRemovedImages.mockResolvedValue(new Map([[hash, "removal-1"]]));
+      identicalCopies.removeCopies.mockResolvedValue(["linked-1"]);
+      const discard = jest.spyOn(service, "discardImages").mockResolvedValue(undefined);
+
+      await expect(service.removeKnownImages([hash], now)).resolves.toBe(1);
+
+      expect(identicalCopies.removeCopies).toHaveBeenCalledWith(["removal-1"], now);
+      expect(discard).toHaveBeenCalledWith(["linked-1"], now);
+    });
+
+    it("does nothing for bytes nobody removed", async () => {
+      identicalCopies.findRemovedImages.mockResolvedValue(new Map());
+
+      await expect(service.removeKnownImages([hash], now)).resolves.toBe(0);
+
+      expect(identicalCopies.removeCopies).not.toHaveBeenCalled();
+    });
+  });
+
   describe("findKeysAwaitingQuarantine", () => {
     it("returns the keys a report's evidence still needs as the original", async () => {
       prisma.reportEvidence.findMany.mockResolvedValue([{ objectS3Key: photoKey }] as never);
@@ -414,6 +439,7 @@ describe("EvidenceService", () => {
       prisma.report.findMany.mockResolvedValue([]);
       prisma.photo.count.mockResolvedValue(0);
       prisma.event.count.mockResolvedValue(0);
+      prisma.userDetails.count.mockResolvedValue(0);
       // By its id: a failed copy is still waiting. By its key: nothing else waits for the original.
       prisma.reportEvidence.count.mockImplementation(((args: { where: { id?: string } }) =>
         Promise.resolve(args.where.id ? 1 : 0)) as never);
@@ -433,6 +459,17 @@ describe("EvidenceService", () => {
         `derived/${photoKey}/large.jpg`,
       ]);
       expect(result).toMatchObject({ retried: 1, quarantined: 1 });
+    });
+
+    it("keeps an original that is still someone's profile picture", async () => {
+      const avatarKey = "avatars/user-1/upload-1";
+      prisma.reportEvidence.findMany.mockResolvedValueOnce([{ id: "ev-1", reportId, objectS3Key: avatarKey }] as never);
+      prisma.userDetails.count.mockResolvedValue(1);
+
+      await service.runEvidenceJob(now);
+
+      expect(prisma.userDetails.count).toHaveBeenCalledWith({ where: { avatarS3Key: avatarKey } });
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
     });
 
     it("finishes the removal once a retried copy has recorded the hash: identical copies go, and the evidence", async () => {
