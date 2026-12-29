@@ -36,7 +36,7 @@ import {
   failedHierarchyPaths,
   hierarchyText,
   isLostDevice,
-  shouldRetryMaestroFailure,
+  runsAgain,
   type MaestroFailureClass,
 } from "./maestro-failure-class";
 import { hasInviteLink, sameFlow, secretParts } from "./scrub-maestro-results";
@@ -67,8 +67,6 @@ export type MaestroSmokeOptions = {
 const mobileRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const resultsDir = path.join(mobileRoot, ".maestro", "results");
 const stagingDir = path.join(mobileRoot, ".maestro", "attempt-staging");
-/** Without the one extra attempt after a lost emulator. */
-const MAX_ATTEMPTS = 2;
 const SECRET_NAMES = ["E2E_EMAIL", "E2E_PASSWORD", "E2E_GUEST_EMAIL", "E2E_GUEST_PASSWORD"];
 /** The phone needs a moment to write down a crash. */
 const CRASH_REPORT_MS = 5000;
@@ -293,7 +291,6 @@ export const runMaestroSmoke = async (options: MaestroSmokeOptions): Promise<voi
   fs.mkdirSync(stagingDir, { recursive: true });
   clearPreviousAttemptArtifacts();
   let firstFailureClass: MaestroFailureClass | null = null;
-  let losses = 0;
   try {
     for (let attempt = 1; ; attempt++) {
       console.log(`Maestro login smoke attempt ${attempt}`);
@@ -331,10 +328,10 @@ export const runMaestroSmoke = async (options: MaestroSmokeOptions): Promise<voi
       const lost = options.deviceLoss !== undefined && lostDevice(resultsDir, startedMs);
       const failureClass = lost ? "lost-device" : classifyMaestroFailure(failureText(result.text, screenText));
       if (firstFailureClass === null) firstFailureClass = failureClass;
+      const failures = [...attempts.flatMap((earlier) => earlier.failureClass ?? []), failureClass];
       let retry: boolean;
       let findings: Awaited<ReturnType<typeof phone>>;
       if (lost && options.deviceLoss) {
-        losses += 1;
         const state = await options.deviceLoss.waitUntilBack(startedMs);
         console.error(`adb lost the emulator in attempt ${attempt}. Now it is: ${state}`);
         fs.writeFileSync(
@@ -343,10 +340,9 @@ export const runMaestroSmoke = async (options: MaestroSmokeOptions): Promise<voi
         );
         findings = await phone(true);
         const appIsFine = findings?.crashes.length === 0 && !findings.crashCheckFailed;
-        retry = state === "back" && losses === 1 && appIsFine;
+        retry = runsAgain(failures, state === "back" && appIsFine);
       } else {
-        // The repeat after a lost emulator doesn't use up the retry.
-        retry = shouldRetryMaestroFailure(failureClass, attempt - losses, MAX_ATTEMPTS);
+        retry = runsAgain(failures, false);
         findings = await phone(!retry);
       }
       attempts.push({ attempt, passed: false, failureClass, durationMs, retried: retry, secondOpening, ...findings });

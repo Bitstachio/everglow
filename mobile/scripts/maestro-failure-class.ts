@@ -168,3 +168,17 @@ export const shouldRetryMaestroFailure = (
   attempt: number,
   maxAttempts = 2,
 ): boolean => failureClass !== "clear" && attempt < maxAttempts;
+
+/**
+ * Whether the suite runs again: once after a lost emulator, and once more after another failure that may pass. The
+ * two don't use up each other, so there are never more than three attempts.
+ *
+ * @param failures the class of each attempt so far, the last one included
+ * @param mayRepeat after a lost emulator: whether it is back and the app did not crash
+ */
+export const runsAgain = (failures: MaestroFailureClass[], mayRepeat: boolean): boolean => {
+  const last = failures[failures.length - 1];
+  const losses = failures.filter((failure) => failure === "lost-device").length;
+  if (last === "lost-device") return mayRepeat && losses === 1;
+  return shouldRetryMaestroFailure(last, failures.length - losses);
+};

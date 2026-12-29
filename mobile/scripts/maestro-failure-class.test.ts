@@ -6,6 +6,8 @@ import {
   failedHierarchyPaths,
   hierarchyText,
   isLostDevice,
+  runsAgain,
+  type MaestroFailureClass,
   shouldRetryMaestroFailure,
 } from "./maestro-failure-class";
 
@@ -251,5 +253,31 @@ describe("a lost emulator", () => {
     expect(isLostDevice(steps([0, "FAILED", `Assertion is false: "${OFFLINE}" is visible`]), "")).toBe(false);
     expect(isLostDevice(steps([0, "COMPLETED"]), OFFLINE)).toBe(false);
     expect(isLostDevice(null, OFFLINE)).toBe(false);
+  });
+});
+
+describe("running the suite again", () => {
+  /** Runs until the suite may not run again, and returns how many attempts that took. */
+  const attempts = (failures: MaestroFailureClass[], mayRepeat = true): number => {
+    let count = 1;
+    while (count < failures.length && runsAgain(failures.slice(0, count), mayRepeat)) count += 1;
+    return count;
+  };
+
+  test.each<[number, MaestroFailureClass[]]>([
+    [2, ["lost-device", "lost-device", "ambiguous"]],
+    [3, ["lost-device", "ambiguous", "lost-device", "ambiguous"]],
+    [3, ["lost-device", "flake", "ambiguous", "ambiguous"]],
+    [3, ["flake", "lost-device", "ambiguous", "ambiguous"]],
+    [3, ["flake", "lost-device", "lost-device", "ambiguous"]],
+    [2, ["ambiguous", "flake", "lost-device"]],
+    [2, ["lost-device", "clear", "ambiguous"]],
+    [1, ["clear", "ambiguous"]],
+  ])("stops after %i attempts: %j", (count, failures) => {
+    expect(attempts(failures)).toBe(count);
+  });
+
+  test("stops after a lost emulator that is not back, or when the app crashed", () => {
+    expect(attempts(["lost-device", "ambiguous"], false)).toBe(1);
   });
 });
