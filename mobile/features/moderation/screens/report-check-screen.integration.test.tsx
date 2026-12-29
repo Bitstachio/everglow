@@ -692,6 +692,42 @@ test.each([
   expect(await screen.findByText(body)).toBeOnTheScreen();
 });
 
+test.each([
+  ["under review", { status: "UNDER_REVIEW" }, /^They leave the event now, .* Their other photos stay in the event\.$/],
+  [
+    "ended and under review",
+    { status: "UNDER_REVIEW", deactivatedAt: "2026-10-30T10:00:00.000Z" },
+    /^They leave the event now, .* Their other photos stay in the event\.$/,
+  ],
+  ["closed", { galleryState: "CLOSED" }, null],
+] as const)(
+  "in an event that is %s, removing the person doesn't offer to delete their photos",
+  async (_, state, line) => {
+    const before = { ...mockEvent };
+    Object.assign(mockEvent, state);
+    mockParticipants[1] = { ...mockParticipants[1], photoCount: 4 };
+    mockListReports.mockImplementation(() => listed([report({ reason: "SPAM" })]));
+    try {
+      await renderWithClient(<ReportCheckScreen />);
+      const user = userEvent.setup();
+      await user.press(await screen.findByRole("button", { name: "Remove Marcus from the event" }));
+
+      expect(await screen.findByRole("header", { name: "Remove Marcus?" })).toBeOnTheScreen();
+      expect(screen.queryByRole("radio")).not.toBeOnTheScreen();
+      expect(screen.queryAllByText(/photos stay/)).toHaveLength(line ? 1 : 0);
+      if (line) expect(screen.getByText(line)).toBeOnTheScreen();
+
+      await user.press(screen.getByRole("button", { name: "Remove Marcus" }));
+      await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+      expect(mockResolve).toHaveBeenCalledWith(
+        expect.objectContaining({ body: { action: "REMOVE_MEMBER", photos: "KEEP" } }),
+      );
+    } finally {
+      Object.assign(mockEvent, before);
+    }
+  },
+);
+
 test("a serious report is sent to Everglow, not kept", async () => {
   mockListReports.mockImplementation(() => listed([report({ reason: "SPAM" }), report({ reason: "VIOLENCE" })]));
   await renderWithClient(<ReportCheckScreen />);
