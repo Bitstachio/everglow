@@ -774,10 +774,49 @@ describe("the can't connect page goes on by itself", () => {
     expect(mockGetUserProfile).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("button", { name: "Try again" })).toBeBusy();
 
-    await act(async () => fail(broken()));
-    expect(screen.getByRole("header", { name: "Everglow has\na problem." })).toBeOnTheScreen();
+    // What came back meanwhile is asked about once, when this one has ended.
+    mockGetUserProfile.mockRejectedValueOnce(broken());
+    await act(async () => fail(offline()));
+    expect(await screen.findByRole("header", { name: "Everglow has\na problem." })).toBeOnTheScreen();
+    expect(mockGetUserProfile).toHaveBeenCalledTimes(3);
     mockGetUserProfile.mockResolvedValue(profile);
     await act(async () => comeToFront());
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events"));
+    expect(mockGetUserProfile).toHaveBeenCalledTimes(4);
+  });
+
+  test("a reconnect during a try that then times out is followed by one more try", async () => {
+    let timeOut!: (error: Error) => void;
+    mockGetUserProfile
+      .mockRejectedValueOnce(offline())
+      .mockReturnValueOnce(new Promise((_, reject) => (timeOut = reject)))
+      .mockResolvedValue(profile);
+    await renderProvider();
+    await fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
+
+    await act(async () => reconnect());
+    expect(mockGetUserProfile).toHaveBeenCalledTimes(2);
+    await act(async () => timeOut(offline()));
+
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events"));
+    expect(mockGetUserProfile).toHaveBeenCalledTimes(3);
+  });
+
+  test("a try that ends without the network waits for it to come back", async () => {
+    let fail!: (error: Error) => void;
+    mockGetUserProfile
+      .mockRejectedValueOnce(offline())
+      .mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+      .mockResolvedValue(profile);
+    await renderProvider();
+    await fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
+
+    await act(async () => reconnect());
+    await act(async () => onlineManager.setOnline(false));
+    await act(async () => fail(offline()));
+    expect(mockGetUserProfile).toHaveBeenCalledTimes(2);
+
+    await act(async () => onlineManager.setOnline(true));
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events"));
     expect(mockGetUserProfile).toHaveBeenCalledTimes(3);
   });

@@ -136,6 +136,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [pendingStep, setPendingStep] = useState<PendingStep | null>(null);
   const [isRetrying, setIsRetrying] = useState(false);
   const retryingRef = useRef(false);
+  // The phone came back during a retry, which may have been waiting on the old connection: one more follows it.
+  const retryAgainRef = useRef(false);
   // The profile came from this phone, which is how a launch opens without
   // waiting; it's loaded again behind the screen, as soon as Everglow answers.
   const [profileFromPhone, setProfileFromPhone] = useState(false);
@@ -446,6 +448,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const retryConnection = useCallback(async () => {
     if (!pendingStep || retryingRef.current) return;
     retryingRef.current = true;
+    retryAgainRef.current = false;
     setIsRetrying(true);
     try {
       const profile = await pendingStep.run();
@@ -463,11 +466,19 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   // It goes on by itself when the phone reconnects and when the app comes to the front.
   useEffect(() => {
-    if (!pendingStep) return;
-    return onReturn(() => {
-      if (onlineManager.isOnline()) void retryConnection();
-    });
-  }, [pendingStep, retryConnection]);
+    if (!pendingStep) {
+      retryAgainRef.current = false;
+      return;
+    }
+    const retry = () => {
+      if (!onlineManager.isOnline()) return;
+      if (retryingRef.current) retryAgainRef.current = true;
+      else void retryConnection();
+    };
+    // Runs again when a retry ends, which is when the one asked for meanwhile gets its turn.
+    if (!isRetrying && retryAgainRef.current) retry();
+    return onReturn(retry);
+  }, [pendingStep, isRetrying, retryConnection]);
 
   // The way out when the login can't be checked, or Everglow fails, again and again. Ends like a 401,
   // so unfinished uploads wait for the same person, unlike after signing out.
