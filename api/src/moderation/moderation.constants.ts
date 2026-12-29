@@ -61,9 +61,9 @@ export const NOT_CHILD_SAFETY = {
 } satisfies Prisma.ReportWhereInput;
 
 /**
- * What a decision about a whole account or a whole event may close. Besides
- * the child-safety reports, an intimate-image one about a person stays OPEN:
- * it is about their profile picture, which outlives both decisions, and
+ * What suspending an account, deleting an event or removing a member may close.
+ * Besides the child-safety reports, an intimate-image one about a person stays
+ * OPEN: it is about their profile picture, which outlives all three, and
  * closing it as right would count the picture as a removed intimate image
  * though nobody judged it (docs/moderation.md §7).
  */

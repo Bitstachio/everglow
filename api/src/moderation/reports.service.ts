@@ -57,7 +57,7 @@ import {
   RESOLUTION_STATUS,
   ReportResolutionAction,
   CHILD_SAFETY_HOLD_DAYS,
-  NOT_CHILD_SAFETY,
+  NOT_JUDGED_ON_ITS_OWN,
   PLATFORM_ONLY_REPORT_REASONS,
   REPORT_DAILY_LIMIT_WINDOW_HOURS,
   REPORT_DISMISSAL_COOLDOWN_DAYS,
@@ -746,8 +746,9 @@ export class ReportsService {
    * exceptions. A DISMISS leaves open the child-safety and intimate-image
    * reports filed for another reason than the one dismissed: each is its own
    * request, and gets its own decision. A removal leaves open the child-safety
-   * ones, unless it is the verdict on one about the same photo or member
-   * (NOT_CHILD_SAFETY). And every other report about a moderator stays open,
+   * ones, unless it is the verdict on one about the same photo or member, and
+   * the intimate-image ones about a person's profile picture
+   * (NOT_JUDGED_ON_ITS_OWN). And every other report about a moderator stays open,
    * whatever it is for (keepModeratorReports). On a photo that is already gone,
    * REMOVE_PHOTO upholds the reports. A report about the event itself takes
    * DISMISS, or REMOVE_PHOTO when it is an intimate-image one: its image is the
@@ -1113,7 +1114,8 @@ export class ReportsService {
 
     if (!sameTarget) return null;
     // The photo or the member itself: a verdict on one child-safety report says
-    // nothing about another of the member's photos, which nobody looked at.
+    // nothing about another of the member's photos, which nobody looked at. Nor
+    // about the picture an intimate-image report on them is about.
     const sameMatter =
       report.reason === ReportReason.CHILD_SAFETY
         ? (goneObject ?? this.sameTargetWhere(report, REPORT_RESOLUTION_ACTIONS.DISMISS))
@@ -1125,7 +1127,12 @@ export class ReportsService {
         sameTarget,
         action === REPORT_RESOLUTION_ACTIONS.DISMISS
           ? { reason: { notIn: judgedOnTheirOwn } }
-          : { OR: [NOT_CHILD_SAFETY, ...(sameMatter ? [sameMatter] : [])] },
+          : {
+              OR: [
+                NOT_JUDGED_ON_ITS_OWN,
+                ...(sameMatter ? [{ ...sameMatter, reason: ReportReason.CHILD_SAFETY }] : []),
+              ],
+            },
       ],
     };
   }
