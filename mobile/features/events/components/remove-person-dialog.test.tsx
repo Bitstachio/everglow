@@ -138,3 +138,40 @@ test.each([
   await user.press(screen.getByRole("button", { name: "Remove Grace" }));
   expect(onConfirm).toHaveBeenCalledWith("KEEP");
 });
+
+test("deletes nothing when a review starts while the choice is open", async () => {
+  const onConfirm = jest.fn();
+  const dialog = (photosStay: boolean) => (
+    <RemovePersonDialog
+      name="Grace Hopper"
+      photoCount={12}
+      joining="onHold"
+      photosStay={photosStay}
+      onConfirm={onConfirm}
+      onCancel={jest.fn()}
+    />
+  );
+  const { rerender } = await renderWithI18n(dialog(false));
+  const user = userEvent.setup();
+  await user.press(screen.getByRole("radio", { name: /^Delete them too/ }));
+  await rerender(dialog(true));
+
+  expect(screen.queryByRole("radio")).not.toBeOnTheScreen();
+  expect(screen.getByText("They leave the event now. Their photos stay in the event.")).toBeOnTheScreen();
+  await user.press(screen.getByRole("button", { name: "Remove Grace" }));
+  expect(onConfirm).toHaveBeenCalledWith("KEEP");
+});
+
+test("doesn't speak of photos that stay when they have none", async () => {
+  await renderWithI18n(
+    <RemovePersonDialog
+      name="Grace Hopper"
+      photoCount={0}
+      joining="onHold"
+      photosStay
+      onConfirm={jest.fn()}
+      onCancel={jest.fn()}
+    />,
+  );
+  expect(screen.getByText("They leave the event now.")).toBeOnTheScreen();
+});

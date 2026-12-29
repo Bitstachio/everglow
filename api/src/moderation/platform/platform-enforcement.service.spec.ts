@@ -162,7 +162,7 @@ describe("PlatformEnforcementService", () => {
       expect(s3Service.deleteObject).toHaveBeenCalledWith(coverS3Key);
       expect(prisma.event.update).toHaveBeenCalledWith({
         where: { id: eventId },
-        data: { coverS3Key: null, coverUpdatedById: null },
+        data: { coverS3Key: null, coverSha256: null, coverUpdatedById: null },
       });
       const [cleared, recorded, copied, deleted] = [
         prisma.event.update,
@@ -410,8 +410,7 @@ describe("PlatformEnforcementService", () => {
     });
 
     it("looks nothing up about the account while a report about the moderator waits", async () => {
-      prisma.report.findMany.mockResolvedValue([{ id: "about-them" }] as never);
-      prisma.report.count.mockResolvedValue(1);
+      prisma.report.findMany.mockResolvedValue([{ id: "about-them", status: "OPEN" }] as never);
 
       await expect(service.suspendUser(userId, moderatorId)).rejects.toMatchObject({
         response: { code: "OWN_REPORT_WAITS" },

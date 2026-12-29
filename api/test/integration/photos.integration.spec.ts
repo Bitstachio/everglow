@@ -6,7 +6,8 @@ import { Server } from "http";
 import { DeepMockProxy, mockReset } from "jest-mock-extended";
 import { resolveApiErrorMessage } from "src/common/errors/api-error-codes";
 import { hashRequestDetails } from "src/common/request-keys/request-keys";
-import { REMOVED_IMAGE_REPORTS } from "src/moderation/evidence/identical-copies.service";
+import { EvidenceService } from "src/moderation/evidence/evidence.service";
+import { IdenticalCopiesService, REMOVED_IMAGE_REPORTS } from "src/moderation/evidence/identical-copies.service";
 import { PhotoHashBackfillService } from "src/photos/photo-hash-backfill.service";
 import { buildPhotoS3Key } from "src/photos/photos.constants";
 import { encodeKeysetCursor } from "src/common/pagination/keyset-cursor";
@@ -1839,6 +1840,13 @@ describe("PhotosController (integration)", () => {
   });
 
   describe("the photo hash backfill job", () => {
+    beforeEach(() => {
+      // No cover or profile picture is waiting for a hash, nor has this one.
+      prisma.$queryRaw.mockResolvedValue([]);
+      prisma.event.findMany.mockResolvedValue([]);
+      prisma.userDetails.findMany.mockResolvedValue([]);
+    });
+
     it("hashes READY photos confirmed without a hash, in a bounded batch", async () => {
       const photo = buildPhoto();
       prisma.photo.findMany.mockResolvedValue([{ id: photo.id, s3Key: photo.s3Key }] as never);
@@ -1887,8 +1895,20 @@ describe("PhotosController (integration)", () => {
       ] as never);
       prisma.report.create.mockResolvedValue({ id: "linked-report" } as never);
       prisma.report.updateManyAndReturn.mockResolvedValue([]);
-      // The photo's row is locked before it is removed; it is still there.
-      prisma.$queryRaw.mockResolvedValue([{ id: photo.id }]);
+      // No cover and no profile picture to hash. Then the photo's row is locked before it is removed; it is still there.
+      prisma.$queryRaw
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValue([{ id: photo.id }]);
+      // The step itself is the real one, on the app's stubs: finding, removing and discarding.
+      evidence.removeKnownImages.mockImplementationOnce(
+        (hashes: string[], at?: Date) =>
+          EvidenceService.prototype.removeKnownImages.call(
+            { identicalCopiesService: app.get(IdenticalCopiesService), discardImages: evidence.discardImages },
+            hashes,
+            at,
+          ) as Promise<number>,
+      );
       prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
       const now = new Date();
 

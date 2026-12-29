@@ -44,7 +44,7 @@ export const zReportStatus = z.enum([
 export const zReportQueue = z.enum(['ORGANIZERS', 'PLATFORM']);
 
 /**
- * REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed, except the child-safety ones.
+ * REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed, except the child-safety ones; nothing of theirs is deleted once the gallery has closed. 403 EVENT_UNDER_REVIEW for DELETE during a review.
  */
 export const zMemberPhotos = z.enum(['KEEP', 'DELETE']);
 
@@ -248,7 +248,7 @@ export const zEventDetailResponseDto = z.object({
 });
 
 /**
- * Why the report closed. Null while OPEN, and on reports closed before it was recorded.
+ * Why the report closed. Null while OPEN, and on reports closed before it was recorded. REPLACED: the same person reported the same thing again for a graver reason.
  */
 export const zReportClosedReason = z.enum([
     'PHOTO_REMOVED',
@@ -259,7 +259,8 @@ export const zReportClosedReason = z.enum([
     'DISMISSED',
     'PHOTO_DELETED',
     'ACCOUNT_DELETED',
-    'REPORTER_REMOVED'
+    'REPORTER_REMOVED',
+    'REPLACED'
 ]);
 
 /**

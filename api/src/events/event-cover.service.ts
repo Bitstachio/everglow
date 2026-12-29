@@ -16,7 +16,7 @@ import { EVENT_COVER_S3_KEY_PREFIX } from "./events.constants";
 import { EventsService } from "./events.service";
 
 /**
- * The event cover: `Event.coverS3Key` plus the rules that are about events.
+ * The event cover: `Event.coverS3Key` and its hash, plus the rules that are about events.
  * Everything about uploading, verifying, replacing, and removing an image is
  * `ImageUploadService` (docs/image-uploads.md).
  *
@@ -99,11 +99,12 @@ export class EventCoverService {
       // Conditional on the key that was read: of two organizers confirming at
       // once only one writes, and the loser is told to retry instead of
       // silently leaving the winner's object referenced by nothing.
-      save: async (key) => {
+      save: async (image) => {
+        const key = image?.key ?? null;
         const { count } = await this.prisma.event.updateMany({
           where: { id: event.id, coverS3Key: currentKey },
           // Who set it goes with it, and is cleared with it.
-          data: { coverS3Key: key, coverUpdatedById: key ? callerId : null },
+          data: { coverS3Key: key, coverSha256: image?.sha256 ?? null, coverUpdatedById: key ? callerId : null },
         });
         if (count > 0) return;
 
