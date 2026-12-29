@@ -1470,7 +1470,11 @@ export class ReportsService {
     return this.notifications.notifyReportToCheck(tx, organizers, { id, eventId, createdAt });
   }
 
-  /** Uploader / removed-member pushes of a REMOVE_* resolution (EV-33), queued in its transaction. Returns how many. */
+  /**
+   * Uploader / removed-member pushes of a REMOVE_* resolution (EV-33), queued
+   * in its transaction. Whoever is removed with their photo gets only the one
+   * about their membership. Returns how many.
+   */
   private async notifyRemovals(
     tx: Prisma.TransactionClient,
     args: {
@@ -1481,7 +1485,7 @@ export class ReportsService {
     },
   ): Promise<number> {
     let queued = 0;
-    if (args.photo?.addedById) {
+    if (args.photo?.addedById && args.photo.addedById !== args.removedMemberId) {
       queued += await this.notifications.notify(tx, NotificationType.PHOTO_REMOVED, [args.photo.addedById], {
         eventId: args.eventId,
         photoId: args.photo.id,

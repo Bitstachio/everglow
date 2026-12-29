@@ -215,7 +215,7 @@ No decisions. #420, #425, #541 and #542 add no `it.failing` tests and found no b
 - **Question:** when someone with many photos in shared events deletes their account, should the request move all those photos before answering, or only some and leave the rest to the hourly job?
 - **Today:** `drainRekeys` (`users/account-deletion-outbox.service.ts:136` on main) moves every kept photo inside `DELETE /users/me`, about 8 S3 and database round trips each. About 1,500 photos take around 10 minutes: the load balancer answers 504, the app signs out on the next tap's 401, and after the 5-minute lease (`users/users.constants.ts:39`) a retry runs a second pass beside the first. The steps are safe to repeat, so nothing breaks, but the work doubles.
 - **Options:**
-  - A. Cap the request at one batch (500) or a time budget, and let the hourly reconciler move the rest. Cost: S–M. Remaining photos stay on keys naming the deleted account until the reconciler runs, so the reconciler must be on (FEAT-005; it is off on staging).
+  - A. Cap the request at one batch (500) or a time budget, and let the hourly reconciler move the rest. Cost: S–M. Remaining photos stay on keys naming the deleted account until the reconciler runs, so the reconciler must be on (FEAT-005; `api/render/*.yaml` says where it is).
   - B. Renew the lease between batches. Cost: S–M. The request still outlives the load balancer, and a deploy can kill it midway (BUG-041).
   - C. Move everything to the reconciler. Cost: S, the fastest request, with the same FEAT-005 dependency as A.
 - **Recommendation:** A, and turn the reconciler on.

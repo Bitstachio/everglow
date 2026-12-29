@@ -18,6 +18,16 @@ export const displayCacheKey = (photoId: string) => `photo:${photoId}:display`;
 /** Cache identity of a photo's original. The viewer loads it under the same key, so one download serves both. */
 export const originalCacheKey = (photoId: string) => `photo:${photoId}:original`;
 
+/** How much the reports screens blur a photo nobody has chosen to look at: in the list, and on its own page. */
+export const REPORT_BLUR = { row: 24, page: 40 } as const;
+
+/**
+ * Where an iPhone keeps the blurred copy of a picture. `expo-image` halves the
+ * radius (`ImageModule.swift`), and SDWebImage adds its blur to the key.
+ */
+export const blurredCacheKey = (cacheKey: string, blurRadius: number) =>
+  `${cacheKey}-SDImageBlurTransformer(${(blurRadius / 2).toFixed(6)})`;
+
 /**
  * A photo's thumbnail link, when it has a thumbnail to ask for. The API sends
  * a null display link for a photo that never gets copies (the image worker

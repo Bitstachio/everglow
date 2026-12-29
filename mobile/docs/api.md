@@ -26,6 +26,7 @@ Prefer wrapping generated helpers in feature `api/` hooks rather than calling th
 - Default query options: 60s stale time, 2 retries, refetch on focus
 - Feature mutations should update or invalidate keys from the feature's `keys.ts`
 - `onlineManager` follows NetInfo. Offline, queries pause instead of failing, so a screen that must say it is offline reads `useIsOnline()` (`hooks/use-is-online.ts`) as well as connection errors
+- Whether this phone may still show an event's photos and invites is one rule, worked out from the last answers and never kept anywhere else. **Refused:** a 403 or 404 about the event or its photos counts until the API answers with them again, whatever fails in between (`api/refusals.ts` in `features/events`). **Closed:** once its closing time has passed, `useEventQuery`, `useListedEvent` and Home give the event as closed until the API answers (`clockSays` in `features/events/lib/events.ts`), and ask again every minute while the page is open. An answer from after the closing time that it is still open counts for five minutes, since the phone's clock may be ahead. A page that shows an event's photos asks `useMayShowPhotos`. A change the app makes to an event itself keeps `updatedAt`, because only the API's answers count
 - Offline, mutations fail at once with a connection error (`networkMode: "always"`), so the screen can say so. They are not sent later
 
 ### Saved for the next launch

@@ -94,7 +94,10 @@ export const useDeletePhotosMutation = (eventId: string) => {
     const gone = [photo];
     notifyManager.batch(() => {
       setDeleting(({ photos, counted }) => ({ photos, counted: without(counted, gone) }));
-      queryClient.setQueryData<EventResponseDto>(eventKey, (event) => event && eventWithoutPhotos(event, gone));
+      queryClient.setQueryData<EventResponseDto>(eventKey, (event) => event && eventWithoutPhotos(event, gone), {
+        // Not the API's answer about the event, which is as old as it was.
+        updatedAt: queryClient.getQueryState(eventKey)?.dataUpdatedAt,
+      });
       queryClient.setQueryData<EventParticipantResponseDto[]>(
         peopleKey,
         (people) => people && participantsWithoutPhotos(people, gone),

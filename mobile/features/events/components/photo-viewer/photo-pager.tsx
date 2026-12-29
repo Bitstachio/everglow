@@ -32,12 +32,11 @@ const PhotoPage = ({
   const style = usePhotoPageStyle(pager.zoom, active);
   const zoomIn = usePhotoZoomIn(pager.zoom, frame.photo.id);
   return (
-    <Animated.View
-      testID={`photo-page-${frame.photo.id}`}
+    <View
       pointerEvents={active ? "auto" : "none"}
       accessibilityElementsHidden={!active}
       importantForAccessibility={active ? "auto" : "no-hide-descendants"}
-      style={[{ position: "absolute", top: 0, bottom: 0, left: page * pager.stride, width }, style]}
+      style={{ position: "absolute", top: 0, bottom: 0, left: page * pager.stride, width }}
     >
       <ViewerPhoto
         frame={frame}
@@ -48,9 +47,11 @@ const PhotoPage = ({
         zoomedSize={pager.zoomedSize}
         fadeMs={fadeMs}
         onAspect={(aspect) => pager.onPhotoAspect(frame.photo.id, aspect)}
+        pageStyle={style}
+        chromeStyle={pager.chromeStyle}
         onRetry={onRetry}
       />
-    </Animated.View>
+    </View>
   );
 };
 

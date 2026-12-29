@@ -22,6 +22,13 @@ Home's copy also stays when the event can't be reached, with the reason where
 the photos would be; a 403 or 404 replaces it with "You can't open this event". Only an
 event Home doesn't list waits behind a spinner, which has a Back button.
 
+A reload that fails behind photos already on screen takes nothing away: the
+open photo, a selection and a save or share under way go on. Only a 403 or 404,
+for the event or for its photos, ends them. That refusal is remembered
+(`api/refusals.ts`) until the API answers with the event or the photos again,
+since React Query keeps only the last error and the data from before it. A
+refused event also leaves Home's list, so Home's copy can't stand in for it.
+
 Applying a filter keeps the last photos on screen, with a spinner in place of
 the count, until the new ones arrive. Nothing can be opened or selected until
 then, since a photo may be about to go. Offline it says there is no connection
@@ -54,7 +61,9 @@ test that counts the tiles drawn or built:
 - A tile is memoized on what it draws, and the handlers it gets never change.
 
 Nine screens of photos stay mounted. Pictures come from the memory cache when
-a tile is built again, and fade in only the first time they are shown.
+a tile is built again, and fade in only the first time they are shown. On an
+iPhone that cache has a limit (`limitImageMemory` in `lib/image-cache.ts`); what
+goes is read from the disk cache, never downloaded again.
 
 Opening a photo requests its screen-sized copy (below). Swiping, the thumbnail strip, and the header’s screen-reader adjustment
 actions move the same viewer. The strip and grid use stable thumbnail cache
@@ -241,7 +250,8 @@ built app. A feature that needs one has to remove it from that list.
 Sharing uses `react-native-share` with local files, for both one photo and a
 selection. It never shares signed storage URLs and does not require library
 access. Android's receiving app can read the files after `Share.open`
-resolves, so they stay in the cache until the next share starts. Progress
+resolves, so they stay in the cache until the next share starts, the account
+leaves the phone or the app starts signed out (`lib/shared-files.ts`). Progress
 shows done/total and can be stopped; a stopped or partly failed download
 opens no incomplete share sheet and removes its files at once. Photos deleted
 meanwhile are left out, the rest are shared, and a notice says so. Rebuild the
@@ -283,7 +293,51 @@ neighbour whose photo fails waits, then renews once it is current, since
 renewal always targets the open frame. Each visit to a frame gets its own
 automatic renewal. Cache keys stay stable across renewal.
 
+A failed photo keeps its thumbnail in view, with one line along its top: what
+went wrong, or No connection, and Try again. Each time the phone's network
+comes back it also tries once by itself; if that fails too, it waits for the
+next time or for Try again. A photo that isn't open then waits until it is.
+
 On iOS, ordinary viewer dismissal keeps the selected photo, attribution and
 filmstrip intact until the native fade finishes. Revoked access still clears
 the viewer immediately. Changing photos or closing the viewer clears its menu
 and any deferred menu action, so the next photo starts with fresh controls.
+
+### When an event's photos are gone
+
+When an event closes, its pictures leave the phone too, a few seconds after the
+app learns it: thumbnails, screen-sized copies and originals. The same goes for
+a suspended event, and for one the API refuses with a 403 or 404. An event that
+ended early keeps its photos until its closing time, and one under review keeps
+them. Covers, profile pictures and other events' pictures stay.
+
+- **How it knows.** `expo-image` can't say which event a picture belongs to, so
+  `api/watch-cached-photos.ts` keeps a record in the app's cache folder: per
+  event, the closing time and the photo ids. It fills from the answers the app
+  gets anyway, and the last answer wins. It goes with the pictures at sign-out
+  and when the app starts with nobody signed in (`clearImageCaches`).
+- **Without an answer**, the phone's clock says when an event is past its closing
+  time: a few seconds after the app starts, and when someone comes back to it.
+  It is the rule of the event's page (`clockSays`): a phone's clock may be ahead,
+  so an answer from after that time that the event is still open counts for five
+  minutes. Such an answer also stops a deletion that hasn't run yet.
+- **Its page doesn't bring them back.** The photo list leaves the app's memory,
+  and the page takes "closed" over from Home's list. The page also asks once
+  more, because the list may be the older answer.
+- **How it deletes.** `expo-image` can find a cached file but not delete it, so
+  the file is deleted directly. Both phones' image libraries treat a missing
+  file as not cached. Neither can drop one picture from memory, so the memory
+  cache is emptied once afterwards; what is on screen stays.
+- **A picture kept under another cache key** has to be added to `keysOf`. An
+  iPhone keeps a blurred picture under a key of its own (`blurredCacheKey`); its
+  radius belongs in `REPORT_BLUR`.
+
+Not covered on purpose. The image cache's normal limits remove these files:
+
+- A single photo that was deleted or hidden goes with its event, not before.
+- An event someone left goes at its closing time, unless the API refuses it
+  first. A list without it may be an older one, from before they joined.
+- An app that stays open offline past the closing time cleans up when someone
+  next comes back to it.
+- Photos listed in the last second before the app is killed aren't in the record.
+- A download that ends after the clean-up leaves its file.

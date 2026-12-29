@@ -34,7 +34,10 @@ locals {
     staging = {
       api_url = "https://api-staging.everglow.social"
       # Jobs that render/staging.yaml switches on. A test compares the two.
-      optional_jobs  = []
+      optional_jobs = [
+        "event.gallery_close", "photo.hash_backfill",
+        "storage.orphan_reconcile", "user.account.deletion_reconcile",
+      ]
       check_database = false
     }
     production = {

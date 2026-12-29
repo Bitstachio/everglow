@@ -1,5 +1,6 @@
 import type { PhotoPreview } from "@/components/ui/retrying-photo";
 import type { EventResponseDto, PhotoResponseDto } from "../types";
+import { closedOn } from "./invite-status";
 import { photoPreview } from "./photo-preview";
 
 /**
@@ -31,10 +32,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const time = (iso: string | null): number => (iso ? new Date(iso).getTime() : NaN);
 
-/** When a closed roll's photos were removed: cut short, or the window's end. */
-const closedAt = (event: EventResponseDto): number =>
-  time(event.deactivatedAt) || time(event.galleryClosesAt) || time(event.updatedAt);
-
 export const groupEvents = (events: EventResponseDto[]): GroupedEvents => {
   const live = events.filter((event) => event.galleryState === "OPEN");
   const upcoming = events.filter((event) => event.galleryState === "UPCOMING");
@@ -43,7 +40,7 @@ export const groupEvents = (events: EventResponseDto[]): GroupedEvents => {
   // Soonest to close first; a roll that never closes sits after the dated ones.
   live.sort((a, b) => (time(a.galleryClosesAt) || Infinity) - (time(b.galleryClosesAt) || Infinity));
   upcoming.sort((a, b) => time(a.galleryOpensAt) - time(b.galleryOpensAt));
-  closed.sort((a, b) => closedAt(b) - closedAt(a));
+  closed.sort((a, b) => time(closedOn(b)) - time(closedOn(a)));
 
   return { live, upcoming, closed };
 };
@@ -61,9 +58,7 @@ export type EventTime =
 
 export const eventTime = (event: EventResponseDto, now: Date = new Date()): EventTime => {
   if (event.galleryState === "UPCOMING") return { kind: "opensOn", day: event.date };
-  if (event.galleryState === "CLOSED") {
-    return { kind: "closedOn", iso: event.deactivatedAt ?? event.galleryClosesAt ?? event.updatedAt };
-  }
+  if (event.galleryState === "CLOSED") return { kind: "closedOn", iso: closedOn(event) };
 
   // OPEN
   if (!event.galleryClosesAt) return { kind: "open" };
@@ -81,9 +76,38 @@ export const eventTime = (event: EventResponseDto, now: Date = new Date()): Even
   return { kind: "closesOn", iso: event.galleryClosesAt };
 };
 
-/** An open roll whose window has run out since the list loaded. */
-export const hasClosed = (event: EventResponseDto, now: Date = new Date()): boolean =>
-  event.galleryState === "OPEN" && event.galleryClosesAt !== null && new Date(event.galleryClosesAt) <= now;
+/** How long the API's word that an event is open still counts once its closing time has passed on this phone. */
+export const OPEN_ANSWER_MS = 5 * 60 * 1000;
+
+/**
+ * What the phone's clock makes of an event, beside the API's last answer:
+ *
+ * - `closed`: its closing time has passed, and nothing recent says it is still
+ *   open. Its photos and invites go until the API answers.
+ * - `unsure`: its closing time has passed, but the API has called it open since.
+ *   This clock is ahead, so the API's word counts, and it is asked again.
+ * - `agrees`: nothing to ask.
+ *
+ * It is worked out from the answer and its time, never remembered, so every
+ * page says the same and a new answer puts it right.
+ */
+export const clockSays = (
+  { galleryState, galleryClosesAt }: Pick<EventResponseDto, "galleryState" | "galleryClosesAt">,
+  answeredAt: number,
+  now = Date.now(),
+): "agrees" | "unsure" | "closed" => {
+  const closesAt = galleryClosesAt === null ? Infinity : Date.parse(galleryClosesAt);
+  if (galleryState === "CLOSED" || now < closesAt) return "agrees";
+  return answeredAt >= closesAt && now - answeredAt < OPEN_ANSWER_MS ? "unsure" : "closed";
+};
+
+/** The event as the API will answer once it says it has closed: nothing to look at or share. */
+export const asClosed = (event: EventResponseDto): EventResponseDto => ({
+  ...event,
+  galleryState: "CLOSED",
+  invites: [],
+  invitationUrl: null,
+});
 
 /** On its last day, an open roll's time is circled in pencil (03.3). */
 export const isLastDay = (event: EventResponseDto, now: Date = new Date()): boolean =>

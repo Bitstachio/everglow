@@ -12,6 +12,7 @@ import { useSetNewEventCoverMutation } from "../api/mutations";
 import EventSettingsScreen from "./event-settings-screen";
 import { calendarDateString } from "../lib/new-event";
 import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
+import type { EventResponseDto } from "../types";
 import { pressTwice } from "@/testing/press-twice";
 import { settleSheet } from "@/testing/settle-sheet";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
@@ -875,6 +876,50 @@ test.each(["UPCOMING", "OPEN"] as const)(
     expect(mockRemove).not.toHaveBeenCalled();
   },
 );
+
+const endedEvent = (overrides: Partial<EventResponseDto> = {}) =>
+  buildEvent({
+    deactivatedAt: "2026-10-19T12:00:00.000Z",
+    galleryClosesAt: "2026-10-20T23:59:59.999Z",
+    invites: [],
+    usage: { members: 3, storageBytes: "2048" },
+    ...overrides,
+  });
+const NO_PHOTOS = { usage: { members: 3, storageBytes: "0" } };
+
+test("an event an organizer ended can't be ended again, and says until when its photos stay", async () => {
+  await renderScreen(endedEvent());
+
+  expect(await screen.findByText("Ended · photos until Tue, 20 Oct")).toBeOnTheScreen();
+  expect(screen.getByLabelText("Invites, Closed")).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "End event now" })).toBeNull();
+  expect(screen.queryByText(/locked once the event opens/)).toBeNull();
+  // The first day it can be deleted.
+  expect(screen.getByLabelText("Delete the event, From Wed, 21 Oct")).toBeDisabled();
+});
+
+test.each<[string, Partial<EventResponseDto>, string]>([
+  // Its last day ends at 23:59 there, when it is already the 21st in London and still the 20th in Vancouver.
+  [
+    "counts in the event's days",
+    { timezone: "America/Toronto", galleryClosesAt: "2026-10-21T03:59:59.999Z" },
+    "From Wed, 21 Oct",
+  ],
+  ["waits for a review first", { status: "UNDER_REVIEW" }, "Under review"],
+  ["names no day while it is suspended", { status: "SUSPENDED" }, "After it closes"],
+  ["waits for a review without photos too", { ...NO_PHOTOS, status: "UNDER_REVIEW" }, "Under review"],
+  ["is Everglow's while suspended without photos", { ...NO_PHOTOS, status: "SUSPENDED" }, "After it closes"],
+])("Delete on an event that ended %s", async (_, overrides, value) => {
+  await renderScreen(endedEvent(overrides));
+  expect(await screen.findByLabelText(`Delete the event, ${value}`)).toBeDisabled();
+});
+
+test("an event that ended and has no photos left can be deleted right away", async () => {
+  await renderScreen(endedEvent(NO_PHOTOS));
+  await userEvent.setup().press(await screen.findByRole("button", { name: "Delete the event" }));
+
+  expect(await screen.findByText("The event disappears for all 3 people.")).toBeOnTheScreen();
+});
 
 test("a film change refused because the roll opened says so and reloads the roll", async () => {
   const event = buildEvent({ galleryState: "UPCOMING", galleryWindowDays: 7, galleryWindowOptions: [3, 7, 14, 30] });

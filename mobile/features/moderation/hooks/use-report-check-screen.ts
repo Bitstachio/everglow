@@ -4,6 +4,7 @@ import {
   useEventPhotosQuery,
   useEventQuery,
 } from "@/features/events/api/queries";
+import { useMayShowPhotos } from "@/features/events/api/refusals";
 import { formatEventMoment } from "@/features/events/lib/event-clock";
 import { inviteState } from "@/features/events/lib/invite-status";
 import { useAuth } from "@/context/auth-context";
@@ -58,7 +59,8 @@ export const useReportCheckScreen = () => {
   const photoId = group?.photoId ?? null;
   const photosQuery = useEventPhotosQuery(eventId, kind === "frame");
   const photos = photosQuery.data ?? [];
-  const photo = photoId ? (photos.find((item) => item.id === photoId) ?? null) : null;
+  const mayShowPhotos = useMayShowPhotos(eventId, eventQuery.data);
+  const photo = (mayShowPhotos && photos.find((item) => item.id === photoId)) || null;
   const number = photoId ? photoNumbers(photos.map((item) => item.id)).get(photoId) : undefined;
   const subject = (participantsQuery.data ?? []).find((person) => person.userId === group?.userId) ?? null;
   // Someone who left the roll, or deleted their account, is no longer in the roll call.

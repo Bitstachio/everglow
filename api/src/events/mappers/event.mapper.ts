@@ -1,7 +1,7 @@
 import { AccessLevel, Event, EventInvite } from "generated/prisma/client";
 import { EventLimits, EventUsage } from "src/plans/event-plan.service";
 import { calendarDateOf } from "src/plans/gallery-schedule";
-import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
+import { GALLERY_STATES, type GalleryState, galleryStateOf, isEventOver } from "src/plans/plans.constants";
 import { EventBanListResponseDto } from "../dto/event-ban-list-response.dto";
 import { EventBanResponseDto } from "../dto/event-ban-response.dto";
 import { EventInviteResponseDto } from "../dto/event-invite-response.dto";
@@ -21,6 +21,10 @@ const INVITE_SORT_ORDER: Record<string, number> = {
 /** The roles that are sent the participant link: never one that would gain the right to upload by using it. */
 const ROLES_SENT_PARTICIPANT_LINK: readonly AccessLevel[] = [AccessLevel.ORGANIZER, AccessLevel.PARTICIPANT];
 
+/** What an invite says: an event that was ended is closed to anyone who isn't in it, even while its photos stay. */
+const galleryStateForInvite = (event: Event): GalleryState =>
+  isEventOver(event) ? GALLERY_STATES.CLOSED : galleryStateOf(event);
+
 export class EventMapper {
   /**
    * `coverUrl` is presigned by the caller; the mapper never sees S3, and the key is never returned.
@@ -37,10 +41,8 @@ export class EventMapper {
     accessLevel: AccessLevel,
     invites: EventInvite[] = [],
   ): EventResponseDto {
-    const galleryState = galleryStateOf(event);
-    // A closed event can't be joined, so like `invites` it has no link to share.
-    const hasParticipantLink =
-      galleryState !== GALLERY_STATES.CLOSED && ROLES_SENT_PARTICIPANT_LINK.includes(accessLevel);
+    // An event that was ended or has closed can't be joined, so like `invites` it has no link to share.
+    const hasParticipantLink = !isEventOver(event) && ROLES_SENT_PARTICIPANT_LINK.includes(accessLevel);
 
     return {
       id: event.id,
@@ -56,7 +58,7 @@ export class EventMapper {
       coverUrl,
       status: eventStatusOf(event),
       plan: limits.plan,
-      galleryState,
+      galleryState: galleryStateOf(event),
       galleryOpensAt: event.galleryOpensAt,
       galleryClosesAt: event.galleryClosesAt,
       galleryWindowDays: event.galleryWindowDays,
@@ -89,7 +91,7 @@ export class EventMapper {
       timezone: event.timezone,
       invitationUrl: buildInvitationUrl(preview.token),
       accessLevel: preview.accessLevel,
-      galleryState: galleryStateOf(event),
+      galleryState: galleryStateForInvite(event),
       galleryOpensAt: event.galleryOpensAt,
       galleryClosesAt: event.galleryClosesAt,
       memberCount: preview.memberCount,
@@ -104,7 +106,7 @@ export class EventMapper {
       description: event.description,
       date: calendarDateOf(event.date),
       hostName,
-      galleryState: galleryStateOf(event),
+      galleryState: galleryStateForInvite(event),
     };
   }
 

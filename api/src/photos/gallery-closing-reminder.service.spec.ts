@@ -1,5 +1,6 @@
 import { NotificationType, PhotoStatus, Prisma } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
+import { backgroundWorkDone } from "src/common/shutdown/background-work";
 import { NotificationsService } from "src/notifications/notifications.service";
 import { PrismaService } from "src/prisma/prisma.service";
 import { GalleryClosingReminderService } from "./gallery-closing-reminder.service";
@@ -14,9 +15,15 @@ interface FakeGallery {
   photoStatuses: PhotoStatus[];
 }
 
-type EventRow = { id: string; timezone: string; galleryWindowDays: number | null; galleryClosesAt: Date };
+type EventRow = {
+  id: string;
+  timezone: string;
+  galleryWindowDays: number | null;
+  galleryClosesAt: Date;
+  deactivatedById: string | null;
+};
 
-const OPEN_STATE_FIELDS = ["galleryClosedAt", "deactivatedAt", "suspendedAt", "underReviewAt"];
+const OPEN_STATE_FIELDS = ["galleryClosedAt", "suspendedAt", "underReviewAt"];
 
 const matchesDate = (value: Date, filter: Prisma.DateTimeFilter): boolean =>
   Object.entries(filter).every(([op, bound]) => {
@@ -70,6 +77,7 @@ const fakeEventTable =
           galleryWindowDays,
           galleryClosesAt,
           timezone: "UTC",
+          deactivatedById: null,
         })),
     );
 
@@ -129,14 +137,46 @@ describe("GalleryClosingReminderService", () => {
       NotificationType.GALLERY_CLOSING,
       ["u1", "u2"],
       { eventId: "e-1d", window: "1d", until: tonight },
+      { againIfNeverSent: true },
     );
     expect(notifications.notify).toHaveBeenCalledWith(
       expect.anything(),
       NotificationType.GALLERY_CLOSING,
       ["u1", "u2"],
       { eventId: "e-7d", window: "7d", until: tonight },
+      { againIfNeverSent: true },
     );
     expect(notifications.kick).toHaveBeenCalledTimes(1);
+  });
+
+  it("reminds the others of an event an organizer ended, right away and in that event only", async () => {
+    prisma.event.findMany
+      .mockResolvedValueOnce([{ ...event1d, galleryClosesAt: new Date(Date.now() + HOUR_MS), deactivatedById: "u1" }])
+      .mockResolvedValueOnce([]);
+    prisma.eventAccess.findMany.mockResolvedValue([]);
+
+    service.kick("e-1d");
+    await backgroundWorkDone();
+
+    const [query] = prisma.event.findMany.mock.calls[0] as [{ where: Prisma.EventWhereInput }];
+    expect(query.where.id).toBe("e-1d");
+    expect(prisma.eventAccess.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { eventId: "e-1d", user: { devices: { some: {} } }, userId: { not: "u1" } },
+      }),
+    );
+  });
+
+  it("says so when that reminder fails, without failing whoever asked for it", async () => {
+    prisma.event.findMany.mockRejectedValue(new Error("connection reset"));
+
+    service.kick("e-1d");
+    await backgroundWorkDone();
+
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ event: "event.gallery_closing_reminder.failed", eventId: "e-1d" }),
+      expect.any(String),
+    );
   });
 
   it("skips kick when every notify is a dedupe no-op", async () => {
@@ -159,24 +199,22 @@ describe("GalleryClosingReminderService", () => {
     expect(prisma.event.findMany).toHaveBeenNthCalledWith(1, {
       where: {
         galleryClosedAt: null,
-        deactivatedAt: null,
         suspendedAt: null,
         underReviewAt: null,
         galleryClosesAt: { gt: now, lte: inHours(49) },
         photos: { some: { status: PhotoStatus.READY } },
       },
-      select: { id: true, timezone: true, galleryWindowDays: true, galleryClosesAt: true },
+      select: { id: true, timezone: true, galleryWindowDays: true, galleryClosesAt: true, deactivatedById: true },
     });
     expect(prisma.event.findMany).toHaveBeenNthCalledWith(2, {
       where: {
         galleryClosedAt: null,
-        deactivatedAt: null,
         suspendedAt: null,
         underReviewAt: null,
         galleryClosesAt: { gt: inHours(167), lte: inHours(193) },
         photos: { some: { status: PhotoStatus.READY } },
       },
-      select: { id: true, timezone: true, galleryWindowDays: true, galleryClosesAt: true },
+      select: { id: true, timezone: true, galleryWindowDays: true, galleryClosesAt: true, deactivatedById: true },
     });
   });
 
@@ -200,6 +238,7 @@ describe("GalleryClosingReminderService", () => {
       NotificationType.GALLERY_CLOSING,
       ["u1", "u2"],
       { eventId: "e-tomorrow", window: "1d", until: tonight },
+      { againIfNeverSent: true },
     );
     expect(notifications.notify).toHaveBeenCalledTimes(1);
   });
@@ -236,6 +275,7 @@ describe("GalleryClosingReminderService", () => {
       NotificationType.GALLERY_CLOSING,
       ["u1", "u2"],
       { eventId: "e-1d", window: "1d", until: tonight },
+      { againIfNeverSent: true },
     );
     expect(notifications.kick).toHaveBeenCalledTimes(1);
     expect(logger.error).toHaveBeenCalledWith(
