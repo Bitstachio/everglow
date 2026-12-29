@@ -214,7 +214,7 @@ test("a role change refused because you were taken off the event takes the organ
   await user.press(await screen.findByRole("button", { name: "Change role" }));
   await user.press(await screen.findByRole("radio", { name: /^Viewer/ }));
 
-  const refused = createApiError("You are not on this event.", { status: 403 });
+  const refused = createApiError("You are not on this event.", { status: 403, code: "FORBIDDEN" });
   mockUpdateAccess.mockRejectedValue(refused);
   mockFindOne.mockRejectedValue(refused);
   mockGetParticipants.mockRejectedValue(refused);
@@ -223,6 +223,14 @@ test("a role change refused because you were taken off the event takes the organ
   await waitFor(() => expect(screen.queryByRole("button", { name: "Save" })).not.toBeOnTheScreen());
   await user.press(await screen.findByRole("button", { name: /Grace Hopper/ }));
   expect(await screen.findByRole("button", { name: /^Report/ })).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Change role" })).not.toBeOnTheScreen();
+
+  // A reload that gets no answer doesn't bring them back.
+  mockFindOne.mockRejectedValue(createConnectionError(new Error("Network request failed")));
+  await act(async () => {
+    await clients.at(-1)!.refetchQueries({ type: "active" });
+    await new Promise((resolve) => setTimeout(resolve));
+  });
   expect(screen.queryByRole("button", { name: "Change role" })).not.toBeOnTheScreen();
 });
 
@@ -303,11 +311,11 @@ test("People that fail to load say so in place and retry", async () => {
   expect(screen.queryByTestId("screen-state-error")).not.toBeOnTheScreen();
 });
 
-test("People offline say you're offline, and Back leaves", async () => {
+test("People that can't reach Everglow say so, and Back leaves", async () => {
   mockFindOne.mockRejectedValue(createConnectionError(new Error("Network request failed")));
   await renderScreen();
 
-  expect(await screen.findByRole("header", { name: "You’re offline" })).toBeOnTheScreen();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Can’t reach Everglow. Try again in a moment.");
   await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
   expect(mockBack).toHaveBeenCalledTimes(1);
 });

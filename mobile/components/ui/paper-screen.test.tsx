@@ -39,6 +39,7 @@ jest.mock("@/components/route-error-boundary", () => ({}));
 jest.mock("@/context/auth-context", () => ({ AuthProvider: (props: object) => mockWrap(props), useAuth: () => ({}) }));
 jest.mock("@/providers/i18n-provider", () => ({ I18nProvider: (props: object) => mockWrap(props) }));
 jest.mock("@/providers/query-provider", () => ({ QueryProvider: (props: object) => mockWrap(props) }));
+jest.mock("@/features/events/providers/cached-photos-provider", () => ({ CachedPhotosProvider: () => null }));
 jest.mock("@/features/events/providers/upload-queue-provider", () => ({
   UploadQueueProvider: (props: object) => mockWrap(props),
 }));

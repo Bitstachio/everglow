@@ -6,6 +6,7 @@ import { ErrorBoundary, ScreenErrorBoundary } from "@/components/route-error-bou
 import { AuthProvider, useAuth } from "@/context/auth-context";
 import { I18nProvider } from "@/providers/i18n-provider";
 import { QueryProvider } from "@/providers/query-provider";
+import { CachedPhotosProvider } from "@/features/events/providers/cached-photos-provider";
 import { UploadQueueProvider } from "@/features/events/providers/upload-queue-provider";
 import { NotificationsProvider } from "@/features/notifications/providers/notifications-provider";
 import { limitImageMemory } from "@/lib/image-cache";
@@ -33,6 +34,7 @@ const RootLayout = () => (
     <QueryProvider>
       <AuthProvider>
         <UploadQueueProvider />
+        <CachedPhotosProvider />
         <AppThemeProvider>
           <NotificationsProvider />
           {/* Before the screens: the last one mounted wins, and paper asks for a dark one. */}

@@ -4,7 +4,7 @@ import { useGalleryQuery, type GalleryPage, type SignedPhoto } from "../api/gall
 import { useDeletingPhotos } from "../api/photo-deletes";
 import { uploadingPhotos, summarizeQueue } from "../lib/upload-queue-view";
 import { useAuth } from "@/context/auth-context";
-import { getErrorMessage, isApiError, isOfflineError } from "@/lib/api/errors";
+import { getErrorMessage } from "@/lib/api/errors";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { NOTICE_MS, useNotice } from "@/hooks/use-notice";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
@@ -13,10 +13,12 @@ import { useWhenInFront } from "@/hooks/use-when-in-front";
 import { openLegalPage } from "@/lib/website";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { onlineManager } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useLeaveEventMutation } from "../api/mutations";
 import { useDeleteEvent } from "./use-delete-event";
 import { useEventParticipantsQuery, useEventQuery, useListedEvent } from "../api/queries";
+import { isRefusal, useIsRefused } from "../api/refusals";
 import { deleteWaitsFor, isDeletable } from "../lib/delete-event";
 import { closedOn, hasEnded, inviteState } from "../lib/invite-status";
 import { asksAboutPhotos, leaveMenuState } from "../lib/leave-event";
@@ -40,7 +42,7 @@ import {
 } from "../lib/event-page";
 import { photoActions, type PhotoOption } from "../lib/photo-options";
 import { eventWithoutPhotos, participantsWithoutPhotos, without } from "../lib/photo-deletes";
-import { hasClosed, eventPhotoCount, toEventPhotos } from "../lib/events";
+import { eventPhotoCount, toEventPhotos } from "../lib/events";
 import { readLastVisit, writeLastVisit } from "../lib/event-visits";
 import {
   dismissClosed,
@@ -95,8 +97,9 @@ export const useEventDetailScreen = () => {
   const eventQuery = useEventQuery(eventId, !leavingEventPreview);
   const listedEvent = useListedEvent(eventId);
   // Home's copy stands in until the event answers, and while it can't be reached. Once the
-  // server says it's gone (404) or not yours (403), nothing does, the copy loaded before included.
-  const eventRevoked = isApiError(eventQuery.error) && [403, 404].includes(eventQuery.error.status ?? 0);
+  // server says it's gone (404) or not yours (403), nothing does, the copy loaded before included,
+  // until it answers with the event again.
+  const eventRevoked = useIsRefused("event", eventId);
   const loadedEvent = eventQuery.data ?? listedEvent;
   // One sheet over the roll whose content changes, so one modal never opens
   // from another: iOS drops a modal presented while another is closing.
@@ -157,8 +160,8 @@ export const useEventDetailScreen = () => {
   const blockMutation = useBlockMutation();
   const block = useOneAtATime();
 
-  // Access taken away (403) or the roll gone (404): its frames go too.
-  const photosRevoked = isApiError(photosQuery.error) && [403, 404].includes(photosQuery.error.status ?? 0);
+  // Access taken away (403) or the roll gone (404): its frames go too, until the server answers with them again.
+  const photosRevoked = useIsRefused("photos", eventId);
   // Offline, another filter's photos can't come: say so instead of showing the last filter's as if they matched.
   const filterOffline = photosQuery.isPlaceholderData && photosQuery.fetchStatus === "paused";
   const pages = (hasPhotos && !photosRevoked && !filterOffline && photosQuery.data?.pages) || NO_PAGES;
@@ -235,10 +238,9 @@ export const useEventDetailScreen = () => {
     return () => clearInterval(timer);
   }, []);
 
-  // A roll that opens or closes while it's on screen is fetched again, so it moves on to its next stage.
-  // Home's copy doesn't count: the event is already being fetched behind it.
-  const fetchedEvent = eventQuery.data;
-  const turned = !!fetchedEvent && (hasOpened(fetchedEvent, now) || hasClosed(fetchedEvent, now));
+  // A roll that opens while it's on screen is fetched again, so it moves on to its next stage. One that closes
+  // is by its own query. Home's copy doesn't count: the event is already being fetched behind it.
+  const turned = !!eventQuery.data && hasOpened(eventQuery.data, now);
   const refetchEvent = eventQuery.refetch;
   useEffect(() => {
     if (turned) void refetchEvent({ cancelRefetch: false });
@@ -256,11 +258,16 @@ export const useEventDetailScreen = () => {
       error: photosQuery.error,
       fetchStatus: photosQuery.fetchStatus,
     },
-    !hasPhotos || photosRevoked || leavingEventPreview || pages.length > 0,
+    !hasPhotos || isRefusal(photosQuery.error) || leavingEventPreview || pages.length > 0,
   );
 
   const { refreshing, onRefresh } = usePullRefresh(async () => {
     setNow(new Date());
+    // React Query would hold the reads until the network is back, without a word.
+    if (!onlineManager.isOnline()) {
+      showNotice(t("refresh.offline"));
+      return;
+    }
     const [refreshed] = await Promise.all([
       eventQuery.refetch(),
       participantsQuery.refetch(),
@@ -269,17 +276,29 @@ export const useEventDetailScreen = () => {
     ]);
     askAgainForBlankImages();
     // The roll stays on screen; say the refresh failed instead of leaving.
-    if (refreshed.isError) {
-      showNotice(isOfflineError(refreshed.error) ? t("refresh.offline") : t("refresh.failed"));
-    }
+    if (refreshed.isError) showNotice(t("refresh.failed"));
   });
 
+  const loadingMoreRef = useRef(false);
   const loadMore = async () => {
-    if (!photosQuery.hasNextPage || photosQuery.isFetchingNextPage) return;
-    // After a reload under way, not instead of it: the list won't ask again for the same end.
-    if (photosQuery.isFetching) await photosQuery.refetch({ cancelRefetch: false });
+    // One at a time: offline it waits, and the list reaches its end again as the footer changes size.
+    if (!photosQuery.hasNextPage || photosQuery.isFetchingNextPage || loadingMoreRef.current) return;
+    loadingMoreRef.current = true;
+    // After a reload under way or waiting for the network, not instead of it: the list won't ask again for the same end.
+    if (photosQuery.fetchStatus !== "idle") await photosQuery.refetch({ cancelRefetch: false });
     await photosQuery.fetchNextPage({ cancelRefetch: false });
+    loadingMoreRef.current = false;
   };
+
+  /** The next page of photos failed, or waits for the network. The ones above it stay. */
+  const morePhotos =
+    pages.length === 0
+      ? null
+      : photosQuery.hasNextPage && photosQuery.isPaused
+        ? ("offline" as const)
+        : photosQuery.isFetchNextPageError
+          ? ("failed" as const)
+          : null;
 
   const onBack = () => (router.canGoBack() ? router.back() : router.replace("/events"));
 
@@ -381,9 +400,9 @@ export const useEventDetailScreen = () => {
     eventId: eventId ?? "",
     userId: user?.id,
     // Leaving keeps the frames on screen until Home replaces the roll, but nothing can act on them.
-    // Nor on the last filter's photos while the next one's load.
-    enabled:
-      hasPhotos && !leavingEventPreview && !eventQuery.isError && !photosRevoked && !photosQuery.isPlaceholderData,
+    // Nor on the last filter's photos while the next one's load. A refresh that fails behind them takes
+    // nothing away: only an event or photos the server refuses do.
+    enabled: hasPhotos && !leavingEventPreview && !eventRevoked && !photosRevoked && !photosQuery.isPlaceholderData,
     canDeleteOthers: role === "organizer",
     canDelete: stage !== "underReview",
     frames,
@@ -521,13 +540,20 @@ export const useEventDetailScreen = () => {
   return {
     ...gallery,
     loadMore: () => void loadMore(),
+    /** Not after a failure: the list reaches its end again as the footer changes size, and would ask forever. */
+    onEndReached: () => {
+      if (!photosQuery.isFetchNextPageError) void loadMore();
+    },
     hasMore: photosQuery.hasNextPage,
-    loadingMore: photosQuery.isFetchingNextPage,
+    // Behind a failure, any reload counts: until it ends, nobody knows what failed.
+    loadingMore: photosQuery.isFetchingNextPage || (pages.length > 0 && photosQuery.isError && photosQuery.isFetching),
     galleryError: photosQuery.isError,
     galleryFailure,
+    morePhotos,
     retryingGallery: photosQuery.isFetching,
     onRetryGallery: () => {
-      void photosQuery.refetch();
+      if (morePhotos === "failed") void loadMore();
+      else void photosQuery.refetch();
       if (eventQuery.isError) void eventQuery.refetch();
     },
     photosWaiting,

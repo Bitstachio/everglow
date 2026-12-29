@@ -3,7 +3,8 @@ import { mockSafeAreaInsets, mockSharePhotos } from "../testing/native-mocks";
 // The integration harness supplies the real data provider and observes native services.
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider, focusManager, onlineManager } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, userEvent, waitFor, within } from "@testing-library/react-native";
+import { act, fireEvent, render, renderHook, screen, userEvent, waitFor, within } from "@testing-library/react-native";
+import type { PropsWithChildren } from "react";
 // eslint-disable-next-line no-restricted-imports
 import { AccessibilityInfo, Alert, BackHandler, Dimensions } from "react-native";
 import { State } from "react-native-gesture-handler";
@@ -14,9 +15,11 @@ import { buildEvent, buildParticipant, buildPhoto, deferred } from "../testing/f
 // Seed and inspect caches at the integration boundary.
 // eslint-disable-next-line no-restricted-imports
 import { eventsKeys } from "../api/keys";
+// eslint-disable-next-line no-restricted-imports -- joins as the join page does, on the same client.
+import { useJoinEventMutation } from "../api/mutations";
 import { moderationKeys } from "@/features/moderation/api/keys";
 import { takeLeftEvent } from "../lib/left-event";
-import { createApiError, createConnectionError, createSignInCheckError } from "@/lib/api/errors";
+import { createApiError, createConnectionError, createSignInCheckError, toApiError } from "@/lib/api/errors";
 import { pressTwice } from "@/testing/press-twice";
 import UploadsScreen from "./uploads-screen";
 import { addToQueue, activateUploadQueues, getQueue, OFFLINE_QUEUE_LIMIT } from "../lib/upload-queue";
@@ -38,6 +41,7 @@ const mockFileSize = jest.fn();
 const mockUploadAsync = jest.fn();
 const mockUploadProgress = new Map<string, (progress: { bytesSent: number }) => void>();
 const mockRemovePhoto = jest.fn();
+const mockJoin = jest.fn();
 const mockFindPhoto = jest.fn();
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
@@ -77,6 +81,7 @@ jest.mock("@/lib/api/generated", () => ({
   photosControllerCreateUploadUrls: (...args: unknown[]) => mockCreateUploadUrls(...args),
   photosControllerConfirmUploads: (...args: unknown[]) => mockConfirmUploads(...args),
   photosControllerRemove: (...args: unknown[]) => mockRemovePhoto(...args),
+  eventsControllerJoin: (...args: unknown[]) => mockJoin(...args),
   photosControllerFindOne: (...args: unknown[]) => mockFindPhoto(...args),
   reportsControllerListReports: () => Promise.resolve({ data: { data: { items: mockReports, nextCursor: null } } }),
   blocksControllerBlock: (...args: unknown[]) => mockBlock(...args),
@@ -210,6 +215,10 @@ const holdAndSelect = async (user: ReturnType<typeof userEvent.setup>, photo: Re
   await user.press(within(screen.getByTestId("hold-preview")).getByRole("button", { name: "Select" }));
   await waitFor(() => expect(screen.queryByTestId("hold-preview")).not.toBeOnTheScreen());
 };
+
+/** The API's answer to someone who isn't in the event (403), or about one that's gone (404). */
+const refusalOf = (status: number) =>
+  createApiError("Refused", { status, code: status === 403 ? "FORBIDDEN" : "NOT_FOUND" });
 
 const clients: QueryClient[] = [];
 
@@ -1079,15 +1088,100 @@ describe("arriving from an envelope (06.6, 06.7)", () => {
 });
 
 describe("closed (07.9)", () => {
-  test("crosses it out when it closes while on screen", async () => {
-    await renderScreen({
-      event: openEvent({ galleryClosesAt: fromNow(-1000) }),
-      refetched: openEvent({ galleryState: "CLOSED", galleryClosesAt: "2026-09-21T10:00:00.000Z" }),
-      photos: oneFrame,
+  describe("at its closing time", () => {
+    const goOnline = (online: boolean) => act(async () => onlineManager.setOnline(online));
+    /** Lets time pass a minute at a time, since React only renders after each `act`. */
+    const pass = async (ms: number) => {
+      for (let left = ms; left >= 0; left -= MINUTE) {
+        await act(async () => void (await jest.advanceTimersByTimeAsync(Math.min(left, MINUTE))));
+        if (left === MINUTE) break;
+      }
+    };
+    const MINUTE = 60 * 1000;
+    const noAnswer = createConnectionError(new Error("Network request failed"));
+    /** The page with its photo, half a minute before the event closes. */
+    const renderClosing = async (overrides: Parameters<typeof buildEvent>[0] = {}) => {
+      const event = openEvent({ galleryClosesAt: fromNow(MINUTE / 2), ...overrides });
+      const client = await renderScreen({ event, photos: oneFrame });
+      expect(await screen.findByLabelText(/^Photo 1/)).toBeOnTheScreen();
+      return { client, event };
+    };
+    const photosAreGone = () => {
+      expect(screen.queryByLabelText(/^Photo 1/)).not.toBeOnTheScreen();
+      expect(screen.queryByTestId("photo-viewer-dialog")).not.toBeOnTheScreen();
+      expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
+      expect(screen.getByRole("button", { name: /^Who was there/ })).toBeOnTheScreen();
+    };
+
+    beforeEach(() => jest.useFakeTimers({ advanceTimers: true }));
+    afterEach(async () => {
+      await goOnline(true);
+      jest.useRealTimers();
     });
 
-    expect(await screen.findByText("Closed Mon, 21 Sep")).toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
+    test("crosses it out while it's on screen", async () => {
+      const { event } = await renderClosing();
+      mockFindOne.mockResolvedValue({ data: { data: { ...event, galleryState: "CLOSED" } } });
+      await pass(MINUTE);
+      photosAreGone();
+    });
+
+    test("takes its photos away with no network, the open one too", async () => {
+      await renderClosing();
+      await fireEvent.press(screen.getByLabelText(/^Photo 1/));
+      expect(screen.getByTestId("photo-viewer-dialog")).toBeOnTheScreen();
+      await goOnline(false);
+      await pass(MINUTE);
+      photosAreGone();
+    });
+
+    test("does the same while its requests fail, and brings them back if the date was moved", async () => {
+      const { event } = await renderClosing();
+      mockFindOne.mockRejectedValue(noAnswer);
+      await pass(MINUTE);
+      photosAreGone();
+      await pass(3 * MINUTE);
+      photosAreGone();
+      // Nobody asked for these questions, so the page doesn't speak of them.
+      expect(mockFindOne.mock.calls.length).toBeGreaterThan(3);
+      expect(screen.queryByText(/Couldn’t refresh|reach Everglow/)).not.toBeOnTheScreen();
+      expect(Alert.alert).not.toHaveBeenCalled();
+
+      mockFindOne.mockResolvedValue({ data: { data: { ...event, galleryClosesAt: fromNow(3 * DAY) } } });
+      await pass(MINUTE);
+      expect(await screen.findByLabelText(/^Photo 1/)).toBeOnTheScreen();
+    });
+
+    test("they stay away when the page is left and opened again before the API answers", async () => {
+      const { client } = await renderClosing();
+      await goOnline(false);
+      await pass(MINUTE);
+      await screen.unmount();
+
+      mockFindOne.mockReturnValue(new Promise(() => {}));
+      await goOnline(true);
+      await render(
+        <QueryClientProvider client={client}>
+          <EventDetailScreen />
+        </QueryClientProvider>,
+      );
+      photosAreGone();
+    });
+
+    test("keeps the photos of an event that ended early until its last day is over", async () => {
+      await renderClosing({ deactivatedAt: fromNow(-DAY / 2), galleryClosesAt: fromNow(DAY / 2) });
+      await goOnline(false);
+      await pass(MINUTE);
+      expect(screen.getByLabelText(/^Photo 1/)).toBeOnTheScreen();
+    });
+
+    test("closes an event under review too, and doesn't say its photos were removed", async () => {
+      await renderClosing({ status: "UNDER_REVIEW" });
+      await goOnline(false);
+      await pass(MINUTE);
+      photosAreGone();
+      expect(screen.queryByText(/Photos are removed|photos were removed/i)).not.toBeOnTheScreen();
+    });
   });
 
   test("opens People from Who was there after the photos are gone", async () => {
@@ -1429,7 +1523,7 @@ describe("closed (07.9)", () => {
     await user.press(await screen.findByTestId("delete-event-confirm"));
 
     // The event is asked for again on the way back, and is already gone.
-    mockFindOne.mockRejectedValue(createApiError("Event not found", { status: 404 }));
+    mockFindOne.mockRejectedValue(createApiError("Event not found", { status: 404, code: "NOT_FOUND" }));
     await act(() => client.refetchQueries({ queryKey: eventsKeys.detail("event-1") }));
     expect(screen.getByRole("header", { name: "Lake weekend", includeHiddenElements: true })).toBeOnTheScreen();
 
@@ -2345,8 +2439,7 @@ describe("saving and deleting photos", () => {
       await fireEvent(screen.getByTestId("photo-viewer-photo"), "error", { nativeEvent: { error: "network" } });
       await act(async () => onlineManager.setOnline(false));
 
-      expect(await screen.findByText("No connection")).toBeOnTheScreen();
-      expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
+      expect(await screen.findByRole("alert")).toHaveTextContent("No connection");
     } finally {
       await act(async () => onlineManager.setOnline(true));
       warn.mockRestore();
@@ -3232,7 +3325,7 @@ test("Back leaves a roll that failed to load", async () => {
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
-test("a roll that can't reach Everglow says you're offline, with Try again and Back", async () => {
+test("an event that can't reach Everglow says so, with Try again and Back", async () => {
   mockFindOne.mockRejectedValue(createConnectionError(new Error("Network request failed")));
   mockGetParticipants.mockResolvedValue({ data: { data: [] } });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
@@ -3243,7 +3336,7 @@ test("a roll that can't reach Everglow says you're offline, with Try again and B
     </QueryClientProvider>,
   );
 
-  expect(await screen.findByRole("header", { name: "You’re offline" })).toBeOnTheScreen();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Can’t reach Everglow. Try again in a moment.");
   expect(screen.getByRole("button", { name: "Back" })).toBeOnTheScreen();
   mockFindOne.mockResolvedValue({ data: { data: openEvent() } });
   await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
@@ -3300,7 +3393,7 @@ describe("opening an event Home already lists", () => {
     mockGetParticipants.mockRejectedValue(failure);
     await openFromHome();
 
-    expect(await screen.findByText("No connection")).toBeOnTheScreen();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Can’t reach Everglow. Try again in a moment.");
     expect(screen.getByText("Weekend meetup")).toBeOnTheScreen();
 
     mockDetailResponses({ event: openEvent({ photoCount: 1, title: "Renamed meetup" }), photos: oneFrame });
@@ -3310,7 +3403,7 @@ describe("opening an event Home already lists", () => {
   });
 
   test.each([403, 404])("doesn't keep showing it once the server answers %i", async (status) => {
-    const refused = createApiError("Event not found", { status });
+    const refused = refusalOf(status);
     mockFindOne.mockRejectedValue(refused);
     mockListPhotos.mockRejectedValue(refused);
     mockGetParticipants.mockRejectedValue(refused);
@@ -3353,18 +3446,17 @@ test("photos that fail to load say so in the gallery's place and try again", asy
   expect(screen.queryByText("Didn’t load")).not.toBeOnTheScreen();
 });
 
-test("photos that can't reach Everglow say you're offline in the gallery's place", async () => {
+test("photos that can't reach Everglow say so in the gallery's place", async () => {
   await renderScreen({
     event: openEvent({ photoCount: 1 }),
     photosError: createConnectionError(new Error("Network request failed")),
   });
 
-  expect(await screen.findByText("No connection")).toBeOnTheScreen();
-  expect(screen.getByRole("alert")).toHaveTextContent("Check your Wi-Fi or mobile data, then try again.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Can’t reach Everglow. Try again in a moment.");
 });
 
 test.each([403, 404])("an event that answers %i says so after one request", async (status) => {
-  const refused = createApiError("Event not found", { status });
+  const refused = refusalOf(status);
   mockFindOne.mockRejectedValue(refused);
   mockListPhotos.mockRejectedValue(refused);
   mockGetParticipants.mockRejectedValue(refused);
@@ -3389,7 +3481,7 @@ test.each([403, 404])("an event that answers %i says so after one request", asyn
 test.each([403, 404])("a refresh the server answers with %i takes the event off the page", async (status) => {
   await renderScreen();
   await screen.findByText("Weekend meetup");
-  const refused = createApiError("Event not found", { status });
+  const refused = refusalOf(status);
   mockFindOne.mockRejectedValue(refused);
   mockListPhotos.mockRejectedValue(refused);
   mockGetParticipants.mockRejectedValue(refused);
@@ -3402,6 +3494,7 @@ test.each([403, 404])("a refresh the server answers with %i takes the event off 
 test.each([
   ["a server error", createApiError("Server error", { status: 500 })],
   ["a login that can't be checked", createSignInCheckError(new Error("Auth0 is busy"))],
+  ["no answer though the phone has a network", createConnectionError(new Error("Network request failed"))],
 ])("a refresh that fails with %s keeps the roll on screen and says so", async (_what, error) => {
   await renderScreen();
   await screen.findByText("Weekend meetup");
@@ -3416,10 +3509,315 @@ test.each([
 test("a refresh offline keeps the roll on screen and says you're offline", async () => {
   await renderScreen();
   await screen.findByText("Weekend meetup");
-  mockFindOne.mockRejectedValue(createConnectionError(new Error("Network request failed")));
+  await act(async () => onlineManager.setOnline(false));
+  try {
+    await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
+    expect(await screen.findByText("You’re offline. Pull to refresh when you’re back.")).toBeOnTheScreen();
+    expect(screen.getByText("Weekend meetup")).toBeOnTheScreen();
+  } finally {
+    await act(async () => onlineManager.setOnline(true));
+  }
+});
+
+test("a refresh nothing answers in time isn't asked again, and the photos stay", async () => {
+  // The app's own client: which failures it asks again about is what this is about.
+  await renderScreen({ client: makeQueryClient(), event: openEvent({ photoCount: 1 }), photos: oneFrame });
+  await screen.findByLabelText(/^Photo 1/);
+  const timedOut = toApiError({ request: {}, code: "ECONNABORTED", message: "timeout of 10000ms exceeded" });
+  for (const read of [mockFindOne, mockListPhotos, mockGetParticipants]) read.mockClear().mockRejectedValue(timedOut);
   await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
-  expect(await screen.findByText("You’re offline. Pull to refresh when you’re back.")).toBeOnTheScreen();
+
+  expect(await screen.findByText("Couldn’t refresh. Pull to try again.")).toBeOnTheScreen();
+  expect(screen.getByLabelText(/^Photo 1/)).toBeOnTheScreen();
   expect(screen.getByText("Weekend meetup")).toBeOnTheScreen();
+  expect(mockFindOne).toHaveBeenCalledTimes(1);
+  expect(mockListPhotos).toHaveBeenCalledTimes(1);
+});
+
+describe("a next page of photos that doesn't come", () => {
+  const older = buildPhoto({ id: "photo-old", createdAt: fromNow(-2 * DAY) });
+  const cursorOf = ([{ query }]: [{ query: { cursor?: string } }]) => query.cursor;
+
+  /** The first page answers and says there is another; `next` answers that one. */
+  const renderWithMore = async (next: () => Promise<unknown>) => {
+    const client = await renderScreen({ event: openEvent({ photoCount: 2 }), photos: oneFrame });
+    await screen.findByLabelText(/^Photo 2/);
+    mockListPhotos.mockImplementation(({ query }: { query: { cursor?: string } }) =>
+      query.cursor ? next() : Promise.resolve({ data: { data: { items: oneFrame, nextCursor: "next" } } }),
+    );
+    await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
+    await waitFor(() => expect(mockListPhotos).toHaveBeenCalledTimes(2));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    mockListPhotos.mockClear();
+    return client;
+  };
+
+  test("says so under the photos, and Try again asks for that page alone and shows it is trying", async () => {
+    const again = deferred<unknown>();
+    const next = jest
+      .fn()
+      .mockRejectedValueOnce(createConnectionError(new Error("Network request failed")))
+      .mockReturnValueOnce(again.promise);
+    await renderWithMore(next);
+    await fireEvent(screen.getByTestId("event-gallery"), "endReached");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load more photos");
+    expect(screen.getByLabelText(/^Photo 2/)).toBeOnTheScreen();
+    // The list says it again when the words take the spinner's place.
+    await fireEvent(screen.getByTestId("event-gallery"), "endReached");
+    expect(next).toHaveBeenCalledTimes(1);
+
+    await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByLabelText("Loading")).toBeOnTheScreen();
+    expect(screen.queryByText("Couldn’t load more photos")).not.toBeOnTheScreen();
+    expect(mockListPhotos.mock.calls.map(cursorOf)).toEqual(["next", "next"]);
+
+    await act(async () => again.resolve({ data: { data: { items: [older], nextCursor: null } } }));
+    expect(await screen.findByLabelText(/^Photo 1/)).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
+  });
+
+  test("a reload behind that failure says only that it loads, not that a refresh failed", async () => {
+    const next = jest.fn().mockRejectedValueOnce(createConnectionError(new Error("Network request failed")));
+    const client = await renderWithMore(next);
+    await fireEvent(screen.getByTestId("event-gallery"), "endReached");
+    await screen.findByText("Couldn’t load more photos");
+
+    const reload = deferred<unknown>();
+    mockListPhotos.mockReturnValue(reload.promise);
+    await act(async () => void client.invalidateQueries());
+    expect(await screen.findByLabelText("Loading")).toBeOnTheScreen();
+    expect(screen.queryByText(/^Couldn’t/)).not.toBeOnTheScreen();
+    expect(screen.getByLabelText(/^Photo 2/)).toBeOnTheScreen();
+
+    await act(async () => reload.resolve({ data: { data: { items: oneFrame, nextCursor: null } } }));
+    await waitFor(() => expect(screen.queryByLabelText("Loading")).not.toBeOnTheScreen());
+    expect(screen.queryByText(/^Couldn’t/)).not.toBeOnTheScreen();
+  });
+
+  test("refused, it takes the photos away and doesn't speak of more", async () => {
+    await renderWithMore(() => Promise.reject(createApiError("No", { status: 403, code: "FORBIDDEN" })));
+    await fireEvent(screen.getByTestId("event-gallery"), "endReached");
+    await waitFor(() => expect(screen.queryByLabelText(/^Photo 2/)).not.toBeOnTheScreen());
+    expect(screen.queryByText("Couldn’t load more photos")).not.toBeOnTheScreen();
+  });
+
+  test.each([
+    ["loads", async () => ({ data: { data: { items: [older], nextCursor: "after" } } })],
+    ["fails", () => Promise.reject(createConnectionError(new Error("Network request failed")))],
+  ])("an end reached twice offline asks for one page once the phone is back, also when it %s", async (_what, next) => {
+    await renderWithMore(next);
+    try {
+      await act(async () => onlineManager.setOnline(false));
+      await fireEvent(screen.getByTestId("event-gallery"), "endReached");
+      await screen.findByText(/^You’re offline/);
+      // The footer's new height makes the list say it again.
+      await fireEvent(screen.getByTestId("event-gallery"), "endReached");
+    } finally {
+      await act(async () => onlineManager.setOnline(true));
+    }
+    await waitFor(() => expect(mockListPhotos.mock.calls.map(cursorOf)).toContain("next"));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(mockListPhotos.mock.calls.map(cursorOf).filter(Boolean)).toEqual(["next"]);
+  });
+
+  test.each([
+    ["with nothing else waiting", false],
+    ["behind a reload that waits too", true],
+  ])("offline, %s, says that more photos come once the phone is back, and loads them", async (_what, reloads) => {
+    const client = await renderWithMore(async () => ({ data: { data: { items: [older], nextCursor: null } } }));
+    try {
+      await act(async () => onlineManager.setOnline(false));
+      if (reloads) {
+        await act(async () => void client.invalidateQueries());
+        await screen.findByText(/^You’re offline/);
+      }
+      await fireEvent(screen.getByTestId("event-gallery"), "endReached");
+      expect(await screen.findByText("You’re offline. More photos load when you’re back.")).toBeOnTheScreen();
+    } finally {
+      await act(async () => onlineManager.setOnline(true));
+    }
+    expect(await screen.findByLabelText(/^Photo 1/)).toBeOnTheScreen();
+    expect(screen.queryByText(/^You’re offline/)).not.toBeOnTheScreen();
+  });
+});
+
+test("photos that couldn't be refreshed say so under them, with a Try again that shows it is trying", async () => {
+  await renderScreen({ event: openEvent({ photoCount: 1 }), photos: oneFrame });
+  await screen.findByLabelText(/^Photo 1/);
+  mockListPhotos.mockRejectedValue(createApiError("Server error", { status: 500 }));
+  await fireEvent(screen.getByTestId("event-detail-refresh"), "refresh");
+  expect(await screen.findByText("Couldn’t refresh the photos")).toBeOnTheScreen();
+
+  const again = deferred<unknown>();
+  mockListPhotos.mockReturnValue(again.promise);
+  await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByLabelText("Loading")).toBeOnTheScreen();
+  await act(async () => again.resolve({ data: { data: { items: oneFrame, nextCursor: null } } }));
+  await waitFor(() => expect(screen.queryByLabelText("Loading")).not.toBeOnTheScreen());
+  expect(screen.queryByText("Couldn’t refresh the photos")).not.toBeOnTheScreen();
+  expect(screen.getByLabelText(/^Photo 1/)).toBeOnTheScreen();
+});
+
+describe("a reload behind the photos, with nobody asking for it", () => {
+  const two = [
+    buildPhoto({ id: "photo-2", createdAt: fromNow(-DAY) }),
+    buildPhoto({ id: "photo-1", createdAt: fromNow(-2 * DAY) }),
+  ];
+  const reloadFailing = async (client: QueryClient, error: unknown, what = [mockFindOne, mockListPhotos]) => {
+    what.forEach((mock) => mock.mockRejectedValue(error));
+    await act(async () => {
+      await client.refetchQueries({ queryKey: eventsKeys.detail("event-1") });
+      await client.refetchQueries({ queryKey: eventsKeys.gallery("event-1") });
+      // The page hears of it a moment later.
+      await new Promise((told) => setTimeout(told, 20));
+    });
+  };
+  const failures: [string, unknown][] = [
+    ["gets no answer", createConnectionError(new Error("Network request failed"))],
+    ["fails on the server", createApiError("Server error", { status: 500 })],
+    ["finds the server down", createApiError("Service unavailable", { status: 503 })],
+  ];
+
+  test.each(failures)("leaves the open photo alone when it %s", async (_how, error) => {
+    const client = await renderScreen({ photos: two });
+    const user = userEvent.setup();
+    await user.press(await screen.findByLabelText("Photo 2, by You"));
+
+    await reloadFailing(client, error);
+    expect(client.getQueryState(eventsKeys.detail("event-1"))?.status).toBe("error");
+    expect(screen.getByTestId("photo-viewer-dialog")).toBeOnTheScreen();
+
+    await user.press(screen.getByRole("button", { name: "Close photo" }));
+    await user.press(screen.getByLabelText("Photo 1, by You"));
+    expect(screen.getByTestId("photo-viewer-photo").props.source[0].cacheKey).toBe("photo:photo-1:display");
+  });
+
+  test("keeps a selection, and a save under way goes on to the last photo", async () => {
+    const client = await renderScreen({ photos: two });
+    const user = userEvent.setup();
+    await screen.findByLabelText("Photo 2, by You");
+    await user.press(screen.getByRole("button", { name: "Select" }));
+    await user.press(screen.getByLabelText("Photo 2, by You"));
+    await user.press(screen.getByLabelText("Photo 1, by You"));
+    const first = deferred<unknown>();
+    mockDownloadFile.mockReturnValueOnce(first.promise);
+    await user.press(screen.getByRole("button", { name: "Save 2" }));
+    await waitFor(() => expect(mockDownloadFile).toHaveBeenCalledTimes(1));
+
+    await reloadFailing(client, createConnectionError(new Error("Network request failed")));
+    expect(screen.getByText("2 selected")).toBeOnTheScreen();
+
+    await act(async () => first.resolve({ uri: "file://cache/first.jpg", delete: mockDeleteDownload }));
+    expect(await screen.findByText("2 photos saved to Photos.")).toBeOnTheScreen();
+    expect(mockCreateAsset).toHaveBeenCalledTimes(2);
+  });
+
+  test.each([
+    [403, "the event", [mockFindOne]],
+    [404, "the event", [mockFindOne]],
+    [403, "its photos", [mockListPhotos]],
+    [404, "its photos", [mockListPhotos]],
+  ])("closes the open photo when the server answers %i for %s", async (status, _what, refused) => {
+    const client = await renderScreen({ photos: two });
+    await userEvent.setup().press(await screen.findByLabelText("Photo 2, by You"));
+
+    await reloadFailing(client, refusalOf(status), refused);
+    await waitFor(() => expect(screen.queryByTestId("photo-viewer-dialog")).not.toBeOnTheScreen());
+    expect(screen.queryByLabelText("Photo 2, by You")).not.toBeOnTheScreen();
+  });
+
+  const noAnswer = createConnectionError(new Error("Network request failed"));
+  const serverError = createApiError("Server error", { status: 500 });
+  const both = [mockFindOne, mockListPhotos];
+  const refusals: [string, unknown, number, typeof both][] = [
+    ["the event, then no answer", noAnswer, 403, [mockFindOne]],
+    ["the event, then a server error", serverError, 404, [mockFindOne]],
+    ["the event and its photos, then no answer", noAnswer, 403, both],
+    ["its photos, then no answer", noAnswer, 404, [mockListPhotos]],
+    ["its photos, then a server error", serverError, 403, [mockListPhotos]],
+  ];
+  test.each(refusals)(
+    "a refusal of %s: the photos stay away until the server answers with them",
+    async (_what, next, status, what) => {
+      const client = await renderScreen({ photos: two });
+      await screen.findByLabelText("Photo 2, by You");
+
+      await reloadFailing(client, refusalOf(status), what);
+      expect(screen.queryByLabelText(/^Photo \d/)).not.toBeOnTheScreen();
+      await reloadFailing(client, next, what);
+      expect(screen.queryByLabelText(/^Photo \d/)).not.toBeOnTheScreen();
+      // It says what is wrong, with a way to ask again.
+      expect(screen.getByRole("button", { name: "Try again" })).toBeOnTheScreen();
+
+      mockDetailResponses({ photos: two });
+      await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
+      expect(await screen.findByLabelText("Photo 2, by You")).toBeOnTheScreen();
+    },
+  );
+
+  test("an account that may see nothing for now: the photos stay away, and Home keeps the event for later", async () => {
+    const client = await renderScreen({ photos: two });
+    await screen.findByLabelText("Photo 2, by You");
+    await reloadFailing(client, createApiError("Refused", { status: 403, code: "ACCOUNT_SUSPENDED" }));
+    expect(screen.queryByLabelText(/^Photo \d/)).not.toBeOnTheScreen();
+    await reloadFailing(client, noAnswer);
+    expect(screen.queryByLabelText(/^Photo \d/)).not.toBeOnTheScreen();
+    expect(client.getQueryData(eventsKeys.list("user-1"))).toHaveLength(1);
+
+    mockDetailResponses({ photos: two });
+    await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByLabelText("Photo 2, by You")).toBeOnTheScreen();
+  });
+
+  test("joining again after a refusal brings the photos back, also when a filter was on", async () => {
+    const people = [
+      { ...organizer, photoCount: 2 },
+      { ...participant, photoCount: 1 },
+    ];
+    // The app's own client: what loaded within the last minute isn't asked for again.
+    const client = await renderScreen({ client: makeQueryClient(), photos: two, participants: people });
+    await screen.findByLabelText("Photo 2, by You");
+    const user = userEvent.setup();
+    await user.press(screen.getByTestId("gallery-filter"));
+    await user.press(await screen.findByRole("button", { name: /Added by/ }));
+    await user.press(await screen.findByRole("checkbox", { name: /Filter by Grace Hopper/ }));
+    await user.press(screen.getByRole("button", { name: "Done" }));
+    await user.press(screen.getByRole("button", { name: "Apply" }));
+    for (const mock of both) mock.mockRejectedValue(refusalOf(403));
+    await fireEvent(await screen.findByTestId("event-detail-refresh"), "refresh");
+    expect(await screen.findByRole("header", { name: "You can’t open this event" })).toBeOnTheScreen();
+    await screen.unmount();
+
+    mockDetailResponses({ photos: two, participants: people });
+    mockJoin.mockResolvedValue({ data: { data: openEvent({ photoCount: 2 }) } });
+    const wrapper = ({ children }: PropsWithChildren) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const { result, unmount } = await renderHook(() => useJoinEventMutation(), { wrapper });
+    await act(async () => void (await result.current.mutateAsync({ invitationUrl: "token" })));
+    await unmount();
+    await render(<EventDetailScreen />, { wrapper });
+    expect(await screen.findByLabelText("Photo 2, by You")).toBeOnTheScreen();
+  });
+
+  test("a refused event stays away when its page is opened again without an answer, and is off Home's list", async () => {
+    const client = await renderScreen({ photos: two });
+    await screen.findByLabelText("Photo 2, by You");
+    await reloadFailing(client, createApiError("Refused", { status: 403, code: "FORBIDDEN" }), [mockFindOne]);
+    expect(client.getQueryData(eventsKeys.list("user-1"))).toEqual([]);
+
+    await screen.unmount();
+    mockFindOne.mockRejectedValue(noAnswer);
+    await render(
+      <QueryClientProvider client={client}>
+        <EventDetailScreen />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeOnTheScreen();
+    expect(screen.queryByText("Weekend meetup")).not.toBeOnTheScreen();
+    expect(screen.queryByLabelText(/^Photo \d/)).not.toBeOnTheScreen();
+  });
 });
 
 test("the refresh spinner shows for a pull, not for a reload nobody asked for", async () => {
@@ -4147,7 +4545,7 @@ describe("holding a photo", () => {
 
     test("removed from the event: the preview goes", async () => {
       const { client } = await holdFirst();
-      const refusal = createApiError("Forbidden", { status: 403 });
+      const refusal = createApiError("Forbidden", { status: 403, code: "FORBIDDEN" });
       mockFindOne.mockRejectedValue(refusal);
       mockListPhotos.mockRejectedValue(refusal);
       mockGetParticipants.mockRejectedValue(refusal);

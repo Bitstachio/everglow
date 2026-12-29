@@ -5,7 +5,15 @@ import { createSignInCheckError, toApiError } from "@/lib/api/errors";
 import { clearPendingInvite, savePendingInvite, takePendingInvite } from "@/lib/pending-invite";
 import { renderWithI18n } from "@/testing/render";
 import { I18nProvider } from "@/providers/i18n-provider";
-import { dehydrate, onlineManager, QueryClient, QueryClientProvider, skipToken, useQuery } from "@tanstack/react-query";
+import {
+  dehydrate,
+  focusManager,
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+  skipToken,
+  useQuery,
+} from "@tanstack/react-query";
 import { act, fireEvent, renderHook, screen, waitFor } from "@testing-library/react-native";
 import { useEffect, type ReactNode } from "react";
 import { Pressable, Text } from "react-native";
@@ -44,6 +52,7 @@ const mockReadSnapshot = jest.fn();
 const mockSaveSnapshot = jest.fn();
 const mockRemoveSnapshot = jest.fn();
 const mockClearImages = jest.fn();
+const mockClearShared = jest.fn();
 const mockClearLocalCredentials = jest.fn(async () => undefined);
 jest.mock("@/lib/session-cache", () => ({
   readSessionSnapshot: (options: unknown) => mockReadSnapshot(options),
@@ -51,6 +60,7 @@ jest.mock("@/lib/session-cache", () => ({
   removeSessionSnapshot: () => mockRemoveSnapshot(),
 }));
 jest.mock("@/lib/image-cache", () => ({ clearImageCaches: () => mockClearImages() }));
+jest.mock("@/lib/shared-files", () => ({ clearSharedFiles: () => mockClearShared() }));
 jest.mock("@/lib/auth0", () => ({
   isAuth0Configured: () => true,
   hasValidSession: () => mockHasValidSession(),
@@ -122,6 +132,7 @@ beforeEach(() => {
   mockSaveSnapshot.mockReset();
   mockRemoveSnapshot.mockReset();
   mockClearImages.mockReset();
+  mockClearShared.mockReset();
   mockClearLocalCredentials.mockClear();
   onlineManager.setOnline(true);
 });
@@ -357,6 +368,8 @@ describe("opening the app from the saved session", () => {
     ["only the profile tells", "profile"],
   ])("opened before the token renewed, someone else's session goes as soon as %s", async (_, from) => {
     jest.useFakeTimers();
+    const reasons: string[] = [];
+    const stop = onAccountCleared((reason) => reasons.push(reason));
     try {
       let renewed: (value: unknown) => void = () => undefined;
       mockStoredIdentity.mockImplementation(() => new Promise((resolve) => (renewed = resolve)));
@@ -373,8 +386,12 @@ describe("opening the app from the saved session", () => {
       expect(screen.queryByText("Sam & Jo’s wedding")).not.toBeOnTheScreen();
       expect(mockRemoveSnapshot).toHaveBeenCalled();
       expect(mockClearImages).toHaveBeenCalled();
+      expect(mockClearShared).toHaveBeenCalled();
       expect(mockReplace).toHaveBeenCalledWith("/events");
+      // Somebody is signed in: their session is not over.
+      expect(reasons).toEqual(["sessionLeft"]);
     } finally {
+      stop();
       jest.useRealTimers();
     }
   });
@@ -478,6 +495,34 @@ test("with nobody signed in, a session left on the phone is deleted at launch", 
   expect(mockGetUserProfile).not.toHaveBeenCalled();
 });
 
+test("with nobody signed in, cached pictures and shared files are deleted at launch, without the launch waiting", async () => {
+  mockHasValidSession.mockResolvedValue(false);
+  jest.useFakeTimers();
+  try {
+    const { result } = await renderAuth();
+    expect(result.current.isLoading).toBe(false);
+    // The app is open, and nothing has run yet.
+    expect(mockClearImages).not.toHaveBeenCalled();
+    expect(mockClearShared).not.toHaveBeenCalled();
+
+    await act(async () => jest.advanceTimersByTime(1));
+    expect(mockClearImages).toHaveBeenCalledTimes(1);
+    expect(mockClearShared).toHaveBeenCalledTimes(1);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("with someone signed in, the launch keeps the cached pictures and shared files", async () => {
+  mockGetUserProfile.mockResolvedValue(profile);
+  await renderProvider();
+  await screen.findByText("App");
+  await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+
+  expect(mockClearImages).not.toHaveBeenCalled();
+  expect(mockClearShared).not.toHaveBeenCalled();
+});
+
 test("a profile loaded from the API is saved with the rolls for the next launch", async () => {
   mockGetUserProfile.mockResolvedValue(profile);
   await renderProvider();
@@ -499,6 +544,7 @@ test("signing out deletes the saved session and every cached image", async () =>
   await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/login"));
   expect(mockRemoveSnapshot).toHaveBeenCalled();
   expect(mockClearImages).toHaveBeenCalled();
+  expect(mockClearShared).toHaveBeenCalled();
 });
 
 test("an expired session deletes the saved session and every cached image too", async () => {
@@ -510,6 +556,7 @@ test("an expired session deletes the saved session and every cached image too", 
 
   await waitFor(() => expect(mockRemoveSnapshot).toHaveBeenCalled());
   expect(mockClearImages).toHaveBeenCalled();
+  expect(mockClearShared).toHaveBeenCalled();
 });
 
 test("opening the app offline with nothing saved keeps the session and offers to try again", async () => {
@@ -583,7 +630,8 @@ describe("a login that can't be checked at launch", () => {
 
       await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: "/login", params: { signedOut: "1" } }));
       expect(mockClearLocalCredentials).toHaveBeenCalledTimes(1);
-      expect(reasons).toEqual(["sessionExpired"]);
+      // Nothing said the session is over.
+      expect(reasons).toEqual(["sessionLeft"]);
       expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
     } finally {
       stop();
@@ -901,6 +949,70 @@ test("a request refused with ACCOUNT_SUSPENDED mid-session reloads the account o
   await act(async () => mockSuspended?.());
   expect(mockGetUserProfile).toHaveBeenCalledTimes(calls + 1);
   expect(mockReplace).toHaveBeenCalledTimes(1);
+});
+
+describe("a suspended account that is restored", () => {
+  const suspended = { ...profile, suspendedAt: "2026-10-01" };
+  const comeBack = () =>
+    act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+  const reconnect = async () => {
+    await act(async () => onlineManager.setOnline(false));
+    await act(async () => onlineManager.setOnline(true));
+  };
+  afterEach(() => focusManager.setFocused(undefined));
+
+  test.each([
+    ["coming back to the app", comeBack],
+    ["reconnecting", reconnect],
+  ])("opens Home on %s", async (_name, returning) => {
+    mockGetUserProfile.mockResolvedValue(suspended);
+    const { result } = await renderAuth();
+    await waitFor(() => expect(result.current.isSuspended).toBe(true));
+    mockGetUserProfile.mockClear().mockResolvedValue(profile);
+
+    await returning();
+
+    await waitFor(() => expect(mockReplace.mock.calls).toEqual([["/events"]]));
+    expect(result.current.isSuspended).toBe(false);
+    await returning();
+    expect(mockGetUserProfile).toHaveBeenCalledTimes(1);
+  });
+
+  test("stays while the account is still suspended or the answer doesn't come, with one question per return", async () => {
+    mockGetUserProfile.mockResolvedValue(suspended);
+    const { result } = await renderAuth();
+    await waitFor(() => expect(result.current.isSuspended).toBe(true));
+    const shown = result.current.user;
+
+    mockGetUserProfile
+      .mockClear()
+      .mockResolvedValueOnce(suspended)
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(offline());
+    for (let times = 1; times <= 3; times++) {
+      await comeBack();
+      expect(mockGetUserProfile).toHaveBeenCalledTimes(times);
+    }
+
+    expect(result.current.user).toBe(shown);
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  test("opened from the phone while offline, it opens Home once the API says so", async () => {
+    mockGetUserProfile.mockRejectedValueOnce(offline()).mockResolvedValue(profile);
+    mockReadSnapshot.mockReturnValue({ ...savedSession(), profile: suspended });
+    onlineManager.setOnline(false);
+    const { result } = await renderAuth();
+    await waitFor(() => expect(result.current.isSuspended).toBe(true));
+
+    await act(async () => onlineManager.setOnline(true));
+
+    await waitFor(() => expect(mockReplace.mock.calls).toEqual([["/events"]]));
+    expect(result.current.isSuspended).toBe(false);
+  });
 });
 
 const SignIn = () => {

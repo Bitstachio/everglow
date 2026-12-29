@@ -14,6 +14,7 @@ import { clearPendingInvite, takeLandingRoute } from "@/lib/pending-invite";
 import { createSessionPersister } from "@/lib/query/session-persister";
 import { resolveWithin } from "@/lib/resolve-within";
 import { readSessionSnapshot, type SessionSnapshot } from "@/lib/session-cache";
+import { clearSharedFiles } from "@/lib/shared-files";
 import { View } from "react-native";
 import {
   clearLocalCredentials,
@@ -79,6 +80,20 @@ export const PROFILE_RELOAD_INTERVAL_MS = 30_000;
 const opensWithoutAsking = ({ identity, profile }: SessionSnapshot, signedIn: SignedInIdentity | undefined) =>
   profile.isOnboarded && !profile.suspendedAt && (!signedIn || identity?.sub === signedIn.sub);
 
+/** Calls `ask` when the phone reconnects and when the app comes to the front, until the returned function is called. */
+const onReturn = (ask: () => void) => {
+  const stopOnline = onlineManager.subscribe((online) => {
+    if (online) ask();
+  });
+  const stopFocus = focusManager.subscribe((focused) => {
+    if (focused) ask();
+  });
+  return () => {
+    stopOnline();
+    stopFocus();
+  };
+};
+
 /** A step to repeat, and whether it failed because the login couldn't be checked. */
 type PendingStep = { run: () => Promise<User | null>; signInCheckFailed: boolean };
 
@@ -93,6 +108,12 @@ const pendingAfter = (run: PendingStep["run"], error: unknown): PendingStep => (
  * Apple account.
  */
 type SignedOutRoute = typeof LOGIN_ROUTE | typeof ACCOUNT_DELETED_ROUTE | `${typeof ACCOUNT_DELETED_ROUTE}?${string}`;
+
+/** The files an account leaves on this phone: every cached image, and the photos last shared. */
+const clearSavedFiles = () => {
+  clearImageCaches();
+  clearSharedFiles();
+};
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
@@ -168,13 +189,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // Nothing cached for one account may show to the next one signed in on this
   // phone. An expired session keeps the account's unfinished uploads on disk
   // for when the same person signs back in; sign-out and deletion remove them.
-  // The saved session and every cached image go with it, whatever the reason.
+  // The saved session, every cached image and the photos last shared go with
+  // it, whatever the reason.
   const clearAccount = useCallback(
     (reason: AccountClearedReason) => {
       clearedCountRef.current += 1;
       persister.clear();
       queryClient.clear();
-      clearImageCaches();
+      clearSavedFiles();
       clearPendingInvite();
       runAccountCleared(reason);
       setProfileFromPhone(false);
@@ -185,7 +207,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   );
 
   const handleSessionExpired = useCallback(
-    async (code?: string, passwordChanged = false) => {
+    async (code?: string, passwordChanged = false, unchecked = false) => {
       if (signedOutRef.current) return;
       sessionEndedRef.current = true;
       await clearLocalCredentials();
@@ -197,7 +219,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       const deleted = code === "ACCOUNT_DELETED";
       const deleting = code === "ACCOUNT_DELETION_IN_PROGRESS";
       if (deleted || deleting) signedOutRef.current = true;
-      clearAccount(deleted || deleting ? "signedOut" : "sessionExpired");
+      clearAccount(deleted || deleting ? "signedOut" : unchecked ? "sessionLeft" : "sessionExpired");
       if (deleted) {
         router.replace(ACCOUNT_DELETED_ROUTE);
         return;
@@ -271,6 +293,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       // Nobody is signed in: whatever is saved is someone's who left, and
       // must not be there for the next person who opens the app.
       persister.clear();
+      // The first screen doesn't wait for these.
+      setTimeout(clearSavedFiles, 0);
       return null;
     }
     const identityAnswer = getSignedInIdentity();
@@ -323,7 +347,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // What opened was someone else's, left behind by a sign-out that couldn't
   // delete it. All of it goes at once, and the person signed in starts over.
   const startOver = useCallback(async () => {
-    clearAccount("sessionExpired");
+    clearAccount("sessionLeft");
     try {
       routeForUser(await loadSession());
     } catch (err) {
@@ -354,12 +378,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         // asks again. A session that really ended comes through the 401 handler.
         if (!profile) return;
         if (profile.id !== userRef.current?.id) return void startOver();
+        const wasSuspended = !!userRef.current.suspendedAt;
         setUser(profile);
         if (signedIn) setIdentity(signedIn);
         setProfileFromPhone(false);
         // Home is already open; only a change of standing moves the person on.
         if (profile.suspendedAt) openSuspended(profile);
-        else if (!profile.isOnboarded) routeForUser(profile);
+        else if (!profile.isOnboarded || wasSuspended) routeForUser(profile);
       } catch {
         // Still out of reach: the next reconnect tries again.
       } finally {
@@ -367,20 +392,42 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       }
     };
     void reload();
-    const stopOnline = onlineManager.subscribe((online) => {
-      if (online) void reload();
-    });
-    const stopFocus = focusManager.subscribe((focused) => {
-      if (focused) void reload();
-    });
+    const stopAsking = onReturn(() => void reload());
     const timer = setInterval(() => void reload(), PROFILE_RELOAD_INTERVAL_MS);
     return () => {
       stopped = true;
-      stopOnline();
-      stopFocus();
+      stopAsking();
       clearInterval(timer);
     };
   }, [profileFromPhone, openedSub, routeForUser, openSuspended, startOver]);
+
+  // A suspended account is asked about again on return, so one that was restored
+  // opens without a restart. Until the answer says so, nothing on screen changes.
+  const asksIfRestored = !!user?.suspendedAt && !profileFromPhone;
+  useEffect(() => {
+    if (!asksIfRestored) return;
+    let asking = false;
+    let stopped = false;
+    const ask = async () => {
+      if (asking || !onlineManager.isOnline()) return;
+      asking = true;
+      try {
+        const profile = await authService.getUserProfile();
+        if (stopped || signedOutRef.current || !profile || profile.suspendedAt) return;
+        setUser(profile);
+        routeForUser(profile);
+      } catch {
+        // Out of reach: the next return asks again.
+      } finally {
+        asking = false;
+      }
+    };
+    const stopAsking = onReturn(() => void ask());
+    return () => {
+      stopped = true;
+      stopAsking();
+    };
+  }, [asksIfRestored, routeForUser]);
 
   const retryConnection = useCallback(async () => {
     if (!pendingStep) return;
@@ -402,7 +449,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // so unfinished uploads wait for the same person, unlike after signing out.
   const signInAgain = useCallback(() => {
     setPendingStep(null);
-    void handleSessionExpired();
+    void handleSessionExpired(undefined, false, true);
   }, [handleSessionExpired]);
 
   const authenticate = useCallback(
