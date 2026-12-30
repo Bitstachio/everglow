@@ -169,7 +169,7 @@ describeDbSuite("new photos")("the new photos message, against Postgres", () => 
       await report(eventId, first, ReportReason.NUDITY_OR_SEXUAL);
 
       await sender.sendPending();
-      expect(readBy(guest)).toEqual(["An event has its first photo. Add yours."]);
+      expect(readBy(guest)).toEqual(["An event has 1 photo. Add yours."]);
 
       const late = await join(eventId);
       await queue(eventId, [late]);
@@ -183,7 +183,7 @@ describeDbSuite("new photos")("the new photos message, against Postgres", () => 
       jest.setSystemTime(at("2026-07-03T12:00"));
       expect(await queue(eventId, [guest, late])).toBe(1);
       await sender.sendPending();
-      expect(readBy(late)).toEqual(["An event has its first photo. Add yours."]);
+      expect(readBy(late)).toEqual(["An event has 1 photo. Add yours."]);
       expect(readBy(guest)).toHaveLength(1);
     });
 
@@ -225,7 +225,7 @@ describeDbSuite("new photos")("the new photos message, against Postgres", () => 
 
       await sender.sendPending();
 
-      expect(readBy(guest)).toEqual(["An event has its first photo. Add yours."]);
+      expect(readBy(guest)).toEqual(["An event has 1 photo. Add yours."]);
     });
 
     it("says all photos to someone who joined late, once others added one after that", async () => {
