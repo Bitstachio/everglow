@@ -11,6 +11,7 @@ import { getAnimatedStyle } from "react-native-reanimated";
 import { formatEventMoment } from "../../lib/event-clock";
 import { buildPhoto } from "../../testing/fixtures";
 import { giveUpOnImage } from "@/components/ui/retrying-photo";
+import { overModals } from "@/lib/phone-sheet";
 import { PhotoViewer } from "./photo-viewer";
 import { PAGE_GAP, zoomedSize } from "./paging";
 
@@ -1143,4 +1144,22 @@ test("tells when a photo was added on the event's clock, without naming the plac
 
   expect(screen.getByText(/Wed, 8 Jul( 2026)?, 10:57/)).toBeOnTheScreen();
   expect(screen.queryByText(/Kathmandu/)).toBeNull();
+});
+
+test.each([
+  ["ios", 1],
+  // Android closes the right one, so the photo goes at once.
+  ["android", 0],
+] as const)("on %s, a photo taken away while it is shared", async (os, kept) => {
+  jest.replaceProperty(Platform, "OS", os);
+  const input = props();
+  let answer = () => {};
+  await render(<PhotoViewer {...input} />);
+  await act(async () => void overModals(() => new Promise<void>((resolve) => (answer = resolve))));
+  await screen.rerender(<PhotoViewer {...input} frame={null} frames={[]} />);
+  expect(screen.queryAllByTestId("photo-viewer-dialog")).toHaveLength(kept);
+
+  await act(async () => answer());
+  expect(screen.queryByTestId("photo-viewer-dialog")).toBeNull();
+  jest.restoreAllMocks();
 });
