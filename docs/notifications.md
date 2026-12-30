@@ -129,8 +129,11 @@ The new photos job (`NewPhotosNotifyService`, every 15 minutes) queues it:
   notifications are kept (`NOTIFICATION_RETENTION_DAYS`): the row that says someone had theirs may be deleted by then.
 - **Cost.** One query for the events whose day it can be, then the same few for every 5,000 members of those, who are
   loaded in groups because Postgres takes at most 32,767 values in one query. Only an event with someone to tell costs
-  more, once: the later passes of a noon leave out who had the push or has it coming. Someone who can see none of the
-  photos is asked about again the next noon, not at every pass.
+  more, once: the later passes of a noon leave out who had the push or has it coming.
+- **Photos that come after 12:00.** The first photo someone else adds is still told that noon, until 14:00. Not to
+  someone for whom others had added photos that they can't see (hidden, or by a person they blocked): the 12:00 pass
+  found nothing to tell them, so a photo that becomes visible to them later is told the next noon. After the last
+  allowed noon, day 5 of a 7-day event, it isn't told at all.
 - **Switch it off** with `NOTIFICATION_NEW_PHOTOS_ENABLED=false`. Pushes that wait already still go out, and the job
   logs no heartbeat, so its "stopped" alert opens: take it off `all_jobs` in `infra/new-relic` too.
 
