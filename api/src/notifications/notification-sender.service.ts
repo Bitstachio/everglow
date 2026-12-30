@@ -6,6 +6,7 @@ import {
   Event,
   NotificationDeliveryStatus,
   NotificationStatus,
+  NotificationType,
   Prisma,
 } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
@@ -36,6 +37,7 @@ import {
   resolveNotificationLocale,
 } from "./notification-catalogue";
 import { ClaimedNotification, claimDueNotifications } from "./notification-claim";
+import { countNewPhotos } from "./new-photos-push";
 import { REPORT_PUSH_TYPES, prepareReportPush, reportPushWaitsFrom } from "./report-push-rounds";
 import {
   DEFAULT_NOTIFICATION_DEVICE_STALE_DAYS,
@@ -315,6 +317,7 @@ export class NotificationSenderService {
                 galleryClosesAt: true,
                 galleryClosedAt: true,
                 deactivatedAt: true,
+                underReviewAt: true,
               },
             },
           },
@@ -393,16 +396,27 @@ export class NotificationSenderService {
 
   /**
    * The claim as it can be sent now, or null when it is not sent in this
-   * pass. Only report pushes change here (report-push-rounds.ts): their count
-   * is taken, or they are put back or skipped, which is already written.
+   * pass. Two kinds change here. Report pushes (report-push-rounds.ts): their
+   * count is taken, or they are put back or skipped, which is already written.
+   * New photos (new-photos-push.ts): counted, or skipped when none are left.
    */
   private async prepare(
     claim: ClaimedNotification,
     morning: Date | null,
     result: SendRunResult,
   ): Promise<ClaimedNotification | null> {
-    if (!REPORT_PUSH_TYPES.includes(claim.type)) return claim;
+    const isAboutNewPhotos = claim.type === NotificationType.NEW_PHOTOS;
+    if (!isAboutNewPhotos && !REPORT_PUSH_TYPES.includes(claim.type)) return claim;
     if (!notificationDefinitionOf(claim.type).isData(claim.data)) return claim; // render fails it.
+
+    if (isAboutNewPhotos) {
+      const { userId } = claim;
+      const eventId = eventIdOf(claim)!;
+      const count = await countNewPhotos(this.prisma, { userId, eventId });
+      if (count) return { ...claim, data: { eventId, ...count } };
+      await this.settle([{ claim, kind: "skipped", reason: "nothing_to_see" }], result);
+      return null;
+    }
 
     const prepared = await prepareReportPush(this.prisma, claim, reportPushWaitsFrom(this.configService), morning);
     if (prepared.kind === "send") return { ...claim, data: prepared.data };
@@ -927,12 +941,21 @@ const isForOrganizers = (claim: ClaimedNotification): boolean =>
 /** Why an event is no longer live, as a skipped push's reason; null while it is. A closing time in the past counts. */
 const whyOver = (
   claim: ClaimedNotification,
-  event: Pick<Event, "suspendedAt" | "galleryOpensAt" | "galleryClosesAt" | "galleryClosedAt" | "deactivatedAt">,
-): "event_suspended" | "event_ended" | "gallery_closed" | null => {
+  event: Pick<
+    Event,
+    "suspendedAt" | "underReviewAt" | "galleryOpensAt" | "galleryClosesAt" | "galleryClosedAt" | "deactivatedAt"
+  >,
+): "event_suspended" | "event_ended" | "event_under_review" | "event_upcoming" | "gallery_closed" | null => {
   if (event.suspendedAt) return "event_suspended";
-  // It asks for photos, which an event an organizer ended no longer takes.
-  if (claim.type === "GALLERY_OPENED" && event.deactivatedAt) return "event_ended";
-  return galleryStateOf(event) === GALLERY_STATES.CLOSED ? "gallery_closed" : null;
+  const isAboutNewPhotos = claim.type === "NEW_PHOTOS";
+  // Both ask for photos, which an event an organizer ended no longer takes.
+  if ((claim.type === "GALLERY_OPENED" || isAboutNewPhotos) && event.deactivatedAt) return "event_ended";
+  // Nobody is sent to look at an event that is being looked into.
+  if (isAboutNewPhotos && event.underReviewAt) return "event_under_review";
+  const state = galleryStateOf(event);
+  // Its date was moved while the push waited.
+  if (isAboutNewPhotos && state === GALLERY_STATES.UPCOMING) return "event_upcoming";
+  return state === GALLERY_STATES.CLOSED ? "gallery_closed" : null;
 };
 
 /** The status write for an outcome. Every outcome releases the lease. */
