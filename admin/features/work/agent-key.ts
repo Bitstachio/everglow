@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
 import { getEnv } from "@/lib/env";
 
-/** What secret scanners look for: `.gitleaks.toml` has the same pattern. */
+/** What secret scanners look for: `.gitleaks.toml` at the root of the repo has the same pattern. */
 const PREFIX = "everglow_agent_";
 
 const KEY = new RegExp(`^${PREFIX}([0-9a-f]{40})([0-9a-f]{24})$`);

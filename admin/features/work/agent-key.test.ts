@@ -25,7 +25,7 @@ describe("an agent's key", () => {
   });
 
   it("has the shape the secret scan looks for", () => {
-    const pattern = /regex = '''(.*)'''/.exec(readFileSync(".gitleaks.toml", "utf8"))?.[1];
+    const pattern = /regex = '''(.*)'''/.exec(readFileSync("../.gitleaks.toml", "utf8"))?.[1];
     expect(makeAgentKey()).toMatch(new RegExp(`^${pattern}$`));
   });
 

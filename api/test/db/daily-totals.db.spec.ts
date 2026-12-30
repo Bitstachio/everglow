@@ -15,6 +15,8 @@ import {
   AccessLevel,
   PhotoStatus,
   Prisma,
+  ReportActorRole,
+  ReportClosedReason,
   ReportReason,
   ReportStatus,
   ReportTargetType,
@@ -145,11 +147,18 @@ describeDbSuite("daily totals")("the daily totals against Postgres", () => {
       await createPhoto(db, eventId, guestId, { createdAt: at, status: PhotoStatus.PENDING });
       await newReport(eventId, { createdAt: at });
       await newReport(eventId, { status: ReportStatus.DISMISSED, resolvedAt: at });
+      await newReport(eventId, {
+        status: ReportStatus.TARGET_GONE,
+        closedReason: ReportClosedReason.REPLACED,
+        closedByRole: ReportActorRole.SYSTEM,
+        resolvedAt: at,
+      });
     }
 
     await expect(totals.writeMissingDays(NIGHT)).resolves.toEqual({ daysWritten: 1, missedDays: 0 });
 
-    // The three in the middle. The creator's own access is no join, and an unfinished upload no photo.
+    // The three in the middle. The creator's own access is no join, an unfinished
+    // upload no photo, and a replaced report not a closed one.
     expect(await totalsOf(DAY)).toMatchObject({
       newAccounts: 3,
       newEvents: 3,

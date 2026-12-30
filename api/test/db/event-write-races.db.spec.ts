@@ -227,6 +227,77 @@ describeDbSuite("event write races")("event write races against Postgres", () =>
     expect(await a.eventAccess.count({ where: { eventId, userId: joinerId } })).toBe(0);
   });
 
+  describe("two organizers changing an upcoming event at once", () => {
+    const DAY_MS = 24 * HOUR_MS;
+    const dayFromNow = (days: number) => new Date(Date.now() + days * DAY_MS).toISOString().slice(0, 10);
+    const upcoming = async () => {
+      const organizers = [await newUser(), await newUser()];
+      const eventId = await newEvent(organizers);
+      await a.event.update({
+        where: { id: eventId },
+        data: {
+          date: new Date(`${dayFromNow(10)}T00:00:00.000Z`),
+          timezone: "UTC",
+          galleryWindowDays: 14,
+          galleryOpensAt: new Date(`${dayFromNow(10)}T00:00:00.000Z`),
+          galleryClosesAt: new Date(`${dayFromNow(23)}T23:59:59.999Z`),
+        },
+      });
+      return { eventId, organizers };
+    };
+
+    it("keeps the new date of one and the new length of the other", async () => {
+      const { eventId, organizers } = await upcoming();
+      const late = serviceOn(
+        a,
+        changedAfterRead(a, "Event", () => serviceOn(b).update(eventId, organizers[0], { date: dayFromNow(20) })),
+      );
+
+      await late.update(eventId, organizers[1], { galleryWindowDays: 7 });
+
+      const event = await a.event.findUniqueOrThrow({ where: { id: eventId } });
+      expect(event).toMatchObject({
+        date: new Date(`${dayFromNow(20)}T00:00:00.000Z`),
+        galleryWindowDays: 7,
+        galleryOpensAt: new Date(`${dayFromNow(20)}T00:00:00.000Z`),
+        galleryClosesAt: new Date(`${dayFromNow(26)}T23:59:59.999Z`),
+      });
+    });
+
+    it("waits for a change that isn't saved yet", async () => {
+      const { eventId, organizers } = await upcoming();
+      let second: Promise<unknown> = Promise.resolve();
+      await b.$transaction(async (tx) => {
+        await tx.event.update({ where: { id: eventId }, data: { galleryWindowDays: 7 } });
+        second = failureOf(serviceOn(a).update(eventId, organizers[1], { date: dayFromNow(20) }));
+        await Promise.race([second, untilOneWaits(a)]);
+      });
+
+      expect(await second).toBe("succeeded");
+      const event = await a.event.findUniqueOrThrow({ where: { id: eventId } });
+      expect(event).toMatchObject({
+        galleryWindowDays: 7,
+        galleryOpensAt: new Date(`${dayFromNow(20)}T00:00:00.000Z`),
+        galleryClosesAt: new Date(`${dayFromNow(26)}T23:59:59.999Z`),
+      });
+    });
+
+    it("saves a new title without waiting for the schedule, and changes nothing else", async () => {
+      const { eventId, organizers } = await upcoming();
+      const late = serviceOn(
+        a,
+        changedAfterRead(a, "Event", () => serviceOn(b).update(eventId, organizers[0], { date: dayFromNow(20) })),
+      );
+
+      await late.update(eventId, organizers[1], { title: "Lake weekend" });
+
+      expect(await a.event.findUniqueOrThrow({ where: { id: eventId } })).toMatchObject({
+        title: "Lake weekend",
+        date: new Date(`${dayFromNow(20)}T00:00:00.000Z`),
+      });
+    });
+  });
+
   describe("a join and a removal of the same person at once", () => {
     // They left before, so the removal finds no membership to wait for.
     const remove = (tx: Prisma.TransactionClient, eventId: string, userId: string, removedById: string) =>

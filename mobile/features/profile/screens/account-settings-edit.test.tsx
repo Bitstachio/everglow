@@ -75,13 +75,14 @@ jest.mock("../hooks/use-change-avatar", () => ({
 jest.mock("../hooks/use-username-availability", () => ({
   useUsernameAvailability: (raw: string, options?: { currentUsername?: string }) => {
     const username = raw.trim().toLowerCase();
-    const changed = username.length >= 3 && username !== (options?.currentUsername ?? "");
+    // As in the app, your own username counts as available.
+    const isFree = username.length >= 3 || username === options?.currentUsername;
     return {
-      status: changed ? "available" : "idle",
+      status: isFree ? "available" : "idle",
       username,
       reason: null,
       message: null,
-      canSubmit: changed,
+      canSubmit: isFree,
       suggestions: [],
     };
   },
@@ -211,6 +212,28 @@ test("the keyboard's Done doesn't send a username that breaks the rule or isn't 
   await fireEvent.changeText(field, "ad");
   await fireEvent(field, "submitEditing");
   expect(mockSave).not.toHaveBeenCalled();
+});
+
+test("a taken username is named without the space a keyboard adds after a suggestion", async () => {
+  mockSave.mockRejectedValue(createApiError("Taken", { status: 409, code: "USERNAME_TAKEN" }));
+  const actor = userEvent.setup();
+  await renderScreen();
+  await actor.press(screen.getByRole("button", { name: "Edit username" }));
+  await actor.type(screen.getByLabelText("Username"), ".l ");
+  await actor.press(screen.getByRole("button", { name: "Change to @ada.l" }));
+
+  expect(await screen.findByText("Someone has @ada.l. Try another.")).toBeOnTheScreen();
+});
+
+test("your own username with a space after it is no change, so nothing is said about it", async () => {
+  const actor = userEvent.setup();
+  await renderScreen();
+  await actor.press(screen.getByRole("button", { name: "Edit username" }));
+  await actor.type(screen.getByLabelText("Username"), " ");
+
+  expect(screen.getByLabelText("Username")).toHaveDisplayValue("ada ");
+  expect(screen.queryByText("Available")).not.toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Change to @ada" })).toBeDisabled();
 });
 
 test("while a username is saved the button waits and typing is ignored, with the keyboard still up", async () => {
