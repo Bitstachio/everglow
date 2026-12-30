@@ -70,6 +70,7 @@ jest.mock("expo-router", () => ({
 }));
 // React Navigation asks this before the screen goes, by Close, a swipe or the system back.
 jest.mock("expo-router/react-navigation", () => ({
+  ...jest.requireActual<object>("expo-router/react-navigation"),
   usePreventRemove: (prevent: boolean, callback: typeof mockPrevent.callback) => {
     mockPrevent = { prevent, callback };
   },
