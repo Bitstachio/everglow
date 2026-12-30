@@ -268,12 +268,14 @@ describe("verdictsFor", () => {
       expect(dismissed({ reason: "SPAM" })).toContain(`${photo} for child safety or as an intimate image, that report`);
       expect(dismissed({ reason: "CHILD_SAFETY" })).toContain(`${photo} as an intimate image, that report stays open,`);
       expect(dismissed({})).toContain(`${photo} for child safety, that report stays open, and the photo stays hidden.`);
-      const them = "Other open reports about them as a member close as dismissed too.";
+      const them = "Other open reports about them as a member in this event close as dismissed too.";
       expect(dismissed({ ...member, reason: "SPAM" })).toContain(
-        `${them} If someone reported them for child safety, that report stays open.`,
+        `${them} If someone reported them for child safety or as an intimate image, that report stays open.`,
       );
       expect(dismissed({ ...member, reason: "CHILD_SAFETY" })).toMatch(
-        new RegExp(`${them} If they are a moderator, all the others about them stay open.$`),
+        new RegExp(
+          `${them} If someone reported them as an intimate image, that report stays open. If they are a moderator, all the others about them stay open.$`,
+        ),
       );
       expect(dismissed({ reason: "SPAM" })).toContain("If it is a moderator’s photo, all the others stay open.");
     });
@@ -293,15 +295,20 @@ describe("verdictsFor", () => {
     const PHOTO = "Other open reports on this photo close as upheld too";
     const MEMBER = "Other open reports about them as a member close as upheld too";
     const BOTH = "Other open reports about them as a member, and on this photo, close as upheld too";
+    const OF_PICTURE = "of their profile picture as an intimate image";
 
     it.each([
       ["REMOVE_PHOTO", { reason: "SPAM" }, `${PHOTO}, except those for child safety.`],
       ["REMOVE_PHOTO", { reason: "CHILD_SAFETY" }, `${PHOTO}.`],
-      ["REMOVE_MEMBER", { reason: "SPAM" }, `${BOTH}, except those for child safety.`],
+      ["REMOVE_MEMBER", { reason: "SPAM" }, `${BOTH}, except those for child safety or ${OF_PICTURE}.`],
       // Only what is about this photo or this person as such: the photo's report says nothing about one on the person.
-      ["REMOVE_MEMBER", { reason: "CHILD_SAFETY" }, `${BOTH}, except those about them as a member for child safety.`],
-      ["REMOVE_MEMBER", { ...member, reason: "SPAM" }, `${MEMBER}, except those for child safety.`],
-      ["REMOVE_MEMBER", { ...member, reason: "CHILD_SAFETY" }, `${MEMBER}.`],
+      [
+        "REMOVE_MEMBER",
+        { reason: "CHILD_SAFETY" },
+        `${BOTH}, except those about them as a member for child safety or ${OF_PICTURE}.`,
+      ],
+      ["REMOVE_MEMBER", { ...member, reason: "SPAM" }, `${MEMBER}, except those for child safety or ${OF_PICTURE}.`],
+      ["REMOVE_MEMBER", { ...member, reason: "CHILD_SAFETY" }, `${MEMBER}, except those ${OF_PICTURE}.`],
     ] as const)("are upheld with a removal, but not each one: %s %j", (value, changes, text) => {
       expect(said(value, changes)).toContain(`${text} If `);
       expect(said(value, changes)).toMatch(/a moderator(’s photo)?, all the others (about them )?stay open\./);
@@ -331,7 +338,8 @@ describe("verdictsFor", () => {
       ["REMOVE_PHOTO", { photoId: null }],
       ["REMOVE_PHOTO", { targetType: "EVENT" }],
       ["REMOVE_MEMBER", {}],
-      ["REMOVE_MEMBER", member],
+      ["REMOVE_MEMBER", { ...member, reason: "SPAM" }],
+      ["REMOVE_PHOTO", member],
     ] as const)("can be all that kept an event nobody is in: %s %j", (value, changes) => {
       expect(said(value, changes)).toContain(EMPTY_EVENT_GOES);
     });
@@ -385,5 +393,108 @@ describe("verdictsFor", () => {
     expect(dismissal({ reason: "SPAM", escalationReasons: ["ORGANIZER_TIMEOUT"] })).toBe(
       "The photo stays in the event.",
     );
+  });
+
+  describe("a report about a member that keeps their profile picture", () => {
+    const picture = { targetType: "MEMBER", photoId: null, memberHasAnotherPicture: false } as const;
+    const gone = {
+      ...picture,
+      reportedUserId: null,
+      memberHasAnotherPicture: null,
+      evidence: { ...sampleReport().evidence!, quarantined: true },
+    };
+    const find = (value: string, changes: Parameters<typeof sampleReport>[0]) =>
+      verdicts(changes).find((verdict) => verdict.value === value)!;
+    const said = (value: string, changes: Parameters<typeof sampleReport>[0]) =>
+      find(value, changes).consequences.join(" ");
+
+    it.each([
+      ["an intimate image, never the member", picture, ["Remove Picture", "Dismiss Report"]],
+      ["nudity", { ...picture, reason: "NUDITY_OR_SEXUAL" }, ["Remove Picture", "Remove Member", "Dismiss Report"]],
+      ["harassment", { ...picture, reason: "HARASSMENT" }, ["Remove Member", "Remove Picture", "Dismiss Report"]],
+      [
+        "child safety",
+        { ...picture, reason: "CHILD_SAFETY" },
+        ["Remove Picture", "Remove Member", "Uphold Report", "Dismiss Report"],
+      ],
+      ["an intimate image when the event is gone", { ...picture, eventId: null }, ["Remove Picture", "Dismiss Report"]],
+      ["an intimate image when the account is gone", gone, ["Uphold Report", "Dismiss Report"]],
+      ["nudity when the account is gone", { ...gone, reason: "NUDITY_OR_SEXUAL" }, ["Uphold Report", "Dismiss Report"]],
+      [
+        "child safety when the account is gone",
+        { ...gone, reason: "CHILD_SAFETY" },
+        ["Remove Copies", "Uphold Report", "Dismiss Report"],
+      ],
+      [
+        "harassment by a moderator whose account is gone",
+        { ...gone, reason: "HARASSMENT", escalationReasons: ["TARGET_IS_MODERATOR"] },
+        ["Uphold Report", "Dismiss Report"],
+      ],
+      ["intimate image with event and account gone", { ...gone, eventId: null }, ["Uphold Report", "Dismiss Report"]],
+    ] as [string, Parameters<typeof sampleReport>[0], string[]][])(
+      "offers what fits %s",
+      (_name, changes, expected) => {
+        expect(labels(changes)).toEqual(expected);
+      },
+    );
+
+    it("says what goes with the picture, and asks for the username", () => {
+      const everywhere = find("REMOVE_PHOTO", picture);
+      expect(everywhere.consequences[0]).toContain("every identical photo, cover and profile picture on Everglow");
+      expect(everywhere.consequences[0]).toContain("Our own copy is deleted too");
+      expect(everywhere.finalWord).toBe("petra.lund");
+      expect(everywhere.done).toBe("The reported picture of @petra.lund is removed.");
+      const nudity = find("REMOVE_PHOTO", { ...picture, reason: "NUDITY_OR_SEXUAL" });
+      expect(JSON.stringify(nudity)).not.toContain("identical");
+      expect(nudity.finalWord).toBe("petra.lund");
+      expect(said("REMOVE_PHOTO", picture)).toContain("They stay in their events.");
+    });
+
+    it("says that a newer picture stays only when there is one", () => {
+      expect(said("REMOVE_PHOTO", { ...picture, memberHasAnotherPicture: true })).toContain("another profile picture");
+      expect(said("REMOVE_PHOTO", picture)).not.toContain("another profile picture");
+    });
+
+    it("counts in every event, for the reports the API closes with it", () => {
+      expect(said("REMOVE_PHOTO", picture)).toContain(
+        "Other open reports of this picture for nudity or as an intimate image close as upheld too, in every event.",
+      );
+      expect(said("REMOVE_PHOTO", { ...picture, reason: "HARASSMENT" })).toContain(
+        "Other open reports of this picture for nudity close as upheld too, in every event.",
+      );
+      expect(said("DISMISS", picture)).toContain(
+        "and those of this picture as an intimate image in every event, close",
+      );
+      expect(said("DISMISS", { ...picture, reason: "NUDITY_OR_SEXUAL" })).toContain(
+        "and those of this picture for nudity",
+      );
+      expect(said("DISMISS", { ...picture, reason: "HARASSMENT" })).not.toContain("in every event");
+      expect(said("DISMISS", gone)).toContain("Other open reports of this picture as an intimate image in every event");
+    });
+
+    it("says that a loss can be in another event", () => {
+      const photos = find("DISMISS", { ...picture, lossIfDismissed: { photos: 3, event: false } });
+      expect(photos.consequences[0]).toContain("“Lake weekend” or another event where this picture was reported");
+      const event = find("DISMISS", { ...picture, lossIfDismissed: { photos: 3, event: true } });
+      expect(event.consequences[0]).toContain("“Lake weekend” or another event where this picture was reported");
+      expect(event.finalWord).toBe("petra.lund");
+      const harassment = { ...picture, reason: "HARASSMENT", lossIfDismissed: { photos: 3, event: true } } as const;
+      expect(said("DISMISS", harassment)).not.toContain("another event");
+    });
+
+    it("says that a dismissal shows the picture again only where the report hid it", () => {
+      const back = "everyone sees it again";
+      expect(said("DISMISS", picture)).toContain(back);
+      expect(said("DISMISS", { ...picture, eventId: null })).toContain(back);
+      expect(said("DISMISS", { ...picture, reason: "NUDITY_OR_SEXUAL" })).not.toContain(back);
+      expect(said("DISMISS", gone)).not.toContain(back);
+    });
+
+    it("says before the member is removed that the picture stays", () => {
+      expect(said("REMOVE_MEMBER", { ...picture, reason: "HARASSMENT" })).toContain("Their profile picture stays");
+      const none = { ...picture, reason: "HARASSMENT", memberHasAnotherPicture: null } as const;
+      expect(said("REMOVE_MEMBER", none)).not.toContain("Their profile picture stays");
+      expect(labels(none)).toEqual(["Remove Member", "Dismiss Report"]);
+    });
   });
 });
