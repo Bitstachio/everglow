@@ -454,6 +454,49 @@ describeDbSuite("profile picture verdicts")("decisions on a reported profile pic
       }
     });
 
+    it.each([
+      ["an intimate-image report", INTIMATE, false],
+      ["an intimate-image report whose event is gone", INTIMATE, true],
+      ["a child-safety report", CHILD_SAFETY, false],
+      ["a child-safety report whose event is gone", CHILD_SAFETY, true],
+    ] as const)("%s waits when the only moderator can't give both answers", async (_, reason, isGone) => {
+      await report(NUDITY, { eventId: otherEventId, reporterId: moderatorId });
+      const id = await report(reason, isGone ? { eventId: null } : {});
+
+      expect(await isNobodyFree(prisma, id)).toBe(true);
+      expect(await outcomeOf(decide(id, "REMOVE_PHOTO"))).toBe("CANNOT_RESOLVE_OWN_REPORT");
+      expect(await outcomeOf(decide(id, "DISMISS"))).toBe("succeeded");
+    });
+
+    it("waits when neither of two moderators can give both answers, until someone can", async () => {
+      const newModerator = async () => {
+        const id = await createUser(prisma, SUB_PREFIX);
+        await prisma.user.update({ where: { id }, data: { platformRole: PlatformRole.MODERATOR } });
+        return id;
+      };
+      const removerId = await newModerator();
+      // The removal closes this one, and the dismissal the next.
+      await report(NUDITY, { eventId: otherEventId, reporterId: moderatorId });
+      await report(HARASSMENT, { reporterId: removerId });
+      const id = await report(INTIMATE);
+      expect(await outcomeOf(decide(id, "REMOVE_PHOTO"))).toBe("CANNOT_RESOLVE_OWN_REPORT");
+      expect(await outcomeOf(reports.resolveAsPlatform(id, removerId, "DISMISS"))).toBe("CANNOT_RESOLVE_OWN_REPORT");
+      expect(await isNobodyFree(prisma, id)).toBe(true);
+
+      await newModerator();
+      expect(await isNobodyFree(prisma, id)).toBe(false);
+    });
+
+    it("asks for both answers only for the reasons that are the platform's alone", async () => {
+      await report(NUDITY, { eventId: otherEventId, reporterId: moderatorId });
+      expect(await isNobodyFree(prisma, await report(HARASSMENT))).toBe(false);
+    });
+
+    it("doesn't take reports from two deleted events for one case", async () => {
+      await report(HARASSMENT, { eventId: null, reporterId: moderatorId });
+      expect(await isNobodyFree(prisma, await report(HARASSMENT, { eventId: null }))).toBe(false);
+    });
+
     it("doesn't take reports about two deleted accounts for one case", async () => {
       await report(HARASSMENT, { reportedUserId: null, keeps: null, reporterId: moderatorId });
       expect(await isNobodyFree(prisma, await report(HARASSMENT, { reportedUserId: null, keeps: null }))).toBe(false);
