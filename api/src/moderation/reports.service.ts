@@ -1303,7 +1303,8 @@ export class ReportsService {
     if (report.targetType === ReportTargetType.PHOTO) {
       return report.photoId ? { photoId: report.photoId } : null;
     }
-    return report.reportedUserId
+    // Once the event is deleted, nothing says which reports came from the same one.
+    return report.reportedUserId && report.eventId
       ? { eventId: report.eventId, targetType: ReportTargetType.MEMBER, reportedUserId: report.reportedUserId }
       : null;
   }

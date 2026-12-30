@@ -21,12 +21,19 @@ const DEVICE_ID_KEY = "push.device-id";
 const UNCONFIRMED = "unconfirmed";
 
 /**
- * "1" while this phone may still get pushes for an account that left it: the
- * API didn't confirm that it removed the registration. Stays until push is off
- * on the phone itself, or the next account has taken the registration over.
+ * The sign-out note: an account left this phone and the API didn't confirm
+ * that it removed the registration, so push has to be off on the phone itself.
+ * Stays until a registration has succeeded, which takes the old one over.
  * Overwritten rather than deleted: only writes happen at once.
  */
 const SWITCH_OFF_KEY = "push.switch-off";
+const NOTE = {
+  /** Push is on, or may be: still to switch off. */
+  toDo: "1",
+  /** Push is off. Asking for a token turns it on again. */
+  done: "off",
+  none: "0",
+} as const;
 
 /**
  * Registration state for the account on this phone, in memory.
@@ -39,6 +46,8 @@ const SWITCH_OFF_KEY = "push.switch-off";
  * - `registered` is the account, device token and time zone the API last
  *   accepted, so the same phone never registers twice in a session, and does
  *   register again when its person has travelled.
+ * - `ownTokens` are the device tokens this file asked for, for the account on
+ *   the phone. Each is also reported to the token listener.
  * - `closing` is set by sign-out: nothing new starts while it waits for the
  *   request in flight.
  */
@@ -46,6 +55,7 @@ let generation = 0;
 let queue: Promise<unknown> = Promise.resolve();
 let registered: { userId: string; deviceToken: string; timezone: string | undefined } | null = null;
 let closing = false;
+const ownTokens = new Set<string>();
 
 const read = (key: string): string | null => {
   try {
@@ -72,17 +82,21 @@ export const forgetThisDevice = async (): Promise<void> => {
   }
 };
 
-/** Switches push off on the phone if that is still to do. True when it did; what fails stays to do. */
-const switchOffIfLeft = async (): Promise<boolean> => {
-  if (read(SWITCH_OFF_KEY) !== "1") return false;
+const hasNote = (): boolean => {
+  const note = read(SWITCH_OFF_KEY);
+  return note === NOTE.toDo || note === NOTE.done;
+};
+
+/** Switches push off on the phone if that is still to do. What fails stays to do. */
+const switchOffIfLeft = async (): Promise<void> => {
+  if (read(SWITCH_OFF_KEY) !== NOTE.toDo) return;
   try {
     await switchPushOff();
   } catch {
     // Android without a network. Tried again when it is back, and at the next launch.
-    return false;
+    return;
   }
-  store(SWITCH_OFF_KEY, "0");
-  return true;
+  store(SWITCH_OFF_KEY, NOTE.done);
 };
 
 /**
@@ -109,18 +123,45 @@ const isRegistered = (userId: string, deviceToken: string) =>
 const register = async (userId: string, at: number, given?: DevicePushToken): Promise<boolean> => {
   const current = () => at === generation;
   if (!current() || (given && isRegistered(userId, deviceTokenKey(given)))) return false;
+  // The report of a token from a try that failed and switched push off again. Trying again for each
+  // would never end: on Android every switch-off changes the token.
+  if (given && hasNote() && ownTokens.has(deviceTokenKey(given))) return false;
 
+  // Before the token: a switch-off after it would end this account's pushes too. And before the
+  // permission: what is left has to go off either way.
+  await switchOffIfLeft();
+  if (!current()) return false;
   const projectId = await pushProjectIfAllowed();
   if (!projectId || !current()) return false;
-  // Before the token: a switch-off after it would end this account's pushes too.
-  const switchedOff = await switchOffIfLeft();
-  if (!current()) return false;
-  // Before the token too: asking for one can turn push on again even when no answer comes, so a
+
+  if (!hasNote()) return requestRegistration({ userId, projectId, current, given });
+  // Asking for a token turns push on. Noted first, in case the app is closed before this ends.
+  store(SWITCH_OFF_KEY, NOTE.toDo);
+  try {
+    // A token handed over can be from before the switch-off, so it is asked for again.
+    return await requestRegistration({ userId, projectId, current });
+  } catch (error) {
+    await switchOffIfLeft();
+    throw error;
+  }
+};
+
+type RegistrationRequest = {
+  userId: string;
+  projectId: string;
+  /** Whether the account it is for is still the one on this phone. */
+  current: () => boolean;
+  given?: DevicePushToken;
+};
+
+const requestRegistration = async ({ userId, projectId, current, given }: RegistrationRequest): Promise<boolean> => {
+  // Before the token: asking for one can turn push on again even when no answer comes, so a
   // sign-out from here on has something to switch off.
   if (!read(DEVICE_ID_KEY)) store(DEVICE_ID_KEY, UNCONFIRMED);
   // A fresh fetch fires the token listeners; they queue behind this and find it registered.
-  const devicePushToken = given && !switchedOff ? given : await getDevicePushToken();
+  const devicePushToken = given ?? (await getDevicePushToken());
   const deviceToken = deviceTokenKey(devicePushToken);
+  if (!given && current()) ownTokens.add(deviceToken);
   if (!current() || isRegistered(userId, deviceToken)) return false;
 
   const token = await getExpoPushToken(projectId, devicePushToken);
@@ -139,7 +180,7 @@ const register = async (userId: string, at: number, given?: DevicePushToken): Pr
   if (!current()) return false;
   store(DEVICE_ID_KEY, unwrapEnvelope(data).id);
   // The registration is this account's now, so nothing is left of the one before.
-  if (read(SWITCH_OFF_KEY) === "1") store(SWITCH_OFF_KEY, "0");
+  if (hasNote()) store(SWITCH_OFF_KEY, NOTE.none);
   registered = { userId, deviceToken, timezone };
   return true;
 };
@@ -187,9 +228,10 @@ export const unregisterThisDevice = async (): Promise<void> => {
 export const resetDeviceRegistration = (reason: AccountClearedReason): void => {
   generation += 1;
   registered = null;
+  ownTokens.clear();
   closing = false;
   if (reason !== "sessionLeft" && read(DEVICE_ID_KEY)) {
-    store(SWITCH_OFF_KEY, "1");
+    store(SWITCH_OFF_KEY, NOTE.toDo);
     void forgetThisDevice();
   }
   void finishSwitchOff();

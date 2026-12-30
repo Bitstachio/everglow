@@ -88,7 +88,7 @@ const JoinScanScreen = () => {
                   title={camera === "off" ? t("scan.allowCamera") : t("common:actions.openSettings")}
                   variant="ghost"
                   fullWidth={false}
-                  onPress={camera === "off" ? onAllowCamera : onOpenSettings}
+                  onPress={camera === "off" ? onAllowCamera : () => void onOpenSettings()}
                 />
               </View>
             </View>

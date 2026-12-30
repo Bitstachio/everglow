@@ -15,5 +15,10 @@ declare module "*.jpg" {
   export default source;
 }
 
+// For app.config.ts, which Node runs. The app itself has no files to look for this way.
+declare module "fs" {
+  export const existsSync: (path: string) => boolean;
+}
+
 // TypeScript 6 enables noUncheckedSideEffectImports by default.
 declare module "*.css" {}

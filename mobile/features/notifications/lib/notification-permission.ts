@@ -11,9 +11,9 @@ export const onNotificationPermissionGranted = (listener: () => void) => {
 };
 
 /**
- * Shows the system prompt, for 06.6 and the 14.9 Notes screen
- * ([EV-142](https://linear.app/mehrshadfb/issue/EV-142)). When the person
- * allows it, the signed-in account's registration follows on its own.
+ * Shows the system prompt, for the question after joining or creating an event
+ * and for the row on You. When the person allows it, the signed-in account's
+ * registration follows on its own.
  * Once the system has answered, iOS never shows the prompt again: from then
  * on only the system settings change it.
  */
