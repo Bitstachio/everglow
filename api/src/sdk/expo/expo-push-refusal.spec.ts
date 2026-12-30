@@ -11,13 +11,28 @@ describe("refusalOf", () => {
   it("keeps Expo's code and says what Apple or Google answered", () => {
     expect(refusalOf(refused({ error: "ProviderError", apns: { reason: "BadTopic", statusCode: 400 } }))).toEqual({
       code: "ProviderError",
-      reason: 'refused {"apns":{"reason":"BadTopic","statusCode":400}}',
+      reason: "reason=BadTopic statusCode=400",
     });
   });
 
-  it("says Unknown when Expo sent no details", () => {
-    expect(refusalOf({ status: "error", message: "no idea" })).toEqual({ code: "Unknown", reason: "no idea" });
+  it("reads Google's error fields wherever they are in its answer", () => {
+    const fcm = { error: { code: 400, status: "INVALID_ARGUMENT", details: [{ errorCode: "INVALID_ARGUMENT" }] } };
+    expect(refusalOf(refused({ error: "DeveloperError", fcm })).reason).toBe(
+      "code=400 status=INVALID_ARGUMENT errorCode=INVALID_ARGUMENT",
+    );
   });
+
+  it("says Unknown when Expo sent no details", () => {
+    expect(refusalOf({ status: "error", message: "no idea" })).toEqual({ code: "Unknown", reason: "" });
+  });
+
+  it.each([[42], [null], [{ name: "ProviderError" }], [["ProviderError"]]])(
+    "says Unknown, and does not throw, when Expo's error is not text: %j",
+    (error) => {
+      const details = { error, apns: { reason: "BadTopic" } } as never;
+      expect(refusalOf(refused(details))).toEqual({ code: "Unknown", reason: "reason=BadTopic" });
+    },
+  );
 
   // The first is a real answer: https://github.com/expo/expo/issues/12317#issuecomment-806892659
   it.each([
@@ -42,17 +57,17 @@ describe("refusalOf", () => {
     expect(refusalOf(refused({ error: "DeviceNotRegistered", apns })).code).toBe("DeviceNotRegistered");
   });
 
-  it("cuts out every kind of push token, also one the length limit would cut in half", () => {
-    const expo = "ExponentPushToken[abcDEF_-123]";
-    const apple = "0a1b2c3d".repeat(8);
-    const google = `cXyZ_12-34:APA91b${"Qw3rTy_-".repeat(16)}`;
+  it("takes only the error fields, and only when they hold a name or a number", () => {
     const { reason } = refusalOf(
-      refused({ error: "ExpoError", fcm: { to: google }, apns: { device: apple } }, `"${expo}" failed`),
+      refused(
+        {
+          error: "ExpoError",
+          apns: { reason: "BadTopic", device: "a phone" },
+          fcm: { error: "a sentence about something", status: "0a1b2c3d".repeat(8), body: { to: "a phone" } },
+        },
+        "a message",
+      ),
     );
-    expect(reason).toBe('"[token]" failed {"apns":{"device":"[token]"},"fcm":{"to":"[token]"}}');
-
-    const late = refusalOf(refused({ error: "ExpoError" }, `${"why ".repeat(73)}${expo}`)).reason;
-    expect(late).toHaveLength(299);
-    expect(late).not.toContain("ExponentPushToken");
+    expect(reason).toBe("reason=BadTopic");
   });
 });

@@ -486,7 +486,7 @@ describe("NotificationSenderService", () => {
           source: "ticket",
           messages: 2,
           codes: { InvalidCredentials: 1, MismatchSenderId: 1 },
-          reasons: ["bad key", "wrong sender"],
+          reasons: [],
           platforms: ["IOS", "ANDROID"],
         },
         expect.any(String),
@@ -1221,7 +1221,7 @@ describe("NotificationSenderService", () => {
       );
     });
 
-    it("warns once per page with why Apple or Google refused, and never with a push token", async () => {
+    it("warns once per page with why Apple or Google refused", async () => {
       const refusal = (message: string) => ({
         status: "error",
         message,
@@ -1251,7 +1251,7 @@ describe("NotificationSenderService", () => {
           event: "notification.receipt.refused",
           messages: 3,
           codes: { ProviderError: 2, ExpoError: 1 },
-          reasons: ['[token] failed {"apns":{"reason":"BadTopic","statusCode":400}}', "try later"],
+          reasons: ["reason=BadTopic statusCode=400"],
         },
         expect.any(String),
       );
@@ -1276,7 +1276,7 @@ describe("NotificationSenderService", () => {
         expect.objectContaining({
           event: ALERT_EVENTS.NOTIFICATION_CREDENTIALS_INVALID,
           codes: { MismatchSenderId: 1 },
-          reasons: ['There was an unknown error with the FCM server. {"fcm":{"error":"MismatchSenderId"}}'],
+          reasons: ["error=MismatchSenderId"],
         }),
         expect.any(String),
       );

@@ -281,8 +281,8 @@ falls back to Expo's default channel.
   fast) is retried the same way instead of `FAILED`.
 - **Receipts.** Every 15 minutes the receipts of tickets between 15 minutes and 24 hours old are checked:
   `DELIVERED` or `FAILED`. A phone Expo answers with `DeviceNotRegistered`, at send or in a receipt, is
-  unregistered. A refusal without a line of its own is logged once per page as `notification.receipt.refused`, with what Apple or Google
-  answered and without push tokens. A receipt only unregisters a phone not registered again since its ticket: a reinstall that
+  unregistered. A refusal without a line of its own is logged once per page as `notification.receipt.refused`, with the error
+  Apple or Google gave. A receipt only unregisters a phone not registered again since its ticket: a reinstall that
   registers the same token keeps the row and moves `lastSeenAt` past the ticket, so the late receipt leaves it. A receipt that says `MessageRateExceeded` is marked `FAILED` and logged as
   `notification.receipt.rate_limited`, but not resent: the notification is already `SENT` and its other phones
   have it, and resending one phone's copy would need per-phone retries the outbox does not have. At our volume

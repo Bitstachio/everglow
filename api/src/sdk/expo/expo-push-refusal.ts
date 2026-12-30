@@ -4,12 +4,12 @@ import { EXPO_CREDENTIAL_ERRORS, EXPO_DEVICE_NOT_REGISTERED, ExpoPushError } fro
 export interface PushRefusal {
   /** Expo's code, or the one inside it that says our credentials are the problem. Fits NotificationDelivery.error. */
   code: string;
-  /** Expo's message and Apple's or Google's own answer, without push tokens. */
+  /** The error fields of Apple's or Google's own answer, such as `reason=BadTopic statusCode=400`. Often empty. */
   reason: string;
 }
 
 const MAX_CODE_LENGTH = 64;
-const MAX_REASON_LENGTH = 300;
+const MAX_REASON_LENGTH = 200;
 
 /**
  * Our key, or what it may send to, is the problem. Apple's and Google's names:
@@ -31,26 +31,37 @@ const CREDENTIAL_NAMES = new RegExp(
   ].join("|")})\\b`,
 );
 
-/** Expo's push tokens, and any run of characters long enough to be one of Apple's or Google's. */
-const PUSH_TOKENS = /Expo(?:nent)?PushToken\[[^\]]*\]?|[\w:-]{32,}/g;
+/** Where Apple (`reason`, `statusCode`) and Google (the rest) put what went wrong. */
+const REASON_FIELDS = ["reason", "statusCode", "error", "status", "errorCode", "code"];
+
+/** Their error names and numbers are one short word each. */
+const isErrorName = (value: unknown): boolean =>
+  (typeof value === "string" || typeof value === "number") && /^\w{1,40}$/.test(String(value));
+
+/** Those fields as `name=value`, wherever they are in the answer. Nothing else in it is read. */
+const reasonsIn = (answer: unknown): string[] => {
+  if (typeof answer !== "object" || answer === null) return [];
+  return Object.entries(answer).flatMap(([key, value]) =>
+    REASON_FIELDS.includes(key) && isErrorName(value) ? [`${key}=${value}`] : reasonsIn(value),
+  );
+};
 
 /**
  * Expo often answers with a code of its own, such as `ProviderError`, and
  * keeps what Apple or Google said in `details.apns` or `details.fcm`:
- * `{ error: "ProviderError", fcm: { error: "MismatchSenderId" } }`. Those two
- * are searched as text, since Expo doesn't document what is in them. A phone
- * that is gone keeps its own code: it is unregistered, whatever else is said.
+ * `{ error: "ProviderError", fcm: { error: "MismatchSenderId" } }`. Expo
+ * doesn't document what is in those two, so our credential names are looked
+ * for anywhere in them, and the log gets their error fields only. A phone that
+ * is gone keeps its own code: it is unregistered, whatever else is said.
  */
-export const refusalOf = ({ message, details }: ExpoPushError): PushRefusal => {
+export const refusalOf = ({ details }: ExpoPushError): PushRefusal => {
   const { error, apns, fcm } = details ?? {};
-  const provider = apns || fcm ? JSON.stringify({ apns, fcm }) : "";
-  const outer = error ?? "Unknown";
+  const outer = typeof error === "string" ? error : "Unknown";
   const isKnown = outer === EXPO_DEVICE_NOT_REGISTERED || EXPO_CREDENTIAL_ERRORS.includes(outer);
-  const inner = isKnown ? undefined : CREDENTIAL_NAMES.exec(provider)?.[1];
+  const inner = isKnown ? undefined : CREDENTIAL_NAMES.exec(JSON.stringify({ apns, fcm }))?.[1];
   return {
     code: (inner ?? outer).slice(0, MAX_CODE_LENGTH),
-    // Cut out first, then shortened: half a token would no longer look like one.
-    reason: `${message} ${provider}`.replace(PUSH_TOKENS, "[token]").trim().slice(0, MAX_REASON_LENGTH),
+    reason: reasonsIn({ apns, fcm }).join(" ").slice(0, MAX_REASON_LENGTH),
   };
 };
 

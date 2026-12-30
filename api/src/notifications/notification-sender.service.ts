@@ -148,7 +148,7 @@ const MAX_REASONS_PER_LINE = 5;
 const summarize = (refusals: PushRefusal[]) => {
   const codes: Record<string, number> = {};
   for (const { code } of refusals) codes[code] = (codes[code] ?? 0) + 1;
-  const reasons = [...new Set(refusals.map(({ reason }) => reason))].slice(0, MAX_REASONS_PER_LINE);
+  const reasons = [...new Set(refusals.map(({ reason }) => reason))].filter(Boolean).slice(0, MAX_REASONS_PER_LINE);
   return { messages: refusals.length, codes, reasons };
 };
 
