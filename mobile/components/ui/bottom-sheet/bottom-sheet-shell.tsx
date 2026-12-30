@@ -112,8 +112,8 @@ export const BottomSheetShell = ({
   const [contentHeight, setContentHeight] = useState(0);
   // The same object until something changes: content that reads it and puts buttons in the footer would go round forever.
   const room = useMemo(
-    () => ({ height: bodyHeight, overflow: contentHeight - bodyHeight, keepHeight }),
-    [bodyHeight, contentHeight, keepHeight],
+    () => ({ height: bodyHeight, overflow: contentHeight - bodyHeight, keepHeight, atRest }),
+    [bodyHeight, contentHeight, keepHeight, atRest],
   );
   const scrolls = contentHeight > bodyHeight + 1;
   const hasMoreBelow = scrolls && scrolled + bodyHeight < contentHeight - 1;
