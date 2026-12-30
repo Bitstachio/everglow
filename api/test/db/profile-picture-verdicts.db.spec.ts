@@ -19,8 +19,10 @@ import { PlatformEnforcementService } from "src/moderation/platform/platform-enf
 import { PlatformModerationService } from "src/moderation/platform/platform-moderation.service";
 import { ReportsService } from "src/moderation/reports.service";
 import { PhotoPurgeService } from "src/photos/photo-purge.service";
+import { isNobodyFree } from "src/moderation/own-case";
 import {
   addMember,
+  changedAfter,
   cleanUp,
   createEvent,
   createPhoto,
@@ -29,6 +31,7 @@ import {
   newClient,
   outcomeOf,
   quietLogger,
+  untilOneWaits,
 } from "./helpers";
 
 const SUB_PREFIX = "dbtest|picture-verdicts|";
@@ -64,12 +67,13 @@ describeDbSuite("profile picture verdicts")("decisions on a reported profile pic
   const prisma = newClient();
   const logger = quietLogger();
   const config = { getOrThrow: () => 365 };
-  const notifications = { notify: jest.fn().mockResolvedValue(1), kick: jest.fn() };
+  const notifications = { notify: jest.fn().mockResolvedValue(1), notifyReportToCheck: jest.fn(), kick: jest.fn() };
   const eventIds: string[] = [];
   const reportIds: string[] = [];
   let s3: ReturnType<typeof fakeS3>;
   let evidence: EvidenceService;
   let reports: ReportsService;
+  let reportsOn: (client: unknown) => ReportsService;
   let moderation: PlatformModerationService;
   let enforcement: PlatformEnforcementService;
   let eventId: string;
@@ -131,17 +135,19 @@ describeDbSuite("profile picture verdicts")("decisions on a reported profile pic
     evidence = new EvidenceService(...args, logger as never, copies);
     Object.assign(copies, { evidenceService: evidence });
     const purge = new PhotoPurgeService(s3 as never, evidence, logger as never);
-    reports = new ReportsService(
-      prisma as never,
-      new AbilityFactory(prisma as never),
-      new PhotoVisibilityService(prisma as never),
-      s3 as never,
-      purge,
-      evidence,
-      notifications as never,
-      config as never,
-      logger as never,
-    );
+    reportsOn = (client) =>
+      new ReportsService(
+        client as never,
+        new AbilityFactory(prisma as never),
+        new PhotoVisibilityService(prisma as never),
+        s3 as never,
+        purge,
+        evidence,
+        notifications as never,
+        config as never,
+        logger as never,
+      );
+    reports = reportsOn(prisma);
     moderation = new PlatformModerationService(prisma as never, s3 as never, evidence, logger as never);
     enforcement = new PlatformEnforcementService(prisma as never, s3 as never, evidence, purge, logger as never);
 
@@ -402,6 +408,85 @@ describeDbSuite("profile picture verdicts")("decisions on a reported profile pic
       expect(await statusOf(id)).toBe("OPEN");
     },
   );
+
+  describe("when nobody else can decide", () => {
+    it.each<[string, boolean, () => Promise<unknown>]>([
+      [
+        "is the only moderator's own case with one they filed on it",
+        true,
+        () => report(INTIMATE, { eventId: null, reporterId: moderatorId }),
+      ],
+      [
+        "isn't with a report on another picture",
+        false,
+        () => report(INTIMATE, { keeps: `avatars/${memberId}/newer`, eventId: otherEventId, reporterId: moderatorId }),
+      ],
+      [
+        "isn't with one for another reason",
+        false,
+        () => report(HARASSMENT, { eventId: otherEventId, reporterId: moderatorId }),
+      ],
+    ])("a report on a picture %s, wherever it was filed", async (_, isOwn, file) => {
+      await file();
+      for (const from of [eventId, null]) {
+        const id = await report(INTIMATE, { eventId: from });
+        expect(await isNobodyFree(prisma, id)).toBe(isOwn);
+        expect(await outcomeOf(decide(id, "DISMISS"))).toBe(isOwn ? "CANNOT_RESOLVE_OWN_REPORT" : "succeeded");
+      }
+    });
+
+    it("doesn't take reports about two deleted accounts for one case", async () => {
+      await report(HARASSMENT, { reportedUserId: null, keeps: null, reporterId: moderatorId });
+      expect(await isNobodyFree(prisma, await report(HARASSMENT, { reportedUserId: null, keeps: null }))).toBe(false);
+    });
+  });
+
+  describe("at the same moment", () => {
+    /** A verdict that lets `meanwhile` start once its first report is closed, and goes on when that waits for it. */
+    const reportsWith = (meanwhile: () => Promise<unknown>) => {
+      const started: Promise<unknown>[] = [];
+      const client = changedAfter(prisma, "Report", "updateManyAndReturn", async () => {
+        started.push(outcomeOf(meanwhile()));
+        await untilOneWaits(prisma);
+      });
+      return { held: reportsOn(client), other: () => started[0] };
+    };
+
+    it("a report filed in another event waits for the dismissal, so it isn't closed unread", async () => {
+      const id = await report(NUDITY);
+      await report(NUDITY, { eventId: otherEventId });
+      const filerId = await createUser(prisma, SUB_PREFIX);
+      await addMember(prisma, otherEventId, filerId, AccessLevel.PARTICIPANT);
+      const shown = {
+        loss: { photos: 0, event: false },
+        newestTargetReportAt: await reports.newestTargetReportAt(await moderation.getReport(id), moderatorId),
+      };
+      const { held, other } = reportsWith(() =>
+        reports.reportMember(otherEventId, memberId, filerId, { reason: NUDITY } as never),
+      );
+
+      expect(await outcomeOf(held.resolveAsPlatform(id, moderatorId, "DISMISS", undefined, shown))).toBe("succeeded");
+
+      expect(await other()).toBe("succeeded");
+      expect(await prisma.report.findFirstOrThrow({ where: { reporterId: filerId } })).toMatchObject({
+        status: "OPEN",
+      });
+    });
+
+    it.each(["REMOVE_PHOTO", "DISMISS"] as const)(
+      "two verdicts on the same picture in two events take turns: %s",
+      async (action) => {
+        const id = await report(INTIMATE);
+        const otherId = await report(INTIMATE, { eventId: otherEventId });
+        const { held, other } = reportsWith(() => decide(otherId, action));
+
+        expect(await outcomeOf(held.resolveAsPlatform(id, moderatorId, action))).toBe("succeeded");
+
+        expect(await other()).toBe("REPORT_ALREADY_RESOLVED");
+        expect(await statusOf(otherId)).toBe(action === "DISMISS" ? "DISMISSED" : "ACTIONED");
+      },
+    );
+  });
 
   it("removing an identical picture settles the intimate-image reports on it in every event", async () => {
     const copyOwnerId = await createUser(prisma, SUB_PREFIX);
