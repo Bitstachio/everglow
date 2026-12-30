@@ -486,6 +486,7 @@ describe("NotificationSenderService", () => {
           source: "ticket",
           messages: 2,
           codes: { InvalidCredentials: 1, MismatchSenderId: 1 },
+          reasons: ["bad key", "wrong sender"],
           platforms: ["IOS", "ANDROID"],
         },
         expect.any(String),
@@ -1218,6 +1219,71 @@ describe("NotificationSenderService", () => {
         }),
         expect.any(String),
       );
+    });
+
+    it("warns once per page with why Apple or Google refused, and never with a push token", async () => {
+      const refusal = (message: string) => ({
+        status: "error",
+        message,
+        details: { error: "ProviderError", apns: { reason: "BadTopic", statusCode: 400 } },
+      });
+      prisma.notificationDelivery.findMany.mockResolvedValueOnce([
+        { id: "d1", ticketId: "t1", deviceId: phoneA.id },
+        { id: "d2", ticketId: "t2", deviceId: phoneA.id },
+        { id: "d3", ticketId: "t3", deviceId: phoneB.id },
+        { id: "d4", ticketId: "t4", deviceId: phoneB.id },
+      ] as never);
+      expo.getReceipts.mockResolvedValue({
+        t1: refusal(`${phoneA.token} failed`),
+        t2: refusal(`${phoneB.token} failed`),
+        t3: { status: "error", message: "try later", details: { error: "ExpoError" } },
+        // Handled: it has a line of its own.
+        t4: { status: "error", message: "gone", details: { error: "DeviceNotRegistered" } },
+      });
+      prisma.userDevice.deleteMany.mockResolvedValue({ count: 1 });
+
+      await service.checkReceipts(now);
+
+      expect(logger.error).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith(
+        {
+          event: "notification.receipt.refused",
+          messages: 3,
+          codes: { ProviderError: 2, ExpoError: 1 },
+          reasons: ['[token] failed {"apns":{"reason":"BadTopic","statusCode":400}}', "try later"],
+        },
+        expect.any(String),
+      );
+    });
+
+    it("raises the credentials alert for a problem Expo reports as Google's", async () => {
+      prisma.notificationDelivery.findMany.mockResolvedValueOnce([
+        { id: "d1", ticketId: "t1", deviceId: phoneB.id },
+      ] as never);
+      expo.getReceipts.mockResolvedValue({
+        t1: {
+          status: "error",
+          message: "There was an unknown error with the FCM server.",
+          details: { error: "ProviderError", fault: "fcm", fcm: { error: "MismatchSenderId" } },
+        },
+      });
+
+      await service.checkReceipts(now);
+
+      expect(logger.warn).not.toHaveBeenCalled();
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: ALERT_EVENTS.NOTIFICATION_CREDENTIALS_INVALID,
+          codes: { MismatchSenderId: 1 },
+          reasons: ['There was an unknown error with the FCM server. {"fcm":{"error":"MismatchSenderId"}}'],
+        }),
+        expect.any(String),
+      );
+      expect(prisma.notificationDelivery.updateMany).toHaveBeenCalledWith({
+        where: { id: { in: ["d1"] } },
+        data: { status: NotificationDeliveryStatus.FAILED, error: "MismatchSenderId" },
+      });
     });
 
     it("marks a rate-limited receipt FAILED and warns, without resending", async () => {

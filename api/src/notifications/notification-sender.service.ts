@@ -21,8 +21,8 @@ import {
   ExpoPushRequestError,
   ExpoPushService,
 } from "src/sdk/expo/expo-push.service";
+import { PushRefusal, isCredentialError, refusalOf } from "src/sdk/expo/expo-push-refusal";
 import {
-  EXPO_CREDENTIAL_ERRORS,
   EXPO_DEVICE_NOT_REGISTERED,
   EXPO_MESSAGE_RATE_EXCEEDED,
   ExpoPushMessage,
@@ -140,10 +140,17 @@ const emptyReceiptResult = (): ReceiptRunResult => ({
   invalidatedDevices: 0,
   rateLimited: 0,
 });
-const MAX_ERROR_LENGTH = 64;
 
-const errorCode = (ticket: { message: string; details?: { error?: string } }): string =>
-  (ticket.details?.error ?? "Unknown").slice(0, MAX_ERROR_LENGTH);
+/** Different reasons one log line names; the rest are most likely the same problem. */
+const MAX_REASONS_PER_LINE = 5;
+
+/** Refusals of one request or receipt page, for a log line: how many, per code, and why. */
+const summarize = (refusals: PushRefusal[]) => {
+  const codes: Record<string, number> = {};
+  for (const { code } of refusals) codes[code] = (codes[code] ?? 0) + 1;
+  const reasons = [...new Set(refusals.map(({ reason }) => reason))].slice(0, MAX_REASONS_PER_LINE);
+  return { messages: refusals.length, codes, reasons };
+};
 
 /** Seconds to wait after a failed attempt: 1, 2, 4, 8, 16, 32 minutes, then an hour each. */
 export const retryDelaySeconds = (attempts: number): number =>
@@ -482,7 +489,7 @@ export class NotificationSenderService {
     const answers = await this.sendMessages(messages, leaseEnds - NOTIFICATION_LEASE_MARGIN_SECONDS * 1000);
 
     const outcomes: Outcome[] = [];
-    const credentialErrors: { code: string; platform: DevicePlatform | null }[] = [];
+    const credentialErrors: (PushRefusal & { platform: DevicePlatform | null })[] = [];
     let offset = 0;
     for (const { claim, devices } of chunk) {
       const own = answers.slice(offset, offset + devices.length);
@@ -511,9 +518,10 @@ export class NotificationSenderService {
             },
           ];
         }
-        const code = errorCode(ticket);
+        const refusal = refusalOf(ticket);
+        const { code } = refusal;
         if (code === EXPO_DEVICE_NOT_REGISTERED) invalidDeviceIds.push(device.id);
-        if (EXPO_CREDENTIAL_ERRORS.includes(code)) credentialErrors.push({ code, platform: device.platform });
+        if (isCredentialError(code)) credentialErrors.push({ ...refusal, platform: device.platform });
         return [
           {
             notificationId: claim.id,
@@ -626,19 +634,16 @@ export class NotificationSenderService {
    */
   private alertCredentials(
     source: "ticket" | "receipt",
-    errors: { code: string; platform: DevicePlatform | null }[],
+    errors: (PushRefusal & { platform: DevicePlatform | null })[],
   ): void {
     if (errors.length === 0) return;
-    const codes: Record<string, number> = {};
-    for (const { code } of errors) codes[code] = (codes[code] ?? 0) + 1;
     const platforms = [...new Set(errors.map(({ platform }) => platform).filter((platform) => platform !== null))];
     this.logger.error(
       {
         event: ALERT_EVENTS.NOTIFICATION_CREDENTIALS_INVALID,
         severity: ALERT_SEVERITY.TICKET,
         source,
-        messages: errors.length,
-        codes,
+        ...summarize(errors),
         ...(platforms.length > 0 ? { platforms } : {}),
       },
       "Apple or Google refused our push credentials: pushes to these phones fail until they are fixed in EAS",
@@ -790,7 +795,8 @@ export class NotificationSenderService {
       const delivered: string[] = [];
       const failedByCode = new Map<string, string[]>();
       const gone: { id: string; lastSeenAt: { lt: Date } }[] = [];
-      const credentialErrors: { code: string; platform: null }[] = [];
+      const credentialErrors: (PushRefusal & { platform: null })[] = [];
+      const refused: PushRefusal[] = [];
       for (const delivery of deliveries) {
         const receipt = receipts[delivery.ticketId as string];
         if (!receipt) continue;
@@ -799,16 +805,24 @@ export class NotificationSenderService {
           delivered.push(delivery.id);
           continue;
         }
-        const code = errorCode(receipt);
+        const refusal = refusalOf(receipt);
+        const { code } = refusal;
         failedByCode.set(code, [...(failedByCode.get(code) ?? []), delivery.id]);
         // The receipt is about the registration the ticket went to. A phone that registered the same token
         // again since (a reinstall bumps lastSeenAt on the same row) is a new registration, and stays.
         if (code === EXPO_DEVICE_NOT_REGISTERED) {
           gone.push({ id: delivery.deviceId, lastSeenAt: { lt: delivery.createdAt } });
         }
-        if (EXPO_CREDENTIAL_ERRORS.includes(code)) credentialErrors.push({ code, platform: null });
+        if (isCredentialError(code)) credentialErrors.push({ ...refusal, platform: null });
+        else if (code !== EXPO_DEVICE_NOT_REGISTERED && code !== EXPO_MESSAGE_RATE_EXCEEDED) refused.push(refusal);
       }
       this.alertCredentials("receipt", credentialErrors);
+      if (refused.length > 0) {
+        this.logger.warn(
+          { event: "notification.receipt.refused", ...summarize(refused) },
+          "Apple or Google did not take pushes that Expo had accepted; these phones miss them",
+        );
+      }
       // Not resent: the notification is SENT and its other phones have it, and
       // resending one phone's copy would need per-phone retries the outbox does
       // not have. Rare at our volume; the warning shows if that changes.
