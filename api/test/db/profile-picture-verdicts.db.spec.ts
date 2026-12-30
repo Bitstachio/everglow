@@ -1,0 +1,419 @@
+/**
+ * Decisions on a reported profile picture against a real Postgres
+ * (docs/moderation.md §3): removing it, dismissing the report, and what each
+ * settles in the person's other events. Opt-in locally:
+ *
+ *   DB_TEST_DATABASE_URL=postgresql://…/everglow_dbtest pnpm run test:db profile-picture-verdicts
+ *
+ * Point it at a database with every migration applied (prisma migrate deploy).
+ * It creates its own users and events and deletes them afterwards. S3 is an
+ * in-memory stand-in and the logger a stub; the evidence services are real.
+ */
+import { createHash, randomUUID } from "node:crypto";
+import { AccessLevel, PlatformRole, Prisma, ReportReason } from "generated/prisma/client";
+import { AbilityFactory } from "src/casl/ability.factory";
+import { EvidenceService } from "src/moderation/evidence/evidence.service";
+import { IdenticalCopiesService } from "src/moderation/evidence/identical-copies.service";
+import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
+import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
+import { PlatformModerationService } from "src/moderation/platform/platform-moderation.service";
+import { ReportsService } from "src/moderation/reports.service";
+import { PhotoPurgeService } from "src/photos/photo-purge.service";
+import {
+  addMember,
+  cleanUp,
+  createEvent,
+  createPhoto,
+  createUser,
+  describeDbSuite,
+  newClient,
+  outcomeOf,
+  quietLogger,
+} from "./helpers";
+
+const SUB_PREFIX = "dbtest|picture-verdicts|";
+const { NON_CONSENSUAL_INTIMATE_IMAGE: INTIMATE, NUDITY_OR_SEXUAL: NUDITY, CHILD_SAFETY, HARASSMENT } = ReportReason;
+
+const hashOf = (bytes: string) => createHash("sha256").update(bytes).digest("hex");
+
+const fakeS3 = () => {
+  const objects = new Map<string, string>();
+  const read = (key: string) => {
+    const bytes = objects.get(key);
+    if (bytes === undefined) throw new Error(`No object ${key}`);
+    return bytes;
+  };
+  return {
+    objects,
+    copyObject: async (from: string, to: string) => {
+      await Promise.resolve();
+      objects.set(to, read(from));
+      return { sha256: hashOf(read(from)) };
+    },
+    headObject: (key: string) => Promise.resolve({ exists: objects.has(key) }),
+    sha256OfObject: async (key: string) => Promise.resolve(hashOf(read(key))),
+    deleteObject: (key: string) => Promise.resolve(void objects.delete(key)),
+    deleteObjects: (keys: string[]) => {
+      keys.forEach((key) => objects.delete(key));
+      return Promise.resolve({ deleted: keys, failed: [] });
+    },
+  };
+};
+
+describeDbSuite("profile picture verdicts")("decisions on a reported profile picture against Postgres", () => {
+  const prisma = newClient();
+  const logger = quietLogger();
+  const config = { getOrThrow: () => 365 };
+  const notifications = { notify: jest.fn().mockResolvedValue(1), kick: jest.fn() };
+  const eventIds: string[] = [];
+  const reportIds: string[] = [];
+  let s3: ReturnType<typeof fakeS3>;
+  let evidence: EvidenceService;
+  let reports: ReportsService;
+  let moderation: PlatformModerationService;
+  let enforcement: PlatformEnforcementService;
+  let eventId: string;
+  let otherEventId: string;
+  let moderatorId: string;
+  let memberId: string;
+  let picture: string;
+  let bytes: string;
+
+  const setPicture = async (userId: string, content: string) => {
+    const key = `avatars/${userId}/${randomUUID()}`;
+    s3.objects.set(key, content);
+    await prisma.userDetails.update({ where: { userId }, data: { avatarS3Key: key, avatarSha256: hashOf(content) } });
+    return key;
+  };
+  const pictureOf = async (userId: string) =>
+    (await prisma.userDetails.findUnique({ where: { userId } }))?.avatarS3Key ?? null;
+  const newEvent = async () => {
+    const id = await createEvent(prisma);
+    eventIds.push(id);
+    await addMember(prisma, id, await createUser(prisma, SUB_PREFIX), AccessLevel.ORGANIZER);
+    await addMember(prisma, id, memberId, AccessLevel.PARTICIPANT);
+    return id;
+  };
+  const report = async (
+    reason: ReportReason,
+    { keeps = picture, ...data }: Partial<Prisma.ReportUncheckedCreateInput> & { keeps?: string | null } = {},
+  ) => {
+    const { id } = await prisma.report.create({
+      data: {
+        eventId,
+        eventTitle: "Db test",
+        targetType: "MEMBER",
+        reportedUserId: memberId,
+        reason,
+        queue: "PLATFORM",
+        evidence: { create: { objectS3Key: keeps, subjectUserId: memberId } },
+        ...data,
+      },
+    });
+    reportIds.push(id);
+    return id;
+  };
+  const decide = (id: string, action: "REMOVE_PHOTO" | "REMOVE_MEMBER" | "DISMISS") =>
+    reports.resolveAsPlatform(id, moderatorId, action);
+  const statusOf = async (id: string) => (await prisma.report.findUniqueOrThrow({ where: { id } })).status;
+  /** As the app deletes an account: the picture's object through the evidence, then the rows. */
+  const deleteAccount = async () => {
+    await evidence.preserveBeforeDelete([picture]);
+    s3.objects.delete(picture);
+    await prisma.user.delete({ where: { id: memberId } });
+  };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    s3 = fakeS3();
+    const args = [prisma as never, s3 as never, config as never] as const;
+    const copies = new IdenticalCopiesService(...args, undefined as never, logger as never);
+    evidence = new EvidenceService(...args, logger as never, copies);
+    Object.assign(copies, { evidenceService: evidence });
+    const purge = new PhotoPurgeService(s3 as never, evidence, logger as never);
+    reports = new ReportsService(
+      prisma as never,
+      new AbilityFactory(prisma as never),
+      new PhotoVisibilityService(prisma as never),
+      s3 as never,
+      purge,
+      evidence,
+      notifications as never,
+      config as never,
+      logger as never,
+    );
+    moderation = new PlatformModerationService(prisma as never, s3 as never, evidence, logger as never);
+    enforcement = new PlatformEnforcementService(prisma as never, s3 as never, evidence, purge, logger as never);
+
+    moderatorId = await createUser(prisma, SUB_PREFIX);
+    await prisma.user.update({ where: { id: moderatorId }, data: { platformRole: PlatformRole.MODERATOR } });
+    memberId = await createUser(prisma, SUB_PREFIX);
+    bytes = `picture ${randomUUID()}`;
+    picture = await setPicture(memberId, bytes);
+    eventId = await newEvent();
+    otherEventId = await newEvent();
+  });
+
+  afterEach(async () => {
+    await prisma.report.deleteMany({
+      where: { OR: [{ id: { in: reportIds.splice(0) } }, { resolvedById: moderatorId }] },
+    });
+    await cleanUp(prisma, eventIds.splice(0), SUB_PREFIX);
+  });
+  afterAll(() => prisma.$disconnect());
+
+  describe("REMOVE_PHOTO", () => {
+    it("removes the picture from the profile and from storage, and tells nobody", async () => {
+      const id = await report(INTIMATE);
+
+      await decide(id, "REMOVE_PHOTO");
+
+      expect(await prisma.report.findUniqueOrThrow({ where: { id }, include: { evidence: true } })).toMatchObject({
+        status: "ACTIONED",
+        closedReason: "PHOTO_REMOVED",
+        closedByRole: "PLATFORM",
+        // An intimate image leaves only its hash behind.
+        evidence: { objectS3Key: null, evidenceS3Key: null, sha256: hashOf(bytes) },
+      });
+      expect(await prisma.userDetails.findUniqueOrThrow({ where: { userId: memberId } })).toMatchObject({
+        avatarS3Key: null,
+        avatarSha256: null,
+      });
+      expect([...s3.objects.keys()]).toEqual([]);
+      expect(await prisma.eventAccess.count({ where: { userId: memberId } })).toBe(2);
+      expect(notifications.notify).not.toHaveBeenCalled();
+      expect(await prisma.adminAuditEntry.findFirstOrThrow({ where: { reportId: id } })).toMatchObject({
+        action: "REPORT_PHOTO_REMOVED",
+        actorId: moderatorId,
+      });
+    });
+
+    it("on a child-safety report keeps the evidence, and an identical picture goes", async () => {
+      const copyOwnerId = await createUser(prisma, SUB_PREFIX);
+      await setPicture(copyOwnerId, bytes);
+      const id = await report(CHILD_SAFETY);
+
+      await decide(id, "REMOVE_PHOTO");
+
+      expect(await pictureOf(memberId)).toBeNull();
+      expect(await pictureOf(copyOwnerId)).toBeNull();
+      const { evidenceS3Key } = await prisma.reportEvidence.findUniqueOrThrow({ where: { reportId: id } });
+      expect(s3.objects.get(evidenceS3Key!)).toBe(bytes);
+    });
+
+    it.each<[string, () => Promise<unknown>]>([
+      ["the event is deleted", () => enforcement.deleteEvent(eventId, moderatorId)],
+      ["the account is suspended", () => enforcement.suspendUser(memberId, moderatorId)],
+      ["the account is deleted", deleteAccount],
+      [
+        "the event and the account are deleted",
+        async () => {
+          await enforcement.deleteEvent(eventId, moderatorId);
+          await deleteAccount();
+        },
+      ],
+    ])("upholds an intimate-image report also once %s, and an identical picture goes", async (_, happen) => {
+      const copyOwnerId = await createUser(prisma, SUB_PREFIX);
+      await setPicture(copyOwnerId, bytes);
+      const id = await report(INTIMATE);
+      await happen();
+      expect(await statusOf(id)).toBe("OPEN");
+
+      await decide(id, "REMOVE_PHOTO");
+
+      expect(await prisma.report.findUniqueOrThrow({ where: { id } })).toMatchObject({
+        status: "ACTIONED",
+        closedReason: "PHOTO_REMOVED",
+      });
+      expect(await pictureOf(memberId)).toBeNull();
+      expect(await pictureOf(copyOwnerId)).toBeNull();
+    });
+
+    it("leaves a picture the person has set since, and says that there is one", async () => {
+      const id = await report(INTIMATE);
+      const another = async () => moderation.memberHasAnotherPicture(await moderation.getReport(id), moderatorId);
+      expect(await another()).toBe(false);
+      await evidence.preserveBeforeDelete([picture]);
+      const newer = await setPicture(memberId, "a new picture");
+      expect(await another()).toBe(true);
+
+      await decide(id, "REMOVE_PHOTO");
+
+      expect(await statusOf(id)).toBe("ACTIONED");
+      expect(await pictureOf(memberId)).toBe(newer);
+      expect(s3.objects.has(newer)).toBe(true);
+      expect(await another()).toBe(true);
+    });
+
+    it("settles the reports on that picture in every event, and no others", async () => {
+      const id = await report(INTIMATE);
+      const settled = [
+        await report(INTIMATE),
+        await report(NUDITY),
+        await report(INTIMATE, { eventId: otherEventId }),
+        await report(NUDITY, { eventId: otherEventId }),
+      ];
+      const open = [
+        await report(INTIMATE, { keeps: `avatars/${memberId}/newer`, eventId: otherEventId }),
+        await report(HARASSMENT),
+        await report(CHILD_SAFETY),
+        await report(CHILD_SAFETY, { eventId: otherEventId }),
+      ];
+
+      await decide(id, "REMOVE_PHOTO");
+
+      expect(await Promise.all(settled.map(statusOf))).toEqual(settled.map(() => "ACTIONED"));
+      expect(await Promise.all(open.map(statusOf))).toEqual(open.map(() => "OPEN"));
+    });
+
+    it.each([NUDITY, CHILD_SAFETY, HARASSMENT])(
+      "on a %s report leaves an intimate-image one for its own verdict, which still works",
+      async (reason) => {
+        const id = await report(reason);
+        const intimate = await report(INTIMATE, { eventId: otherEventId });
+
+        await decide(id, "REMOVE_PHOTO");
+        expect(await statusOf(id)).toBe("ACTIONED");
+        expect(await pictureOf(memberId)).toBeNull();
+        expect(await statusOf(intimate)).toBe("OPEN");
+
+        await decide(intimate, "REMOVE_PHOTO");
+        expect(await statusOf(intimate)).toBe("ACTIONED");
+      },
+    );
+
+    it("needs a picture, except on an intimate-image report, which had one", async () => {
+      expect(await outcomeOf(decide(await report(HARASSMENT, { keeps: null }), "REMOVE_PHOTO"))).toBe(
+        "REPORTED_PHOTO_GONE",
+      );
+      expect(await outcomeOf(decide(await report(INTIMATE, { keeps: null }), "REMOVE_PHOTO"))).toBe("succeeded");
+      expect(await pictureOf(memberId)).toBe(picture);
+    });
+  });
+
+  describe("DISMISS", () => {
+    it.each([INTIMATE, NUDITY])("of a %s report counts for the same picture in every event", async (reason) => {
+      const id = await report(reason);
+      const same = await report(reason, { eventId: otherEventId });
+      const open = [
+        await report(reason, { keeps: `avatars/${memberId}/newer`, eventId: otherEventId }),
+        await report(reason === NUDITY ? INTIMATE : NUDITY, { eventId: otherEventId }),
+        await report(HARASSMENT, { eventId: otherEventId }),
+        await report(CHILD_SAFETY, { eventId: otherEventId }),
+      ];
+
+      await decide(id, "DISMISS");
+
+      expect(await statusOf(same)).toBe("DISMISSED");
+      expect(await Promise.all(open.map(statusOf))).toEqual(open.map(() => "OPEN"));
+      expect(await pictureOf(memberId)).toBe(picture);
+    });
+
+    it("counts for the same picture once the account is deleted", async () => {
+      const id = await report(INTIMATE);
+      const same = await report(INTIMATE, { eventId: otherEventId });
+      await deleteAccount();
+
+      await decide(id, "DISMISS");
+
+      expect(await statusOf(same)).toBe("DISMISSED");
+    });
+
+    it("of a child-safety report leaves one in another event open", async () => {
+      const id = await report(CHILD_SAFETY);
+      const other = await report(CHILD_SAFETY, { eventId: otherEventId });
+
+      await decide(id, "DISMISS");
+
+      expect(await statusOf(other)).toBe("OPEN");
+    });
+
+    it("is refused when the same picture was reported in another event since the page was opened", async () => {
+      const id = await report(INTIMATE);
+      const shown = {
+        loss: { photos: 0, event: false },
+        newestTargetReportAt: await reports.newestTargetReportAt(await moderation.getReport(id), moderatorId),
+      };
+      const later = await report(INTIMATE, { eventId: otherEventId });
+
+      expect(await outcomeOf(reports.resolveAsPlatform(id, moderatorId, "DISMISS", undefined, shown))).toBe(
+        "CHANGED_SINCE_SHOWN",
+      );
+      expect(await statusOf(later)).toBe("OPEN");
+    });
+
+    it("warns of what it would delete in the other event", async () => {
+      await createPhoto(prisma, otherEventId, memberId);
+      await prisma.eventAccess.deleteMany({ where: { eventId: otherEventId } });
+      const id = await report(INTIMATE);
+      const loss = async () => reports.lossIfDismissed(await moderation.getReport(id), moderatorId);
+      expect(await loss()).toEqual({ photos: 0, event: false });
+
+      await report(INTIMATE, { eventId: otherEventId });
+
+      expect(await loss()).toEqual({ photos: 1, event: true });
+    });
+  });
+
+  describe("REMOVE_MEMBER", () => {
+    it("removes them from its event only, and leaves the reports in the other one open", async () => {
+      const id = await report(HARASSMENT);
+      const others = [
+        await report(INTIMATE, { eventId: otherEventId }),
+        await report(NUDITY, { eventId: otherEventId }),
+        await report(HARASSMENT, { eventId: otherEventId }),
+      ];
+
+      await decide(id, "REMOVE_MEMBER");
+
+      expect(await Promise.all(others.map(statusOf))).toEqual(others.map(() => "OPEN"));
+      expect(await pictureOf(memberId)).toBe(picture);
+      expect(await prisma.eventAccess.findMany({ where: { userId: memberId } })).toMatchObject([
+        { eventId: otherEventId },
+      ]);
+    });
+
+    it("on an intimate-image report makes the picture a removed one, which settles it in the other event", async () => {
+      const id = await report(INTIMATE);
+      const [intimate, harassment] = [
+        await report(INTIMATE, { eventId: otherEventId }),
+        await report(HARASSMENT, { eventId: otherEventId }),
+      ];
+
+      await decide(id, "REMOVE_MEMBER");
+
+      expect(await pictureOf(memberId)).toBeNull();
+      expect(await prisma.report.findUniqueOrThrow({ where: { id: intimate } })).toMatchObject({
+        status: "ACTIONED",
+        closedReason: "PHOTO_REMOVED",
+      });
+      expect(await statusOf(harassment)).toBe("OPEN");
+      expect(await prisma.eventAccess.count({ where: { userId: memberId, eventId: otherEventId } })).toBe(1);
+    });
+  });
+
+  it.each(["REMOVE_PHOTO", "DISMISS"] as const)(
+    "%s is refused to a moderator who reported the same picture in another event",
+    async (action) => {
+      const id = await report(INTIMATE);
+      await report(INTIMATE, { eventId: otherEventId, reporterId: moderatorId });
+
+      expect(await outcomeOf(decide(id, action))).toBe("CANNOT_RESOLVE_OWN_REPORT");
+      expect(await statusOf(id)).toBe("OPEN");
+    },
+  );
+
+  it("removing an identical picture settles the intimate-image reports on it in every event", async () => {
+    const copyOwnerId = await createUser(prisma, SUB_PREFIX);
+    const copy = await setPicture(copyOwnerId, bytes);
+    const onCopy = { reportedUserId: copyOwnerId, keeps: copy };
+    const settled = [await report(INTIMATE, onCopy), await report(INTIMATE, { ...onCopy, eventId: otherEventId })];
+    const harassment = await report(HARASSMENT, onCopy);
+
+    await decide(await report(INTIMATE), "REMOVE_PHOTO");
+
+    expect(await pictureOf(copyOwnerId)).toBeNull();
+    expect(await Promise.all(settled.map(statusOf))).toEqual(["ACTIONED", "ACTIONED"]);
+    expect(await statusOf(harassment)).toBe("OPEN");
+  });
+});
