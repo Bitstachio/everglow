@@ -419,7 +419,7 @@ describeDbSuite("profile picture verdicts")("decisions on a reported profile pic
       [
         "isn't with a report on another picture",
         false,
-        () => report(INTIMATE, { keeps: `avatars/${memberId}/newer`, eventId: otherEventId, reporterId: moderatorId }),
+        () => report(INTIMATE, { keeps: `avatars/${memberId}/newer`, reporterId: moderatorId }),
       ],
       [
         "isn't with one for another reason",
