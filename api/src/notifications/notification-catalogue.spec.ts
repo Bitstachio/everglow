@@ -34,6 +34,7 @@ const SAMPLES: { [T in NotificationType]: NotificationDataByType[T] } = {
     window: "1d",
     until: "2026-11-13T04:59:59.999Z",
   },
+  NEW_PHOTOS: { eventId: "11111111-1111-1111-1111-111111111111" },
 };
 
 const cases = Object.values(NotificationType).flatMap((type) => NOTIFICATION_LOCALES.map((locale) => [type, locale]));
@@ -176,6 +177,31 @@ describe("NOTIFICATION_CATALOGUE", () => {
       "gallery_closing:1d:e1:u1",
       "gallery_closing:7d:e1:u1",
     ]);
+  });
+
+  it.each([
+    [1, false, AccessLevel.PARTICIPANT, "An event has its first photo", "Add yours."],
+    [34, false, AccessLevel.PARTICIPANT, "An event has 34 photos", "Add yours."],
+    [34, false, AccessLevel.ORGANIZER, "An event has 34 photos", "Add yours."],
+    [34, true, AccessLevel.PARTICIPANT, "An event has 34 photos", "See what others added."],
+    [34, false, AccessLevel.VIEWER, "An event has 34 photos", "Have a look."],
+    // Added some, then may only look.
+    [34, true, AccessLevel.VIEWER, "An event has 34 photos", "Have a look."],
+  ])("says %p photos, own among them: %p, to %s", (photos, addedOwn, access, title, body) => {
+    const { render } = NOTIFICATION_CATALOGUE.NEW_PHOTOS;
+
+    expect(render({ eventId: "e1", photos, addedOwn }, "en", access)).toEqual({ title, body, url: "/events/e1" });
+  });
+
+  it("tells each person about an event's new photos once, on one line that Apple's limit allows", () => {
+    const { dedupeKey, replaceKey } = NOTIFICATION_CATALOGUE.NEW_PHOTOS;
+
+    // The photos counted don't make it another occasion.
+    expect(dedupeKey("u1", { eventId: "e1", photos: 3 })).toBe("new_photos:1:e1:u1");
+    expect(dedupeKey("u1", { eventId: "e1", photos: 9 })).toBe("new_photos:1:e1:u1");
+    const key = replaceKey?.(SAMPLES.NEW_PHOTOS) ?? "";
+    expect(key).toBe(`new_photos:${SAMPLES.NEW_PHOTOS.eventId}`);
+    expect(Buffer.byteLength(key)).toBeLessThanOrEqual(64);
   });
 
   it("keeps TEST on the account channel with no ttl, so a test reaches a phone that was off", () => {

@@ -1,5 +1,6 @@
 import { AccessLevel, NotificationType } from "generated/prisma/client";
 import { PHOTO_UPLOAD_ACCESS_LEVELS } from "src/photos/photos.constants";
+import { NewPhotosCount } from "./new-photos-push";
 import { ReportPushRound } from "./report-push-rounds";
 
 /** What a phone shows, and where tapping it goes. */
@@ -34,7 +35,7 @@ export const resolveNotificationLocale = (tag: string | null | undefined): Notif
  * creates the same ids (mobile/features/notifications/lib/push.ts); a new id
  * goes in both lists (docs/notifications.md §3).
  */
-export const NOTIFICATION_CHANNELS = ["account", "reports", "event_opens", "event_closing"] as const;
+export const NOTIFICATION_CHANNELS = ["account", "reports", "event_opens", "event_closing", "new_photos"] as const;
 export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
 
 /**
@@ -61,6 +62,8 @@ export type NotificationDataByType = {
    * the day it was queued on; missing on rows queued before it was added.
    */
   GALLERY_CLOSING: { eventId: string; window: GalleryClosingWindow; until?: string };
+  /** Queued with the event alone: the sender counts the photos as it sends it (new-photos-push.ts). */
+  NEW_PHOTOS: { eventId: string } & Partial<NewPhotosCount>;
 };
 
 export const GALLERY_CLOSING_WINDOWS = ["today", "1d", "7d"] as const;
@@ -213,6 +216,19 @@ const GALLERY_CLOSING_COPY: Record<
   },
 };
 
+/** Asks for photos only from people who can add them and haven't yet. */
+const NEW_PHOTOS_COPY: Record<
+  NotificationLocale,
+  (count: NewPhotosCount, canAddPhotos: boolean) => Omit<RenderedNotification, "url">
+> = {
+  en: ({ photos, addedOwn }, canAddPhotos) => ({
+    title: photos === 1 ? "An event has its first photo" : `An event has ${photos} photos`,
+    body: !canAddPhotos ? "Have a look." : addedOwn ? "See what others added." : "Add yours.",
+  }),
+};
+
+const canAdd = (access: AccessLevel | null): boolean => access !== null && PHOTO_UPLOAD_ACCESS_LEVELS.includes(access);
+
 const isGalleryClosingWindow = (value: unknown): value is GalleryClosingWindow =>
   (GALLERY_CLOSING_WINDOWS as readonly unknown[]).includes(value);
 
@@ -304,7 +320,7 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
       hasStringFields(data, "eventId") && hasValidUntil(data),
     dedupeKey: (userId, { eventId }) => `gallery_opened:${eventId}:${userId}`,
     render: ({ eventId }, locale, access) => ({
-      ...GALLERY_OPENED_COPY[locale](access !== null && PHOTO_UPLOAD_ACCESS_LEVELS.includes(access)),
+      ...GALLERY_OPENED_COPY[locale](canAdd(access)),
       url: `/events/${eventId}`,
     }),
   },
@@ -323,6 +339,22 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
       `gallery_closing:${window === "today" ? "1d" : window}:${eventId}:${userId}`,
     render: ({ eventId, window }, locale) => ({
       ...GALLERY_CLOSING_COPY[window][locale],
+      url: `/events/${eventId}`,
+    }),
+  },
+  NEW_PHOTOS: {
+    required: false,
+    needsLiveEvent: true,
+    daytimeOnly: true,
+    channel: "new_photos",
+    // Queued at noon: it may still arrive that day, and not the next.
+    ttlSeconds: 9 * 60 * 60,
+    isData: (data): data is NotificationDataByType["NEW_PHOTOS"] => hasStringFields(data, "eventId"),
+    // The 1 is for the first of an event, so that a second one stays possible.
+    dedupeKey: (userId, { eventId }) => `new_photos:1:${eventId}:${userId}`,
+    replaceKey: ({ eventId }) => `new_photos:${eventId}`,
+    render: ({ eventId, photos = 1, addedOwn = false }, locale, access) => ({
+      ...NEW_PHOTOS_COPY[locale]({ photos, addedOwn }, canAdd(access)),
       url: `/events/${eventId}`,
     }),
   },
