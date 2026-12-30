@@ -415,9 +415,10 @@ The mobile side lives in `mobile/features/notifications/`.
   up after 3 seconds. It first waits for a registration in flight, so a quick sign-out still removes it, and a
   registration that lands after the account left keeps no id. After deleting the account it skips this: the API
   removed the phones with the account. When the API does not confirm in time, the phone switches its own push
-  off. An iPhone should need no network for that. Android does, so what is left is noted on the phone and tried again when
-  the network is back, when the app comes to the front and at launch. The note goes once push is off or the next
-  account has registered, so it never switches off that account's push. A session that ended by itself, or left with "Use another account", does the
+  off. An iPhone should need no network for that. Android does, so what is left is tried again when the network is back,
+  when the app comes to the front and at launch. The phone keeps a note of it until a registration has succeeded, not
+  only until push is off: registering turns push on again, so when that fails, push goes off again until the next try
+  (the next launch, or coming back to the app). Once a registration has succeeded, nothing switches it off. A session that ended by itself, or left with "Use another account", does the
   same; one that only could not be checked (`sessionLeft`) does not. Signing in turns push on again by registering
   the phone. A failing handler never stops the
   Auth0 sign-out. After a sign-out, a deleted account or "Use another account", its messages leave the phone's list too. After an expired
