@@ -1,5 +1,6 @@
 import { useAuth } from "@/context/auth-context";
 import { useUnsentPhotoCount } from "@/features/events/lib/upload-queue";
+import { useNotificationsRow } from "@/features/notifications/hooks/use-notifications-row";
 import { socialProvider } from "@/lib/auth0-identity";
 import { CONTACT_EMAILS, openLegalPage } from "@/lib/website";
 import { router } from "expo-router";
@@ -22,6 +23,7 @@ export const useProfileScreen = () => {
   });
   const { canChangePassword, isChangingPassword, handleChangePassword } = useChangePassword();
   const contactUs = useContactUs();
+  const notifications = useNotificationsRow();
   const [signOutVisible, setSignOutVisible] = useState(false);
   const unsentCount = useUnsentPhotoCount();
   const { data: blocks } = useBlocksQuery();
@@ -41,6 +43,8 @@ export const useProfileScreen = () => {
     email: identity?.email,
     usageLabel: t("index.usage"),
     usageValue,
+    // Empty until the phone has said: never wrong, not even for a moment.
+    notificationsValue: notifications.isOn === undefined ? undefined : t(notifications.isOn ? "index.on" : "index.off"),
     blockedCount: blocks?.length,
     isLoading,
     isChangingPassword,
@@ -56,6 +60,7 @@ export const useProfileScreen = () => {
       : t("index.passwordManaged", { provider: t(`providers.${socialProvider(identity?.sub) ?? "other"}`) }),
     onOpenPassword: canChangePassword ? handleChangePassword : undefined,
     onOpenUsage: () => router.navigate("/usage"),
+    onOpenNotifications: notifications.onPress,
     onOpenBlocked: () => router.navigate("/blocked-people"),
     onOpenTerms: () => void openLegalPage("terms"),
     onOpenPrivacy: () => void openLegalPage("privacy"),
