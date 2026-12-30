@@ -107,6 +107,21 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
 | `MEMBER_REMOVED`  | `REMOVE_MEMBER` on a report. EV-33                                                                 | `/events/<id>`, or `/` when they are no longer in it | yes      | `account`      | none   |
 | `GALLERY_OPENED`  | Once the gallery has opened, at 09:00 where the member is ([below](#when-the-gallery-pushes-go-out)); members who joined at or before `galleryOpensAt`. EV-141. | `/events/<id>`         | no       | `event_opens`  | 36 hours, or until the gallery closes |
 | `GALLERY_CLOSING` | Gallery with confirmed photos, at 09:00 where the member is the day before its last day, and 7 days before it when `galleryWindowDays` ≥ 14 ([below](#when-the-gallery-pushes-go-out)). EV-72. | `/events/<id>`         | no       | `event_closing` | until the day ends |
+| `NEW_PHOTOS`      | Others added photos to an event ([below](#new-photos)). EV-142. | `/events/<id>`         | no       | `new_photos`   | 9 hours |
+
+### New photos
+
+`NEW_PHOTOS` tells someone that others added photos to their event, once per person and event: the dedupe key has no date
+or number of photos in it, only a `1`, so that a second one stays possible later. Nothing queues it yet.
+
+The outbox row holds only the event. The sender counts right before it sends (`api/src/notifications/new-photos-push.ts`),
+so the push never says more than the gallery shows:
+
+- **The number** is all photos the person can see, their own included, by the same rule as the gallery
+  (`PhotoVisibilityService.whereVisibleTo`).
+- **It is `SKIPPED` as `nothing_to_see`** when none of those was added by someone else after the person joined. A photo
+  whose uploader deleted their account counts as someone else's. `againIfNeverSent` queues such a row again.
+- **The text** asks for photos only from someone who may add them and has none there yet.
 
 ### Report pushes are grouped
 
@@ -142,8 +157,8 @@ moves to an earlier time only when another report joins it.
 
 ### Pushes at night
 
-Types marked `daytimeOnly` in the catalogue go out from 09:00 until 21:00 where the recipient is: the gallery pushes and
-the report pushes. The sender checks it for every push it is about to send, whatever held it up: an outage, a retry, or
+Types marked `daytimeOnly` in the catalogue go out from 09:00 until 21:00 where the recipient is: the gallery pushes, the
+new photos push and the report pushes. The sender checks it for every push it is about to send, whatever held it up: an outage, a retry, or
 a sender that was off. At night it puts the push back until the recipient's 09:00, with all its attempts. Where they are
 is found as for the [gallery pushes](#when-the-gallery-pushes-go-out). Two things differ by type:
 
@@ -227,6 +242,7 @@ cannot name a channel that does not exist.
 | `reports`      | Organizer report queue and hidden-photo notices (`REPORT_TO_CHECK`, `PHOTO_HIDDEN`) |
 | `event_opens`  | Gallery opened (`GALLERY_OPENED`)                                |
 | `event_closing` | Closing reminders (`GALLERY_CLOSING`)                            |
+| `new_photos`   | Others added photos (`NEW_PHOTOS`)                               |
 
 A new kind adds its channel id to `NOTIFICATION_CHANNELS` here **and** to the matching list the app creates its
 channels from, in the same release. That list arrives with the app's side of EV-73
@@ -258,11 +274,13 @@ falls back to Expo's default channel.
   Each phone's answer is a `NotificationDelivery` row with its ticket.
 - **Events that ended.** A type marked `needsLiveEvent` in the catalogue is `SKIPPED` when, at the moment it would be
   sent, its event is suspended (`event_suspended`) or its gallery has closed, by the close job or because the
-  closing time has passed (`gallery_closed`). These are the two gallery types, and the report pushes: organizers can
+  closing time has passed (`gallery_closed`). These are the gallery types, `NEW_PHOTOS` and the report pushes: organizers can
   decide nothing in a suspended event, and once a gallery closes its reports belong to the platform. A skipped push
   is not sent later if the event is restored. The removal notices and `TEST` still go out. A deleted event has no
   members left, so its pushes are `not_a_member`. In an event an organizer ended early, whose photos stay one more
-  day, a waiting `GALLERY_OPENED` is skipped too (`event_ended`): it asks for photos the event no longer takes.
+  day, a waiting `GALLERY_OPENED` or `NEW_PHOTOS` is skipped too (`event_ended`): it asks for photos the event no longer takes.
+  `NEW_PHOTOS` is also skipped while the event is under review (`event_under_review`), and when its date was moved and it
+  hasn't begun (`event_upcoming`).
 - **One bad message.** Expo answers a request with a 400 when one message in it is invalid, failing all of them.
   The sender then splits that request in halves until the bad message is alone: it is `FAILED` with Expo's code,
   and the rest go out. A 429, a 5xx or no answer is not split: the whole request is retried.
