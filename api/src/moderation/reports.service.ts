@@ -92,7 +92,14 @@ import {
   withReplacementOutcome,
 } from "./replaced-reports";
 import { findReportedEventIds, lockEventReports, lockEvents, writeFreeReports } from "./report-closure";
-import { dismissedWithPicture, keepsNoOtherPicture, onSamePicture } from "./same-picture";
+import {
+  dismissedWithPicture,
+  keepsNoOtherPicture,
+  onDeletedPhoto,
+  onSameCover,
+  onSamePicture,
+  removedWithPicture,
+} from "./same-picture";
 import {
   ageInDays,
   alertRemovalDeadlines,
@@ -1189,11 +1196,9 @@ export class ReportsService {
     report: Report & { evidence: Pick<ReportEvidence, "objectS3Key"> | null },
     action: ReportResolutionAction,
   ): Prisma.ReportWhereInput | null {
-    const { NUDITY_OR_SEXUAL, NON_CONSENSUAL_INTIMATE_IMAGE } = ReportReason;
     if (action === REPORT_RESOLUTION_ACTIONS.REMOVE_MEMBER) return null;
     if (action === REPORT_RESOLUTION_ACTIONS.DISMISS) return dismissedWithPicture(report);
-    const isIntimateImage = report.reason === NON_CONSENSUAL_INTIMATE_IMAGE;
-    return onSamePicture(report, [NUDITY_OR_SEXUAL, ...(isIntimateImage ? [NON_CONSENSUAL_INTIMATE_IMAGE] : [])]);
+    return removedWithPicture(report);
   }
 
   /** The reports a verdict settles with the photo, the cover, or the member in the event that the report is about. */
@@ -1205,23 +1210,9 @@ export class ReportsService {
   ): Prisma.ReportWhereInput[] | null {
     // Removing a person's picture says nothing about what else they are reported for.
     if (report.targetType === ReportTargetType.MEMBER && action === REPORT_RESOLUTION_ACTIONS.REMOVE_PHOTO) return null;
-    // Reports on a photo that is gone have lost their photoId; their snapshots
-    // still name the object, which is how they are found together. REMOVE_MEMBER
-    // still settles the member reports about them too (§3, §8).
-    const goneObject =
-      report.targetType === ReportTargetType.PHOTO && !report.photoId && report.evidence?.objectS3Key
-        ? { evidence: { is: { objectS3Key: report.evidence.objectS3Key } } }
-        : null;
-    // Only the intimate-image reports on this very cover: the event's other
-    // reports may be about its text, or a cover it has had since.
-    const sameCover = reportedCover
-      ? {
-          eventId: report.eventId,
-          targetType: ReportTargetType.EVENT,
-          reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE,
-          evidence: { is: { objectS3Key: reportedCover } },
-        }
-      : null;
+    // REMOVE_MEMBER still settles the member reports about them too (§3, §8).
+    const goneObject = onDeletedPhoto(report);
+    const sameCover = reportedCover ? onSameCover(report.eventId, reportedCover) : null;
     const sameTarget =
       goneObject && action !== REPORT_RESOLUTION_ACTIONS.REMOVE_MEMBER
         ? goneObject
