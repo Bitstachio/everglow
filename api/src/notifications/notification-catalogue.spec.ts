@@ -180,7 +180,7 @@ describe("NOTIFICATION_CATALOGUE", () => {
   });
 
   it.each([
-    [1, false, AccessLevel.PARTICIPANT, "An event has its first photo", "Add yours."],
+    [1, false, AccessLevel.PARTICIPANT, "An event has 1 photo", "Add yours."],
     [34, false, AccessLevel.PARTICIPANT, "An event has 34 photos", "Add yours."],
     [34, false, AccessLevel.ORGANIZER, "An event has 34 photos", "Add yours."],
     [34, true, AccessLevel.PARTICIPANT, "An event has 34 photos", "See what others added."],

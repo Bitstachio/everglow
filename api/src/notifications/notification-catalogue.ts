@@ -222,7 +222,7 @@ const NEW_PHOTOS_COPY: Record<
   (count: NewPhotosCount, canAddPhotos: boolean) => Omit<RenderedNotification, "url">
 > = {
   en: ({ photos, addedOwn }, canAddPhotos) => ({
-    title: photos === 1 ? "An event has its first photo" : `An event has ${photos} photos`,
+    title: photos === 1 ? "An event has 1 photo" : `An event has ${photos} photos`,
     body: !canAddPhotos ? "Have a look." : addedOwn ? "See what others added." : "Add yours.",
   }),
 };
