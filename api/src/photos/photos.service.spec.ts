@@ -1566,7 +1566,7 @@ describe("PhotosService", () => {
       // The row and its reports go in one interactive transaction, against the same mock client.
       prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
       // The event, read again under its lock before someone else's photo goes.
-      prisma.$queryRaw.mockResolvedValue([{ suspendedAt: null, underReviewAt: null }]);
+      prisma.$queryRaw.mockResolvedValue([event]);
       prisma.report.updateMany.mockResolvedValue({ count: 0 });
       // One minor report with the organizers, by someone else.
       prisma.report.findMany.mockResolvedValue([
@@ -1679,6 +1679,18 @@ describe("PhotosService", () => {
       await expect(service.deletePhoto(photoId, callerId)).rejects.toMatchObject({
         response: { code: "EVENT_SUSPENDED" },
       });
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
+      expect(prisma.photo.delete).not.toHaveBeenCalled();
+    });
+
+    it("reads as unknown to an organizer when the gallery closed since it was read, deleting nothing", async () => {
+      prisma.user.findUnique.mockResolvedValue(callerWithDetails);
+      prisma.photo.findUnique.mockResolvedValue(
+        photoWithEvent([callerAccess("ORGANIZER")], { addedById: "22222222-2222-2222-2222-222222222222" }) as never,
+      );
+      prisma.$queryRaw.mockResolvedValue([{ ...event, galleryClosesAt: new Date(Date.now() - 1000) }]);
+
+      await expect(service.deletePhoto(photoId, callerId)).rejects.toBeInstanceOf(NotFoundException);
       expect(s3Service.deleteObjects).not.toHaveBeenCalled();
       expect(prisma.photo.delete).not.toHaveBeenCalled();
     });
