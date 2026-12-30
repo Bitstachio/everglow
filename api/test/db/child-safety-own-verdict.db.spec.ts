@@ -196,6 +196,22 @@ describeDbSuite("child safety verdict")("a child-safety report next to other dec
   });
   afterAll(() => prisma.$disconnect());
 
+  it("dismissing a report whose event was deleted leaves those from other deleted events open", async () => {
+    const otherEventId = await newEvent();
+    const dismissed = await newReport(CHILD_SAFETY);
+    const elsewhere = await newReport(CHILD_SAFETY, { eventId: otherEventId });
+    await enforcement.deleteEvent(eventId, moderatorId);
+    await enforcement.deleteEvent(otherEventId, moderatorId);
+    const shown = await reports.newestTargetReportAt(await moderation.getReport(dismissed), moderatorId);
+
+    await decide(dismissed, "DISMISS");
+
+    expect(await find(dismissed)).toMatchObject({ status: ReportStatus.DISMISSED });
+    await expectOpen(elsewhere);
+    // Nor was the other one something the moderator had to have seen.
+    expect(shown).toEqual((await find(dismissed)).createdAt);
+  });
+
   describe("an ordinary verdict", () => {
     it.each<["REMOVE_PHOTO" | "REMOVE_MEMBER", "DELETE" | undefined]>([
       ["REMOVE_PHOTO", undefined],
