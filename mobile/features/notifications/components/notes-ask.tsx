@@ -21,10 +21,9 @@ type NotesAskProps = {
 
 /**
  * 06.6: asks about notes when someone joins an event or creates one. Never at
- * launch, and only while the system has not asked yet; once it has, the person
- * decides in Settings. After "Not now", the next event 30 days later offers it
- * again: until the app has asked, iOS has no Notifications row in Settings to
- * turn it on with.
+ * launch, and only while the system has not asked yet. After "Not now", the
+ * next event 30 days later offers it again. The row on You (use-notifications-row)
+ * works at any time, also after a no.
  */
 export const NotesAsk = ({ after, edge, onVisibleChange }: NotesAskProps) => {
   const { t } = useTranslation(["join", "common"]);
