@@ -409,13 +409,16 @@ LIMIT 50;
 
 There is one line per notification and phone, for the last 90 days (§5):
 
-- **No line at all.** It was never queued: they were not among the people it is for.
+- **No line at all.** It was never queued: they were not among the people it is for. A closing reminder is only queued
+  for someone with a phone registered, so it can also mean that they had none.
 - **`PENDING`.** It waits until `nextAttemptAt`, for their morning (§3) or for another try. `lastError` says why the last
   one failed.
 - **`SKIPPED`.** It was not sent on purpose, and `lastError` says why: `no_devices` (no phone of theirs is registered,
   most often because notifications are off), `expired`, `not_a_member`, `not_an_organizer`, `account_suspended`,
   and so on (§4).
-- **`FAILED`.** Expo did not take it for any phone: see `lastError` and `phone_error`.
+- **`FAILED`.** It did not go out to any phone, and `lastError` and `phone_error` say why. Most often Expo refused it or
+  did not answer. With `invalid_data` or `render_failed` Expo was never asked: the trouble is ours. With
+  `attempts_exhausted` the tries themselves broke off, so nobody knows whether Expo was asked.
 - **`SENT`.** Expo took it. `phone` says what came of it: `TICKETED`, nobody knows yet, or no answer came within
   a day; `FAILED`, Apple or Google refused it; `DELIVERED`, Apple or Google took it. Whether the phone showed it, nobody
   tells us: it can be off, in a Focus, or have that kind of notification switched off.
