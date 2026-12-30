@@ -182,8 +182,8 @@ locals {
     }
     "notifications.given_up" = {
       name  = "A notification was given up"
-      what  = "It did not go out, after about 2 hours of trying. There may be more: see the log lines."
-      means = "It never arrives, unless it is a reminder that a gallery closes, which is queued again while it is true."
+      what  = "It may not have gone out, after about 2 hours of trying. There may be more: see the log lines."
+      means = "It is not tried again, unless it is a reminder that a gallery closes, which is queued again while it is true."
       first = "Look at reason in the log lines. http or network: check the status page of Expo. Anything else may be our own error."
       where = "event = 'notification.given_up'"
       page  = "notifications"
