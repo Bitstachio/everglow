@@ -4,9 +4,10 @@ import { EdgePrint } from "@/components/ui/edge-print";
 import { MaxTextScale } from "@/constants/text-scale";
 import { cropRect, type CropTransform, type Size } from "@/lib/photo-crop";
 import type { CropRect, PickedImage } from "@/lib/prepare-image";
-import { useRef } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Modal, useWindowDimensions, View } from "react-native";
+import { PageModal } from "@/components/ui/page-modal";
+import { useWindowDimensions, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -39,16 +40,17 @@ export const PhotoCropModal = ({ photo, shape, isSaving = false, onCancel, onUse
   const frame: Size = round
     ? { width: 2 * ROUND_CROP_RADIUS, height: 2 * ROUND_CROP_RADIUS }
     : { width: frameWidth, height: (frameWidth * shape.aspect[1]) / shape.aspect[0] };
-  const placement = useRef<{ area: Size; transform: CropTransform } | null>(null);
+  // Kept here and not in the cropper, which is mounted again after another page was in front.
+  const [placement, setPlacement] = useState<{ photo: PickedImage; area: Size; transform: CropTransform } | null>(null);
+  const placed = placement?.photo === photo ? placement : null;
 
   const onUseFrame = () => {
-    if (!photo || !placement.current || isSaving) return;
-    const { area, transform } = placement.current;
-    onUse(cropRect(photo, area, frame, transform));
+    if (!photo || !placed || isSaving) return;
+    onUse(cropRect(photo, placed.area, frame, placed.transform));
   };
 
   return (
-    <Modal
+    <PageModal
       visible={photo !== null}
       animationType="fade"
       onRequestClose={isSaving ? () => undefined : onCancel}
@@ -63,9 +65,8 @@ export const PhotoCropModal = ({ photo, shape, isSaving = false, onCancel, onUse
             round={round}
             // A wide photo can be framed whole in a wide window; a circle is filled from the whole screen.
             fill={round ? "screen" : "window"}
-            onChange={(area, transform) => {
-              placement.current = { area, transform };
-            }}
+            startAt={placed?.transform}
+            onChange={(area, transform) => setPlacement({ photo, area, transform })}
           />
         ) : null}
         <View
@@ -103,6 +104,6 @@ export const PhotoCropModal = ({ photo, shape, isSaving = false, onCancel, onUse
           </View>
         </View>
       </GestureHandlerRootView>
-    </Modal>
+    </PageModal>
   );
 };
