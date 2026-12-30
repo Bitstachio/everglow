@@ -443,3 +443,6 @@ The mobile side lives in `mobile/features/notifications/`.
   channel's importance once the phone has created it, so changing one needs a new id. The old `default` channel is
   deleted. The small icon is the Everglow mark in white on transparent (`assets/images/notification-icon.png`),
   tinted with the stamp colour (`app.json`).
+- **Android repeats a tap.** When it has closed an app that a notification started, and someone opens that app from the
+  recent apps, the tap comes again. So the last 50 opened are kept on disk until the account is cleared, and none of
+  them opens twice (`lib/notification-taps.ts`).
