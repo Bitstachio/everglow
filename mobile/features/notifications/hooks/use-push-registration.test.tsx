@@ -1,6 +1,6 @@
 import { onlineManager } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react-native";
-import { AppState, type AppStateStatus } from "react-native";
+import { AppState, Platform, type AppStateStatus } from "react-native";
 import { resetDeviceRegistration, unregisterThisDevice } from "../lib/device-registration";
 import { requestNotificationPermission } from "../lib/notification-permission";
 import { usePushRegistration } from "./use-push-registration";
@@ -356,6 +356,36 @@ describe("an account that leaves without the API hearing of it", () => {
     constants.expoConfig.extra = extra;
     unregister.mockReset();
   });
+});
+
+test("an Android app built without the Firebase file registers nothing and says nothing", async () => {
+  const platform = jest.replaceProperty(Platform, "OS", "android");
+  const logs = (["log", "warn", "error"] as const).map((level) => jest.spyOn(console, level).mockImplementation());
+  // What the phone answers then, to asking for a token and to switching push off.
+  const noFirebase = new Error("Unable to get Firebase Messaging instance.");
+  mockFetchDeviceToken.mockRejectedValueOnce(noFirebase).mockRejectedValueOnce(noFirebase);
+  mockPhone.network = false;
+
+  const { rerender, unmount } = await renderRegistration();
+  await flush(5);
+  // Once at launch, and once each time the app comes back. Never in a loop.
+  expect(mockFetchDeviceToken).toHaveBeenCalledTimes(1);
+  await act(async () => appStateListener?.("active"));
+  await flush(5);
+  expect(mockFetchDeviceToken).toHaveBeenCalledTimes(2);
+
+  await unregisterThisDevice();
+  resetDeviceRegistration("signedOut");
+  mockAuth = { user: null, isOnboarded: false };
+  await rerender({});
+  await flush(5);
+  await unmount();
+
+  expect(register).not.toHaveBeenCalled();
+  expect(unregister).not.toHaveBeenCalled();
+  logs.forEach((log) => expect(log).not.toHaveBeenCalled());
+  logs.forEach((log) => log.mockRestore());
+  platform.restore();
 });
 
 test("stops listening once the account leaves", async () => {

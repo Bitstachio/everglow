@@ -327,11 +327,27 @@ while the gallery is still in the job's window.
 
 ## 6. Setup and testing
 
-- **Expo.** Sending needs no key while the Expo project's "enhanced push security" is off. Once it is on, set
-  `EXPO_ACCESS_TOKEN` in the deploy config. It is a secret: never in the repo.
-- **Apple and Google.** A real push to a phone needs an EAS project id in the app config, a real bundle id, an APNs
-  key uploaded to EAS, and an FCM project for Android. Expo Go cannot receive pushes on Android; use a development
-  build.
+Pushes go through our Expo project: `everglow` in the organization `everglow-app`. `mobile/app.json` names it (`owner`,
+`extra.eas.projectId`); neither is a secret.
+
+| What                                               | Where it lives                                                                        | Secret |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------- | ------ |
+| Apple's push key (APNs), for iPhones               | In the Expo project's credentials. Made in a team member's Apple developer account    | Yes    |
+| Firebase service account key (FCM V1), for Android | In the Expo project's credentials. Made in our Firebase project                       | Yes    |
+| `google-services.json`, for Android                | `mobile/google-services.json` on the computer that builds the app. From Firebase, too | No     |
+| `EXPO_ACCESS_TOKEN`, once Expo asks the API for it | In the API's deploy settings                                                          | Yes    |
+
+- **Expo's access token.** Not needed while the Expo project's "enhanced push security" is off: the API sends without
+  it, on staging too. Set it before that is switched on.
+- **Android's file.** Git ignores it, although it holds no secret: the repo is public. `mobile/app.config.ts` uses it
+  when it is there. A build without it, like a fresh clone's and CI's, works in every other way but gets no pushes. So
+  look for it before you build an Android app for people, and build again after adding it.
+- **iPhone.** `expo-notifications` writes the push entitlement as `development`. Xcode makes it `production` in an
+  archive for TestFlight or the App Store. Leave the plugin's `mode` alone: a release build put on your own phone
+  from Xcode is signed for development and needs `development`.
+- **Before the first real push.** Both keys have to be in the Expo project's credentials and `google-services.json` in
+  place. Then do the two checks below, on an iPhone and on an Android phone. Expo Go cannot receive pushes on Android;
+  use a development build.
 - **End to end.** Sign in on a development build, accept the permission prompt, then from `api/`:
 
   ```bash
@@ -342,8 +358,8 @@ while the gallery is still in the job's window.
 
 - **Signing out on a real phone.** Do this on an iPhone and on an Android phone before push is switched on. Tests
   cannot show what Apple and Google do.
-  1. Use a build with an Expo project id: without one the app never registers for push. Sign in, allow
-     notifications, and check that a test push arrives.
+  1. For Android, use a build with `google-services.json`: without it the phone can't register for push. Sign in,
+     allow notifications, and check that a test push arrives.
   2. Turn on flight mode and sign out. Wait for the welcome screen, which can take about 3 seconds: closed before
      that, the app is still signed in. Then close the app completely and turn flight mode off.
   3. On the iPhone, send a test push to that account before opening the app again: nothing arrives. Android may
@@ -390,8 +406,9 @@ The mobile side lives in `mobile/features/notifications/`.
   registers on its own.
 - **Registering.** Each time an account is ready on the phone (launch, sign-in), when the push token changes, when
   the person allows notifications in the app, and on coming back to the app (notifications turned on in Settings, or
-  the phone now in another time zone), but only where notifications are allowed. A simulator, or an app without an EAS project id, has no token and
-  registers nothing. The token listener passes its device token to `getExpoPushTokenAsync`: fetching the token
+  the phone now in another time zone), but only where notifications are allowed. A simulator or emulator never asks
+  for a token. An Android app built without `google-services.json` asks at launch and on coming back, gets none, and
+  says nothing. The token listener passes its device token to `getExpoPushTokenAsync`: fetching the token
   again fires the listener again, so calling it bare from there loops. Registrations run one at a time, and a
   device token the API already accepted for the account and time zone is not sent again in the same session.
 - **Signing out.** The app unregisters the phone before it clears the session (`lib/before-sign-out.ts`), giving

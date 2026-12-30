@@ -2,6 +2,7 @@
   "expo": {
     "name": "Everglow",
     "slug": "everglow",
+    "owner": "everglow-app",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -104,6 +105,11 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "7b3f5832-18b8-4556-9782-932db800657f"
+      }
     }
   }
 }
