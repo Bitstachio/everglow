@@ -1,7 +1,8 @@
 import { renderWithI18n } from "@/testing/render";
 import { renderInSheet } from "@/testing/render-in-sheet";
 import { fireEvent, screen, userEvent } from "@testing-library/react-native";
-import { AccessibilityInfo, Keyboard } from "react-native";
+import { AccessibilityInfo, Keyboard, Platform, TextInput } from "react-native";
+import { SheetRoomContext } from "./bottom-sheet/use-sheet-room";
 import { SettingsTextEdit } from "./settings-text-edit";
 
 const onSave = jest.fn();
@@ -182,5 +183,42 @@ describe("the keyboard after a failed save", () => {
     await failIn(150);
     await bodyIs(22);
     expect(close).not.toHaveBeenCalled();
+  });
+});
+
+describe("the keyboard as the sheet opens", () => {
+  const sheet = (atRest: boolean) => (
+    <SheetRoomContext value={{ height: 200, overflow: 0, keepHeight: () => undefined, atRest }}>
+      <SettingsTextEdit
+        value="Ada"
+        onChangeText={onChangeText}
+        accessibilityLabel="Name"
+        saveLabel="Save"
+        onSave={onSave}
+        isDirty={false}
+        isSubmitting={false}
+      />
+    </SheetRoomContext>
+  );
+  afterEach(() => jest.restoreAllMocks());
+
+  test("on Android it is asked for once the sheet stands still, and not again after a drag", async () => {
+    jest.replaceProperty(Platform, "OS", "android");
+    const { rerender } = await renderWithI18n(sheet(false));
+    const focus = jest.spyOn(TextInput.prototype as { focus: () => void }, "focus");
+    expect(screen.getByLabelText("Name").props.autoFocus).toBe(false);
+    expect(focus).not.toHaveBeenCalled();
+
+    await rerender(sheet(true));
+    expect(focus).toHaveBeenCalledTimes(1);
+
+    await rerender(sheet(false));
+    await rerender(sheet(true));
+    expect(focus).toHaveBeenCalledTimes(1);
+  });
+
+  test("on the iPhone it comes up with the sheet", async () => {
+    await renderWithI18n(sheet(false));
+    expect(screen.getByLabelText("Name").props.autoFocus).toBe(true);
   });
 });
