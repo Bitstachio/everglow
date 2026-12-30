@@ -192,7 +192,8 @@ const removePicture = (report: Decided, now: number): Verdict => {
   const isEverywhere = isModeratorsOnly(reason);
   const isGone = reportedUserId === null;
   // A child-safety report about a deleted account can be upheld without this too, so the two need their own names.
-  const label = !isGone ? "Remove Picture" : canUphold(report) ? "Remove Copies" : "Uphold Report";
+  const isOnlyUpheld = isGone || (report.memberHasAnotherPicture === true && !isEverywhere);
+  const label = isOnlyUpheld && !canUphold(report) ? "Uphold Report" : isGone ? "Remove Copies" : "Remove Picture";
   const subject = describeSubject(report);
   const copies = `${ourCopy(report, isHeld(report, now))}, and the same file can’t be uploaded again.`;
   const others = `Other open reports of this picture for nudity${
@@ -218,7 +219,7 @@ const removePicture = (report: Decided, now: number): Verdict => {
   }
   // The reported one left the profile when they set the new one. Nobody has looked at that.
   if (report.memberHasAnotherPicture) {
-    const left = "They have replaced the reported picture themselves.";
+    const left = "The reported picture is no longer on their profile.";
     return {
       value: "REMOVE_PHOTO",
       label,
@@ -229,8 +230,8 @@ const removePicture = (report: Decided, now: number): Verdict => {
         isEverywhere
           ? `The reported picture is no longer on the profile of ${subject}. Now ${EVERY_COPY} is deleted for everyone. ${copies}`
           : `The reported picture is no longer on the profile of ${subject}.`,
-        `Their new profile picture stays. Nobody has decided about it yet.${
-          hidesPicture(report) ? ` Everyone sees it again, ${HIDDEN_UNLESS_FREE}.` : ""
+        `Their new profile picture stays${isEverywhere ? ", unless it is the same file" : ""}. Nobody has decided about it yet.${
+          hidesPicture(report) ? ` Everyone can see it then, ${HIDDEN_UNLESS_FREE}.` : ""
         }`,
         "They stay in their events, and aren’t told.",
         others,
@@ -288,7 +289,10 @@ const removeMember = (report: Decided, now: number): Verdict => {
       ...photoGoes,
       ...(keepsPicture(report)
         ? [
-            "Their profile picture stays, and this report closes. If the picture has to go, choose Remove Picture instead.",
+            `Their profile picture stays, and this report closes.${
+              // That would leave a newer one where it is.
+              report.memberHasAnotherPicture ? "" : " If the picture has to go, choose Remove Picture instead."
+            }`,
           ]
         : []),
       ...pictureIsBack(report),
@@ -386,7 +390,10 @@ const othersDismissed = (report: Decided, isHidden = false) => {
   if (targetType === "EVENT") return `${ONLY_THIS_ONE} Other open reports about the event stay open.`;
   const others = alsoDismissed(report);
   const isAlone = report.reportedUserId === null || report.eventId === null;
-  if (targetType === "MEMBER" && isAlone && !isAboutPicture(report)) return ONLY_THIS_ONE;
+  if (targetType === "MEMBER" && isAlone) {
+    if (!isAboutPicture(report)) return ONLY_THIS_ONE;
+    return `${others}. Every other report about them stays open. If they are a moderator, so do those of this picture.`;
+  }
   const kept = [
     ...(reason === "CHILD_SAFETY" ? [] : ["for child safety"]),
     ...(reason === "NON_CONSENSUAL_INTIMATE_IMAGE" ? [] : ["as an intimate image"]),
