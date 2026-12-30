@@ -310,7 +310,7 @@ export const useEventGallery = ({
     else if (done === total) showNotice(t("result.saved", { count: done }));
     else if (done === 0) {
       if (!stopped) showFailure(failure, t("result.saveFailed"));
-    } else showNotice(t("result.savedSome", { saved: done, total }));
+    } else showNotice(t(stopped ? "result.savedBeforeStop" : "result.savedSome", { saved: done, total }));
   };
   const save = (ids: string[], kind: "frame" | "batch") => {
     if (!ids.length) return;
