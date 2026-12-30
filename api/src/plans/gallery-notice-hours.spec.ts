@@ -189,6 +189,14 @@ describe("isNewPhotosDay", () => {
     expect(newPhotosDays(date, 7)).toEqual([2, 3, 4, 5]);
   });
 
+  it("takes the next day for the second of an event moved to today late in the evening", () => {
+    const schedule = gallerySchedule("2026-07-01", TORONTO, 7, at("2026-07-01T22:10", TORONTO));
+    const event = { timezone: TORONTO, galleryWindowDays: 7, ...schedule };
+
+    expect(isNewPhotosDay(event, at("2026-07-01T23:45", TORONTO))).toBe(false);
+    expect(isNewPhotosDay(event, at("2026-07-02T12:00", TORONTO))).toBe(true);
+  });
+
   it("goes by the event's calendar, from midnight to midnight", () => {
     const event = {
       timezone: TORONTO,
