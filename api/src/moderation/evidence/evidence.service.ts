@@ -202,7 +202,7 @@ export class EvidenceService {
    */
   async discardImages(reportIds: string[], now: Date = new Date()): Promise<void> {
     if (reportIds.length === 0) return;
-    // Identical photos go too, each under a linked report whose evidence is discarded below (EV-201).
+    // Identical photos, covers and profile pictures go too, each under a linked report whose evidence is discarded below (EV-201).
     reportIds = [...reportIds, ...(await this.identicalCopiesService.removeCopies(reportIds, now))];
 
     const removed: EvidenceImage[] = [];
@@ -264,6 +264,19 @@ export class EvidenceService {
       },
       select: EVIDENCE_IMAGE,
     });
+  }
+
+  /**
+   * Removes everything that has one of these hashes when the image was removed
+   * before (IdenticalCopiesService), and says how many of the images were.
+   */
+  async removeKnownImages(hashes: string[], now: Date = new Date()): Promise<number> {
+    const removed = await this.identicalCopiesService.findRemovedImages(hashes, now);
+    if (removed.size === 0) return 0;
+
+    const closed = await this.identicalCopiesService.removeCopies([...new Set(removed.values())], now);
+    await this.discardImages(closed, now);
+    return removed.size;
   }
 
   /** Deletes one report's copy of a removed intimate image, unless the report keeps it. */
@@ -638,13 +651,14 @@ export class EvidenceService {
     }
   }
 
-  // The original is a live photo or cover again only if a row points at it.
+  // The original is a live photo, cover or profile picture again only if a row points at it.
   private async isInUse(key: string): Promise<boolean> {
-    const [photo, cover] = await Promise.all([
+    const [photo, cover, avatar] = await Promise.all([
       this.prisma.photo.count({ where: { s3Key: key } }),
       this.prisma.event.count({ where: { coverS3Key: key } }),
+      this.prisma.userDetails.count({ where: { avatarS3Key: key } }),
     ]);
-    return photo + cover > 0;
+    return photo + cover + avatar > 0;
   }
 
   private async isStillReferenced(key: string): Promise<boolean> {

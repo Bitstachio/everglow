@@ -56,6 +56,7 @@ export const buildUserWithDetails = (overrides: Partial<UserWithDetails> = {}): 
     username: "jane.doe",
     name: "Jane Doe",
     avatarS3Key: null,
+    avatarSha256: null,
     createdAt: TEST_NOW,
     updatedAt: TEST_NOW,
   },

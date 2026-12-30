@@ -199,7 +199,7 @@ Composite index supports the paginated list query (`WHERE eventId = ? AND status
 `DELETE /photos/:photoId`
 
 1. Verify caller can delete the photo (CASL: organizer any, uploader own, whether or not the uploader is still a member; see §9). In an event under review or suspended, only the uploader may: an organizer gets 403 `EVENT_UNDER_REVIEW` or `EVENT_SUSPENDED` ([moderation.md](./moderation.md) §7). Someone else's photo that the caller can't open (hidden from them, not confirmed yet, or in a closed or suspended event) is the same 404 as from `GET /photos/:photoId`.
-2. Delete the S3 object, with its thumbnail and display copy in the same `DeleteObjects` batch (§2, [derivative generation](#derivative-generation-ev-5)). A reported photo goes through the evidence check first; a retained original keeps its copies. For someone else's photo, the event is checked again here with its row locked until the object is gone, so a suspension or review comes either before the delete or after it.
+2. Delete the S3 object, with its thumbnail and display copy in the same `DeleteObjects` batch (§2, [derivative generation](#derivative-generation-ev-5)). A reported photo goes through the evidence check first; a retained original keeps its copies. For someone else's photo, the event is checked again here with its row locked until the object is gone, so a suspension, a review or the close comes either before the delete or after it.
 3. Delete DB row.
 
 Order matters: if step 2 fails for the original, row stays — operation is retry-safe. A refused derived key does not keep the row; the backstops take it. If step 3 fails after step 2 succeeds, we have a row pointing at nothing — list still works (presigned URL would 404 on read, edge case to handle later).
@@ -357,7 +357,7 @@ Charging at mint rather than at confirm is deliberate. Not counting pending rows
 
 A gallery holds everything uploaded to it until it closes, including photos by people who have since left or been removed:
 
-- **Leaving asks.** `POST /events/:eventId/leave?photos=KEEP|DELETE`: `KEEP` (the default) leaves the photos in the event, still credited to them and counted in its gallery; `DELETE` removes them now. An organizer removing someone chooses the same way ([moderation.md](./moderation.md)). Once the gallery has closed, `DELETE` deletes nothing.
+- **Leaving asks.** `POST /events/:eventId/leave?photos=KEEP|DELETE`: `KEEP` (the default) leaves the photos in the event, still credited to them and counted in its gallery; `DELETE` removes them now. An organizer removing someone chooses the same way ([moderation.md](./moderation.md)). Once the gallery has closed, `DELETE` deletes nothing. Both are decided with the event's row locked, so a close comes either before the choice or after it.
 - **The choice is final in the app.** Nothing lists a person's photos in events they are no longer in, and kept photos go when the gallery closes. The uploader can still delete one by id (`DELETE /photos/:photoId`, CASL `addedById`), member or not.
 
 Leaving and being removed delete through one routine (`deleteUploadsInTransaction`), so they close reports and free gallery storage the same way.

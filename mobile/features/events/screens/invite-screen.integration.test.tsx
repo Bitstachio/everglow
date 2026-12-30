@@ -613,7 +613,7 @@ test("05.6 a closed roll says no one new can join, with nothing to share", async
 
   expect(await screen.findByLabelText("Participant invite for Lake weekend")).toBeOnTheScreen();
   expect(screen.getByText("Closed", { includeHiddenElements: true })).toBeOnTheScreen();
-  expect(screen.getByText("No new guests", { includeHiddenElements: true })).toBeOnTheScreen();
+  expect(screen.getByText("No one new", { includeHiddenElements: true })).toBeOnTheScreen();
   expect(screen.getAllByText("Mon, 21 Sep").length).toBeGreaterThanOrEqual(1);
   expect(screen.getByText(/The event closed on/)).toHaveTextContent(
     "The event closed on Mon, 21 Sep and its photos were removed, so no one new can join.",
@@ -628,7 +628,7 @@ test("05.7 a roll under review is on hold", async () => {
   await renderScreen(buildEvent({ title: "Nadia turns 30", status: "UNDER_REVIEW" }));
 
   expect(await screen.findByText("On hold", { includeHiddenElements: true })).toBeOnTheScreen();
-  expect(screen.getByText("Under review", { includeHiddenElements: true })).toBeOnTheScreen();
+  expect(screen.getByText("In review", { includeHiddenElements: true })).toBeOnTheScreen();
   expect(
     screen.getByText(
       "Everglow is reviewing this event after reports. Until then the invite doesn’t let anyone new in. People already in can still look.",

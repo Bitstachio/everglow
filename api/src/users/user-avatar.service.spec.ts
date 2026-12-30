@@ -18,6 +18,7 @@ import { USER_AVATAR_S3_KEY_PREFIX } from "./users.constants";
 import { UsersService } from "./users.service";
 import { UserWithDetails } from "./users.types";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
+import { IdenticalCopiesService } from "src/moderation/evidence/identical-copies.service";
 import { buildEvidenceServiceMock, EvidenceServiceMock } from "src/moderation/evidence/testing/evidence-service.mock";
 
 // The real ImageUploadService runs against a stubbed S3Service: what matters
@@ -33,6 +34,7 @@ describe("UserAvatarService", () => {
     getPresignedDownloadUrl: jest.Mock;
     headObject: jest.Mock;
     deleteObject: jest.Mock;
+    sha256OfObject: jest.Mock;
   };
   let logger: { setContext: jest.Mock; info: jest.Mock; warn: jest.Mock; error: jest.Mock };
 
@@ -41,6 +43,7 @@ describe("UserAvatarService", () => {
   const previousUploadId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
   const avatarKey = buildImageS3Key(USER_AVATAR_S3_KEY_PREFIX, userId, uploadId);
   const previousAvatarKey = buildImageS3Key(USER_AVATAR_S3_KEY_PREFIX, userId, previousUploadId);
+  const sha256 = "ab".repeat(32);
   const now = new Date("2026-06-10T12:00:00.000Z");
 
   const userWithAvatar = (avatarS3Key: string | null): UserWithDetails => ({
@@ -62,6 +65,7 @@ describe("UserAvatarService", () => {
       username: "jane",
       name: "Jane Doe",
       avatarS3Key,
+      avatarSha256: null,
       createdAt: now,
       updatedAt: now,
     },
@@ -89,6 +93,7 @@ describe("UserAvatarService", () => {
       getPresignedDownloadUrl: jest.fn().mockResolvedValue("https://s3.example/get?sig=1"),
       headObject: jest.fn().mockResolvedValue(uploadedObject()),
       deleteObject: jest.fn().mockResolvedValue(undefined),
+      sha256OfObject: jest.fn().mockResolvedValue(sha256),
     };
     logger = { setContext: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() };
 
@@ -102,6 +107,7 @@ describe("UserAvatarService", () => {
         { provide: UsersService, useValue: usersService },
         { provide: S3Service, useValue: s3Service },
         { provide: EvidenceService, useValue: evidenceService },
+        { provide: IdenticalCopiesService, useValue: { findRemovedImages: () => Promise.resolve(new Map()) } },
         { provide: PinoLogger, useValue: logger },
       ],
     }).compile();
@@ -148,7 +154,7 @@ describe("UserAvatarService", () => {
       expect(s3Service.headObject).toHaveBeenCalledWith(avatarKey);
       expect(prisma.userDetails.updateMany).toHaveBeenCalledWith({
         where: { userId, avatarS3Key: null },
-        data: { avatarS3Key: avatarKey },
+        data: { avatarS3Key: avatarKey, avatarSha256: sha256 },
       });
       expect(s3Service.deleteObject).not.toHaveBeenCalled();
       expect(result).toEqual(userWithAvatar(avatarKey));
@@ -167,7 +173,7 @@ describe("UserAvatarService", () => {
       expect(s3Service.deleteObject).toHaveBeenCalledWith(previousAvatarKey);
       expect(prisma.userDetails.updateMany).toHaveBeenCalledWith({
         where: { userId, avatarS3Key: previousAvatarKey },
-        data: { avatarS3Key: avatarKey },
+        data: { avatarS3Key: avatarKey, avatarSha256: sha256 },
       });
       expect(s3Service.deleteObject.mock.invocationCallOrder[0]).toBeLessThan(
         prisma.userDetails.updateMany.mock.invocationCallOrder[0],
@@ -268,7 +274,7 @@ describe("UserAvatarService", () => {
       expect(s3Service.deleteObject).toHaveBeenCalledWith(avatarKey);
       expect(prisma.userDetails.updateMany).toHaveBeenCalledWith({
         where: { userId, avatarS3Key: avatarKey },
-        data: { avatarS3Key: null },
+        data: { avatarS3Key: null, avatarSha256: null },
       });
       expect(s3Service.deleteObject.mock.invocationCallOrder[0]).toBeLessThan(
         prisma.userDetails.updateMany.mock.invocationCallOrder[0],

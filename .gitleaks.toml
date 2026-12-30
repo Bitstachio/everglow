@@ -1,0 +1,79 @@
+# The secret scan's own rules, on top of the ones it comes with.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "everglow-agent-key"
+description = "A key that lets an AI agent use the issue tracker. Revoke it on the Agents page."
+regex = '''everglow_agent_[0-9a-f]{64}'''
+keywords = ["everglow_agent_"]
+
+[[rules]]
+id = "postgres-url-password"
+description = "A Postgres address with its password. Change the password."
+regex = '''(?i)\bpostgres(?:ql)?://[^\s"'`/:@]*:([^\s"'`/]+)@[^\s"'`/?#\\)@]*'''
+secretGroup = 1
+keywords = ["postgres://", "postgresql://"]
+
+[[rules.allowlists]]
+description = "This machine, our compose service, and the names reserved for examples"
+regexTarget = "match"
+regexes = [
+  '''(?i)@(?:localhost|127\.0\.0\.1|\[::1\]|db)(?::\d+)?[.,;:>\]]*$''',
+  '''(?i)@(?:[a-z0-9-]+\.)*(?:example\.(?:com|net|org)|example|test|invalid)(?::\d+)?[.,;:>\]]*$''',
+]
+
+[[rules.allowlists]]
+description = "A placeholder instead of the password"
+regexes = ['''^(?:<[^<>]+>|\$\{[A-Za-z_][\w.]*\}|(?:YOUR_)?PASSWORD|\*+|\.{3}|…)$''']
+
+# False alarms, each for one rule, in exact files, and only for that value, shape or name.
+# A real secret: revoke it first, then allow that exact value here. It stays in the public history,
+# so without an entry every PR would keep failing.
+
+[[allowlists]]
+description = "Made-up ids in tests"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = [
+  '''^api/src/common/filters/all-exceptions\.filter\.spec\.ts$''',
+  '''^api/src/common/logging/logging\.config\.spec\.ts$''',
+  '''^api/src/common/logging/redact-url\.spec\.ts$''',
+  '''^api/src/common/request-keys/request-keys\.spec\.ts$''',
+  '''^api/src/events/events\.service\.spec\.ts$''',
+  '''^api/src/photos/photo-storage\.service\.spec\.ts$''',
+  '''^api/src/photos/photos\.service\.spec\.ts$''',
+  '''^api/test/integration/events\.integration\.spec\.ts$''',
+  '''^api/test/integration/helpers/events\.fixtures\.ts$''',
+  '''^api/test/integration/photos\.integration\.spec\.ts$''',
+]
+regexes = ['''^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$''']
+
+[[allowlists]]
+description = "A made-up session token in a test"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^api/src/sdk/aws/s3/download-url-signer\.spec\.ts$''']
+regexes = ['''^IQoJb3JpZ2luX2VjE\+a/b==$''']
+
+[[allowlists]]
+description = "A made-up push token in a test"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^api/test/integration/devices\.integration\.spec\.ts$''']
+regexes = ['''^a1b2c3d4e5f6$''']
+
+[[allowlists]]
+description = "The name of a database column, not a value"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^api/src/moderation/evidence/evidence\.service\.ts$''']
+regexes = ['''^row\.evidenceS3Key$''']
+
+[[allowlists]]
+description = "The app's Auth0 client id, which is public: every copy of the app has it. The file is gone, its history isn't"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^api/copilot/api/manifest\.yml$''']
+regexTarget = "match"
+regexes = ['''AUTH0_NATIVE_CLIENT_ID:''']

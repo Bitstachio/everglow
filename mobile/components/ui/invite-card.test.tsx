@@ -84,6 +84,21 @@ test("a returned invite's stamp sits in the middle, undimmed, outside the dimmed
   expect(within(middle).queryByLabelText("Invite")).not.toBeOnTheScreen();
 });
 
+test("the rows end above a stamp in the corner, however long they are", async () => {
+  await render(
+    <InviteCard
+      fields={[{ label: "Photos until", value: "Tue, 17 Nov" }]}
+      stamp={<Text>Invited</Text>}
+      accessibilityLabel="Invite"
+    />,
+  );
+  // A spacing step is 3.5pt. The stamp is 96pt high and its margin (bottom-6) 21pt.
+  const paddings = screen.container
+    .queryAll((node) => typeof node.props.className === "string")
+    .map((node) => Number(/(?:^| )pb-(\d+)/.exec(node.props.className as string)?.[1] ?? 0) * 3.5);
+  expect(Math.max(...paddings)).toBeGreaterThan(96 + 21);
+});
+
 test("with the largest text the words on the invite's rows and boxes stay whole", async () => {
   await render(
     <InviteCard

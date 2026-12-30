@@ -16,6 +16,7 @@ import { EventCoverService } from "./event-cover.service";
 import { EVENT_COVER_S3_KEY_PREFIX } from "./events.constants";
 import { EventsService } from "./events.service";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
+import { IdenticalCopiesService } from "src/moderation/evidence/identical-copies.service";
 import { buildEvidenceServiceMock, EvidenceServiceMock } from "src/moderation/evidence/testing/evidence-service.mock";
 
 // The real ImageUploadService runs against a stubbed S3Service: what matters
@@ -32,6 +33,7 @@ describe("EventCoverService", () => {
     getPresignedDownloadUrl: jest.Mock;
     headObject: jest.Mock;
     deleteObject: jest.Mock;
+    sha256OfObject: jest.Mock;
   };
   let logger: { setContext: jest.Mock; info: jest.Mock; warn: jest.Mock; error: jest.Mock };
 
@@ -41,6 +43,7 @@ describe("EventCoverService", () => {
   const previousUploadId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
   const coverKey = buildImageS3Key(EVENT_COVER_S3_KEY_PREFIX, eventId, uploadId);
   const previousCoverKey = buildImageS3Key(EVENT_COVER_S3_KEY_PREFIX, eventId, previousUploadId);
+  const sha256 = "ab".repeat(32);
   const now = new Date("2026-06-10T12:00:00.000Z");
 
   const eventWithCover = (coverS3Key: string | null): Event => ({
@@ -52,6 +55,7 @@ describe("EventCoverService", () => {
     creatorId: callerId,
     invitationUrl: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
     coverS3Key,
+    coverSha256: null,
     coverUpdatedById: coverS3Key ? callerId : null,
     underReviewAt: null,
     suspendedAt: null,
@@ -90,6 +94,7 @@ describe("EventCoverService", () => {
       getPresignedDownloadUrl: jest.fn().mockResolvedValue("https://s3.example/get?sig=1"),
       headObject: jest.fn().mockResolvedValue(uploadedObject()),
       deleteObject: jest.fn().mockResolvedValue(undefined),
+      sha256OfObject: jest.fn().mockResolvedValue(sha256),
     };
     logger = { setContext: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() };
 
@@ -103,6 +108,7 @@ describe("EventCoverService", () => {
         { provide: EventsService, useValue: eventsService },
         { provide: S3Service, useValue: s3Service },
         { provide: EvidenceService, useValue: evidenceService },
+        { provide: IdenticalCopiesService, useValue: { findRemovedImages: () => Promise.resolve(new Map()) } },
         { provide: PinoLogger, useValue: logger },
       ],
     }).compile();
@@ -150,7 +156,7 @@ describe("EventCoverService", () => {
       expect(s3Service.headObject).toHaveBeenCalledWith(coverKey);
       expect(prisma.event.updateMany).toHaveBeenCalledWith({
         where: { id: eventId, coverS3Key: null },
-        data: { coverS3Key: coverKey, coverUpdatedById: callerId },
+        data: { coverS3Key: coverKey, coverSha256: sha256, coverUpdatedById: callerId },
       });
       expect(s3Service.deleteObject).not.toHaveBeenCalled();
       expect(eventsService.findOne).toHaveBeenCalledWith(eventId, callerId);
@@ -170,7 +176,7 @@ describe("EventCoverService", () => {
       expect(s3Service.deleteObject).toHaveBeenCalledWith(previousCoverKey);
       expect(prisma.event.updateMany).toHaveBeenCalledWith({
         where: { id: eventId, coverS3Key: previousCoverKey },
-        data: { coverS3Key: coverKey, coverUpdatedById: callerId },
+        data: { coverS3Key: coverKey, coverSha256: sha256, coverUpdatedById: callerId },
       });
       expect(s3Service.deleteObject.mock.invocationCallOrder[0]).toBeLessThan(
         prisma.event.updateMany.mock.invocationCallOrder[0],
@@ -269,7 +275,7 @@ describe("EventCoverService", () => {
       expect(s3Service.deleteObject).toHaveBeenCalledWith(coverKey);
       expect(prisma.event.updateMany).toHaveBeenCalledWith({
         where: { id: eventId, coverS3Key: coverKey },
-        data: { coverS3Key: null, coverUpdatedById: null },
+        data: { coverS3Key: null, coverSha256: null, coverUpdatedById: null },
       });
       expect(s3Service.deleteObject.mock.invocationCallOrder[0]).toBeLessThan(
         prisma.event.updateMany.mock.invocationCallOrder[0],
@@ -307,7 +313,7 @@ describe("EventCoverService", () => {
 
       expect(prisma.event.updateMany).toHaveBeenCalledWith({
         where: { id: eventId, coverS3Key: coverKey },
-        data: { coverS3Key: null, coverUpdatedById: null },
+        data: { coverS3Key: null, coverSha256: null, coverUpdatedById: null },
       });
       expect(logger.info).not.toHaveBeenCalled();
     });

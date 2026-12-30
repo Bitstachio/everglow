@@ -97,7 +97,7 @@ const AccountSettingsScreen = () => {
             <View className="px-5 pb-footer pt-3">
               <ChangeUsernameButton
                 username={edit.username}
-                isDirty={edit.usernameForm.formState.isDirty}
+                isChanged={edit.isUsernameChanged}
                 isSubmitting={edit.usernameForm.formState.isSubmitting}
                 availability={edit.availability}
                 onSubmit={edit.onSaveUsername}

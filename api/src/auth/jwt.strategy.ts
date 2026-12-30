@@ -80,7 +80,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) implements OnApplica
     this.adminClientId = configService.get<string>("auth0.adminClientId");
   }
 
-  /** Said once at boot, since /admin is then open to a kind of token it is not meant for. */
+  /**
+   * Said once at boot, since /admin is then open to a kind of token it is not
+   * meant for. Never in production, which doesn't start without it (env.ts).
+   */
   onApplicationBootstrap(): void {
     if (this.adminClientId !== undefined) return;
 

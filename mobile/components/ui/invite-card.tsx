@@ -65,7 +65,9 @@ export const InviteCard = ({
       <View
         className={[
           // In the middle, the stamp takes the room the paper's printing leaves.
-          stampInMiddle ? "px-5 pb-2 pt-2" : "grow px-5 pb-8 pt-2",
+          stampInMiddle ? "px-5 pb-2 pt-2" : "grow px-5 pt-2",
+          // The rows end above a stamp in the corner (96pt, 21 from the edge); only a note goes beside it.
+          stampInMiddle ? "" : stamp && !note ? "pb-36" : "pb-8",
           dimmed ? "opacity-50" : "",
         ]
           .filter(Boolean)
