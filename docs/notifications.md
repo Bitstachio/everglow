@@ -123,7 +123,8 @@ The new photos job (`NewPhotosNotifyService`, every 15 minutes) queues it:
   noon.
 - **Never on the day of a push about the event's schedule.** Not on the last day, the day before it, or the day people
   hear that it closes in 7 days, so an event of up to 3 days never gets one. Someone who hears only on the second day
-  that the event opened gets it a day later.
+  that the event opened gets it a day later. The two jobs may run at the same moment, so the new photos job also waits
+  when the opening push can still go out and isn't queued yet.
 - **Not for** an event that hasn't begun, ended early, closed, is under review or suspended, or opened longer ago than
   notifications are kept (`NOTIFICATION_RETENTION_DAYS`): the row that says someone had theirs may be deleted by then.
 - **Cost.** One query for all events with their members, then the same few per event where it is noon for someone,

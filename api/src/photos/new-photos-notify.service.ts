@@ -11,7 +11,7 @@ import {
   NEW_PHOTOS_HOURS,
 } from "src/notifications/notifications.constants";
 import { NotificationsService } from "src/notifications/notifications.service";
-import { isNewPhotosDay, noticeMemberSelect } from "src/plans/gallery-notice-hours";
+import { isNewPhotosDay, noticeMemberSelect, openedSince } from "src/plans/gallery-notice-hours";
 import { PrismaService } from "src/prisma/prisma.service";
 
 /** What one pass queued. */
@@ -26,8 +26,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const memberSelect = { ...noticeMemberSelect, createdAt: true } satisfies Prisma.EventAccessSelect;
 type Member = Prisma.EventAccessGetPayload<{ select: typeof memberSelect }>;
-/** A member, with the time where they are. */
-type MemberAtNoon = Member & { local: DateTime };
+/** A member, with the time where they are, and whether the opening job can still tell them that the event opened. */
+type MemberAtNoon = Member & { local: DateTime; mayHearItOpened: boolean };
 
 /**
  * Tells people that others added photos to their event (EV-142): one push per
@@ -59,10 +59,10 @@ export class NewPhotosNotifyService {
     let notified = 0;
     let events = 0;
     for (const { eventAccesses, ...event } of await this.findEvents(now)) {
-      const members = this.membersAtNoon(eventAccesses, event.timezone, now);
+      const members = this.membersAtNoon(eventAccesses, event, now);
       if (members.length === 0) continue;
       events += 1;
-      notified += await this.notifyMembersOrLog(event.id, members, now);
+      notified += await this.notifyMembersOrLog(event.id, members);
     }
     if (notified > 0) this.notifications.kick();
     return { notified, events };
@@ -96,20 +96,25 @@ export class NewPhotosNotifyService {
   }
 
   /** As for the gallery pushes, someone whose phone never told its time zone is taken to be where the event is. */
-  private membersAtNoon(members: Member[], eventTimezone: string, now: Date): MemberAtNoon[] {
+  private membersAtNoon(
+    members: Member[],
+    event: { timezone: string; galleryOpensAt: Date },
+    now: Date,
+  ): MemberAtNoon[] {
     const hour = this.configService.get<number>("notifications.newPhotosHour") ?? DEFAULT_NEW_PHOTOS_HOUR;
     return members
       .map((member) => ({
         ...member,
-        local: DateTime.fromJSDate(now, { zone: member.user.devices[0]?.timezone ?? eventTimezone }),
+        local: DateTime.fromJSDate(now, { zone: member.user.devices[0]?.timezone ?? event.timezone }),
+        mayHearItOpened: member.createdAt <= event.galleryOpensAt && event.galleryOpensAt > openedSince(now),
       }))
       .filter(({ local }) => local.hour >= hour && local.hour < hour + NEW_PHOTOS_HOURS);
   }
 
   /** One event's pushes. A failure is logged, counts as 0 and does not stop the pass. */
-  private async notifyMembersOrLog(eventId: string, members: MemberAtNoon[], now: Date): Promise<number> {
+  private async notifyMembersOrLog(eventId: string, members: MemberAtNoon[]): Promise<number> {
     try {
-      return await this.notifyMembers(eventId, members, now);
+      return await this.notifyMembers(eventId, members);
     } catch (error) {
       this.logger.error(
         { err: error as Error, event: "event.new_photos_notify.failed", eventId },
@@ -119,7 +124,7 @@ export class NewPhotosNotifyService {
     }
   }
 
-  private async notifyMembers(eventId: string, members: MemberAtNoon[], now: Date): Promise<number> {
+  private async notifyMembers(eventId: string, members: MemberAtNoon[]): Promise<number> {
     // Who added photos and when: enough for everyone in the event. Whether they can see them is for the sender,
     // which counts for each person as it sends.
     const uploaders = await this.prisma.photo.groupBy({
@@ -130,8 +135,8 @@ export class NewPhotosNotifyService {
     const withNews = members.filter((member) => othersAddedSinceJoining(uploaders, member));
     if (withNews.length === 0) return 0;
 
-    const heardToday = await this.heardToday(eventId, withNews, now);
-    const userIds = withNews.map(({ userId }) => userId).filter((userId) => !heardToday.has(userId));
+    const waiting = await this.hearsOfScheduleToday(eventId, withNews);
+    const userIds = withNews.map(({ userId }) => userId).filter((userId) => !waiting.has(userId));
     if (userIds.length === 0) return 0;
 
     return this.prisma.$transaction((tx: Prisma.TransactionClient) =>
@@ -140,11 +145,14 @@ export class NewPhotosNotifyService {
   }
 
   /**
-   * Who was told today, on their own clock, that this event opened or closes,
-   * or is about to be. An opening can come on the second day: when the event
-   * was moved to today late in the evening, or for a guest far to the east.
+   * Who hears today, on their own clock, that this event opened or closes. An
+   * opening can come on the second day: when the event was moved to today late
+   * in the evening, for a guest far to the east, or after a review or an
+   * outage. The opening job may run at this very moment, so someone it can
+   * still tell and hasn't told yet counts too: whichever job is first, only
+   * the opening goes out.
    */
-  private async heardToday(eventId: string, members: MemberAtNoon[], now: Date): Promise<Set<string>> {
+  private async hearsOfScheduleToday(eventId: string, members: MemberAtNoon[]): Promise<Set<string>> {
     const { GALLERY_OPENED, GALLERY_CLOSING } = NOTIFICATION_CATALOGUE;
     const rows = await this.prisma.notification.findMany({
       where: {
@@ -155,18 +163,18 @@ export class NewPhotosNotifyService {
             GALLERY_CLOSING.dedupeKey(userId, { eventId, window: "7d" }),
           ]),
         },
-        OR: [{ status: NotificationStatus.PENDING }, { sentAt: { gt: new Date(now.getTime() - DAY_MS) } }],
       },
-      select: { userId: true, sentAt: true },
+      select: { userId: true, type: true, status: true, sentAt: true },
     });
-    const localOf = new Map(members.map(({ userId, local }) => [userId, local]));
-    return new Set(
-      rows
-        .filter(({ userId, sentAt }) => {
-          const local = localOf.get(userId);
-          return !sentAt || (local && DateTime.fromJSDate(sentAt, { zone: local.zone }).hasSame(local, "day"));
-        })
-        .map(({ userId }) => userId),
-    );
+    const hears = members.filter(({ userId, local, mayHearItOpened }) => {
+      const own = rows.filter((row) => row.userId === userId);
+      if (mayHearItOpened && !own.some(({ type }) => type === NotificationType.GALLERY_OPENED)) return true;
+      return own.some(
+        ({ status, sentAt }) =>
+          status === NotificationStatus.PENDING ||
+          (sentAt !== null && DateTime.fromJSDate(sentAt, { zone: local.zone }).hasSame(local, "day")),
+      );
+    });
+    return new Set(hears.map(({ userId }) => userId));
   }
 }

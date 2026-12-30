@@ -103,6 +103,17 @@ export const daysUntilLastGalleryDay = (
   return Math.round(lastDay.diff(today, "days").days);
 };
 
+/**
+ * How far back the opening job looks for galleries that opened. One that
+ * opened at midnight waits 9 hours for its push where the event is, and up to
+ * a day for a member far away. This reaches past the morning after that too,
+ * so jobs that missed a whole day still send it.
+ */
+const OPENING_LOOKBACK_MS = 48 * 60 * 60 * 1000;
+
+/** People are only told that a gallery opened when it did so after this moment. */
+export const openedSince = (now: Date): Date => new Date(now.getTime() - OPENING_LOOKBACK_MS);
+
 /** Galleries shorter than this get no 7-day reminder. */
 const MIN_WINDOW_DAYS_FOR_7D = 14;
 
