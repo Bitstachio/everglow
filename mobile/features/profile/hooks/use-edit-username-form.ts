@@ -30,10 +30,13 @@ export const useEditUsernameForm = ({ initialUsername, onSuccess, onLimited }: U
     mode: "onTouched",
   });
   const { reset, control } = form;
-  const username = useWatch({ control, name: "username" });
-  const availability = useUsernameAvailability(username ?? "", { currentUsername: initialUsername });
-  const { view: typedView, onLeaveField, onTaken } = useUsernameView(username ?? "", availability);
-  const view: UsernameView = form.formState.isDirty ? typedView : { kind: "idle" };
+  const typed = useWatch({ control, name: "username" }) ?? "";
+  // The name as it is saved. A keyboard adds a space after a suggestion: that isn't a change, and no message shows it.
+  const username = normalizeUsername(typed);
+  const isChanged = username !== normalizeUsername(initialUsername);
+  const availability = useUsernameAvailability(typed, { currentUsername: initialUsername });
+  const { view: typedView, onLeaveField, onTaken } = useUsernameView(typed, availability);
+  const view: UsernameView = isChanged ? typedView : { kind: "idle" };
 
   useEffect(() => {
     reset({ username: initialUsername }, { keepDirtyValues: true });
@@ -83,7 +86,8 @@ export const useEditUsernameForm = ({ initialUsername, onSuccess, onLimited }: U
   // redrawn when its state changes: the form stays the same object.
   return {
     form,
-    username: username ?? "",
+    username,
+    isChanged,
     view,
     onLeaveField,
     saveError: form.formState.errors.root?.server?.message,

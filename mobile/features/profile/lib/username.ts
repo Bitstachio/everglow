@@ -75,11 +75,11 @@ export type UsernameRuleBreak =
 /**
  * What a typed username breaks, worked out before the server is asked, or
  * null when it follows the rule. Characters are listed once each, in the
- * order they were typed. A space at the end is none: a keyboard adds one after
- * a suggestion, and the name is saved without it.
+ * order they were typed. A space around the name is none: a keyboard adds one
+ * after a suggestion, and the name is saved without it.
  */
 export const usernameRuleBreak = (raw: string): UsernameRuleBreak | null => {
-  const typed = raw.trimEnd();
+  const typed = raw.trim();
   if (!typed) return null;
   const spaces = /\s/.test(typed);
   const characters = [...new Set(typed.replace(/[a-z0-9._\s]/g, ""))];
