@@ -92,6 +92,7 @@ import {
   withReplacementOutcome,
 } from "./replaced-reports";
 import { findReportedEventIds, lockEventReports, lockEvents, writeFreeReports } from "./report-closure";
+import { dismissedWithPicture, onSamePicture } from "./same-picture";
 import {
   ageInDays,
   alertRemovalDeadlines,
@@ -1181,12 +1182,10 @@ export class ReportsService {
     action: ReportResolutionAction,
   ): Prisma.ReportWhereInput | null {
     const { NUDITY_OR_SEXUAL, NON_CONSENSUAL_INTIMATE_IMAGE } = ReportReason;
-    const own = [NUDITY_OR_SEXUAL, NON_CONSENSUAL_INTIMATE_IMAGE].filter((reason) => reason === report.reason);
     if (action === REPORT_RESOLUTION_ACTIONS.REMOVE_MEMBER) return null;
-    if (action === REPORT_RESOLUTION_ACTIONS.REMOVE_PHOTO) {
-      return this.onSamePicture(report, [...new Set([NUDITY_OR_SEXUAL, ...own])]);
-    }
-    return own.length > 0 ? this.onSamePicture(report, own) : null;
+    if (action === REPORT_RESOLUTION_ACTIONS.DISMISS) return dismissedWithPicture(report);
+    const isIntimateImage = report.reason === NON_CONSENSUAL_INTIMATE_IMAGE;
+    return onSamePicture(report, [NUDITY_OR_SEXUAL, ...(isIntimateImage ? [NON_CONSENSUAL_INTIMATE_IMAGE] : [])]);
   }
 
   /** The reports a verdict settles with the photo, the cover, or the member in the event that the report is about. */
@@ -1229,7 +1228,7 @@ export class ReportsService {
     // isn't known, so they stay open too.
     const aboutPicture =
       report.targetType === ReportTargetType.MEMBER && report.reason === ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE;
-    const samePicture = aboutPicture ? this.onSamePicture(report, [ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE]) : null;
+    const samePicture = aboutPicture ? onSamePicture(report, [ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE]) : null;
     const judgedOnTheirOwn = PLATFORM_ONLY_REPORT_REASONS.filter((reason) => aboutPicture || reason !== report.reason);
     // The photo or the member itself: a verdict on one child-safety report says
     // nothing about another of the member's photos, which nobody looked at.
@@ -1243,24 +1242,6 @@ export class ReportsService {
         ? [{ reason: { notIn: judgedOnTheirOwn } }]
         : [NOT_JUDGED_ON_ITS_OWN, ...(sameMatter ? [sameMatter] : [])];
     return [sameTarget, { OR: settled }];
-  }
-
-  /**
-   * The reports about a person that keep the same profile picture as this one,
-   * in every event: the picture is the same in all of them, and its key is
-   * theirs alone. It is found also once the event or the account is gone. Null
-   * when this one keeps no picture.
-   */
-  private onSamePicture(
-    report: Report & { evidence: Pick<ReportEvidence, "objectS3Key"> | null },
-    reasons: ReportReason[],
-  ): Prisma.ReportWhereInput | null {
-    if (report.targetType !== ReportTargetType.MEMBER || !report.evidence?.objectS3Key) return null;
-    return {
-      targetType: ReportTargetType.MEMBER,
-      reason: { in: reasons },
-      evidence: { is: { objectS3Key: report.evidence.objectS3Key } },
-    };
   }
 
   /** The ban a removal writes can't point at an account that was deleted since the report was read. */
