@@ -187,6 +187,10 @@ export class PlatformModerationController {
       "that every other report about a moderator stays open, marked TARGET_IS_MODERATOR. " +
       "REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes " +
       "DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. " +
+      "On a report about a member, REMOVE_PHOTO removes the profile picture it keeps, also once the event or the " +
+      "account is gone, and closes the nudity reports on that picture in every event, and the intimate-image ones " +
+      "when the report is one. 422 REPORTED_PHOTO_GONE when it keeps none. A DISMISS of a nudity or intimate-image " +
+      "report about a member counts for that picture in every event too. " +
       "UPHOLD closes one report about a member or an event as right, when it is for child safety or about a " +
       "moderator (400 on any other, and on an intimate image), once the " +
       "account or event is suspended or gone, or the member is removed from the event: until then 422 " +
@@ -445,11 +449,17 @@ export class PlatformModerationController {
 
   /** A single report, with what it says of the event as it is now. */
   private async toResponse(report: ReportWithEvidence, moderatorId: string): Promise<PlatformReportResponseDto> {
-    const [lossIfDismissed, newestTargetReportAt, eventHasAnotherCover] = await Promise.all([
+    const [lossIfDismissed, newestTargetReportAt, eventHasAnotherCover, memberHasAnotherPicture] = await Promise.all([
       this.reportsService.lossIfDismissed(report, moderatorId),
       this.reportsService.newestTargetReportAt(report, moderatorId),
       this.platformModerationService.eventHasAnotherCover(report, moderatorId),
+      this.platformModerationService.memberHasAnotherPicture(report, moderatorId),
     ]);
-    return PlatformReportMapper.toResponseDto(report, { lossIfDismissed, newestTargetReportAt, eventHasAnotherCover });
+    return PlatformReportMapper.toResponseDto(report, {
+      lossIfDismissed,
+      newestTargetReportAt,
+      eventHasAnotherCover,
+      memberHasAnotherPicture,
+    });
   }
 }
