@@ -23,7 +23,16 @@ import { NotificationsService } from "src/notifications/notifications.service";
 import { GalleryClosingReminderService } from "src/photos/gallery-closing-reminder.service";
 import { NewPhotosNotifyService } from "src/photos/new-photos-notify.service";
 import { gallerySchedule } from "src/plans/plans.constants";
-import { cleanUp, createEvent, createPhoto, createUser, describeDbSuite, newClient, quietLogger } from "./helpers";
+import {
+  cleanUp,
+  clientChangedMidRead,
+  createEvent,
+  createPhoto,
+  createUser,
+  describeDbSuite,
+  newClient,
+  quietLogger,
+} from "./helpers";
 
 const SUB_PREFIX = "dbtest|new-photos|";
 const TORONTO = "America/Toronto";
@@ -378,9 +387,9 @@ describeDbSuite("new photos")("the new photos message, against Postgres", () => 
 
       await run("2026-07-02T00:00", "2026-07-03T00:00");
 
-      expect(newsFor(vancouver, "America/Vancouver")).toEqual(["02 12:00 An event has its first photo"]);
-      expect(newsFor(stJohns, "America/St_Johns")).toEqual(["02 12:00 An event has its first photo"]);
-      expect(newsFor(unknown)).toEqual(["02 12:00 An event has its first photo"]);
+      expect(newsFor(vancouver, "America/Vancouver")).toEqual(["02 12:00 An event has 1 photo"]);
+      expect(newsFor(stJohns, "America/St_Johns")).toEqual(["02 12:00 An event has 1 photo"]);
+      expect(newsFor(unknown)).toEqual(["02 12:00 An event has 1 photo"]);
     });
 
     it.each([
@@ -393,7 +402,7 @@ describeDbSuite("new photos")("the new photos message, against Postgres", () => 
 
       await run(`${changeDay}T00:00`, `${changeDay}T23:45`);
 
-      expect(newsFor(guest)).toEqual([`${day} 12:00 An event has its first photo`]);
+      expect(newsFor(guest)).toEqual([`${day} 12:00 An event has 1 photo`]);
     });
 
     it.each<[string, number, string, string[]]>([
@@ -429,11 +438,54 @@ describeDbSuite("new photos")("the new photos message, against Postgres", () => 
 
       await run("2026-06-30T23:00", "2026-07-05T00:00");
 
-      expect(receivedBy(guest)).toEqual(["01 09:00 An event is open", "02 12:00 An event has its first photo"]);
+      expect(receivedBy(guest)).toEqual(["01 09:00 An event is open", "02 12:00 An event has 1 photo"]);
       expect(receivedBy(farEast, "Asia/Kolkata")).toEqual([
         "02 09:00 An event is open",
-        "03 12:00 An event has its first photo",
+        "03 12:00 An event has 1 photo",
       ]);
+    });
+
+    // Nobody was told on the first day: the event was under review, or the server was down.
+    it.each<[string, (tellOpened: () => Promise<unknown>) => Promise<unknown>]>([
+      [
+        "the opening job is first",
+        async (tellOpened) => {
+          await tellOpened();
+          await jobOn(client).notifyNewPhotos();
+        },
+      ],
+      [
+        "the new photos job is first",
+        async (tellOpened) => {
+          await jobOn(client).notifyNewPhotos();
+          await tellOpened();
+        },
+      ],
+      ["both run at once", (tellOpened) => Promise.all([tellOpened(), jobOn(client).notifyNewPhotos()])],
+      [
+        "the opening is saved after the new photos job looked for it",
+        async (tellOpened) => {
+          const slow = clientChangedMidRead(/^SELECT.* FROM "public"\."Notification"/s, tellOpened);
+          await jobOn(slow).notifyNewPhotos();
+          await slow.$disconnect();
+        },
+      ],
+    ])("sends only the opening when that is due at the same pass: %s", async (_, runBoth) => {
+      const eventId = await schedule(7);
+      const early = await join(eventId, { joinedAt: "2026-06-01T12:00" });
+      const during = await join(eventId);
+      await add(eventId, await join(eventId));
+      jest.setSystemTime(at("2026-07-02T12:15"));
+      const tellOpened = jest.fn(() => openings.notifyOpenedGalleries());
+
+      await runBoth(tellOpened);
+      await sender.sendPending();
+      await run("2026-07-02T12:30", "2026-07-05T00:00");
+
+      expect(tellOpened).toHaveBeenCalledTimes(1);
+      expect(receivedBy(early)).toEqual(["02 12:15 An event is open", "03 12:00 An event has 1 photo"]);
+      // They came to an open event, so there is no opening to wait for.
+      expect(receivedBy(during)).toEqual(["02 12:15 An event has 1 photo"]);
     });
 
     it("tells someone who joined late only about photos added since", async () => {
@@ -480,7 +532,7 @@ describeDbSuite("new photos")("the new photos message, against Postgres", () => 
 
       await run("2026-07-02T11:00", "2026-07-09T15:00");
 
-      expect(newsFor(guest)).toEqual(["02 12:00 An event has its first photo"]);
+      expect(newsFor(guest)).toEqual(["02 12:00 An event has 1 photo"]);
     });
 
     it("goes out at the hour that is set", async () => {
@@ -491,7 +543,7 @@ describeDbSuite("new photos")("the new photos message, against Postgres", () => 
 
       await run("2026-07-02T09:00", "2026-07-03T20:00");
 
-      expect(newsFor(guest)).toEqual(["02 17:00 An event has its first photo"]);
+      expect(newsFor(guest)).toEqual(["02 17:00 An event has 1 photo"]);
     });
   });
 
@@ -511,7 +563,7 @@ describeDbSuite("new photos")("the new photos message, against Postgres", () => 
 
       await run("2026-07-02T15:00", "2026-07-05T15:00");
 
-      expect(newsFor(guest)).toEqual(["03 12:00 An event has its first photo"]);
+      expect(newsFor(guest)).toEqual(["03 12:00 An event has 1 photo"]);
     });
 
     it("goes out at half past one when the server was back by then", async () => {
@@ -519,7 +571,7 @@ describeDbSuite("new photos")("the new photos message, against Postgres", () => 
 
       await run("2026-07-02T13:30", "2026-07-05T15:00");
 
-      expect(newsFor(guest)).toEqual(["02 13:30 An event has its first photo"]);
+      expect(newsFor(guest)).toEqual(["02 13:30 An event has 1 photo"]);
     });
 
     it.each([
@@ -533,7 +585,7 @@ describeDbSuite("new photos")("the new photos message, against Postgres", () => 
 
       await run(back, "2026-07-05T15:00");
 
-      expect(newsFor(guest)).toEqual([`${expected} An event has its first photo`]);
+      expect(newsFor(guest)).toEqual([`${expected} An event has 1 photo`]);
     });
 
     it("reaches someone who allows notifications after noon, at the next pass", async () => {
@@ -545,7 +597,7 @@ describeDbSuite("new photos")("the new photos message, against Postgres", () => 
 
       await run("2026-07-02T12:30", "2026-07-03T15:00");
 
-      expect(newsFor(guest)).toEqual(["02 12:30 An event has its first photo"]);
+      expect(newsFor(guest)).toEqual(["02 12:30 An event has 1 photo"]);
     });
 
     it("sends one message when two servers look and send at the same moment", async () => {
@@ -568,7 +620,7 @@ describeDbSuite("new photos")("the new photos message, against Postgres", () => 
       await second.$disconnect();
 
       expect(passes[0].notified + passes[1].notified).toBe(8);
-      for (const guest of guests) expect(readBy(guest)).toEqual(["An event has its first photo. Add yours."]);
+      for (const guest of guests) expect(readBy(guest)).toEqual(["An event has 1 photo. Add yours."]);
     });
 
     it("goes on with the other events when one fails, and says which", async () => {
