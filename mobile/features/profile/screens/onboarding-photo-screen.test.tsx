@@ -1,6 +1,7 @@
 import { MaxTextScale } from "@/constants/text-scale";
 import { savePendingInvite } from "@/lib/pending-invite";
 import "@/testing/photo-cropper-mock";
+import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
 import { screen, userEvent, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
@@ -33,10 +34,11 @@ jest.mock("../api/mutations", () => ({
 
 const mockCameraPermission = jest.fn();
 const mockLaunchLibrary = jest.fn();
+const mockLaunchCamera = jest.fn();
 jest.mock("expo-image-picker", () => ({
   requestCameraPermissionsAsync: () => mockCameraPermission(),
   launchImageLibraryAsync: (options: unknown) => mockLaunchLibrary(options),
-  launchCameraAsync: jest.fn(),
+  launchCameraAsync: () => mockLaunchCamera(),
 }));
 
 const mockAlert = jest.fn();
@@ -124,6 +126,17 @@ test("says how to allow the camera when it was refused", async () => {
       expect.any(Array),
     ),
   );
+});
+
+test.each([
+  ["Take a photo", mockLaunchCamera],
+  ["Choose from Photos", mockLaunchLibrary],
+])("a second quick tap on %s opens nothing more", async (name, launch) => {
+  launch.mockResolvedValue({ canceled: true, assets: null });
+  await renderStep();
+  await pressTwice(screen.getByRole("button", { name }));
+  expect(launch).toHaveBeenCalledTimes(1);
+  expect(mockAlert).not.toHaveBeenCalled();
 });
 
 test("large text stops growing before Skip covers the step", async () => {

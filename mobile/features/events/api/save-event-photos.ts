@@ -2,6 +2,7 @@ import { File, Paths } from "expo-file-system";
 import * as MediaLibrary from "expo-media-library";
 import { isApiError } from "@/lib/api/errors";
 import { SHARED_FILE_PREFIX } from "@/lib/shared-files";
+import { Platform } from "react-native";
 import { fetchEventPhoto } from "./queries";
 import type { PhotoResponseDto } from "../types";
 
@@ -49,9 +50,11 @@ export const isGonePhotoError = (error: unknown) => isApiError(error) && error.s
 
 /**
  * Asks to add to the phone's library without reading it: iOS's add-only
- * prompt, and no media read permission on Android 13+.
+ * prompt, and storage on Android 10 and older. Saving needs no permission from
+ * Android 11 on, so nothing is asked and an old refusal doesn't stop it.
  */
 export const requestLibraryAddAccess = async () => {
+  if (Platform.OS === "android" && Platform.Version >= 30) return true;
   const { status } = await MediaLibrary.requestPermissionsAsync(true, ["photo"]);
   return status === "granted";
 };

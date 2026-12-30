@@ -210,9 +210,9 @@ square.
 
 Choosing from Photos never asks for access: the system's picker runs outside
 the app and hands over only what the person picks. The camera and saving to
-Photos do need permission, and both show a refusal with `useAccessAlert`
-(`hooks/use-access-alert.ts`), which names what is off and offers Open
-Settings.
+Photos do need permission, and so does storage on older Androids. Each refusal
+shows `useAccessAlert` (`hooks/use-access-alert.ts`), which names what is off
+and offers Open Settings.
 
 Both this and adding photos to an event open Photos through `pickFromPhotos`
 (`lib/pick-from-photos.ts`). When the phone can't hand a photo over, most often
