@@ -288,6 +288,7 @@ describeDbSuite("moderator former organizers")("a moderator who stopped organizi
       lossIfDismissed: null,
       newestTargetReportAt: null,
       eventHasAnotherCover: false,
+      memberHasAnotherPicture: null,
     });
     expect(others.items.map((report) => report.id)).toEqual([reportId]);
     expect(JSON.stringify([others, opened])).not.toContain(moderatorId);
