@@ -83,7 +83,7 @@ model Report {
 
 model ReportEvidence {  // one per report, written when the report is filed
   reportId            // CASCADE: it lives as long as its report
-  objectS3Key?        // the photo, or the event's cover; no foreign key
+  objectS3Key?        // the photo, the event's cover or the member's profile picture; no foreign key
   contentType?, sizeBytes?
   evidenceS3Key?      // the quarantined copy under evidence/ (§7)
   sha256?             // of the copy, computed by S3 while copying
@@ -209,7 +209,7 @@ The target is in the route, so all three `POST`s share one body: `{ reason, note
 | `NON_CONSENSUAL_INTIMATE_IMAGE` | yes    | PLATFORM                                | **everyone, organizers included**, at once                               |
 
 - **`CHILD_SAFETY`** is for anything that sexualizes or endangers a minor. It is valid on all three targets: a photo, a member (for grooming), or the event (for its cover). It is kept apart from `NUDITY_OR_SEXUAL` because the law treats it apart: US providers must report apparent child sexual abuse material to NCMEC, and Canadian ones to Cybertip.ca and the police (§7).
-- **`NON_CONSENSUAL_INTIMATE_IMAGE`** is "an intimate image of me, shared without my consent". It is what the TAKE IT DOWN Act's 48-hour removal applies to (§7). It is valid on a photo or the event's cover. On a member report it is a 400, since there is no image.
+- **`NON_CONSENSUAL_INTIMATE_IMAGE`** is "an intimate image of me, shared without my consent". It is what the TAKE IT DOWN Act's 48-hour removal applies to (§7). It is valid on a photo, the event's cover, or a member who has a profile picture. On a member without one it is a 400, since there is no image.
 - **Organizers never see a `CHILD_SAFETY` or `NON_CONSENSUAL_INTIMATE_IMAGE` report**, nor the photo it is about. Looking at the image is the platform's job, not a wedding host's. The organizer may also be the person who posted it.
 
 `SEVERE_REPORT_REASONS` gains the two new reasons. `PLATFORM_ONLY_REPORT_REASONS` is the new set of the two.
@@ -267,10 +267,13 @@ A report starts in `PLATFORM` when any of these hold at filing, and in `ORGANIZE
 | The reason is `NON_CONSENSUAL_INTIMATE_IMAGE`                     | `intimate_image`      |
 | It is about the event itself                                      | `target_is_event`     |
 | The reported member, or the photo's uploader, organizes the event | `target_is_organizer` |
+| It is for nudity, about a member who has a profile picture        | none of its own       |
 | The gallery has closed                                            | `gallery_closed`      |
 | It came from upload screening                                     | `automated_flag`      |
 
-A severe report (`NUDITY_OR_SEXUAL`, `VIOLENCE`) starts in `ORGANIZERS`, so a host can take it down at once. The platform is alerted all the same (`severe_reason`), because Apple expects the developer to act within 24 hours either way.
+A nudity report about a member with a profile picture is the platform's, as one about a cover is: a host can remove the member, but not the picture.
+
+Any other severe report (`NUDITY_OR_SEXUAL`, `VIOLENCE`) starts in `ORGANIZERS`, so a host can take it down at once. The platform is alerted all the same (`severe_reason`), because Apple expects the developer to act within 24 hours either way.
 
 ### What moves a report to the platform
 
@@ -348,6 +351,7 @@ The platform has these and more (§8), among them one verdict of its own:
     - `REMOVE_PHOTO` closes the nudity reports that keep the picture, and the intimate-image ones when the report itself is one. Reports for other reasons stay OPEN: they can be about what the person does.
     - `DISMISS` of a nudity or intimate-image report closes the ones with the same reason that keep the picture, besides what it closes in its own event.
     - `REMOVE_MEMBER` closes reports in its own event only. On an intimate-image report it also makes the picture a removed image, which takes it off the profile and closes the intimate-image reports on it elsewhere (§7).
+  - **A `DISMISS` by the platform closes no report about a person that keeps another profile picture** than the report dismissed (`keepsNoOtherPicture`), whatever either is for: nobody looked at that one. A report that keeps none closes as before.
   - **Any verdict** leaves open the other reports about a moderator (below).
   - **`REMOVE_MEMBER` never shows a hidden photo again.** With `photos: KEEP` (the default) the member's photos stay, so it closes only the MEMBER reports about them, plus, on a photo report, the reports on that photo, which it deletes. Reports on their other photos stay OPEN, and so does whatever they hide (§5): closing them would show a photo hidden for nudity to the whole event after a routine removal. They are judged on their own, by a removal of the photo, a dismissal, or the 24-hour move to the platform. With `photos: DELETE` it closes everything reported about the member in the event, photos included, since the photos go too. The platform's `REMOVE_MEMBER` follows the same rule, in both queues.
   - A removal by an organizer leaves the target's `PLATFORM` reports OPEN. The photo is gone and its evidence is kept (§7), and the platform still reviews, for example to report to NCMEC.
@@ -504,7 +508,7 @@ The threshold is evaluated when photos are read, not stored on the photo. Member
 A profile picture belongs to the account, not to an event, so one rule hides it in every event (`hiddenAvatarUserIds`, `api/src/moderation/avatar-visibility.ts`), wherever an `avatarUrl` is returned. Everyone but the person themselves gets `null`, the same as no picture, while
 
 - their account is suspended;
-- or they have an OPEN report with a reason in `PLATFORM_ONLY_REPORT_REASONS` that keeps the picture they had as evidence (keeping it is **Planned**, [EV-387](https://linear.app/mehrshadfb/issue/EV-387)).
+- or they have an OPEN report with a reason in `PLATFORM_ONLY_REPORT_REASONS` that keeps the picture they had as evidence (§7). A child-safety report may be about what the person does and not about the picture, and nothing says which, so each of them hides it. One filed when they had no picture hides nothing.
 
 Reports for any other reason don't hide it. A picture set after such a report is hidden too, as an event's new cover is, and the verdict on the last one brings it back.
 
@@ -653,7 +657,7 @@ Deletes waiting for moderation ([EV-106](https://linear.app/mehrshadfb/issue/EV-
 
 ### Evidence
 
-- **A snapshot is written with every report**, in the same transaction (`EvidenceService.writeSnapshot`). `ReportEvidence` holds the reported object's key (the photo, or the event's cover), its type and size, and the subject's id and username at that time. It has no foreign keys to them, so it outlives the photo and the account.
+- **A snapshot is written with every report**, in the same transaction (`EvidenceService.writeSnapshot`). `ReportEvidence` holds the reported object's key (the photo, the event's cover, or the profile picture the reported member had), its type and size where they are known, and the subject's id and username at that time. It has no foreign keys to them, so it outlives the photo and the account.
 - **Quarantine instead of purge.** Before any path deletes an object a report is about, it copies the object to `evidence/{reportId}/{original key}` and points the snapshot at the copy, with the SHA-256 S3 computes while copying (`EvidenceService.preserveBeforeDelete`). Every photo, cover and profile picture delete goes through it (`PhotoPurgeService`, `PhotosService.deletePhoto`, a verdict's photo delete, `ImageUploadService` replacing or removing a cover or profile picture). That covers deletes by:
   - the uploader or an organizer;
   - a member's removal or departure;

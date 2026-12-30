@@ -767,7 +767,8 @@ model ReportEvidence {
   id                 String    @id @default(uuid()) @db.Uuid
   reportId           String    @unique @db.Uuid
   // The reported object: the photo for a PHOTO report, the event's cover for
-  // an EVENT report. Null for a MEMBER report, or an event with no cover.
+  // an EVENT report, the profile picture for a MEMBER report. Null when the
+  // event had no cover, or the member no picture.
   objectS3Key        String?
   contentType        String?
   sizeBytes          Int?
