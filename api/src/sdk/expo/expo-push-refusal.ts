@@ -8,7 +8,6 @@ export interface PushRefusal {
   reason: string;
 }
 
-const MAX_CODE_LENGTH = 64;
 const MAX_REASON_LENGTH = 200;
 
 /**
@@ -34,7 +33,7 @@ const CREDENTIAL_NAMES = new RegExp(
 /** Where Apple (`reason`, `statusCode`) and Google (the rest) put what went wrong. */
 const REASON_FIELDS = ["reason", "statusCode", "error", "status", "errorCode", "code"];
 
-/** Their error names and numbers are one short word each. */
+/** Error names and numbers, theirs and Expo's, are one short word each. */
 const isErrorName = (value: unknown): boolean =>
   (typeof value === "string" || typeof value === "number") && /^\w{1,40}$/.test(String(value));
 
@@ -56,11 +55,11 @@ const reasonsIn = (answer: unknown): string[] => {
  */
 export const refusalOf = ({ details }: ExpoPushError): PushRefusal => {
   const { error, apns, fcm } = details ?? {};
-  const outer = typeof error === "string" ? error : "Unknown";
+  const outer = typeof error === "string" && isErrorName(error) ? error : "Unknown";
   const isKnown = outer === EXPO_DEVICE_NOT_REGISTERED || EXPO_CREDENTIAL_ERRORS.includes(outer);
   const inner = isKnown ? undefined : CREDENTIAL_NAMES.exec(JSON.stringify({ apns, fcm }))?.[1];
   return {
-    code: (inner ?? outer).slice(0, MAX_CODE_LENGTH),
+    code: inner ?? outer,
     reason: reasonsIn({ apns, fcm }).join(" ").slice(0, MAX_REASON_LENGTH),
   };
 };

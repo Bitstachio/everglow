@@ -34,6 +34,11 @@ describe("refusalOf", () => {
     },
   );
 
+  it.each(["a sentence about something", "0a1b2c3d".repeat(8), ""])(
+    "says Unknown when Expo's error is not one short word: %j",
+    (error) => expect(refusalOf(refused({ error })).code).toBe("Unknown"),
+  );
+
   // The first is a real answer: https://github.com/expo/expo/issues/12317#issuecomment-806892659
   it.each([
     ["MismatchSenderId", { error: "ProviderError", fcm: { error: "MismatchSenderId" } }],
@@ -62,7 +67,7 @@ describe("refusalOf", () => {
       refused(
         {
           error: "ExpoError",
-          apns: { reason: "BadTopic", device: "a phone" },
+          apns: { reason: "BadTopic", device: "aPhone" },
           fcm: { error: "a sentence about something", status: "0a1b2c3d".repeat(8), body: { to: "a phone" } },
         },
         "a message",
