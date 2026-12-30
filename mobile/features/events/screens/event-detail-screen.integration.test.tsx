@@ -3788,6 +3788,32 @@ describe("a next page of photos that doesn't come", () => {
     expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
   });
 
+  test("the message's room stays until the new photos are drawn, so the photos above don't move", async () => {
+    const next = jest
+      .fn()
+      .mockRejectedValueOnce(createConnectionError(new Error("Network request failed")))
+      .mockResolvedValueOnce({
+        data: {
+          data: { items: Array.from({ length: 12 }, (_, i) => ({ ...older, id: `old-${i}` })), nextCursor: null },
+        },
+      });
+    await renderWithMore(next);
+    const grid = screen.getByTestId("event-gallery");
+    const foot = () => screen.getByTestId("event-gallery-foot");
+    await fireEvent(grid, "contentSizeChange", 390, 2000);
+    await fireEvent(grid, "endReached");
+    await screen.findByText("Couldn’t load more photos");
+    await fireEvent(foot(), "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 131 } } });
+    expect(foot()).not.toHaveStyle({ minHeight: 131 });
+
+    await userEvent.setup().press(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByText("Couldn’t load more photos")).not.toBeOnTheScreen());
+    expect(foot()).toHaveStyle({ minHeight: 131 });
+
+    await fireEvent(grid, "contentSizeChange", 390, 2500);
+    expect(foot()).not.toHaveStyle({ minHeight: 131 });
+  });
+
   test("a reload behind that failure keeps its message, and doesn't say that a refresh failed", async () => {
     const next = jest.fn().mockRejectedValueOnce(createConnectionError(new Error("Network request failed")));
     const client = await renderWithMore(next);
