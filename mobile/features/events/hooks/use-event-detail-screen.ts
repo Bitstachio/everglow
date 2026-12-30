@@ -297,13 +297,20 @@ export const useEventDetailScreen = () => {
     loadingMoreRef.current = false;
   };
 
+  // React Query forgets which of the two failed, a next page or a reload, as soon as another request starts.
+  // Kept until that one ends, so the words under the photos stay the same meanwhile.
+  const [nextPageFailed, setNextPageFailed] = useState(false);
+  if (photosQuery.fetchStatus === "idle" && nextPageFailed !== photosQuery.isFetchNextPageError) {
+    setNextPageFailed(photosQuery.isFetchNextPageError);
+  }
+
   /** The next page of photos failed, or waits for the network. The ones above it stay. */
   const morePhotos =
     pages.length === 0
       ? null
       : photosQuery.hasNextPage && photosQuery.isPaused
         ? ("offline" as const)
-        : photosQuery.isFetchNextPageError
+        : photosQuery.isError && nextPageFailed
           ? ("failed" as const)
           : null;
 
@@ -569,8 +576,8 @@ export const useEventDetailScreen = () => {
       if (pages.length > 0 && !photosQuery.isFetchNextPageError) void loadMore();
     },
     hasMore: photosQuery.hasNextPage,
-    // Behind a failure, any reload counts: until it ends, nobody knows what failed.
-    loadingMore: photosQuery.isFetchingNextPage || (pages.length > 0 && photosQuery.isError && photosQuery.isFetching),
+    // After a failure its message stays, with the spinner in its button: a lower footer would move the photos.
+    loadingMore: photosQuery.isFetchingNextPage && !photosQuery.isError,
     galleryError: photosQuery.isError,
     galleryFailure,
     morePhotos,

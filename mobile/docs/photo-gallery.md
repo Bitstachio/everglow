@@ -38,7 +38,9 @@ and no count; "No matching photos" is only for a filter that was answered. The r
 after an upload, a deletion or a return to the app are silent.
 
 When the next page of photos doesn't load, the grid says so under the photos,
-and Try again asks for that page. Only that button asks again after a failure:
+and Try again asks for that page. While it asks, the message stays and its
+button shows the spinner, so the photos above don't move. Only that button asks
+again after a failure:
 the list reaches its end anew each time the footer changes size, so asking then
 would never stop. Offline, the footer says that more photos load once the phone
 is back, and they do.
