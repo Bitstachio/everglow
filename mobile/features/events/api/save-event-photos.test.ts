@@ -66,11 +66,13 @@ afterEach(() => {
   jest.spyOn(Platform, "Version", "get").mockReturnValue(phone.Version);
 });
 
-test.each([30, 31, 32, 33])("saving asks for nothing on Android API %i, even after an old refusal", async (version) => {
-  onAndroid(version);
+test("saving asks for nothing from Android 11 on, even after an old refusal", async () => {
   mockRequestPermissions.mockResolvedValue({ status: "denied" });
 
-  await expect(requestLibraryAddAccess()).resolves.toBe(true);
+  for (const version of [30, 31, 32, 33]) {
+    onAndroid(version);
+    await expect(requestLibraryAddAccess()).resolves.toBe(true);
+  }
   expect(mockRequestPermissions).not.toHaveBeenCalled();
 });
 
