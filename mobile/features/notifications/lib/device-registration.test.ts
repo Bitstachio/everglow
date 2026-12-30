@@ -415,6 +415,147 @@ describe("an account that left without the API confirming it", () => {
   });
 });
 
+describe("the sign-out note, until a registration succeeds", () => {
+  const offline = new Error("offline");
+  const ANDROID = (data: string) => ({ type: "android" as const, data });
+  /** Whether this phone takes pushes, as the calls so far left it. */
+  let pushIsOn = false;
+
+  beforeEach(() => {
+    pushIsOn = false;
+    deviceToken.mockImplementation(async () => {
+      pushIsOn = true;
+      return APNS;
+    });
+    switchOff.mockImplementation(async () => {
+      pushIsOn = false;
+    });
+  });
+
+  /** Ada signs out without a network. Her iPhone switches push off all the same. */
+  const adaSignsOutOffline = async () => {
+    await registerThisDevice(ADA);
+    unregister.mockRejectedValueOnce(offline);
+    await unregisterThisDevice().catch(() => undefined);
+    resetDeviceRegistration("signedOut");
+    await finishSwitchOff();
+    expect(pushIsOn).toBe(false);
+  };
+  /** The app is closed and opened: what it keeps in memory goes, what it stored stays. */
+  const reopen = () => resetDeviceRegistration("sessionLeft");
+
+  it.each([
+    ["another account", BEN],
+    ["the same person", ADA],
+  ])("switches push off again each time registering %s fails, and leaves it on once it works", async (_, next) => {
+    await adaSignsOutOffline();
+
+    for (const step of [register, expoToken, register] as jest.Mock[]) {
+      step.mockRejectedValueOnce(offline);
+      await expect(registerThisDevice(next)).rejects.toThrow("offline");
+      expect(pushIsOn).toBe(false);
+    }
+    await expect(registerThisDevice(next)).resolves.toBe(true);
+    expect(pushIsOn).toBe(true);
+
+    // Nothing is left of it: a later failure is no reason to switch off.
+    switchOff.mockClear();
+    register.mockRejectedValueOnce(offline);
+    await registerThisDevice(next, { type: "ios", data: "apns-2" }).catch(() => undefined);
+    await finishSwitchOff();
+    expect(switchOff).not.toHaveBeenCalled();
+  });
+
+  it.each(["is signed in", "has nobody signed in"])(
+    "switches push off at the next launch when the app was closed halfway, and %s",
+    async (then) => {
+      await adaSignsOutOffline();
+      // Never answered: the app is gone before that.
+      const stored = new Map<string, string>();
+      expoToken.mockImplementationOnce(async () => {
+        mockStore.forEach((value, key) => stored.set(key, value));
+        throw offline;
+      });
+      await registerThisDevice(BEN).catch(() => undefined);
+      mockStore.clear();
+      stored.forEach((value, key) => mockStore.set(key, value));
+      pushIsOn = true;
+
+      switchOff.mockClear();
+      reopen();
+      if (then === "is signed in") {
+        expoToken.mockRejectedValueOnce(offline);
+        await registerThisDevice(BEN).catch(() => undefined);
+      } else await finishSwitchOff();
+
+      expect(switchOff).toHaveBeenCalled();
+      expect(pushIsOn).toBe(false);
+    },
+  );
+
+  it("switches off what is left even when the next account doesn't allow notifications", async () => {
+    switchOff.mockRejectedValueOnce(offline).mockRejectedValueOnce(offline);
+    await registerThisDevice(ADA);
+    resetDeviceRegistration("signedOut");
+    await finishSwitchOff();
+    expect(pushIsOn).toBe(true);
+
+    projectIfAllowed.mockResolvedValue(null);
+    await expect(registerThisDevice(BEN)).resolves.toBe(false);
+    expect(pushIsOn).toBe(false);
+
+    // Allowed later, and it fails: still off.
+    projectIfAllowed.mockResolvedValue("project-1");
+    register.mockRejectedValueOnce(offline);
+    await registerThisDevice(BEN).catch(() => undefined);
+    expect(pushIsOn).toBe(false);
+  });
+
+  it("is off after a sign-out while the next account was registering, whether that worked or not", async () => {
+    for (const answer of ["works", "fails"]) {
+      await adaSignsOutOffline();
+      const put = deferred<unknown>();
+      register.mockReturnValueOnce(put.promise as never);
+      const registering = registerThisDevice(BEN).catch(() => false);
+      await new Promise(setImmediate);
+      expect(pushIsOn).toBe(true);
+
+      const signingOut = unregisterThisDevice();
+      resetDeviceRegistration("signedOut");
+      if (answer === "works") put.resolve({ data: { data: { id: DEVICE_ID } } });
+      else put.reject(offline);
+      await expect(registering).resolves.toBe(false);
+      await signingOut;
+      await finishSwitchOff();
+      expect(pushIsOn).toBe(false);
+    }
+  });
+
+  it("tries once per launch or return on Android, where switching off changes the token and each one is reported", async () => {
+    await adaSignsOutOffline();
+    deviceToken.mockClear();
+    register.mockRejectedValue(offline);
+    const reports: Promise<unknown>[] = [];
+    let tokens = 0;
+    deviceToken.mockImplementation(async () => {
+      pushIsOn = true;
+      const token = ANDROID(`fcm-${(tokens += 1)}`);
+      // Reported a moment later, as the phone does.
+      setTimeout(() => reports.push(registerThisDevice(BEN, token).catch(() => undefined)), 0);
+      return token;
+    });
+
+    void registerThisDevice(BEN).catch(() => undefined);
+    void registerThisDevice(BEN).catch(() => undefined);
+    for (let turn = 0; turn < 40; turn += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(reports).toHaveLength(2);
+    expect(deviceToken).toHaveBeenCalledTimes(2);
+    expect(pushIsOn).toBe(false);
+    register.mockReset();
+  });
+});
+
 describe("forgetThisDevice", () => {
   it("drops the stored id", () => {
     mockStore.set("push.device-id", DEVICE_ID);
