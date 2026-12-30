@@ -142,6 +142,16 @@ describe("Android channels", () => {
     expect(setChannel.mock.invocationCallOrder[0]).toBeLessThan(request.mock.invocationCallOrder[0]);
   });
 
+  it("creates them before this phone gets its token, so none is sent to a missing one", async () => {
+    setOS("android");
+    const getToken = jest.mocked(Notifications.getDevicePushTokenAsync);
+
+    await getDevicePushToken();
+
+    expect(setChannel).toHaveBeenCalledTimes(4);
+    expect(setChannel.mock.invocationCallOrder[3]).toBeLessThan(getToken.mock.invocationCallOrder[0]);
+  });
+
   it("creates nothing on iOS", async () => {
     await ensureAndroidChannels();
 
