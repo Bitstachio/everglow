@@ -34,13 +34,13 @@ export const pushProjectId = (): string | null => {
 };
 
 /**
- * Where the system stands. Provisional (quiet) delivery on iOS counts as allowed.
- * Android 13+ says "denied" until the app has asked, and can then still show its
- * prompt, so there only a "denied" that can't be asked again is one.
+ * Where the system stands. Android 13+ says "denied" until the app has asked,
+ * and can then still show its prompt, so there only a "denied" that can't be
+ * asked again is one.
  */
 export const readPushPermission = async (): Promise<PushPermission> => {
-  const { granted, status, canAskAgain, ios } = await Notifications.getPermissionsAsync();
-  if (granted || ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL) return "granted";
+  const { granted, status, canAskAgain } = await Notifications.getPermissionsAsync();
+  if (granted) return "granted";
   if (status !== Notifications.PermissionStatus.DENIED) return "undetermined";
   return Platform.OS === "android" && canAskAgain ? "undetermined" : "denied";
 };
