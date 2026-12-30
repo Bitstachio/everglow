@@ -52,7 +52,13 @@ interface Message {
   body: string;
 }
 
-type NotifyMembers = (eventId: string, ...rest: unknown[]) => Promise<number>;
+type Notify = (
+  tx: unknown,
+  type: NotificationType,
+  userIds: string[],
+  data: { eventId: string },
+  options: unknown,
+) => Promise<number>;
 
 describeDbSuite("new photos")("the new photos message, against Postgres", () => {
   const client = newClient();
@@ -445,7 +451,8 @@ describeDbSuite("new photos")("the new photos message, against Postgres", () => 
       ]);
     });
 
-    // Nobody was told on the first day: the event was under review, or the server was down.
+    // Nobody was told on the first day: the event was under review, or the server was down. In the first case the new
+    // photos job finds the opening waiting; in the other two there is none yet, only one that is still due.
     it.each<[string, (tellOpened: () => Promise<unknown>) => Promise<unknown>]>([
       [
         "the opening job is first",
@@ -461,9 +468,8 @@ describeDbSuite("new photos")("the new photos message, against Postgres", () => 
           await tellOpened();
         },
       ],
-      ["both run at once", (tellOpened) => Promise.all([tellOpened(), jobOn(client).notifyNewPhotos()])],
       [
-        "the opening is saved after the new photos job looked for it",
+        "both run at once, and the opening is saved after the new photos job looked for it",
         async (tellOpened) => {
           const slow = clientChangedMidRead(/^SELECT.* FROM "public"\."Notification"/s, tellOpened);
           await jobOn(slow).notifyNewPhotos();
@@ -630,10 +636,10 @@ describeDbSuite("new photos")("the new photos message, against Postgres", () => 
       await add(fine, await join(fine));
       const logger = quietLogger();
       const job = jobOn(client, logger);
-      const internals = job as unknown as { notifyMembers: NotifyMembers };
-      const notifyMembers = internals.notifyMembers.bind(job) as NotifyMembers;
-      internals.notifyMembers = (eventId, ...rest) =>
-        eventId === broken ? Promise.reject(new Error("db down")) : notifyMembers(eventId, ...rest);
+      const internals = job as unknown as { notifications: { notify: Notify } };
+      const notify = internals.notifications.notify.bind(internals.notifications) as Notify;
+      internals.notifications.notify = (tx, type, userIds, data, options) =>
+        data.eventId === broken ? Promise.reject(new Error("db down")) : notify(tx, type, userIds, data, options);
 
       expect(await job.notifyNewPhotos()).toEqual({ notified: 1, events: 2 });
 
@@ -647,32 +653,96 @@ describeDbSuite("new photos")("the new photos message, against Postgres", () => 
     });
   });
 
-  it("asks the database as often for an event of 20 as for one of 2, and hardly at all when it is not noon", async () => {
+  describe("what it asks of the database", () => {
     const counting = new PrismaClient({
       adapter: new PrismaPg({ connectionString: process.env.DB_TEST_DATABASE_URL as string }),
       log: [{ emit: "event", level: "query" }],
     });
-    let queries = 0;
-    counting.$on("query", () => (queries += 1));
-    const queriesOf = async (time: string) => {
-      queries = 0;
-      await jobOn(counting).notifyNewPhotos(at(time));
-      return queries;
-    };
-    const eventId = await schedule();
-    await add(eventId, await join(eventId));
-    await join(eventId);
-    const forTwo = await queriesOf("2026-07-02T12:00");
-    await client.notification.deleteMany({ where: { type: NotificationType.NEW_PHOTOS } });
-    for (let i = 0; i < 18; i++) await join(eventId);
+    let queries: string[];
+    counting.$on("query", ({ query }) => queries.push(query));
+    afterAll(() => counting.$disconnect());
 
-    expect(await queriesOf("2026-07-02T12:00")).toBe(forTwo);
-    for (let i = 0; i < 5; i++) {
-      const another = await schedule();
-      await add(another, await join(another));
-      await join(another);
-    }
-    expect(await queriesOf("2026-07-02T16:00")).toBeLessThanOrEqual(4);
-    await counting.$disconnect();
+    /** One pass: what it queued, how many queries it took, and the most values one of them had. */
+    const pass = async (time: string, membersAtOnce?: number) => {
+      queries = [];
+      const { notified } = await jobOn(counting).notifyNewPhotos(at(time), membersAtOnce);
+      const values = queries.map((query) => Math.max(0, ...[...query.matchAll(/\$(\d+)/g)].map(([, n]) => Number(n))));
+      return { notified, queries: queries.length, values: Math.max(...values) };
+    };
+
+    /** An event with one uploader and `guests` others. */
+    const eventWith = async (guests: number, photos = 1): Promise<string> => {
+      const eventId = await schedule();
+      await add(eventId, await join(eventId), { count: photos });
+      for (let i = 0; i < guests; i++) await join(eventId);
+      return eventId;
+    };
+
+    it("is as much for an event of 20 as for one of 2", async () => {
+      const eventId = await eventWith(1);
+      const forTwo = await pass("2026-07-02T12:00");
+      await client.notification.deleteMany({ where: { type: NotificationType.NEW_PHOTOS } });
+      for (let i = 0; i < 18; i++) await join(eventId);
+
+      expect(await pass("2026-07-02T12:00")).toMatchObject({ notified: 19, queries: forTwo.queries });
+    });
+
+    it("never names more people at once than it may, and still tells everyone", async () => {
+      for (let i = 0; i < 6; i++) await eventWith(3);
+
+      const { notified, values } = await pass("2026-07-02T12:00", 8);
+
+      expect(notified).toBe(18);
+      // Two events of four in a group, with four keys each, and the fixed values of a query.
+      expect(values).toBeLessThan(8 * 4 + 10);
+      expect(await client.notification.count({ where: { type: NotificationType.NEW_PHOTOS } })).toBe(18);
+    });
+
+    it("takes an event that is more than a group on its own", async () => {
+      await eventWith(1);
+      await eventWith(5);
+      await eventWith(1);
+
+      expect(await pass("2026-07-02T12:00", 3)).toMatchObject({ notified: 7 });
+    });
+
+    it("is little again after the first pass of a noon, however many events there are", async () => {
+      await eventWith(2);
+      await pass("2026-07-02T12:00");
+      const forOne = await pass("2026-07-02T12:15");
+      // Nothing new for these: only their own photos.
+      for (let i = 0; i < 3; i++) await eventWith(0);
+      for (let i = 0; i < 3; i++) await eventWith(2);
+
+      const first = await pass("2026-07-02T12:30");
+      const second = await pass("2026-07-02T12:45");
+
+      expect(first.notified).toBe(6);
+      expect(second.notified).toBe(0);
+      expect(second.queries).toBe(forOne.queries);
+      expect(first.queries).toBeGreaterThan(second.queries);
+    });
+
+    it("is not repeated all noon for someone who can see none of the photos, but is the next day", async () => {
+      const eventId = await schedule();
+      const [guest, blocked] = [await join(eventId), await join(eventId)];
+      await add(eventId, blocked);
+      await client.userBlock.create({ data: { blockerId: guest, blockedId: blocked } });
+
+      expect(await pass("2026-07-02T12:00")).toMatchObject({ notified: 1 });
+      await sender.sendPending();
+      expect(await reasonFor(guest)).toBe("nothing_to_see");
+      jest.setSystemTime(at("2026-07-02T12:15"));
+      expect(await pass("2026-07-02T12:15")).toMatchObject({ notified: 0 });
+      jest.setSystemTime(at("2026-07-03T12:00"));
+      expect(await pass("2026-07-03T12:00")).toMatchObject({ notified: 1 });
+    });
+
+    it("is hardly anything when it is noon for nobody", async () => {
+      for (let i = 0; i < 3; i++) await eventWith(2);
+
+      // The events, their members, and those people and their phones.
+      expect((await pass("2026-07-02T16:00")).queries).toBeLessThanOrEqual(5);
+    });
   });
 });
