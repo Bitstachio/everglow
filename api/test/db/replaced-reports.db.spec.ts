@@ -207,6 +207,125 @@ describeDbSuite("replaced reports")("a second report for a graver reason", () =>
     expect(await filed()).toHaveLength(1);
   });
 
+  describe("about a person or an event whose picture can change", () => {
+    let pictures = 0;
+    /** The person's profile picture, or the event's cover, from now on. */
+    const setPicture = async (target: ReportTargetType, key: string | null = `pictures/${eventId}/${pictures++}`) => {
+      if (target === MEMBER) await a.userDetails.update({ where: { userId: memberId }, data: { avatarS3Key: key } });
+      else await a.event.update({ where: { id: eventId }, data: { coverS3Key: key } });
+      return key;
+    };
+    const stillThere = async () =>
+      (await filed()).map(({ status, reason, pictureKey }) => [status, reason, pictureKey || null]);
+
+    it.each([MEMBER, EVENT])("replaces the report on the same picture of the %s", async (target) => {
+      const picture = await setPicture(target);
+      await age(await file(target, NON_CONSENSUAL_INTIMATE_IMAGE));
+
+      await file(target, CHILD_SAFETY);
+
+      expect(await stillThere()).toEqual([
+        ["TARGET_GONE", NON_CONSENSUAL_INTIMATE_IMAGE, picture],
+        ["OPEN", CHILD_SAFETY, picture],
+      ]);
+    });
+
+    it.each([
+      [MEMBER, "changed"],
+      [MEMBER, "removed"],
+      [EVENT, "changed"],
+      [EVENT, "removed"],
+    ] as const)("leaves the first report on the %s open once its picture was %s", async (target, how) => {
+      const first = await setPicture(target);
+      const earlier = await age(await file(target, NON_CONSENSUAL_INTIMATE_IMAGE));
+      const second = await setPicture(target, how === "removed" ? null : undefined);
+
+      const { id, removalDueAt } = await file(target, CHILD_SAFETY);
+
+      expect(await stillThere()).toEqual([
+        ["OPEN", NON_CONSENSUAL_INTIMATE_IMAGE, first],
+        ["OPEN", CHILD_SAFETY, second],
+      ]);
+      // Each keeps its own evidence and its own deadline.
+      expect((await saved(earlier.id)).evidence?.objectS3Key).toBe(first);
+      expect((await saved(earlier.id)).removalDueAt).toEqual(earlier.removalDueAt);
+      expect((await saved(id)).evidence?.objectS3Key).toBe(second);
+      expect(removalDueAt).toBeNull();
+    });
+
+    it.each([
+      [MEMBER, NON_CONSENSUAL_INTIMATE_IMAGE],
+      [MEMBER, SPAM],
+      [EVENT, NON_CONSENSUAL_INTIMATE_IMAGE],
+      [EVENT, SPAM],
+    ])(
+      "takes the same %s report (%s) again for another picture, and returns it for the same one",
+      async (target, reason) => {
+        const first = await setPicture(target);
+        const { id } = await age(await file(target, reason));
+        expect((await file(target, reason)).id).toBe(id);
+        const second = await setPicture(target);
+
+        const other = await file(target, reason);
+
+        expect(other.id).not.toBe(id);
+        expect((await file(target, reason)).id).toBe(other.id);
+        await setPicture(target, first);
+        expect((await file(target, reason)).id).toBe(id);
+        expect(await stillThere()).toEqual([
+          ["OPEN", reason, first],
+          ["OPEN", reason, second],
+        ]);
+      },
+    );
+
+    it.each([MEMBER, EVENT])("files one report at the same moment on a %s without a picture", async (target) => {
+      await setPicture(target, null);
+
+      const answers = await Promise.all([a, b, a, b].map((client) => file(target, SPAM, client)));
+
+      expect(new Set(answers.map(({ id }) => id)).size).toBe(1);
+      expect(await stillThere()).toEqual([["OPEN", SPAM, null]]);
+    });
+
+    it.each([MEMBER, EVENT])("lets the database refuse a second one on a %s without a picture", async (targetType) => {
+      // Without the service's lock, and as the API from before the column writes it.
+      const row = {
+        eventId,
+        eventTitle: "Db test",
+        reporterId,
+        targetType,
+        reportedUserId: targetType === MEMBER ? memberId : null,
+        reason: SPAM,
+      };
+      const saves = [a, b, a, b].map((client) => client.report.createMany({ data: [row], skipDuplicates: true }));
+
+      expect((await Promise.all(saves)).reduce((sum, { count }) => sum + count, 0)).toBe(1);
+    });
+
+    it("counts both towards the daily limit", async () => {
+      const outcomes: unknown[] = [];
+      for (let i = 0; i <= DAILY_LIMIT; i++) {
+        await setPicture(MEMBER);
+        outcomes.push(await outcomeOf(file(MEMBER, SPAM)));
+      }
+      expect(outcomes).toEqual(["succeeded", "succeeded", "succeeded", "REPORT_DAILY_LIMIT_REACHED"]);
+    });
+
+    it("counts one person once towards the review of the event", async () => {
+      const isUnderReview = async () =>
+        (await a.event.findUniqueOrThrow({ where: { id: eventId } })).underReviewAt !== null;
+      await file(EVENT, SPAM);
+      await setPicture(EVENT);
+      await file(EVENT, SPAM);
+      expect(await openReasons()).toHaveLength(2);
+      expect(await isUnderReview()).toBe(false);
+
+      await file(EVENT, SPAM, a, memberId);
+      expect(await isUnderReview()).toBe(true);
+    });
+  });
+
   describe("sent at the same moment", () => {
     it.each([PHOTO, MEMBER, EVENT])("twice about a %s, replaces the first one once", async (target) => {
       await age(await file(target, SPAM));
