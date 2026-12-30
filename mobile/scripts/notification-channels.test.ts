@@ -11,9 +11,10 @@ const channelsIn = (file: string) =>
 const found = (text: string, id: RegExp) => [...text.matchAll(id)].map((match) => match[1]).sort();
 
 // A push to a channel the phone never made comes in Expo's own, which has no name and no switch people know.
-test("the app makes the Android channels the API sends to", () => {
+// The app may have one more: a new channel goes into the app first, so phones have made it before the API uses it.
+test("the app makes every Android channel the API sends to", () => {
   const sentTo = found(channelsIn(API), /"([^"]+)"/g);
 
   expect(sentTo).toContain("account");
-  expect(found(channelsIn(APP), /id: "([^"]+)"/g)).toEqual(sentTo);
+  expect(found(channelsIn(APP), /id: "([^"]+)"/g)).toEqual(expect.arrayContaining(sentTo));
 });

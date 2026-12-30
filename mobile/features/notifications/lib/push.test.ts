@@ -148,8 +148,8 @@ describe("Android channels", () => {
 
     await getDevicePushToken();
 
-    expect(setChannel).toHaveBeenCalledTimes(4);
-    expect(setChannel.mock.invocationCallOrder[3]).toBeLessThan(getToken.mock.invocationCallOrder[0]);
+    expect(setChannel).toHaveBeenCalled();
+    expect(Math.max(...setChannel.mock.invocationCallOrder)).toBeLessThan(getToken.mock.invocationCallOrder[0]);
   });
 
   it("creates nothing on iOS", async () => {

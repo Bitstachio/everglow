@@ -229,8 +229,8 @@ cannot name a channel that does not exist.
 | `event_closing` | Closing reminders (`GALLERY_CLOSING`)                            |
 
 A new kind adds its channel id to `NOTIFICATION_CHANNELS` here **and** to the matching list the app creates its
-channels from (`mobile/features/notifications/lib/push.ts`), in the same release. A test compares the two
-(`mobile/scripts/notification-channels.test.ts`). A push to a channel the phone never created
+channels from (`mobile/features/notifications/lib/push.ts`), in the app first. A test fails while the API
+has one the app lacks (`mobile/scripts/notification-channels.test.ts`). A push to a channel the phone never created
 falls back to Expo's default channel.
 
 ## 4. The sender
