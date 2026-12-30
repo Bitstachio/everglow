@@ -6,6 +6,11 @@ const CHROMA_INTERLEAVED = { 3: 10, 4: 11 } as const;
 const CHANNEL_INTERLEAVED = 10;
 /** Where strict_decoding sits in heif_decoding_options, unchanged since version 3 of that struct. */
 const STRICT_DECODING = 21;
+/** Where the first two code numbers sit in heif_color_profile_nclx, and what they are for Display P3. */
+const NCLX_PRIMARIES = 4;
+const NCLX_TRANSFER = 8;
+const PRIMARIES_DISPLAY_P3 = 12;
+const TRANSFER_SRGB = 13;
 const ERROR_UNSUPPORTED_FILETYPE = 3;
 const ERROR_UNSUPPORTED_FEATURE = 4;
 const ERROR_MEMORY = 6;
@@ -18,6 +23,8 @@ export type HeicPixels = {
   channels: 3 | 4;
   /** The colours the pixels are in, when the file says. */
   icc: Uint8Array<ArrayBuffer> | undefined;
+  /** Without a profile: whether the file says by code numbers (nclx) that they are in Display P3. */
+  displayP3: boolean;
 };
 
 export type HeicFailure = { reason: "unsupported_format" | "corrupt" | "pixel_limit"; message: string };
@@ -67,6 +74,14 @@ export const createHeicDecoder = () => {
     return heap8().slice(profile, profile + size);
   };
 
+  const isDisplayP3 = (image: number): boolean => {
+    heif._heif_image_handle_get_nclx_color_profile(error, image, out);
+    // An error means that the file has no code numbers.
+    if (read(error) !== 0) return false;
+    const nclx = read(out);
+    return read(nclx + NCLX_PRIMARIES) === PRIMARIES_DISPLAY_P3 && read(nclx + NCLX_TRANSFER) === TRANSFER_SRGB;
+  };
+
   return (input: Uint8Array, maxPixels: number): HeicPixels => {
     const file = heif._malloc(input.byteLength);
     heap8().set(input, file);
@@ -77,6 +92,7 @@ export const createHeicDecoder = () => {
     check(() => heif._heif_context_get_primary_image_handle(error, context, out));
     const image = read(out);
     const icc = colourProfile(image);
+    const displayP3 = !icc && isDisplayP3(image);
     const channels = heif._heif_image_handle_has_alpha_channel(image) ? 4 : 3;
 
     // A file that was cut off is refused, like a JPEG. By default what is missing would come out black.
@@ -97,7 +113,7 @@ export const createHeicDecoder = () => {
     for (let y = 0; y < height; y++) {
       pixels.set(heap8().subarray(plane + y * stride, plane + y * stride + row), y * row);
     }
-    return { pixels, width, height, channels, icc };
+    return { pixels, width, height, channels, icc, displayP3 };
   };
 };
 

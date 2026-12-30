@@ -125,6 +125,39 @@ void test("renders an iPhone's HEIC upright, in sRGB and without its metadata", 
   }
 });
 
+/** The iPhone's file with each colour profile replaced, in place, by a note of code numbers (nclx): how some Android phones name their colours. */
+const heicWithColourNote = (primaries: number, transfer: number): Buffer => {
+  const file = heic("iphone-portrait");
+  for (let at = file.indexOf("colrprof"); at !== -1; at = file.indexOf("colrprof", at)) {
+    file.fill(0, at + 4, at - 4 + file.readUInt32BE(at - 4));
+    file.write("nclx", at + 4, "latin1");
+    [primaries, transfer, 6].forEach((code, index) => file.writeUInt16BE(code, at + 8 + index * 2));
+    file[at + 14] = 0x80;
+  }
+  return file;
+};
+
+void test("reads Display P3 from a HEIC's colour note when it has no profile", async () => {
+  const output = await createDerivatives(heicWithColourNote(12, 13));
+  // The same colours as with the profile.
+  assertColour(await pixelAt(output.largeJpeg, 384, 512), [34, 61, 206], "top left", 5);
+  assertColour(await pixelAt(output.largeJpeg, 1152, 512), [216, 44, 25], "top right", 5);
+  assertColour(await pixelAt(output.largeJpeg, 1152, 1536), [0, 202, 13], "bottom right", 5);
+});
+
+void test("takes a HEIC with any other colour note, or none, as sRGB", async () => {
+  // sRGB, Display P3 with an HDR curve, and a box that isn't a colour note.
+  const without = Buffer.from(
+    heicWithColourNote(12, 13).toString("latin1").replaceAll("colrnclx", "freenclx"),
+    "latin1",
+  );
+  for (const file of [heicWithColourNote(1, 13), heicWithColourNote(12, 16), without]) {
+    const output = await createDerivatives(file);
+    assertColour(await pixelAt(output.largeJpeg, 384, 512), [40, 60, 200], "top left", 5);
+    assertColour(await pixelAt(output.largeJpeg, 1152, 1536), [60, 200, 60], "bottom right", 5);
+  }
+});
+
 void test("renders a 10-bit HEIC", async () => {
   const output = await createDerivatives(heic("ten-bit"));
   assert.deepEqual({ width: output.width, height: output.height }, { width: 600, height: 400 });

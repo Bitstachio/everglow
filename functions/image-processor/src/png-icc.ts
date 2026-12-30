@@ -1,4 +1,5 @@
 import { crc32, deflateSync } from "node:zlib";
+import sharp from "sharp";
 
 /** Signature (8 bytes) and the header chunk (4 + 4 + 13 + 4), which is always first. */
 const AFTER_HEADER = 33;
@@ -20,4 +21,12 @@ export const withIccProfile = (png: Buffer, icc: Uint8Array): Buffer => {
   body.copy(chunk, 4);
   chunk.writeUInt32BE(crc32(body), body.byteLength + 4);
   return Buffer.concat([png.subarray(0, AFTER_HEADER), chunk, png.subarray(AFTER_HEADER)]);
+};
+
+/** Sharp's own Display P3 profile. It only hands it out inside a picture. */
+export const displayP3Profile = async (): Promise<Uint8Array> => {
+  const pixel = sharp({ create: { width: 1, height: 1, channels: 3, background: "black" } });
+  const { icc } = await sharp(await pixel.withIccProfile("p3").png().toBuffer()).metadata();
+  if (!icc) throw new Error("Sharp wrote no Display P3 profile");
+  return icc;
 };
