@@ -1,9 +1,12 @@
 /* eslint-disable no-restricted-syntax -- Native File/Directory APIs require constructable filesystem test doubles. */
 import {
+  forgetOpenPick,
+  noteOpenPick,
   persistUploadQueues,
   restoreUploadQueues,
   retainUploadFiles,
   removeUploadStorage,
+  takeCutOffPick,
 } from "./upload-queue-storage";
 import type { UploadQueue, UploadItem } from "./upload-queue";
 import { LOCATED_JPG } from "../testing/located-photos";
@@ -261,4 +264,27 @@ test("does not serialize signed URLs, skips byte-only writes and deletes only th
   removeUploadStorage("account-a");
   expect(restoreUploadQueues("account-a").size).toBe(0);
   expect(mockFiles.has(other[0]!.uri)).toBe(true);
+});
+
+describe("a pick the app was closed behind", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  test("is told once, and only to the account that was picking", () => {
+    noteOpenPick("account-a");
+    expect(takeCutOffPick("account-b")).toBe(false);
+    expect(takeCutOffPick("account-a")).toBe(true);
+    expect(takeCutOffPick("account-a")).toBe(false);
+  });
+
+  test("isn't told when the picker answered", () => {
+    noteOpenPick("account-a");
+    forgetOpenPick("account-a");
+    expect(takeCutOffPick("account-a")).toBe(false);
+  });
+
+  test("isn't told long after", () => {
+    noteOpenPick("account-a");
+    jest.spyOn(Date, "now").mockReturnValue(Date.now() + 2 * 60 * 60 * 1000);
+    expect(takeCutOffPick("account-a")).toBe(false);
+  });
 });

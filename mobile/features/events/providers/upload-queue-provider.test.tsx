@@ -14,6 +14,8 @@ jest.mock("../lib/upload-queue", () => ({
     };
   },
 }));
+const mockTakeCutOffPick = jest.fn((_userId: string) => false);
+jest.mock("../lib/upload-queue-storage", () => ({ takeCutOffPick: (userId: string) => mockTakeCutOffPick(userId) }));
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: { id: "user-1" } }) }));
 jest.mock("../api/mutations", () => ({ useRefreshEventAfterUpload: () => jest.fn() }));
 
@@ -34,4 +36,22 @@ test("says how many photos an event stopped taking, wherever the person is", asy
   );
   await unmount();
   expect(mockDropped).toBeNull();
+});
+
+test("says that nothing was added when the app was closed behind the picker", async () => {
+  mockTakeCutOffPick.mockReturnValueOnce(true);
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+  alert.mockClear();
+  await render(
+    <I18nProvider>
+      <UploadQueueProvider />
+    </I18nProvider>,
+  );
+
+  await waitFor(() => expect(alert).toHaveBeenCalledTimes(1));
+  expect(mockTakeCutOffPick).toHaveBeenCalledWith("user-1");
+  expect(alert).toHaveBeenCalledWith(
+    "Photos not added",
+    "Everglow closed while you were choosing photos, so none were added. Open the event and choose them again.",
+  );
 });

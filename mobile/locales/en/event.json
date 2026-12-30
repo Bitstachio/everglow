@@ -377,6 +377,10 @@
       "cantAdd": "{{count}} can’t be added"
     },
     "full": "The upload queue is full. Let what’s waiting go first.",
+    "cutOff": {
+      "title": "Photos not added",
+      "body": "Everglow closed while you were choosing photos, so none were added. Open the event and choose them again."
+    },
     "dropped": {
       "title": "Photos not added",
       "body_one": "You can’t add photos to this event anymore, so {{count}} photo wasn’t added. It’s still in your Photos.",
