@@ -57,6 +57,8 @@ const codebaseConventionRules = {
   "local/no-own-feature-alias": "error",
   // Prefer NativeWind className over StyleSheet.create. See docs/theme.md.
   "local/no-stylesheet": "error",
+  // A native modal lies over every page, one opened from a notification too. See docs/bottom-sheets.md.
+  "local/no-native-modal": "error",
 };
 
 module.exports = defineConfig([
