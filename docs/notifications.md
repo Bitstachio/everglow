@@ -340,8 +340,10 @@ Pushes go through our Expo project: `everglow` in the organization `everglow-app
 - **Expo's access token.** Not needed while the Expo project's "enhanced push security" is off: the API sends without
   it, on staging too. Set it before that is switched on.
 - **Android's file.** Git ignores it, although it holds no secret: the repo is public. `mobile/app.config.ts` uses it
-  when it is there. A build without it, like a fresh clone's and CI's, works in every other way but gets no pushes. So
-  look for it before you build an Android app for people, and build again after adding it.
+  when it is there. A build without it, like a fresh clone's and CI's, works in every other way but gets no pushes.
+  Only an app bundle, which is what Google Play takes, stops without it and says what to do
+  (`mobile/lib/store-build-check.ts`). An APK doesn't stop, so look for the file before you hand one to people. After
+  adding it, run `pnpm exec expo prebuild --platform android` in `mobile/` and build again.
 - **iPhone.** `expo-notifications` writes the push entitlement as `development`. Xcode makes it `production` in an
   archive for TestFlight or the App Store. Leave the plugin's `mode` alone: a release build put on your own phone
   from Xcode is signed for development and needs `development`.
