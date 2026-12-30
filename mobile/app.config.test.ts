@@ -1,8 +1,11 @@
 import type { ConfigContext, ExpoConfig } from "expo/config";
+import type { ExportedConfig, ExportedConfigWithProps, Mod } from "expo/config-plugins";
 import { expo as appJson } from "./app.json";
 
 // Lets Node read TypeScript; Jest already does.
 jest.mock("tsx/cjs", () => ({}), { virtual: true });
+// Reads iPhone files, which nothing here needs. Jest cannot load it.
+jest.mock("plist", () => ({}));
 
 const COMPLETE = {
   EXPO_PUBLIC_API_URL: "https://api.example.com",
@@ -38,6 +41,16 @@ const readConfig = (nodeEnv: string, settings: Settings): ExpoConfig => {
 };
 
 const readRelease = (settings: Settings) => () => readConfig("production", settings);
+
+type GradleFile = { contents: string };
+
+/** What expo prebuild makes of the Android app's build.gradle. */
+const prebuildGradle = async (config: ExpoConfig, contents: string): Promise<string> => {
+  const change = (config as ExportedConfig).mods?.android?.appBuildGradle as Mod<GradleFile> | undefined;
+  if (!change) return contents;
+  const props = { ...config, modRequest: {}, modResults: { contents } };
+  return (await change(props as unknown as ExportedConfigWithProps<GradleFile>)).modResults.contents;
+};
 
 afterEach(() => {
   process.env = { ...original };
@@ -120,6 +133,20 @@ describe("push", () => {
       ...appJson.android,
       googleServicesFile: "./google-services.json",
     });
+  });
+
+  it("stops only an app bundle for Google Play that was made without the Firebase file", async () => {
+    const config = readRelease(COMPLETE)();
+    const gradle = await prebuildGradle(config, "android {\n}\n");
+
+    expect(gradle).toContain(
+      'if (graph.hasTask("${project.path}:packageReleaseBundle") && !plugins.hasPlugin("com.google.gms.google-services"))',
+    );
+    expect(gradle).toMatch(
+      /throw new GradleException\(".*google-services\.json was not in mobile\/.*Firebase project.*In mobile\/, run pnpm exec expo prebuild.*"\)/,
+    );
+    // A second prebuild leaves one check, not two.
+    expect(await prebuildGradle(config, gradle)).toBe(gradle);
   });
 });
 
