@@ -50,6 +50,10 @@ tags:
     when:
       visible: "(?i)Found on your clipboard"
     commands:
+      # Android fills the link in without asking. From the end of the field, or its start stays: still an invite.
+      - tapOn:
+          text: "(?i)Invite link"
+          point: "95%,50%"
       - eraseText: 40
 - inputText: "nope"
 - tapOn: "(?i)Open the invite"
