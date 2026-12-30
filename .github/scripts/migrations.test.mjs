@@ -37,7 +37,7 @@ test("a new migration with several statements is one transaction", () => {
   assert.deepEqual(
     unsafe,
     [],
-    'Prisma runs the statements one by one, so a failure leaves the first ones behind. Put "BEGIN;" before them and "COMMIT;" after them, or write "-- No transaction: <why>".',
+    'Prisma runs the statements one by one, so a failure leaves the first ones behind. Write exactly "BEGIN;" before all of them and "COMMIT;" after all of them, or "-- No transaction: <why>".',
   );
 });
 
@@ -57,7 +57,7 @@ test("only a whole transaction or a reason makes several statements safe", () =>
   assert.equal(isSafe(`BEGIN;\n${two}`), false);
   assert.equal(isSafe(`CREATE TABLE "c" ();\nBEGIN;\n${two}\nCOMMIT;`), false);
   assert.equal(isSafe(`-- No transaction:\n${two}`), false);
-  for (const middle of ["COMMIT;\nBEGIN;", "ROLLBACK;", "end transaction;"]) {
-    assert.equal(isSafe(`BEGIN;\n${two}\n${middle}\n${two}\nCOMMIT;`), false);
+  for (const middle of ["BEGIN;", "COMMIT;", "ROLLBACK;", "COMMIT;\nBEGIN;", "end transaction;"]) {
+    assert.equal(isSafe(`BEGIN;\n${two}\n${middle}\n${two}\nCOMMIT;`), false, middle);
   }
 });
