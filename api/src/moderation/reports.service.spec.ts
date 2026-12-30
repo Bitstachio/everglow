@@ -2484,7 +2484,7 @@ describe("ReportsService", () => {
         });
         expect(prisma.event.updateMany).toHaveBeenCalledWith({
           where: { id: eventId, coverS3Key: coverKey },
-          data: { coverS3Key: null, coverUpdatedById: null },
+          data: { coverS3Key: null, coverSha256: null, coverUpdatedById: null },
         });
         expect(s3Service.deleteObject).toHaveBeenCalledWith(coverKey);
       });
@@ -2551,14 +2551,15 @@ describe("ReportsService", () => {
       expect(prisma.$transaction).not.toHaveBeenCalled();
     });
 
-    it("refuses REMOVE_PHOTO on a member report with 400", async () => {
-      prisma.report.findUnique.mockResolvedValue(
-        loadedReport({ targetType: ReportTargetType.MEMBER, photoId: null }) as never,
-      );
+    it("refuses REMOVE_PHOTO on a member report that keeps no picture with 422", async () => {
+      prisma.report.findUnique.mockResolvedValue({
+        ...loadedReport({ targetType: ReportTargetType.MEMBER, photoId: null }),
+        evidence: null,
+      } as never);
 
-      await expect(service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO")).rejects.toThrow(
-        new BadRequestException('action "REMOVE_PHOTO" must be used on photo reports only'),
-      );
+      await expect(service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO")).rejects.toMatchObject({
+        code: "REPORTED_PHOTO_GONE",
+      });
       expect(prisma.photo.findUnique).not.toHaveBeenCalled();
       expect(prisma.$transaction).not.toHaveBeenCalled();
     });

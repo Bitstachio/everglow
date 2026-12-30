@@ -91,7 +91,7 @@ import {
   reasonsReplacedBy,
   withReplacementOutcome,
 } from "./replaced-reports";
-import { lockEventReports, lockEvents, writeFreeReports } from "./report-closure";
+import { findReportedEventIds, lockEventReports, lockEvents, writeFreeReports } from "./report-closure";
 import {
   ageInDays,
   alertRemovalDeadlines,
@@ -117,14 +117,18 @@ interface ReportTarget extends Pick<Report, "targetType" | "photoId" | "reported
   eventTitle: string;
 }
 
-/** The reports on one target take turns: filing one, and dismissing them all. */
+/**
+ * The reports on one target take turns: filing one, and dismissing them all.
+ * For a person that goes for every event: a dismissal counts for the same
+ * profile picture in each of them.
+ */
 const reportTargetLockKey = ({
   targetType,
   eventId,
   photoId,
   reportedUserId,
 }: Pick<Report, "targetType" | "eventId" | "photoId" | "reportedUserId">): string =>
-  `report-target:${targetType}:${eventId}:${photoId ?? reportedUserId ?? ""}`;
+  `report-target:${targetType}:${targetType === ReportTargetType.MEMBER ? "" : eventId}:${photoId ?? reportedUserId ?? ""}`;
 
 /** Facts about the target that decide whether a new report is escalated. */
 interface EscalationContext {
@@ -772,7 +776,10 @@ export class ReportsService {
    * (keepModeratorReports). On a photo that is already gone, REMOVE_PHOTO
    * upholds the reports. A report about the event itself takes
    * DISMISS, or REMOVE_PHOTO when it is an intimate-image one: its image is the
-   * event's cover, and this is the verdict on it. Removing an intimate image
+   * event's cover, and this is the verdict on it. On a report about a person,
+   * REMOVE_PHOTO removes the profile picture it keeps, and it counts, as a
+   * DISMISS does, for the reports on that picture in every event. It needs
+   * neither the event nor the account. Removing an intimate image
    * also deletes its evidence copy: only the hash is kept (§7). A moderator
    * never decides a report that is their own case (assertNotOwnCase).
    */
@@ -818,12 +825,14 @@ export class ReportsService {
     if (removesCover && !reportedCover && !loaded.evidence?.sha256) {
       throw new ApiException("REPORTED_PHOTO_GONE", { reportId });
     }
-    if (
-      action === REPORT_RESOLUTION_ACTIONS.REMOVE_PHOTO &&
-      loaded.targetType !== ReportTargetType.PHOTO &&
-      !removesCover
-    ) {
-      throw new BadRequestException(RESPONSE_TEMPLATES.INVALID_VALUE("action", action, "used on photo reports only"));
+    // The profile picture as it was when reported, by the same rules as a cover. One that keeps none has nothing to
+    // remove, but an intimate-image report had one when it was filed, so it can be upheld whatever is left of it.
+    const removesPicture =
+      action === REPORT_RESOLUTION_ACTIONS.REMOVE_PHOTO && loaded.targetType === ReportTargetType.MEMBER;
+    const reportedPicture = removesPicture ? (loaded.evidence?.objectS3Key ?? null) : null;
+    const keepsPicture = loaded.evidence?.objectS3Key || loaded.evidence?.sha256;
+    if (removesPicture && !keepsPicture && loaded.reason !== ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE) {
+      throw new ApiException("REPORTED_PHOTO_GONE", { reportId });
     }
 
     const removes = action !== REPORT_RESOLUTION_ACTIONS.DISMISS;
@@ -855,10 +864,17 @@ export class ReportsService {
     if (removedMemberId) await assertNoOwnReportWaits(this.prisma, moderatorId, { eventId: loaded.eventId });
     let reviewLiftedFrom: Date | null = null;
     let movedReports: EscalatedReport[] = [];
-    const { resolved, closedIds, removedMember, coverRemoved, queued } = await this.prisma.$transaction(async (tx) => {
+    // What a verdict on a person's picture closes can be in several events (settledWithPlatformVerdict).
+    const isAcrossEvents =
+      loaded.targetType === ReportTargetType.MEMBER && action !== REPORT_RESOLUTION_ACTIONS.REMOVE_MEMBER;
+    const { resolved, closedIds, removedMember, imageRemoved, queued } = await this.prisma.$transaction(async (tx) => {
       // Before any report row: the organizers' own routes take this lock first too.
       if (removedMemberId) await assertNotLastOrganizer(tx, loaded.eventId!, removedMemberId);
-      await lockEventReports(tx, loaded.eventId);
+      if (isAcrossEvents && settledWithIt) {
+        await lockEvents(tx, { reports: [loaded.eventId, ...(await findReportedEventIds(tx, settledWithIt))] });
+      } else {
+        await lockEventReports(tx, loaded.eventId);
+      }
       // Only what this verdict closes: a report it leaves open is no part of the case.
       const closedWithIt = settledWithIt && (await withoutModeratorReports(tx, settledWithIt));
       const reports = { OR: [{ id: reportId }, closedWithIt, filedByRemoved].filter((where) => where !== null) };
@@ -908,7 +924,15 @@ export class ReportsService {
         reportedCover && loaded.eventId
           ? await tx.event.updateMany({
               where: { id: loaded.eventId, coverS3Key: reportedCover },
-              data: { coverS3Key: null, coverUpdatedById: null },
+              data: { coverS3Key: null, coverSha256: null, coverUpdatedById: null },
+            })
+          : { count: 0 };
+      // Only that picture: one they have set since stays, as a new cover does.
+      const picture =
+        reportedPicture && loaded.reportedUserId
+          ? await tx.userDetails.updateMany({
+              where: { userId: loaded.reportedUserId, avatarS3Key: reportedPicture },
+              data: { avatarS3Key: null, avatarSha256: null },
             })
           : { count: 0 };
 
@@ -930,7 +954,7 @@ export class ReportsService {
         resolved: acted,
         closedIds,
         removedMember: member,
-        coverRemoved: cover.count > 0,
+        imageRemoved: cover.count + picture.count > 0,
         queued: loaded.eventId
           ? await this.notifyRemovals(tx, {
               eventId: loaded.eventId,
@@ -954,8 +978,13 @@ export class ReportsService {
     });
 
     if (photo) await this.deletePhotoObject(photo, reportId);
-    // Before the discard below: the evidence copy made here is what hashes the cover.
-    if (reportedCover && coverRemoved) await this.deleteCoverObject(reportedCover, reportId);
+    // Before the discard below: the evidence copy made here is what hashes the image.
+    if (reportedCover && imageRemoved) {
+      await this.deleteDisplayImage(reportedCover, reportId, "report.cover_object_retained");
+    }
+    if (reportedPicture && imageRemoved) {
+      await this.deleteDisplayImage(reportedPicture, reportId, "report.avatar_object_retained");
+    }
     if (removedMember) {
       await this.photoPurgeService.purgeObjects(removedMember.photoKeys, {
         event: ALERT_EVENTS.EVENT_MEMBER_PHOTOS_PURGED,
@@ -991,7 +1020,8 @@ export class ReportsService {
         closedByRole: resolution.closedByRole,
         closedReports: closedIds.length,
         removedPhotoId: photo?.id ?? null,
-        coverRemoved,
+        coverRemoved: removesCover && imageRemoved,
+        pictureRemoved: removesPicture && imageRemoved,
         removedMemberId,
         audit: true,
       },
@@ -1021,14 +1051,32 @@ export class ReportsService {
     const { eventId } = report;
     if (report.status !== ReportStatus.OPEN) return null;
     if ((await findReportsAbout(db, moderatorId, [report])).size > 0) return null;
-    if (!eventId) return NOTHING;
     const onTarget = this.settledWithPlatformVerdict(report, REPORT_RESOLUTION_ACTIONS.DISMISS);
     const settled = onTarget && (await withoutModeratorReports(db, onTarget));
-    if (report.targetType === ReportTargetType.EVENT) {
+    if (report.targetType === ReportTargetType.EVENT && eventId) {
       const closed = { OR: [{ id: report.id }, ...(settled ? [settled] : [])] };
       if (await isOwnEvent(db, moderatorId, eventId, closed)) return null;
     }
 
+    const others = settled ? await db.report.findMany({ where: settled, select: { id: true, eventId: true } }) : [];
+    const reportIds = [report.id, ...others.map(({ id }) => id)];
+    // More than one only for a person's picture (settledOnPicture).
+    const eventIds = new Set([eventId, ...others.map((other) => other.eventId)].filter((id) => id !== null));
+    let loss: EventLossDto = NOTHING;
+    for (const id of eventIds) {
+      const { photos, event } = await this.lossInEvent(db, id, reportIds, report.targetType);
+      loss = { photos: loss.photos + photos, event: loss.event || event };
+    }
+    return loss;
+  }
+
+  /** What closing these reports would delete in one event. */
+  private async lossInEvent(
+    db: Prisma.TransactionClient,
+    eventId: string,
+    reportIds: string[],
+    reportedType: ReportTargetType,
+  ): Promise<EventLossDto> {
     const event = await db.event.findUnique({
       where: { id: eventId },
       select: {
@@ -1044,17 +1092,14 @@ export class ReportsService {
     const memberless = event._count.eventAccesses === 0;
     if (!closed && !memberless) return NOTHING;
 
-    const others: { id: string }[] = settled ? await db.report.findMany({ where: settled, select: { id: true } }) : [];
     const open = await db.report.findMany({
       where: { eventId, status: ReportStatus.OPEN },
       select: { id: true, targetType: true },
     });
-    const reportIds = [report.id, ...others.map(({ id }) => id)];
     const left = open.filter(({ id }) => !reportIds.includes(id));
     // As liftReviewWhenEventReportsSettled decides it, once the dismissal is saved.
     const endsReview =
-      report.targetType === ReportTargetType.EVENT &&
-      !left.some(({ targetType }) => targetType === ReportTargetType.EVENT);
+      reportedType === ReportTargetType.EVENT && !left.some(({ targetType }) => targetType === ReportTargetType.EVENT);
     const eventGoes = memberless && left.length === 0 && (endsReview || !event.underReviewAt);
     if (!closed && !eventGoes) return NOTHING;
 
@@ -1109,6 +1154,50 @@ export class ReportsService {
     memberPhotos?: MemberPhotos,
     reportedCover: string | null = null,
   ): Prisma.ReportWhereInput | null {
+    const onTarget = this.settledOnTarget(report, action, memberPhotos, reportedCover);
+    const onPicture = this.settledOnPicture(report, action);
+    if (!onTarget && !onPicture) return null;
+    return {
+      AND: [
+        { id: { not: report.id } },
+        { status: ReportStatus.OPEN },
+        ...(onTarget && onPicture ? [{ OR: [{ AND: onTarget }, onPicture] }] : (onTarget ?? [onPicture!])),
+      ],
+    };
+  }
+
+  /**
+   * What a verdict on a person's profile picture settles besides the reports in
+   * the same event: those that keep that picture, in every event. A DISMISS of
+   * a nudity or intimate-image report counts for the ones with the same reason.
+   * Removing the picture answers the nudity reports on it, and the
+   * intimate-image ones when it is the verdict on one: any other verdict would
+   * call the picture an intimate image though nobody judged that. A
+   * child-safety report can be about what the person does, so none closes with
+   * another event's.
+   */
+  private settledOnPicture(
+    report: Report & { evidence: Pick<ReportEvidence, "objectS3Key"> | null },
+    action: ReportResolutionAction,
+  ): Prisma.ReportWhereInput | null {
+    const { NUDITY_OR_SEXUAL, NON_CONSENSUAL_INTIMATE_IMAGE } = ReportReason;
+    const own = [NUDITY_OR_SEXUAL, NON_CONSENSUAL_INTIMATE_IMAGE].filter((reason) => reason === report.reason);
+    if (action === REPORT_RESOLUTION_ACTIONS.REMOVE_MEMBER) return null;
+    if (action === REPORT_RESOLUTION_ACTIONS.REMOVE_PHOTO) {
+      return this.onSamePicture(report, [...new Set([NUDITY_OR_SEXUAL, ...own])]);
+    }
+    return own.length > 0 ? this.onSamePicture(report, own) : null;
+  }
+
+  /** The reports a verdict settles with the photo, the cover, or the member in the event that the report is about. */
+  private settledOnTarget(
+    report: Report & { evidence: Pick<ReportEvidence, "objectS3Key"> | null },
+    action: ReportResolutionAction,
+    memberPhotos: MemberPhotos | undefined,
+    reportedCover: string | null,
+  ): Prisma.ReportWhereInput[] | null {
+    // Removing a person's picture says nothing about what else they are reported for.
+    if (report.targetType === ReportTargetType.MEMBER && action === REPORT_RESOLUTION_ACTIONS.REMOVE_PHOTO) return null;
     // Reports on a photo that is gone have lost their photoId; their snapshots
     // still name the object, which is how they are found together. REMOVE_MEMBER
     // still settles the member reports about them too (§3, §8).
@@ -1134,19 +1223,13 @@ export class ReportsService {
     if (!sameTarget) return null;
 
     // An intimate-image report about a person is about the picture they had
-    // then. A verdict on it settles the ones that keep the same picture, and
-    // leaves open one that keeps another, which nobody looked at. With no key
-    // to compare, on either side, that isn't known, so they stay open too.
+    // then. A verdict on it settles the ones that keep the same picture (a
+    // DISMISS in settledOnPicture), and leaves open one that keeps another,
+    // which nobody looked at. With no key to compare, on either side, that
+    // isn't known, so they stay open too.
     const aboutPicture =
       report.targetType === ReportTargetType.MEMBER && report.reason === ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE;
-    const samePicture =
-      aboutPicture && report.evidence?.objectS3Key
-        ? {
-            targetType: ReportTargetType.MEMBER,
-            reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE,
-            evidence: { is: { objectS3Key: report.evidence.objectS3Key } },
-          }
-        : null;
+    const samePicture = aboutPicture ? this.onSamePicture(report, [ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE]) : null;
     const judgedOnTheirOwn = PLATFORM_ONLY_REPORT_REASONS.filter((reason) => aboutPicture || reason !== report.reason);
     // The photo or the member itself: a verdict on one child-safety report says
     // nothing about another of the member's photos, which nobody looked at.
@@ -1157,9 +1240,27 @@ export class ReportsService {
     const sameMatter = childSafety ? { ...childSafety, reason: ReportReason.CHILD_SAFETY } : samePicture;
     const settled =
       action === REPORT_RESOLUTION_ACTIONS.DISMISS
-        ? [{ reason: { notIn: judgedOnTheirOwn } }, ...(samePicture ? [samePicture] : [])]
+        ? [{ reason: { notIn: judgedOnTheirOwn } }]
         : [NOT_JUDGED_ON_ITS_OWN, ...(sameMatter ? [sameMatter] : [])];
-    return { AND: [{ id: { not: report.id } }, { status: ReportStatus.OPEN }, sameTarget, { OR: settled }] };
+    return [sameTarget, { OR: settled }];
+  }
+
+  /**
+   * The reports about a person that keep the same profile picture as this one,
+   * in every event: the picture is the same in all of them, and its key is
+   * theirs alone. It is found also once the event or the account is gone. Null
+   * when this one keeps no picture.
+   */
+  private onSamePicture(
+    report: Report & { evidence: Pick<ReportEvidence, "objectS3Key"> | null },
+    reasons: ReportReason[],
+  ): Prisma.ReportWhereInput | null {
+    if (report.targetType !== ReportTargetType.MEMBER || !report.evidence?.objectS3Key) return null;
+    return {
+      targetType: ReportTargetType.MEMBER,
+      reason: { in: reasons },
+      evidence: { is: { objectS3Key: report.evidence.objectS3Key } },
+    };
   }
 
   /** The ban a removal writes can't point at an account that was deleted since the report was read. */
@@ -1243,15 +1344,19 @@ export class ReportsService {
     }
   }
 
-  // As deletePhotoObject; a cover has no derived copies.
-  private async deleteCoverObject(coverS3Key: string, reportId: string): Promise<void> {
+  // As deletePhotoObject; a cover or a profile picture has no derived copies.
+  private async deleteDisplayImage(
+    s3Key: string,
+    reportId: string,
+    event: "report.cover_object_retained" | "report.avatar_object_retained",
+  ): Promise<void> {
     try {
-      const { deletable } = await this.evidenceService.preserveBeforeDelete([coverS3Key]);
-      if (deletable.length > 0) await this.s3Service.deleteObject(coverS3Key);
+      const { deletable } = await this.evidenceService.preserveBeforeDelete([s3Key]);
+      if (deletable.length > 0) await this.s3Service.deleteObject(s3Key);
     } catch (error) {
       this.logger.warn(
-        { err: error as Error, event: "report.cover_object_retained", reportId },
-        "Removed cover's object could not be deleted from S3; the orphan reconciler will reclaim it",
+        { err: error as Error, event, reportId },
+        "Removed cover's or profile picture's object could not be deleted from S3; the orphan reconciler will reclaim it",
       );
     }
   }
