@@ -4,6 +4,7 @@ import {
   mockReadPermission,
   mockRequestPermission,
 } from "../testing/native-mocks";
+import { pressTwice } from "@/testing/press-twice";
 import { renderWithI18n } from "@/testing/render";
 import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
@@ -32,6 +33,8 @@ const getClipboard = Clipboard.getStringAsync as jest.MockedFunction<typeof Clip
 
 beforeEach(() => {
   jest.clearAllMocks();
+  // The phone's answer when it no longer shows its question.
+  mockRequestPermission.mockResolvedValue({ granted: false, canAskAgain: false, status: "denied" });
   mockCameraPermission.mockReturnValue({ granted: true, canAskAgain: true, status: "granted" } as never);
   mockRouter.canGoBack.mockReturnValue(true);
   getClipboard.mockResolvedValue("");
@@ -150,6 +153,26 @@ describe("06.1 Scan", () => {
     expect(screen.queryByTestId("camera")).not.toBeOnTheScreen();
   });
 
+  test("doesn't say the camera is off while the phone asks for the first time", async () => {
+    mockCameraPermission.mockReturnValue({ granted: false, canAskAgain: true, status: "undetermined" } as never);
+    mockRequestPermission.mockReturnValue(new Promise(() => undefined));
+    await renderWithI18n(<JoinScanScreen />);
+
+    await waitFor(() => expect(mockRequestPermission).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText("The camera is off")).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Allow the camera" })).not.toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Paste a link instead" })).toBeOnTheScreen();
+  });
+
+  test("offers to ask again when the phone couldn't ask", async () => {
+    mockCameraPermission.mockReturnValue({ granted: false, canAskAgain: true, status: "undetermined" } as never);
+    mockRequestPermission.mockRejectedValueOnce(new Error("No activity"));
+    await renderWithI18n(<JoinScanScreen />);
+
+    await press("Allow the camera");
+    expect(mockRequestPermission).toHaveBeenCalledTimes(2);
+  });
+
   test("waits while the camera permission is read", async () => {
     mockCameraPermission.mockReturnValue(null);
     await renderWithI18n(<JoinScanScreen />);
@@ -175,7 +198,24 @@ describe("06.1 Scan", () => {
     await renderWithI18n(<JoinScanScreen />);
 
     await press("Open Settings");
-    expect(Linking.openSettings).toHaveBeenCalled();
+    expect(mockRequestPermission).toHaveBeenCalledTimes(1);
+    expect(Linking.openSettings).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
+    ["allowed", { granted: true, canAskAgain: true, status: "granted" }],
+    ["refused", { granted: false, canAskAgain: true, status: "denied" }],
+  ])("set to ask every time, the phone asks instead of opening Settings (%s)", async (_, answer) => {
+    mockCameraPermission.mockReturnValue({ granted: false, canAskAgain: false, status: "denied" } as never);
+    let reply: (value: typeof answer) => void = () => undefined;
+    mockRequestPermission.mockReturnValue(new Promise((resolve) => (reply = resolve)));
+    await renderWithI18n(<JoinScanScreen />);
+
+    await pressTwice(screen.getByRole("button", { name: "Open Settings" }));
+    expect(screen.getByRole("button", { name: "Open Settings" })).toBeOnTheScreen();
+    await act(async () => reply(answer));
+    expect(mockRequestPermission).toHaveBeenCalledTimes(1);
+    expect(Linking.openSettings).not.toHaveBeenCalled();
   });
 });
 
