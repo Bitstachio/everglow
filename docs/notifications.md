@@ -379,15 +379,19 @@ The mobile side lives in `mobile/features/notifications/`.
 - **Asking.** When someone joins an event ("Want a reminder before photos are removed?"), or has just created one, over
   its invite ("Want to know when your event needs you?"), and only while the system has not asked yet. Never at
   launch. After a join the slip carries the arrival note ("You’re in the event") on its edge, and the
-  event hides its own strip meanwhile. Once the system has asked, the slip never shows again: the person decides in
-  the system settings. Android 13+ reads the same before the prompt and after one refusal, so the app keeps its own
-  note that it has asked. "Not now" holds for 30 days, then the next event they join or create offers it again, because iOS shows no
-  Notifications row in Settings until the app has asked. The "Not now" time is kept in the app's documents, not
+  event hides its own strip meanwhile. Once the system has asked, the slip never shows again: the row on You is
+  the way then. Android 13+ reads the same before the prompt and after one refusal, so the app keeps its own
+  note that it has asked. "Not now" holds for 30 days, then the next event they join or create offers it again. The "Not now" time is kept in the app's documents, not
   the Keychain, so a reinstall (which resets the permission) resets it too. The copy drops the drawing's "when
   people add a batch": no such notification is planned yet.
-- **The Notes screen.** 14.9 ([EV-142](https://linear.app/mehrshadfb/issue/EV-142)) asks with
-  `requestNotificationPermission()` (`lib/notification-permission.ts`). When the person allows it, the phone
-  registers on its own.
+- **Turning them on later.** You has a row, "Notifications", with On or Off for this phone
+  (`hooks/use-notifications-row.ts`). It says nothing until the phone has answered, and reads again on every return to
+  the app. A tap asks where the phone still can: when nobody has asked yet, also after "Not now", and on Android after
+  a no that isn't final. Allowed, the phone registers on its own; either way the slip above doesn't come any more.
+  Otherwise, and when the question fails, a tap opens the phone's settings (`lib/notification-settings.ts`): Android's
+  page for the app's notifications, or Everglow's page on an iPhone. That is also where they are turned off. The row
+  is about the phone, not the account, so it needs no network. It will open the screen with a switch per kind
+  ([EV-142](https://linear.app/mehrshadfb/issue/EV-142)) once that is built.
 - **Registering.** Each time an account is ready on the phone (launch, sign-in), when the push token changes, when
   the person allows notifications in the app, and on coming back to the app (notifications turned on in Settings, or
   the phone now in another time zone), but only where notifications are allowed. A simulator, or an app without an EAS project id, has no token and
