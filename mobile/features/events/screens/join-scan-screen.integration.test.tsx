@@ -164,9 +164,12 @@ describe("06.1 Scan", () => {
     expect(screen.getByRole("button", { name: "Paste a link instead" })).toBeOnTheScreen();
   });
 
-  test("offers to ask again when the phone couldn't ask", async () => {
+  test.each([
+    ["couldn't ask", () => Promise.reject(new Error("No activity"))],
+    ["got no answer", async () => ({ granted: false, canAskAgain: true, status: "undetermined" })],
+  ])("offers to ask again when the phone %s", async (_, request) => {
     mockCameraPermission.mockReturnValue({ granted: false, canAskAgain: true, status: "undetermined" } as never);
-    mockRequestPermission.mockRejectedValueOnce(new Error("No activity"));
+    mockRequestPermission.mockImplementationOnce(request);
     await renderWithI18n(<JoinScanScreen />);
 
     await press("Allow the camera");

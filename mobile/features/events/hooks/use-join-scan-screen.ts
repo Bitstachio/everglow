@@ -35,7 +35,7 @@ export const useJoinScanScreen = () => {
   const pendingToken = useRef<string | null>(null);
 
   const asking = useRef(false);
-  const [couldntAsk, setCouldntAsk] = useState(false);
+  const [asked, setAsked] = useState(false);
 
   /** Asks the phone, one question at a time. Null when the phone couldn't ask. */
   const askForCamera = useCallback(async () => {
@@ -43,17 +43,17 @@ export const useJoinScanScreen = () => {
     try {
       return await requestPermission();
     } catch {
-      setCouldntAsk(true);
       return null;
     } finally {
       asking.current = false;
+      setAsked(true);
     }
   }, [requestPermission]);
 
   const undetermined = permission?.status === "undetermined";
   // Not off while the phone asks for the first time: nobody has refused it yet.
   const camera: CameraState =
-    !permission || (undetermined && !couldntAsk)
+    !permission || (undetermined && !asked)
       ? "checking"
       : permission.granted
         ? "on"
