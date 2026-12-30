@@ -44,7 +44,20 @@ export const DeadlineNote = ({ report, now }: { report: Report; now: number }) =
   );
 };
 
-const steps: { title: string; text: ReactNode }[] = [
+type Step = { title: string; text: ReactNode };
+
+const REMOVE_MEMBER: Step = {
+  title: "Remove the member with all their photos",
+  text: "Every identical copy in other events goes too. Each gets its own report, already upheld, about whoever added it: go through these steps for them as well.",
+};
+
+/** Either verdict closes the report, so the one that fits has to come first. */
+const REMOVE_PICTURE_OR_MEMBER: Step = {
+  title: "Remove the picture, or the member with all their photos",
+  text: "If it is their profile picture, choose Remove Picture. Every identical image elsewhere goes too, each with its own report, already upheld: go through these steps for whoever added it as well. If it is what they do, choose Remove Member. Either one closes this report.",
+};
+
+const stepsFor = (hasPicture: boolean): Step[] => [
   {
     title: "Look only as far as you need",
     text: "Judge whether it looks like child sexual abuse material. Never copy, forward or download it.",
@@ -54,10 +67,7 @@ const steps: { title: string; text: ReactNode }[] = [
     text: "To the NCMEC CyberTipline, with Everglow’s provider account. For someone or an event in Canada, to Cybertip.ca and the police too.",
   },
   { title: "Record the number", text: "The report and its evidence are then kept for at least a year." },
-  {
-    title: "Remove the member with all their photos",
-    text: "Every identical copy in other events goes too. Each gets its own report, already upheld, about whoever added it: go through these steps for them as well.",
-  },
+  hasPicture ? REMOVE_PICTURE_OR_MEMBER : REMOVE_MEMBER,
   {
     title: "Look at the reports on their other photos",
     text: "Those for child safety stay open, also when the photos went with the member. Decide each one: it can be upheld for a photo that is gone too.",
@@ -71,13 +81,13 @@ const steps: { title: string; text: ReactNode }[] = [
 ];
 
 /** The procedure of Everglow's moderation runbook, which has to be followed in this order. */
-export const ChildSafetySteps = () => (
+export const ChildSafetySteps = ({ hasPicture }: { hasPicture: boolean }) => (
   <Card
     title="Child Safety Steps"
     description="If it isn’t child sexual abuse material, dismiss it or decide it like any other report."
   >
     <ol className="flex list-decimal flex-col gap-3 pl-5 marker:text-gray-900">
-      {steps.map(({ title, text }) => (
+      {stepsFor(hasPicture).map(({ title, text }) => (
         <li key={title} className="pl-1">
           <span className="font-medium">{title}.</span> <span className="text-gray-900">{text}</span>
         </li>

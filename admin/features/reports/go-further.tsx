@@ -8,11 +8,16 @@ import type { Report } from "@/lib/api/reports";
 const accountOf = ({ targetType, reportedUserId, evidence }: Report) =>
   targetType === "EVENT" ? (evidence?.subjectUserId ?? null) : reportedUserId;
 
+const DECIDE_FIRST = "Decide this report first. It stays open if you suspend the account now.";
+
 const warningFor = ({ status, targetType, reason }: Report) => {
-  if (status !== "OPEN" || targetType !== "PHOTO") return undefined;
+  if (status !== "OPEN") return undefined;
+  // A suspension hides the picture, but only a decision removes it and every copy.
+  if (targetType === "MEMBER" && reason === "NON_CONSENSUAL_INTIMATE_IMAGE") return DECIDE_FIRST;
+  if (targetType !== "PHOTO") return undefined;
   return reason === "CHILD_SAFETY"
     ? "Report it, record the number and remove the member with their photos first. This report stays open if you suspend the account now."
-    : "Decide this report first. It stays open if you suspend the account now.";
+    : DECIDE_FIRST;
 };
 
 const isUpheldAfterwards = ({ status, targetType, reason }: Report) =>
@@ -43,7 +48,7 @@ export const GoFurther = ({ report, now }: { report: Report; now: number }) => {
             warning={warningFor(report)}
             consequences={[
               `${username ? `@${username}` : "This account"} can’t do anything on Everglow any more but read and delete their own account. The events they organize alone are suspended too.`,
-              "Open reports about them as a member close as upheld, except those for child safety. Reports on their photos stay open.",
+              "Open reports about them as a member close as upheld, except those for child safety or of their profile picture as an intimate image. Reports on their photos stay open.",
               ...(isUpheldAfterwards(report) ? ["This report stays open. Uphold it afterwards."] : []),
               EMPTY_EVENT_GOES,
               "A moderator can lift the suspension on the account’s page.",

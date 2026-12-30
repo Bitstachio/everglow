@@ -67,6 +67,7 @@ describe("describeClosing", () => {
   it.each([
     [{ closedReason: "PHOTO_REMOVED", resolvedById: ME }, "Photo removed by you."],
     [{ closedReason: "PHOTO_REMOVED", targetType: "EVENT" }, "Reported cover removed by a moderator."],
+    [{ closedReason: "PHOTO_REMOVED", targetType: "MEMBER" }, "Reported picture removed by a moderator."],
     [{ closedReason: "MEMBER_REMOVED", closedByRole: "ORGANIZER" }, "Member removed from the event by an organizer."],
     [{ closedReason: "MEMBER_REMOVED" }, "Upheld by a moderator. The member was removed from the event."],
     [{ closedReason: "EVENT_SUSPENDED", resolvedById: ME }, "Upheld by you. The event was suspended."],
