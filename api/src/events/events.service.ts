@@ -820,8 +820,8 @@ export class EventsService {
 
     const photoCount =
       (await this.photoVisibilityService.countVisibleByUploader(callerId, eventId)).get(targetUserId) ?? 0;
-    const hiddenAvatars = await hiddenAvatarUserIds(this.prisma, callerId, [targetAccess.user]);
     if (targetAccess.accessLevel === accessLevel) {
+      const hiddenAvatars = await hiddenAvatarUserIds(this.prisma, callerId, [targetAccess.user]);
       return this.toEventParticipant(eventId, targetAccess, photoCount, hiddenAvatars);
     }
 
@@ -871,6 +871,8 @@ export class EventsService {
     );
     logEscalations(this.logger, escalated, ReportEscalation.TARGET_IS_ORGANIZER, { callerId });
 
+    // Only now, and from what the update returned: they may have been suspended or reported since the read above.
+    const hiddenAvatars = await hiddenAvatarUserIds(this.prisma, callerId, [updated.user]);
     return this.toEventParticipant(eventId, updated, photoCount, hiddenAvatars);
   }
 

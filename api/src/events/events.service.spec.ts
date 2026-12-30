@@ -3688,6 +3688,35 @@ describe("EventsService", () => {
         expect(result).toMatchObject({ userId: targetUserId, accessLevel, avatarUrl: null });
       });
 
+      it("is answered without it when they are suspended while their role changes", async () => {
+        prisma.report.findMany.mockResolvedValue([]);
+        prisma.eventAccess.findUnique.mockResolvedValue(withPicture);
+        prisma.eventAccess.update.mockResolvedValue({
+          ...withPicture,
+          accessLevel: AccessLevel.VIEWER,
+          user: { ...withPicture.user, suspendedAt: new Date() },
+        } as never);
+
+        const result = await service.updateUserAccessLevel(eventId, callerId, targetUserId, AccessLevel.VIEWER);
+
+        expect(result.avatarUrl).toBeNull();
+        expect(imageUploads.getDownloadUrl).not.toHaveBeenCalledWith(avatarS3Key);
+      });
+
+      it("is answered without it when they are reported while their role changes", async () => {
+        prisma.report.findMany.mockResolvedValue([]);
+        prisma.eventAccess.findUnique.mockResolvedValue(withPicture);
+        prisma.eventAccess.update.mockImplementation((() => {
+          prisma.report.findMany.mockResolvedValue([{ reportedUserId: targetUserId }] as never);
+          return Promise.resolve({ ...withPicture, accessLevel: AccessLevel.VIEWER });
+        }) as never);
+
+        const result = await service.updateUserAccessLevel(eventId, callerId, targetUserId, AccessLevel.VIEWER);
+
+        expect(result.avatarUrl).toBeNull();
+        expect(imageUploads.getDownloadUrl).not.toHaveBeenCalledWith(avatarS3Key);
+      });
+
       it("still sees it in their own row", async () => {
         prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(eventCreatedByUser, [targetParticipantAccess]));
         prisma.eventAccess.findMany.mockResolvedValue([organizerRow, withPicture]);
