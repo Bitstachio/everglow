@@ -51,8 +51,30 @@ describe("ReportEvidence", () => {
     expect(button("View Photo")).not.toBeNull();
   });
 
-  it("has no place for a member report", () => {
-    expect(show({ targetType: "MEMBER" }).container.innerHTML).toBe("");
+  it("has no place for a member report that keeps no picture", () => {
+    expect(show({ targetType: "MEMBER", reason: "HARASSMENT" }).container.innerHTML).toBe("");
+  });
+
+  it("offers the profile picture a member report keeps, also once the account is gone", () => {
+    const member = { targetType: "MEMBER", reason: "HARASSMENT" } as const;
+    const copied = { ...sampleReport().evidence!, quarantined: true };
+    for (const kept of [{ memberHasAnotherPicture: false }, { reportedUserId: null, evidence: copied }]) {
+      show({ ...member, ...kept });
+      expect(screen.getByRole("heading", { name: "Reported Picture" })).toBeDefined();
+      expect(button("View Picture")).not.toBeNull();
+      cleanup();
+    }
+  });
+
+  it("leads to the account while it has a picture that nobody decided about", () => {
+    const member = { targetType: "MEMBER", memberHasAnotherPicture: true } as const;
+    show(member);
+    expect(screen.getByRole("link", { name: "View Account" }).getAttribute("href")).toBe(
+      `/accounts/${sampleReport().reportedUserId}`,
+    );
+    cleanup();
+    show({ ...member, status: "DISMISSED", closedReason: "DISMISSED" });
+    expect(screen.queryByRole("link", { name: "View Account" })).toBeNull();
   });
 
   it("says before the click that a HEIC photo needs Safari", () => {
