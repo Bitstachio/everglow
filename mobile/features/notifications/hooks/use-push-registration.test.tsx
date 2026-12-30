@@ -1,6 +1,6 @@
 import { onlineManager } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react-native";
-import { AppState, type AppStateStatus } from "react-native";
+import { AppState, Platform, type AppStateStatus } from "react-native";
 import { resetDeviceRegistration, unregisterThisDevice } from "../lib/device-registration";
 import { requestNotificationPermission } from "../lib/notification-permission";
 import { usePushRegistration } from "./use-push-registration";
@@ -68,6 +68,16 @@ jest.mock("expo-constants", () => ({
   __esModule: true,
   default: { expoConfig: { extra: { eas: { projectId: "project-1" } } } },
 }));
+// The real one keeps a handler on the promise it returns, for its queue, which would hide a failure
+// the hook doesn't handle. A promise of its own makes that one fail the test.
+jest.mock("../lib/device-registration", () => {
+  const actual = jest.requireActual<typeof import("../lib/device-registration")>("../lib/device-registration");
+  return {
+    ...actual,
+    registerThisDevice: (...args: Parameters<typeof actual.registerThisDevice>) =>
+      actual.registerThisDevice(...args).then((registered) => registered),
+  };
+});
 const mockStore = new Map<string, string>();
 jest.mock("expo-secure-store", () => ({
   getItem: (key: string) => mockStore.get(key) ?? null,
@@ -335,6 +345,28 @@ describe("an account that leaves without the API hearing of it", () => {
     expect(mockPhone.takesPushes).toBe(false);
   });
 
+  test("no pushes while the next account can't be registered, and then they come", async () => {
+    const { rerender } = await renderRegistration();
+    await flush(5);
+    await leave("signs out", rerender);
+
+    register.mockRejectedValue(new Error("offline"));
+    mockAuth = { user: { id: "ben" }, isOnboarded: true };
+    await rerender({});
+    await flush(5);
+    expect(getsPushes()).toBe(false);
+    await act(async () => appStateListener?.("active"));
+    await flush();
+    expect(getsPushes()).toBe(false);
+    // At sign-in and on coming back: a token's own report is no new reason to try.
+    expect(tokensSent()).toHaveLength(3);
+
+    register.mockResolvedValue({ data: { data: { id: "device-2" } } } as never);
+    await act(async () => appStateListener?.("active"));
+    await flush(5);
+    expect(getsPushes()).toBe(true);
+  });
+
   test("an app without an Expo project does nothing and says nothing", async () => {
     const { extra } = constants.expoConfig;
     constants.expoConfig.extra = {};
@@ -356,6 +388,41 @@ describe("an account that leaves without the API hearing of it", () => {
     constants.expoConfig.extra = extra;
     unregister.mockReset();
   });
+});
+
+test("an Android app built without the Firebase file registers nothing and says nothing", async () => {
+  const platform = jest.replaceProperty(Platform, "OS", "android");
+  const logs = (["log", "warn", "error"] as const).map((level) => jest.spyOn(console, level).mockImplementation());
+  // What the phone answers then, to asking for a token and to switching push off.
+  const noFirebase = new Error("Unable to get Firebase Messaging instance.");
+  for (let time = 0; time < 3; time += 1) mockFetchDeviceToken.mockRejectedValueOnce(noFirebase);
+  mockPhone.network = false;
+
+  const { rerender, unmount } = await renderRegistration();
+  await flush(5);
+  // Once at launch, and once each time the app comes back. Never in a loop.
+  expect(mockFetchDeviceToken).toHaveBeenCalledTimes(1);
+  await act(async () => appStateListener?.("active"));
+  await flush(5);
+  expect(mockFetchDeviceToken).toHaveBeenCalledTimes(2);
+
+  await unregisterThisDevice();
+  resetDeviceRegistration("signedOut");
+  mockAuth = { user: null, isOnboarded: false };
+  await rerender({});
+  await flush(5);
+  // Nor for the next account, with push still to switch off.
+  mockAuth = { user: { id: "ben" }, isOnboarded: true };
+  await rerender({});
+  await flush(5);
+  expect(mockFetchDeviceToken).toHaveBeenCalledTimes(3);
+  await unmount();
+
+  expect(register).not.toHaveBeenCalled();
+  expect(unregister).not.toHaveBeenCalled();
+  logs.forEach((log) => expect(log).not.toHaveBeenCalled());
+  logs.forEach((log) => log.mockRestore());
+  platform.restore();
 });
 
 test("stops listening once the account leaves", async () => {

@@ -43,18 +43,18 @@ Because runs never overlap, two CI runs never delete each other's `Smoke-…` ev
 
 ## Try it in Chrome first
 
-A run on GitHub takes about half an hour or more. After a change to a flow, or to a screen that a flow uses, run the same flows in Chrome, from `mobile/`. All of them take about five minutes, most single ones less than two:
+A run on GitHub takes about half an hour or more. After a change to a flow, or to a screen that a flow uses, run the same flows in Chrome, from `mobile/`. All of them take six to seven minutes, most single ones less than two:
 
 ```sh
-pnpm preview smoke               # builds the app for Chrome and runs the flows, side by side
+pnpm preview smoke               # builds the app for Chrome and runs the flows, three at a time
 pnpm preview smoke event-upload  # one flow
 ```
 
-It needs Google Chrome and [Maestro](./e2e.md), but no simulator, account or staging. The flows are the same files, without `join-paste-invalid`, which opens a link that only a phone can. The login page, the photo picker and the API are made up ([`smoke.ts`](../scripts/preview/smoke.ts)). The login runs twice: with the email and the password on two pages, as on staging, and with both on one. One more run, `clean-up`, checks that `helpers/return-to-first-account.yaml` ends on the first account when the browser still knows the second. When a flow fails, its pictures are in `.preview/out/smoke/`; a flow that passed leaves none. A line such as `no answer: POST /events` means that the made-up API needs that request too. `not deleted: Smoke-…` means that the flow left its event behind, which also fails the run.
+It needs Google Chrome and [Maestro](./e2e.md), but no simulator, account or staging. The flows are the same files, without `join-paste-invalid`, which opens a link that only a phone can. The login page, the photo picker and the API are made up ([`smoke.ts`](../scripts/preview/smoke.ts)). The login runs twice: with the email and the password on two pages, as on staging, and with both on one. One more run, `clean-up`, checks that `helpers/return-to-first-account.yaml` ends on the first account when the browser still knows the second. When a flow fails, its pictures are in `.preview/out/smoke/`; a flow that passed leaves none. A line such as `no answer: POST /events` means that the made-up API needs that request too. `not deleted: Smoke-…` means that the flow left its event behind, which also fails the run. `again   …` means that Maestro lost its connection to Chrome, which is [a bug in Maestro](https://github.com/mobile-dev-inc/Maestro/issues/3775). Only then does the flow start again, once. The pictures of its first try stay in a folder that ends in `-lost`. A page that hangs isn't tried again.
 
 It finds a wrong name, a missing step or a wrong order. It can't check the real Auth0 page, the phone's own popups, keyboard and photo picker, or staging, so a change to the flows still needs one run on GitHub.
 
-CI runs it on every pull request that changes `mobile/`, as **Mobile: smoke test in Chrome**. The log names the flow that failed, and its pictures are in the `preview-smoke` download at the bottom of the run's page for five days. It does not block a merge yet.
+CI runs it on every pull request that changes `mobile/`, as **Mobile: smoke test in Chrome**. The log names the flow that failed, and its pictures are in the `preview-smoke-1` download (`-2` after a rerun) at the bottom of the run's page for five days. It does not block a merge yet.
 
 ## When a nightly fails
 
@@ -115,6 +115,8 @@ Each run gives Maestro's own driver five minutes to start (`MAESTRO_DRIVER_START
 A clear pattern wins when the same log also contains a driver error, so a rejected password is not retried. A second failure fails the job even if it still looks transient. The class is printed on its own line, for example `Maestro login smoke attempt 1 failed (flake). Retrying once without rebuilding.` or `Maestro login smoke passed on attempt 2 after a flake failure.`
 
 A retry usually lands on Auth0's "Authorize App" consent page instead of the login form, because the first attempt's Auth0 web session survives `clearState`. `helpers/login.yaml` handles that page (see [Login helper](./e2e.md#login-helper)).
+
+A retry can also find the invite link that "Two people" copied in the first attempt, because the phone keeps its clipboard. On iOS the first flow installs the app again, so iOS treats the link as another app's text and asks before Everglow may paste it. "Join: wrong links" refuses that. On Android nothing asks: the link is in the field, and the flow erases it.
 
 Maestro replaces `report.xml` on each run. Before a retry, the first attempt is copied to `.maestro/results/attempt-1/`. Logs are `attempt-1.log` and, when a retry ran, `attempt-2.log`. The root `report.xml` is the last attempt. Routine startup text such as `XCTest driver started` does not count as a flake.
 

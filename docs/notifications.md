@@ -327,11 +327,29 @@ while the gallery is still in the job's window.
 
 ## 6. Setup and testing
 
-- **Expo.** Sending needs no key while the Expo project's "enhanced push security" is off. Once it is on, set
-  `EXPO_ACCESS_TOKEN` in the deploy config. It is a secret: never in the repo.
-- **Apple and Google.** A real push to a phone needs an EAS project id in the app config, a real bundle id, an APNs
-  key uploaded to EAS, and an FCM project for Android. Expo Go cannot receive pushes on Android; use a development
-  build.
+Pushes go through our Expo project: `everglow` in the organization `everglow-app`. `mobile/app.json` names it (`owner`,
+`extra.eas.projectId`); neither is a secret.
+
+| What                                               | Where it lives                                                                        | Secret |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------- | ------ |
+| Apple's push key (APNs), for iPhones               | In the Expo project's credentials. Made in a team member's Apple developer account    | Yes    |
+| Firebase service account key (FCM V1), for Android | In the Expo project's credentials. Made in our Firebase project                       | Yes    |
+| `google-services.json`, for Android                | `mobile/google-services.json` on the computer that builds the app. From Firebase, too | No     |
+| `EXPO_ACCESS_TOKEN`, once Expo asks the API for it | In the API's deploy settings                                                          | Yes    |
+
+- **Expo's access token.** Not needed while the Expo project's "enhanced push security" is off: the API sends without
+  it, on staging too. Set it before that is switched on.
+- **Android's file.** Git ignores it, although it holds no secret: the repo is public. `mobile/app.config.ts` uses it
+  when it is there. A build without it, like a fresh clone's and CI's, works in every other way but gets no pushes.
+  Only an app bundle, which is what Google Play takes, stops without it and says what to do
+  (`mobile/lib/store-build-check.ts`). An APK doesn't stop, so look for the file before you hand one to people. After
+  adding it, run `pnpm exec expo prebuild --platform android` in `mobile/` and build again.
+- **iPhone.** `expo-notifications` writes the push entitlement as `development`. Xcode makes it `production` in an
+  archive for TestFlight or the App Store. Leave the plugin's `mode` alone: a release build put on your own phone
+  from Xcode is signed for development and needs `development`.
+- **Before the first real push.** Both keys have to be in the Expo project's credentials and `google-services.json` in
+  place. Then do the two checks below, on an iPhone and on an Android phone. Expo Go cannot receive pushes on Android;
+  use a development build.
 - **End to end.** Sign in on a development build, accept the permission prompt, then from `api/`:
 
   ```bash
@@ -342,8 +360,8 @@ while the gallery is still in the job's window.
 
 - **Signing out on a real phone.** Do this on an iPhone and on an Android phone before push is switched on. Tests
   cannot show what Apple and Google do.
-  1. Use a build with an Expo project id: without one the app never registers for push. Sign in, allow
-     notifications, and check that a test push arrives.
+  1. For Android, use a build with `google-services.json`: without it the phone can't register for push. Sign in,
+     allow notifications, and check that a test push arrives.
   2. Turn on flight mode and sign out. Wait for the welcome screen, which can take about 3 seconds: closed before
      that, the app is still signed in. Then close the app completely and turn flight mode off.
   3. On the iPhone, send a test push to that account before opening the app again: nothing arrives. Android may
@@ -379,28 +397,34 @@ The mobile side lives in `mobile/features/notifications/`.
 - **Asking.** When someone joins an event ("Want a reminder before photos are removed?"), or has just created one, over
   its invite ("Want to know when your event needs you?"), and only while the system has not asked yet. Never at
   launch. After a join the slip carries the arrival note ("You’re in the event") on its edge, and the
-  event hides its own strip meanwhile. Once the system has asked, the slip never shows again: the person decides in
-  the system settings. Android 13+ reads the same before the prompt and after one refusal, so the app keeps its own
-  note that it has asked. "Not now" holds for 30 days, then the next event they join or create offers it again, because iOS shows no
-  Notifications row in Settings until the app has asked. The "Not now" time is kept in the app's documents, not
+  event hides its own strip meanwhile. Once the system has asked, the slip never shows again: the row on You is
+  the way then. Android 13+ reads the same before the prompt and after one refusal, so the app keeps its own
+  note that it has asked. "Not now" holds for 30 days, then the next event they join or create offers it again. The "Not now" time is kept in the app's documents, not
   the Keychain, so a reinstall (which resets the permission) resets it too. The copy drops the drawing's "when
   people add a batch": no such notification is planned yet.
-- **The Notes screen.** 14.9 ([EV-142](https://linear.app/mehrshadfb/issue/EV-142)) asks with
-  `requestNotificationPermission()` (`lib/notification-permission.ts`). When the person allows it, the phone
-  registers on its own.
+- **Turning them on later.** You has a row, "Notifications", with On or Off for this phone
+  (`hooks/use-notifications-row.ts`). It says nothing until the phone has answered, and reads again on every return to
+  the app. A tap asks where the phone still can: when nobody has asked yet, also after "Not now", and on Android after
+  a no that isn't final. Allowed, the phone registers on its own; either way the slip above doesn't come any more.
+  Otherwise, and when the question fails, a tap opens the phone's settings (`lib/notification-settings.ts`): Android's
+  page for the app's notifications, or Everglow's page on an iPhone. That is also where they are turned off. The row
+  is about the phone, not the account, so it needs no network. It will open the screen with a switch per kind
+  ([EV-142](https://linear.app/mehrshadfb/issue/EV-142)) once that is built.
 - **Registering.** Each time an account is ready on the phone (launch, sign-in), when the push token changes, when
   the person allows notifications in the app, and on coming back to the app (notifications turned on in Settings, or
-  the phone now in another time zone), but only where notifications are allowed. A simulator, or an app without an EAS project id, has no token and
-  registers nothing. The token listener passes its device token to `getExpoPushTokenAsync`: fetching the token
+  the phone now in another time zone), but only where notifications are allowed. A simulator or emulator never asks
+  for a token. An Android app built without `google-services.json` asks at launch and on coming back, gets none, and
+  says nothing. The token listener passes its device token to `getExpoPushTokenAsync`: fetching the token
   again fires the listener again, so calling it bare from there loops. Registrations run one at a time, and a
   device token the API already accepted for the account and time zone is not sent again in the same session.
 - **Signing out.** The app unregisters the phone before it clears the session (`lib/before-sign-out.ts`), giving
   up after 3 seconds. It first waits for a registration in flight, so a quick sign-out still removes it, and a
   registration that lands after the account left keeps no id. After deleting the account it skips this: the API
   removed the phones with the account. When the API does not confirm in time, the phone switches its own push
-  off. An iPhone should need no network for that. Android does, so what is left is noted on the phone and tried again when
-  the network is back, when the app comes to the front and at launch. The note goes once push is off or the next
-  account has registered, so it never switches off that account's push. A session that ended by itself, or left with "Use another account", does the
+  off. An iPhone should need no network for that. Android does, so what is left is tried again when the network is back,
+  when the app comes to the front and at launch. The phone keeps a note of it until a registration has succeeded, not
+  only until push is off: registering turns push on again, so when that fails, push goes off again until the next try
+  (the next launch, or coming back to the app). Once a registration has succeeded, nothing switches it off. A session that ended by itself, or left with "Use another account", does the
   same; one that only could not be checked (`sessionLeft`) does not. Signing in turns push on again by registering
   the phone. A failing handler never stops the
   Auth0 sign-out. After a sign-out, a deleted account or "Use another account", its messages leave the phone's list too. After an expired

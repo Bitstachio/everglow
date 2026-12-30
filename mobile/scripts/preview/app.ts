@@ -10,7 +10,7 @@ import { drawPhoto, NOW, type World, world } from "./data";
 declare global {
   // Set by clock.js and the stand-ins.
   var __startClock: (start: number) => Clock;
-  var __preview: { signedIn: boolean; clock: Clock; pickDay?: (day: string) => void };
+  var __preview: { signedIn: boolean; notifications: string; clock: Clock; pickDay?: (day: string) => void };
   var __router: { push: (href: string) => void; back: () => void };
 }
 type Clock = { stop: () => Promise<void>; move: (ms: number) => Promise<void>; settle: () => Promise<void> };
@@ -22,6 +22,8 @@ export type Start = {
   world?: Partial<World>;
   /** Answers before the default API does. Return undefined to leave a request to it. */
   api?: Api;
+  /** What the phone says about notifications. Default "refused": for good, so the app can't ask. */
+  notifications?: "allowed" | "refused" | "notAsked";
   /** Where the app opens; "/" by default. */
   path?: string;
   /** The screen, in points; an iPhone's 390 x 844 by default. */
@@ -104,7 +106,7 @@ export class App {
     });
     await page.evaluateOnNewDocument(readFileSync(path.join(__dirname, "clock.js"), "utf8"));
     await page.evaluateOnNewDocument(
-      `globalThis.__preview = { signedIn: ${start.signedIn !== false}, clock: __startClock(${NOW}) };`,
+      `globalThis.__preview = { signedIn: ${start.signedIn !== false}, notifications: "${start.notifications ?? "refused"}", clock: __startClock(${NOW}) };`,
     );
     page.on("pageerror", (error) => app.problems.add(`error: ${String(error).slice(0, 300)}`));
     await page.setRequestInterception(true);
