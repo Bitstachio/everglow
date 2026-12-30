@@ -230,8 +230,11 @@ cannot name a channel that does not exist.
 
 A new kind adds its channel id to `NOTIFICATION_CHANNELS` here **and** to the matching list the app creates its
 channels from, in the same release. That list arrives with the app's side of EV-73
-(`mobile/features/notifications/lib/push.ts`), which creates `account`. A push to a channel the phone never created
-falls back to Expo's default channel.
+(`mobile/features/notifications/lib/push.ts`), which creates `account`. A push to a channel the phone never
+created is not shown ([Expo's docs](https://docs.expo.dev/push-notifications/sending-notifications/#message-request-format)). Expo's own "Default"
+channel is only for a push that names none, and ours all do. An app from before the new channel would therefore miss
+every push of the new kind, so check which versions are still in use, or give the kind a channel those apps already
+have.
 
 ## 4. The sender
 
