@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -378,7 +378,7 @@ const runFlow = async (name: string, out: string, onePageLogin: boolean, tries =
     const maestro = spawn("maestro", [...args, ...account, flow], { env });
     maestro.stdout.on("data", (text) => (printed += text));
     maestro.stderr.on("data", (text) => (printed += text));
-    maestro.once("error", () => reject(new Error("Maestro was not found. docs/e2e.md says how to install it.")));
+    maestro.once("error", reject);
     maestro.once("close", (code) => resolve(code === 0));
   });
   stop();
@@ -408,8 +408,8 @@ const AT_ONCE = 3;
 const PHONE_ONLY = "join-paste-invalid";
 
 /**
- * Builds the app, then runs all flows that a browser can, a few at a time, or one by its file name. The login runs twice:
- * with the email and the password on two pages, as on staging, and with both on one.
+ * Builds the app, then runs all flows that a browser can, a few at a time, or one by its file name. The login runs
+ * twice: with the email and the password on two pages, as on staging, and with both on one.
  */
 export const smoke = async (only?: string) => {
   if (only === PHONE_ONLY) throw new Error(`${only} opens a link that only a phone can. Run it there: docs/e2e.md`);
@@ -419,6 +419,9 @@ export const smoke = async (only?: string) => {
     .concat(CLEAN_UP);
   const flows = all.filter((name) => !only || name === only);
   if (flows.length === 0) throw new Error(`No flow is named ${only}. There are: ${all.join(", ")}`);
+  // Its first start on a machine unpacks files in one place, which fails when two flows do that at once.
+  const { error } = spawnSync("maestro", ["--version"]);
+  if (error) throw new Error("Maestro was not found. docs/e2e.md says how to install it.");
   build();
   const out = path.join(PREVIEW, "out/smoke");
   rmSync(out, { recursive: true, force: true });
