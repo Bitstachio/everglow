@@ -45,6 +45,14 @@ const setHandler = jest.mocked(Notifications.setNotificationHandler);
 const arriving = (url: string) =>
   ({ request: { identifier: "system-1", content: { data: { url, notificationId: "n1" } } } }) as never;
 
+/** Others added photos: a kind the app has no rule for, so its link decides. */
+const newPhotos = {
+  request: {
+    identifier: "system-1",
+    content: { data: { url: `/events/${ROLL}`, type: "PHOTOS_ADDED", notificationId: "n1" } },
+  },
+} as never;
+
 const handler = () => {
   const current = setHandler.mock.calls.at(-1)?.[0];
   if (!current) throw new Error("No notification handler");
@@ -196,6 +204,19 @@ describe("in the foreground", () => {
 
     await expect(handler().handleNotification(arriving(`/events/${ROLL}`))).resolves.toEqual(
       expect.objectContaining({ shouldShowBanner: true }),
+    );
+    await unmount();
+  });
+
+  it.each([
+    ["shows no banner about new photos in the event that is open", `/events/${ROLL}`, false],
+    ["shows one about new photos in another event", `/events/${OTHER_ROLL}`, true],
+  ])("%s", async (_, path, shouldShowBanner) => {
+    mockPathname = path;
+    const { unmount } = await render(<NotificationsProvider />);
+
+    await expect(handler().handleNotification(newPhotos)).resolves.toEqual(
+      expect.objectContaining({ shouldShowBanner, shouldShowList: true }),
     );
     await unmount();
   });
