@@ -595,7 +595,7 @@ export class NotificationSenderService {
       this.logger.warn(
         {
           err: error,
-          event: "notification.expo.request_failed",
+          event: ALERT_EVENTS.NOTIFICATION_EXPO_REQUEST_FAILED,
           status: error.status,
           messages: messages.length,
           ...(split ? { split: true } : {}),
@@ -819,7 +819,7 @@ export class NotificationSenderService {
       this.alertCredentials("receipt", credentialErrors);
       if (refused.length > 0) {
         this.logger.warn(
-          { event: "notification.receipt.refused", ...summarize(refused) },
+          { event: ALERT_EVENTS.NOTIFICATION_RECEIPT_REFUSED, ...summarize(refused) },
           "Apple or Google did not take pushes that Expo had accepted; these phones miss them",
         );
       }
