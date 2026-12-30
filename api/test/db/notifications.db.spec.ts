@@ -125,6 +125,33 @@ describeDb("notifications against Postgres", () => {
     });
   });
 
+  describe("queueing", () => {
+    it("leaves nothing behind when the change it is about is rolled back, and keeps both when it is not", async () => {
+      const kick = { kick: jest.fn() };
+      const service = new NotificationsService(
+        a as never,
+        new NotificationPreferencesService(),
+        kick as never,
+        config() as never,
+      );
+      const change = (end: () => void) =>
+        a.$transaction(async (tx) => {
+          await service.notify(tx, NotificationType.TEST, [userId], { nonce: "n" });
+          end();
+        });
+
+      await expect(
+        change(() => {
+          throw new Error("the change failed");
+        }),
+      ).rejects.toThrow("the change failed");
+      expect(await a.notification.count({ where: { userId } })).toBe(0);
+
+      await change(() => undefined);
+      expect(await a.notification.count({ where: { userId } })).toBe(1);
+    });
+  });
+
   describe("the sender", () => {
     it("never lets two instances on separate pools claim or send the same notification", async () => {
       await queue(400);

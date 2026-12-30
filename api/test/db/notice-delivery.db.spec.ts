@@ -401,6 +401,23 @@ describeDbSuite("notice delivery")("gallery notices on their way to a phone, aga
       expect(receivedBy(userId, VANCOUVER)).toEqual(["02 09:00 An event is open"]);
     });
 
+    it("goes by the clock of the phone used last, when someone has two", async () => {
+      const userId = await schedule("2026-07-01", 7);
+      const seen = async (timezone: string, label: string, lastSeenAt: Date) => {
+        const { id } = await phoneIn(userId, timezone, label);
+        await client.userDevice.update({ where: { id }, data: { lastSeenAt } });
+      };
+      await seen(TORONTO, "at home", at("2026-06-20T12:00"));
+      await seen(VANCOUVER, "in the pocket", at("2026-06-30T12:00"));
+      senderRuns = false;
+      await run("2026-07-01T08:00", "2026-07-02T09:30");
+      senderRuns = true;
+
+      await run("2026-07-02T09:30", "2026-07-02T16:00"); // 06:30 in Vancouver.
+
+      expect(receivedBy(userId, VANCOUVER, "in the pocket")).toEqual(["02 09:00 An event is open"]);
+    });
+
     it("does not say closes tomorrow at 23:40, but closes today in the morning", async () => {
       const userId = await schedule("2026-06-28", 6);
       await phoneIn(userId);

@@ -11,6 +11,7 @@ import { DeepMockProxy, mockDeep } from "jest-mock-extended";
 import { DateTime } from "luxon";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
+import { backgroundWorkDone } from "src/common/shutdown/background-work";
 import { PrismaService } from "src/prisma/prisma.service";
 import { ExpoPushRequestError, ExpoPushService } from "src/sdk/expo/expo-push.service";
 import { NOTIFICATION_CATALOGUE } from "./notification-catalogue";
@@ -1156,6 +1157,18 @@ describe("NotificationSenderService", () => {
       expect(await looksAt("10:16:00")).toBe(1);
     });
 
+    it("looks again at the next tick after a kick that failed, though nothing was due before it", async () => {
+      expect(await looksAt("10:00:20")).toBe(1);
+      expect(await looksAt("10:02:00")).toBe(0);
+      at("10:03:30");
+      prisma.$queryRaw.mockRejectedValueOnce(new Error("db down"));
+
+      service.kick();
+      await service.whenIdle();
+
+      expect(await looksAt("10:04:00")).toBe(1);
+    });
+
     it("looks again at the next tick after a run that stopped at its last full batch", async () => {
       for (let batch = 0; batch < NOTIFICATION_SEND_MAX_BATCHES_PER_RUN; batch++) {
         prisma.$queryRaw.mockResolvedValueOnce(claimBatch(NOTIFICATION_SEND_BATCH_SIZE, batch) as never);
@@ -1174,6 +1187,29 @@ describe("NotificationSenderService", () => {
       service.kick();
 
       expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    });
+
+    it("keeps a stopping API waiting until what it sends has been written", async () => {
+      claimOnce(claim());
+      withUser();
+      let expoAnswers!: () => void;
+      const asked = new Promise<void>((resolve) => {
+        expo.send.mockImplementation(() => {
+          resolve();
+          return new Promise((answer) => (expoAnswers = () => answer([{ status: "ok", id: "ticket" }])));
+        });
+      });
+
+      service.kick();
+      await asked;
+      let stopped = false;
+      const stop = backgroundWorkDone().then(() => (stopped = true));
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(stopped).toBe(false);
+
+      expoAnswers();
+      await stop;
+      expect(settledAs()).toMatchObject({ status: NotificationStatus.SENT });
     });
 
     it("logs notification.send.kick_failed instead of rejecting when a kicked run throws", async () => {
