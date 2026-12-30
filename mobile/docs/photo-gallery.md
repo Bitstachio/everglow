@@ -38,7 +38,9 @@ and no count; "No matching photos" is only for a filter that was answered. The r
 after an upload, a deletion or a return to the app are silent.
 
 When the next page of photos doesn't load, the grid says so under the photos,
-and Try again asks for that page. Only that button asks again after a failure:
+and Try again asks for that page. While it asks, the message stays and its
+button shows the spinner, so the photos above don't move. Only that button asks
+again after a failure:
 the list reaches its end anew each time the footer changes size, so asking then
 would never stop. Offline, the footer says that more photos load once the phone
 is back, and they do.
@@ -254,8 +256,9 @@ counted down for it twice. A refusal that comes after the page closed is
 held, and the event page says so in its notice the next time it opens.
 Offline they all come back at once. Optional batch deletion is EV-174.
 
-Save all excludes the caller's own photos by default. Save requests add-only
-Photos permission, and a refusal is an alert that offers Open Settings.
+Save all excludes the caller's own photos by default. Where saving needs a
+permission, Save asks for one that only adds photos, and a refusal is an alert
+that offers Open Settings.
 Downloads use the listed link while it is under 10 minutes old (links live 15), renew it through the single-photo endpoint when it is
 older, and try once more with a renewed link when a fresh-looking one is
 refused; there is no extra read per photo. Each download owns a unique
@@ -269,10 +272,11 @@ for them. Saving one frame from the viewer takes it off that list but never
 clears the rest. A frame that answers 404 was deleted: it leaves the list and
 the contact sheet instead of failing on every retry.
 
-On Android the app asks for the camera, and on Android 12 and older for writing
-to storage when it saves. It never reads the library: the system's own picker
-hands over the photos someone chooses, and saving on Android 13 and later needs
-no permission. On an iPhone it asks only to add to Photos, when saving.
+On Android the app asks for the camera. On Android 10 and older it also asks for
+storage when it saves, and on Android 9 and older when it takes a photo, because
+the camera won't open without it. Saving on Android 11 and later needs no
+permission. It never reads the library: the system's own picker hands over the
+photos someone chooses. On an iPhone it asks only to add to Photos, when saving.
 Expo's plugins add the microphone, the media reads and the photo location by
 themselves, so `android.blockedPermissions` in `app.json` takes them out of the
 built app. A feature that needs one has to remove it from that list.
