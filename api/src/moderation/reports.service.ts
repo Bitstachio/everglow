@@ -92,7 +92,7 @@ import {
   withReplacementOutcome,
 } from "./replaced-reports";
 import { findReportedEventIds, lockEventReports, lockEvents, writeFreeReports } from "./report-closure";
-import { dismissedWithPicture, onSamePicture } from "./same-picture";
+import { dismissedWithPicture, keepsNoOtherPicture, onSamePicture } from "./same-picture";
 import {
   ageInDays,
   alertRemovalDeadlines,
@@ -1245,11 +1245,11 @@ export class ReportsService {
         ? (goneObject ?? this.sameTargetWhere(report, REPORT_RESOLUTION_ACTIONS.DISMISS))
         : null;
     const sameMatter = childSafety ? { ...childSafety, reason: ReportReason.CHILD_SAFETY } : samePicture;
-    const settled =
-      action === REPORT_RESOLUTION_ACTIONS.DISMISS
-        ? [{ reason: { notIn: judgedOnTheirOwn } }]
-        : [NOT_JUDGED_ON_ITS_OWN, ...(sameMatter ? [sameMatter] : [])];
-    return [sameTarget, { OR: settled }];
+    if (action === REPORT_RESOLUTION_ACTIONS.DISMISS) {
+      const samePictureOrNone = report.targetType === ReportTargetType.MEMBER ? [keepsNoOtherPicture(report)] : [];
+      return [sameTarget, { reason: { notIn: judgedOnTheirOwn } }, ...samePictureOrNone];
+    }
+    return [sameTarget, { OR: [NOT_JUDGED_ON_ITS_OWN, ...(sameMatter ? [sameMatter] : [])] }];
   }
 
   /** The ban a removal writes can't point at an account that was deleted since the report was read. */

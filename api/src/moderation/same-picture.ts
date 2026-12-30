@@ -25,3 +25,12 @@ export const dismissedWithPicture = (report: ReportOnPicture): Prisma.ReportWher
   report.reason === ReportReason.NUDITY_OR_SEXUAL || report.reason === ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE
     ? onSamePicture(report, [report.reason])
     : null;
+
+/**
+ * What a DISMISS may close of the other reports about the same person: those
+ * that keep the same profile picture, or none. Nobody looked at another one
+ * (docs/moderation.md §3).
+ */
+export const keepsNoOtherPicture = ({ evidence }: Pick<ReportOnPicture, "evidence">): Prisma.ReportWhereInput => ({
+  NOT: { evidence: { is: { objectS3Key: { not: evidence?.objectS3Key ?? null } } } },
+});
