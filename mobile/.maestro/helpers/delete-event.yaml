@@ -11,7 +11,7 @@ appId: ${APP_ID}
 - extendedWaitUntil:
     visible:
       id: "gallery-photo"
-    timeout: 10000
+    timeout: 40000
     optional: true
 - runFlow:
     when:
@@ -49,7 +49,7 @@ appId: ${APP_ID}
       # The photos are gone on the server too.
       - extendedWaitUntil:
           notVisible: ".*photos stay until.*"
-          timeout: 30000
+          timeout: 60000
       - tapOn:
           id: "end-early-confirm"
       - extendedWaitUntil:

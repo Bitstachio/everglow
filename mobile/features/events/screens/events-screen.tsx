@@ -16,7 +16,7 @@ import { EventCard } from "../components/event-card";
 import { HomeEventsFiltersSheet } from "../components/home-events-filters-sheet";
 import { useEventsScreen } from "../hooks/use-events-screen";
 import { readsTheSame } from "../lib/events";
-import { neverOpened } from "../lib/invite-status";
+import { saysPhotosAreRemoved } from "../lib/invite-status";
 import { LEAVE_MOTION } from "../lib/left-event";
 import type { Event } from "../types";
 
@@ -206,7 +206,7 @@ const EventsScreen = () => {
             <ListRow moving={moving}>
               <View className="mx-5 mb-1.5 mt-7.75 flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t-2 border-text pt-2.5">
                 <EdgePrint tone="text">{t("closed.heading", { count: groups.closed.length })}</EdgePrint>
-                {groups.closed.every(neverOpened) ? null : <EdgePrint>{t("closed.note")}</EdgePrint>}
+                {groups.closed.some(saysPhotosAreRemoved) ? <EdgePrint>{t("closed.note")}</EdgePrint> : null}
               </View>
             </ListRow>
           )

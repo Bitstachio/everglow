@@ -7,12 +7,15 @@ type SheetRoom = {
   overflow: number;
   /** The sheet keeps its height from now until it closes, whatever its content does. */
   keepHeight: () => void;
+  /** The sheet stands still, open. Always outside a sheet. */
+  atRest: boolean;
 };
 
 export const SheetRoomContext = createContext<SheetRoom>({
   height: Infinity,
   overflow: 0,
   keepHeight: () => undefined,
+  atRest: true,
 });
 
 /**

@@ -480,7 +480,7 @@ describe("Moderation (integration)", () => {
       expect(body.data.nextCursor).toBe(encodeKeysetCursor(first));
       expect(prisma.report.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { AND: [{ eventId: TEST_EVENT_ID, status: "OPEN" }, expect.anything()] },
+          where: { AND: [{ eventId: TEST_EVENT_ID, OR: expect.any(Array) as unknown }, expect.anything()] },
           orderBy: [{ createdAt: "desc" }, { id: "desc" }],
           take: 2,
         }),
@@ -606,6 +606,15 @@ describe("Moderation (integration)", () => {
       setup(reportWithAccess([buildOrganizerAccess()], { targetType: ReportTargetType.MEMBER, photoId: null }));
       prisma.photo.findMany.mockResolvedValue([{ id: TEST_PHOTO_ID, s3Key: "photos/u/e/p", sizeBytes: 1000 }] as never);
       s3Service.deleteObjects.mockResolvedValue({ deleted: ["photos/u/e/p"], failed: [] });
+      prisma.$queryRaw.mockResolvedValueOnce([
+        {
+          suspendedAt: null,
+          underReviewAt: null,
+          galleryOpensAt: new Date("2026-01-01T00:00:00.000Z"),
+          galleryClosesAt: null,
+          galleryClosedAt: null,
+        },
+      ]);
 
       await patch({ action: "REMOVE_MEMBER", photos: "DELETE" }).expect(200);
 

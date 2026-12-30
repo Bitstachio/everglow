@@ -12,7 +12,8 @@
  * an Auth0 form error can be classified too.
  */
 
-export type MaestroFailureClass = "flake" | "ambiguous" | "clear";
+/** A `lost-device` is never found by a pattern: see `isLostDevice`. */
+export type MaestroFailureClass = "flake" | "ambiguous" | "clear" | "lost-device";
 
 const CLEAR_PATTERNS = [
   /wrong email or password/i,
@@ -78,7 +79,13 @@ export const classifyMaestroFailure = (log: string): MaestroFailureClass => {
 const HIERARCHY_TEXT_KEYS = ["text", "accessibilityText", "hintText"] as const;
 
 type ScreenHierarchyArtifact = { type?: unknown; path?: unknown };
-type CommandMetadata = { status?: unknown; artifacts?: unknown };
+type CommandMetadata = {
+  status?: unknown;
+  artifacts?: unknown;
+  error?: { message?: unknown };
+  sequenceNumber?: number;
+  depth?: number;
+};
 type CommandEntry = { metadata?: CommandMetadata };
 
 /**
@@ -121,6 +128,37 @@ export const hierarchyText = (root: unknown, out: Set<string> = new Set()): stri
   return [...out];
 };
 
+/** What adb itself answers when the emulator is gone. An app can't cause this answer. */
+const ADB_LOST =
+  /^Command failed \(host:transport:emulator-\d+\): (?:device offline|device .{1,6}emulator-\d+.{1,6} not found)$/;
+
+const FINISHED = ["COMPLETED", "WARNED", "SKIPPED"];
+
+/**
+ * Whether a flow failed because adb lost the emulator: the first step that failed got adb's own answer. When a step
+ * failed for another reason and the emulator was lost in the clean-up after it, this is false.
+ *
+ * @param commands the flow's parsed `commands.json`. A step inside one that finished was tried again and passed.
+ * @param failure the flow's `<failure>` in `report.xml`
+ */
+export const isLostDevice = (commands: unknown, failure: string): boolean => {
+  if (!Array.isArray(commands)) return false;
+  const steps = commands
+    .map((entry) => (entry as CommandEntry | null)?.metadata ?? {})
+    .sort((a, b) => (a.sequenceNumber ?? 0) - (b.sequenceNumber ?? 0));
+  let finishedDepth = Infinity;
+  for (const { status, error, depth = 0 } of steps) {
+    if (depth > finishedDepth) continue;
+    finishedDepth = Infinity;
+    if (FINISHED.includes(String(status))) finishedDepth = depth;
+    else if (status === "FAILED") return ADB_LOST.test(String(error?.message));
+    // Maestro's own connection broke: the step never ends, and only the report has the reason.
+    else
+      return failure.split("\n").some((line) => ADB_LOST.test(line.replace(/^Caused by: java\.io\.IOException: /, "")));
+  }
+  return false;
+};
+
 /**
  * One retry, and only when the failure is not clearly deterministic.
  * @param attempt 1-based attempt that just failed
@@ -130,3 +168,17 @@ export const shouldRetryMaestroFailure = (
   attempt: number,
   maxAttempts = 2,
 ): boolean => failureClass !== "clear" && attempt < maxAttempts;
+
+/**
+ * Whether the suite runs again: once after a lost emulator, and once more after another failure that may pass. The
+ * two don't use up each other, so there are never more than three attempts.
+ *
+ * @param failures the class of each attempt so far, the last one included
+ * @param mayRepeat after a lost emulator: whether it is back and the app did not crash
+ */
+export const runsAgain = (failures: MaestroFailureClass[], mayRepeat: boolean): boolean => {
+  const last = failures[failures.length - 1];
+  const losses = failures.filter((failure) => failure === "lost-device").length;
+  if (last === "lost-device") return mayRepeat && losses === 1;
+  return shouldRetryMaestroFailure(last, failures.length - losses);
+};

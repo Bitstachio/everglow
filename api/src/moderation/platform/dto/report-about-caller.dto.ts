@@ -15,8 +15,8 @@ export class ReportAboutCallerDto {
   @ApiProperty()
   createdAt: Date;
 
-  @ApiProperty({ type: Date, nullable: true, description: "The legal removal deadline, null when it has none." })
-  removalDueAt: Date | null;
+  @ApiProperty({ type: Date, nullable: true, description: "Always null: only another moderator is told a deadline." })
+  removalDueAt: null;
 
   @ApiProperty({
     description:

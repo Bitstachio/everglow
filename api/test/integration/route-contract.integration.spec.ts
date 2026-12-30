@@ -25,8 +25,10 @@ const PUBLIC_ROUTE = `GET ${PREFIX}`;
 const DATABASE_HEALTH_ROUTE = `GET ${PREFIX}/health/database`;
 /** The invite web page's lookup: no user, but rate limited by address. */
 const PUBLIC_INVITE_ROUTE = `GET ${PREFIX}/events/invites/:token/public`;
+/** Which versions of the app still work: asked before a sign-in, and the global limit only. */
+const MINIMUM_VERSIONS_ROUTE = `GET ${PREFIX}/app/minimum-versions`;
 /** Every route served without JwtAuthGuard. */
-const UNGUARDED_ROUTES = [PUBLIC_ROUTE, DATABASE_HEALTH_ROUTE, PUBLIC_INVITE_ROUTE];
+const UNGUARDED_ROUTES = [PUBLIC_ROUTE, DATABASE_HEALTH_ROUTE, PUBLIC_INVITE_ROUTE, MINIMUM_VERSIONS_ROUTE];
 const BEARER_SCHEME = "access-token";
 
 const byKey = (a: string, b: string) => a.localeCompare(b);
@@ -75,6 +77,7 @@ describe("Route contract (integration)", () => {
     expect(unguarded.map((route) => route.key).sort(byKey)).toEqual([...UNGUARDED_ROUTES].sort(byKey));
     expect(chainOf(PUBLIC_ROUTE)).toEqual([]);
     expect(chainOf(DATABASE_HEALTH_ROUTE)).toEqual([]);
+    expect(chainOf(MINIMUM_VERSIONS_ROUTE)).toEqual([]);
     expect(chainOf(PUBLIC_INVITE_ROUTE)).toEqual([UserRateLimitGuard.name]);
   });
 

@@ -205,6 +205,7 @@ export const useJoinInviteScreen = () => {
       data && data.title !== null
         ? {
             title: data.title,
+            from: data.host?.name ?? undefined,
             startsAt: formatEventDay(data, data.date),
             pickUpBy: data.galleryClosesAt ? formatEventDay(data, data.galleryClosesAt) : t("invite.pickUpNever"),
             admits: data.accessLevel === "VIEWER" ? ("viewer" as const) : ("participant" as const),

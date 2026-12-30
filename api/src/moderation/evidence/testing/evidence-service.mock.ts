@@ -1,7 +1,10 @@
 import { EvidenceService } from "../evidence.service";
 
 export type EvidenceServiceMock = jest.Mocked<
-  Pick<EvidenceService, "preserveBeforeDelete" | "writeSnapshot" | "findKeysAwaitingQuarantine" | "discardImages">
+  Pick<
+    EvidenceService,
+    "preserveBeforeDelete" | "writeSnapshot" | "findKeysAwaitingQuarantine" | "discardImages" | "removeKnownImages"
+  >
 >;
 
 /**
@@ -13,4 +16,5 @@ export const buildEvidenceServiceMock = (): EvidenceServiceMock => ({
   writeSnapshot: jest.fn().mockResolvedValue(undefined),
   findKeysAwaitingQuarantine: jest.fn().mockResolvedValue([]),
   discardImages: jest.fn().mockResolvedValue(undefined),
+  removeKnownImages: jest.fn().mockResolvedValue(0),
 });
