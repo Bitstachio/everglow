@@ -19,7 +19,8 @@ export interface NotifyOptions {
   sendAt?: Date;
   /**
    * Queue it again for people whose earlier one for this occasion never
-   * reached them: it failed, or it was skipped with a NEVER_SENT_REASONS.
+   * reached them: it failed, Apple or Google refused it for every phone, or
+   * it was skipped with a NEVER_SENT_REASONS.
    */
   againIfNeverSent?: boolean;
 }
@@ -79,10 +80,12 @@ export class NotificationsService {
 
   /**
    * Puts the rows with these keys that never reached anyone back in the
-   * outbox, as if they were queued now. One that any phone's push service
-   * took stays as it is. The row keeps its id, which is what the push is
-   * replaced by on the phone: should Expo have sent one it never answered
-   * for, the phone still shows it once.
+   * outbox, as if they were queued now. A SENT one belongs to them once Apple
+   * or Google refused it for every phone: Expo took it, and the refusal came
+   * in the receipts. One that any phone's push service took, or may still
+   * take (no receipt yet), stays as it is. The row keeps its id, which is what
+   * the push is replaced by on the phone: should Expo have sent one it never
+   * answered for, the phone still shows it once.
    */
   private async queueAgain(
     tx: Prisma.TransactionClient,
@@ -95,6 +98,7 @@ export class NotificationsService {
         dedupeKey: { in: rows.map(({ dedupeKey }) => dedupeKey) },
         OR: [
           { status: NotificationStatus.FAILED },
+          { status: NotificationStatus.SENT, deliveries: { some: {} } },
           { status: NotificationStatus.SKIPPED, lastError: { in: [...NEVER_SENT_REASONS] } },
         ],
         deliveries: { none: { status: { not: NotificationDeliveryStatus.FAILED } } },
@@ -105,6 +109,7 @@ export class NotificationsService {
         attempts: 0,
         nextAttemptAt: sendAt,
         createdAt: new Date(),
+        sentAt: null,
         lastError: null,
       },
     });

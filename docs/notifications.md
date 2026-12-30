@@ -68,7 +68,8 @@ this.notifications.kick();
 - **Once per occasion.** Each row has a unique `dedupeKey` built by the type
   (`gallery_closing:1d:<eventId>:<userId>`). Notifying again with the same key is a no-op, so a job that runs twice,
   or a retried request, does not notify twice. With `againIfNeverSent`, a row that never reached anyone goes back in
-  the outbox instead: it `FAILED`, or was `SKIPPED` for `no_devices` or `expired`. It keeps its id, so if Expo did send
+  the outbox instead: it `FAILED`, was `SENT` but refused in the receipts for every phone, or was `SKIPPED` for
+  `no_devices` or `expired`. It keeps its id, so if Expo did send
   one it never answered for, the phone still shows it once. Only the closing reminder asks for this.
 - **Preferences.** `notify` asks `NotificationPreferencesService` which recipients want the type, except for types
   marked `required` (safety and account notices). It lets everyone through until
