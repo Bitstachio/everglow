@@ -18,12 +18,16 @@ import {
   NotificationStatus,
   NotificationType,
   PrismaClient,
+  ReportReason,
+  ReportTargetType,
 } from "generated/prisma/client";
 import { DevicesService } from "src/notifications/devices.service";
 import { claimDueNotifications } from "src/notifications/notification-claim";
+import { NotificationPreferencesService } from "src/notifications/notification-preferences.service";
 import { NotificationSenderService, SendRunResult } from "src/notifications/notification-sender.service";
 import { MAX_DEVICES_PER_USER } from "src/notifications/notifications.constants";
-import { addMember, createEvent, noonZone } from "./helpers";
+import { NotificationsService } from "src/notifications/notifications.service";
+import { addMember, createEvent, createPhoto, noonZone } from "./helpers";
 
 const url = process.env.DB_TEST_DATABASE_URL;
 const SUB_PREFIX = "dbtest|";
@@ -287,6 +291,53 @@ describeDb("notifications against Postgres", () => {
         expect(ttl).toBeGreaterThan(4 * 3600 - 60);
         expect(ttl).toBeLessThanOrEqual(4 * 3600);
       }
+      await a.event.delete({ where: { id: eventId } });
+    });
+
+    it("sends the others when one can't be prepared, and gives that one up after its attempts", async () => {
+      const eventId = await createEvent(a, { timezone: noonZone() });
+      await addMember(a, eventId, userId, AccessLevel.ORGANIZER);
+      const reportedUserId = await createUser();
+      const { id: reportId } = await a.report.create({
+        data: {
+          eventId,
+          eventTitle: "Db test",
+          targetType: ReportTargetType.PHOTO,
+          photoId: await createPhoto(a, eventId, reportedUserId),
+          reportedUserId,
+          reason: ReportReason.OTHER,
+        },
+      });
+      const { id } = await a.notification.create({
+        data: {
+          userId,
+          type: NotificationType.REPORT_TO_CHECK,
+          data: { eventId, targetKey: "report:1", since: "not a moment" },
+          dedupeKey: `broken:${userId}`,
+        },
+      });
+      await queue(3);
+      const expo = fakeExpo(0);
+      const sender = senderOn(a, expo);
+
+      expect(await sender.sendPending()).toMatchObject({ claimed: 4, sent: 3, retried: 1 });
+      expect(await a.notification.findUnique({ where: { id } })).toMatchObject({
+        status: NotificationStatus.PENDING,
+        attempts: 1,
+        claimedUntil: null,
+        lastError: "unexpected_error",
+      });
+
+      for (let attempt = 2; attempt <= 8; attempt++) {
+        await a.notification.update({ where: { id }, data: { nextAttemptAt: new Date(Date.now() - 1000) } });
+        await sender.sendPending();
+      }
+      expect(await a.notification.findUnique({ where: { id } })).toMatchObject({
+        status: NotificationStatus.FAILED,
+        attempts: 8,
+      });
+      expect(expo.sent).toHaveLength(6); // Three notifications on two phones, once.
+      await a.report.delete({ where: { id: reportId } });
       await a.event.delete({ where: { id: eventId } });
     });
 

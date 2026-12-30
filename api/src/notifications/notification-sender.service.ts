@@ -325,17 +325,19 @@ export class NotificationSenderService {
 
     const outgoing: Outgoing[] = [];
     const settled: Outcome[] = [];
-    for (const claim of claimed) {
+    const decide = async (claim: ClaimedNotification): Promise<void> => {
+      if (claim.attempts > maxAttempts) {
+        // Claimed again after passes that died mid-send: stop here rather than loop. Before anything that can throw.
+        settled.push({ claim, kind: "given_up", reason: "attempts_exhausted" });
+        return;
+      }
       const user = usersById.get(claim.userId);
       const eventId = eventIdOf(claim);
       const isForMembers = eventId !== null && isForMembersOnly(claim);
       const access = eventId === null ? undefined : user?.eventAccesses.find((row) => row.eventId === eventId);
       const waitsUntil = access ? this.waitsUntil(claim, user?.devices ?? [], access.event) : null;
       const over = access && notificationDefinitionOf(claim.type).needsLiveEvent ? whyOver(claim, access.event) : null;
-      if (claim.attempts > maxAttempts) {
-        // Claimed again after passes that died mid-send: stop here rather than loop.
-        settled.push({ claim, kind: "given_up", reason: "attempts_exhausted" });
-      } else if (ttlLeftSeconds(claim) === 0) {
+      if (ttlLeftSeconds(claim) === 0) {
         // Waited too long, as after the sender was off: "closes tomorrow" is no longer true.
         settled.push({ claim, kind: "skipped", reason: "expired" });
       } else if (!user || user.deletionStartedAt) {
@@ -365,10 +367,22 @@ export class NotificationSenderService {
         );
       } else {
         const ready = await this.prepare(claim, waitsUntil, result);
-        if (!ready) continue;
+        if (!ready) return;
         const rendered = this.render(ready, user.devices, access?.accessLevel ?? null);
         if (typeof rendered === "string") settled.push({ claim, kind: "failed", reason: rendered });
         else outgoing.push(rendered);
+      }
+    };
+    for (const claim of claimed) {
+      try {
+        await decide(claim);
+      } catch (error) {
+        // One this version can't handle, such as a type only a newer one knows, must not hold back the others.
+        this.logger.error(
+          { err: error as Error, event: "notification.prepare_failed", notificationId: claim.id, type: claim.type },
+          "A notification could not be prepared; it is tried again later, and the others in its batch go out",
+        );
+        settled.push(this.retryOrGiveUp(claim, "unexpected_error"));
       }
     }
     await this.settle(settled, result);

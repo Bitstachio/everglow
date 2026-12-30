@@ -636,6 +636,54 @@ describe("NotificationSenderService", () => {
       expect(settledAs()).toMatchObject({ status: NotificationStatus.FAILED, lastError: "attempts_exhausted" });
     });
 
+    describe("a notification of a type only a newer version knows, after a rollback", () => {
+      const good = "99999999-9999-4999-8999-999999999991";
+      const unknown = "99999999-9999-4999-8999-999999999992";
+      const batchWith = (attempts: number) =>
+        claimOnce(
+          claim({ id: unknown, type: "SOMEONE_JOINED" as never, data: { eventId: "e1" }, attempts }),
+          claim({ id: good }),
+        );
+
+      beforeEach(() => {
+        withUser();
+        expo.send.mockResolvedValue([{ status: "ok", id: "ticket" }]);
+      });
+
+      it("goes back to be tried later, and the others of its batch go out", async () => {
+        batchWith(1);
+
+        const result = await service.sendPending();
+
+        expect(result).toMatchObject({ claimed: 2, sent: 1, retried: 1 });
+        expect(settledAs(good)).toMatchObject({ status: NotificationStatus.SENT });
+        expect(settledAs(unknown)).toMatchObject({ claimedUntil: null, lastError: "unexpected_error" });
+        const { nextAttemptAt } = settledAs(unknown) as { nextAttemptAt: Date };
+        expect(nextAttemptAt.getTime()).toBeGreaterThan(Date.now() + 50_000);
+        expect(logger.error).toHaveBeenCalledWith(
+          expect.objectContaining({ event: "notification.prepare_failed", notificationId: unknown }),
+          expect.any(String),
+        );
+      });
+
+      // 3 is the last attempt here; 4 is one more, after passes that died.
+      it.each([
+        [3, "unexpected_error"],
+        [4, "attempts_exhausted"],
+      ])("is given up after its attempts, with the alert (attempt %i)", async (attempts, lastError) => {
+        batchWith(attempts);
+
+        const result = await service.sendPending();
+
+        expect(result).toMatchObject({ sent: 1, givenUp: 1 });
+        expect(settledAs(unknown)).toMatchObject({ status: NotificationStatus.FAILED, lastError });
+        expect(logger.error).toHaveBeenCalledWith(
+          expect.objectContaining({ event: ALERT_EVENTS.NOTIFICATION_GIVEN_UP, reason: lastError }),
+          expect.any(String),
+        );
+      });
+    });
+
     it("writes nothing and counts nothing for a notification whose lease another pass took over", async () => {
       const lost = claim();
       const kept = claim({ id: "88888888-8888-4888-8888-888888888888" });

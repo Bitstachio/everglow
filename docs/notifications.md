@@ -293,6 +293,9 @@ falls back to Expo's default channel.
   push carries its notification's id, as `collapseId` on iOS and `tag` on Android: a second copy replaces the first on
   the phone instead of adding to it, though it may sound again. Report pushes carry their event's key instead (§3).
   `collapseId` is not sent to Android, where FCM keeps at most 4 such ids for a phone that is off and drops the rest.
+- **One that can't be handled.** An error while one notification is prepared (a type only a newer version knows, after a
+  rollback) is logged as `notification.prepare_failed`. It goes back like a refused request, with the same waits and
+  attempts, and the others of its batch go out.
 - **Slow sends.** No request to Expo starts in the last 30 seconds of a lease: what is left goes back to `PENDING`,
   or to the pass that has taken it over.
 
