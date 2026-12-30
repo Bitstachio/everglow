@@ -197,7 +197,12 @@ const EventDetailScreen = () => {
                   {/* Retrying only helps when a refresh failed; an empty match stays empty. */}
                   {screen.galleryError ? (
                     <View className="flex-1">
-                      <Button title={t("common:actions.retry")} variant="secondary" onPress={screen.onRetryGallery} />
+                      <Button
+                        title={t("common:actions.retry")}
+                        variant="secondary"
+                        isLoading={screen.retryingGallery}
+                        onPress={screen.onRetryGallery}
+                      />
                     </View>
                   ) : null}
                 </View>
@@ -236,6 +241,7 @@ const EventDetailScreen = () => {
                   state="error"
                   message={t(screen.morePhotos === "failed" ? "gallery.moreFailed" : "gallery.refreshFailed")}
                   onRetry={screen.onRetryGallery}
+                  retrying={screen.retryingGallery}
                 />
               </View>
             ) : null
