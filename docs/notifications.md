@@ -393,6 +393,33 @@ Pushes go through our Expo project: `everglow` in the organization `everglow-app
   Without `DB_TEST_DATABASE_URL` it is skipped with a message. CI runs it on every API change.
   `api/test/db/report-pushes.db.spec.ts` tests the grouped report pushes the same way, with a controlled clock.
 
+### "Why didn't I get it?"
+
+Find the account's id in the dashboard, and run this in the database's SQL console. It changes nothing:
+
+```sql
+SELECT n."createdAt", n.type, n.status, n."lastError", n.attempts, n."nextAttemptAt", n."sentAt",
+       d.status AS phone, d.error AS phone_error
+FROM "Notification" n
+LEFT JOIN "NotificationDelivery" d ON d."notificationId" = n.id
+WHERE n."userId" = '<account id>'
+ORDER BY n."createdAt" DESC, d."createdAt"
+LIMIT 50;
+```
+
+There is one line per notification and phone, for the last 90 days (§5):
+
+- **No line at all.** It was never queued: they were not among the people it is for.
+- **`PENDING`.** It waits until `nextAttemptAt`, for their morning (§3) or for another try. `lastError` says why the last
+  one failed.
+- **`SKIPPED`.** It was not sent on purpose, and `lastError` says why: `no_devices` (no phone of theirs is registered,
+  most often because notifications are off), `expired`, `not_a_member`, `not_an_organizer`, `account_suspended`,
+  and so on (§4).
+- **`FAILED`.** Expo did not take it for any phone: see `lastError` and `phone_error`.
+- **`SENT`.** Expo took it. `phone` says what came of it: `TICKETED`, nobody knows yet, or no answer came within
+  a day; `FAILED`, Apple or Google refused it; `DELIVERED`, Apple or Google took it. Whether the phone showed it, nobody
+  tells us: it can be off, in a Focus, or have that kind of notification switched off.
+
 ## 7. The app
 
 The mobile side lives in `mobile/features/notifications/`.
