@@ -60,9 +60,16 @@ const hidden: Record<ReportListItem["targetType"], string> = {
   MEMBER: "",
 };
 
+/** Only an intimate-image report is sure to be about their picture. */
+const hiddenPicture = ({ targetType }: Pick<ReportListItem, "targetType">) =>
+  targetType === "MEMBER" ? " Their profile picture is hidden from everyone but them." : "";
+
 /** Why a report is with the moderators, the reason that says the most first. */
 const escalations: [Escalation, (report: Pick<ReportListItem, "targetType">) => string][] = [
-  ["INTIMATE_IMAGE", ({ targetType }) => `Intimate image: only moderators handle these.${hidden[targetType]}`],
+  [
+    "INTIMATE_IMAGE",
+    (report) => `Intimate image: only moderators handle these.${hidden[report.targetType]}${hiddenPicture(report)}`,
+  ],
   ["CHILD_SAFETY", ({ targetType }) => `Child safety: only moderators handle these.${hidden[targetType]}`],
   [
     "TARGET_IS_MODERATOR",
@@ -96,6 +103,8 @@ const outcomes = { ACTIONED: "Upheld", DISMISSED: "Dismissed", TARGET_GONE: "No 
 
 export const describeOutcome = (status: Exclude<ReportListItem["status"], "OPEN">) => outcomes[status];
 
+const removed = { PHOTO: "Photo", EVENT: "Reported cover", MEMBER: "Reported picture" } as const;
+
 type Closed = Pick<ReportListItem, "targetType" | "closedReason" | "closedByRole" | "resolvedById">;
 
 /** How a report closed. The API says in which role someone closed it, and never who, so only "you" is a person. */
@@ -105,7 +114,7 @@ export const describeClosing = ({ targetType, closedReason, closedByRole, resolv
 
   switch (closedReason) {
     case "PHOTO_REMOVED":
-      return `${targetType === "EVENT" ? "Reported cover" : "Photo"} removed${by}.`;
+      return `${removed[targetType]} removed${by}.`;
     case "MEMBER_REMOVED":
       if (closedByRole === "PLATFORM") return `Upheld${by}. The member was removed from the event.`;
       return `Member removed from the event${by}.`;
