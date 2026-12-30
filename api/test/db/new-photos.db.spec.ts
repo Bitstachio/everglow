@@ -723,6 +723,18 @@ describeDbSuite("new photos")("the new photos message, against Postgres", () => 
       expect(first.queries).toBeGreaterThan(second.queries);
     });
 
+    it("is no more for people the message has reached than for people it is still waiting for", async () => {
+      await eventWith(2);
+      expect(await pass("2026-07-02T12:00")).toMatchObject({ notified: 2 });
+      const whileWaiting = await pass("2026-07-02T12:15");
+
+      await sender.sendPending();
+      expect(received).toHaveLength(2);
+
+      expect(await pass("2026-07-02T12:30")).toEqual(whileWaiting);
+      expect(await pass("2026-07-03T12:00")).toEqual(whileWaiting);
+    });
+
     it("is not repeated all noon for someone who can see none of the photos, but is the next day", async () => {
       const eventId = await schedule();
       const [guest, blocked] = [await join(eventId), await join(eventId)];
