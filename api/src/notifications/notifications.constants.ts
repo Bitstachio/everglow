@@ -46,6 +46,14 @@ export const DEFAULT_NOTIFICATION_DEVICE_STALE_DAYS = 270;
 export const DEFAULT_NOTIFICATION_REPORT_FIRST_WAIT_MINUTES = 5;
 export const DEFAULT_NOTIFICATION_REPORT_MAX_WAIT_MINUTES = 60;
 
+/**
+ * When people hear that others added photos to their event: from this hour on
+ * their own clock, for so many hours. Passes after the first reach whoever
+ * became due since, and after a short outage everyone.
+ */
+export const DEFAULT_NEW_PHOTOS_HOUR = 12;
+export const NEW_PHOTOS_HOURS = 2;
+
 /** Notifications one sender batch claims. Each user has at most MAX_DEVICES_PER_USER phones. */
 export const NOTIFICATION_SEND_BATCH_SIZE = 50;
 
