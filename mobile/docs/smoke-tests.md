@@ -116,6 +116,8 @@ A clear pattern wins when the same log also contains a driver error, so a reject
 
 A retry usually lands on Auth0's "Authorize App" consent page instead of the login form, because the first attempt's Auth0 web session survives `clearState`. `helpers/login.yaml` handles that page (see [Login helper](./e2e.md#login-helper)).
 
+A retry can also find the invite link that "Two people" copied in the first attempt, because the phone keeps its clipboard. On iOS the first flow installs the app again, so iOS treats the link as another app's text and asks before Everglow may paste it. "Join: wrong links" refuses that. On Android nothing asks: the link is in the field, and the flow erases it.
+
 Maestro replaces `report.xml` on each run. Before a retry, the first attempt is copied to `.maestro/results/attempt-1/`. Logs are `attempt-1.log` and, when a retry ran, `attempt-2.log`. The root `report.xml` is the last attempt. Routine startup text such as `XCTest driver started` does not count as a flake.
 
 ### When Everglow crashes
