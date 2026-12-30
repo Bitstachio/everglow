@@ -8,11 +8,17 @@ import {
   ReportTargetType,
 } from "generated/prisma/client";
 import { ApiException } from "src/common/errors/api.exception";
-import { NOT_JUDGED_ON_ITS_OWN } from "./moderation.constants";
+import { NOT_JUDGED_ON_ITS_OWN, PLATFORM_ONLY_REPORT_REASONS } from "./moderation.constants";
 import { withoutModeratorReports } from "./moderator-reports";
 import { PLATFORM_TEAM } from "./platform-team";
 import { withReplacementOutcome } from "./replaced-reports";
-import { dismissedWithPicture, keepsNoOtherPicture } from "./same-picture";
+import {
+  dismissedWithPicture,
+  keepsNoOtherPicture,
+  onDeletedPhoto,
+  onSameCover,
+  removedWithPicture,
+} from "./same-picture";
 
 /**
  * A platform moderator, or admin, who can act. A suspended account can't reach /admin,
@@ -270,10 +276,25 @@ export const assertNotAboutModerator = async (
   if ((await findReportsAbout(tx, moderatorId, [report])).size > 0) throw refusal();
 };
 
+/** The reports on the same photo or member, as far as that can still be told. Null when only the report itself is known. */
+const onSameTarget = (
+  report: Pick<Report, "eventId" | "targetType" | "photoId" | "reportedUserId" | "reason"> & {
+    evidence: Pick<ReportEvidence, "objectS3Key"> | null;
+  },
+): Prisma.ReportWhereInput | null => {
+  const { eventId, targetType, photoId, reportedUserId } = report;
+  // The others about the event may be about something else in it.
+  if (targetType === ReportTargetType.EVENT) return null;
+  if (targetType === ReportTargetType.PHOTO) return photoId ? { photoId } : onDeletedPhoto(report);
+  // Without the account or the event, nothing says that two reports belong together.
+  if (!reportedUserId || !eventId) return null;
+  return { AND: [{ eventId, targetType, reportedUserId }, keepsNoOtherPicture(report)] };
+};
+
 /**
- * Whether every working moderator is part of the report's case, so that nobody
- * may decide it until someone else has the role. The alerts about a report say
- * so. Null when it couldn't be read: the alert goes out all the same.
+ * Whether no working moderator can decide the report freely, because each of
+ * them is part of its case, until someone else has the role. The alerts about a
+ * report say so. Null when it couldn't be read: the alert goes out all the same.
  */
 export const isNobodyFree = async (db: Prisma.TransactionClient, reportId: string): Promise<boolean | null> => {
   try {
@@ -281,34 +302,35 @@ export const isNobodyFree = async (db: Prisma.TransactionClient, reportId: strin
       where: { id: reportId },
       include: { evidence: { select: { objectS3Key: true } } },
     });
-    const { eventId, targetType, photoId, reportedUserId, reason } = report;
-    // A verdict closes the reports on the same photo or member together, but
-    // one about the event alone: the others may be about something else in it.
-    // Nor does it close another one about a moderator, or a child-safety one
-    // when it is for something else, or an intimate-image one about a person, or
-    // one that keeps another picture of them: those wait for their own. One on a
-    // person's picture counts in every event.
-    const onTarget = {
-      eventId,
-      targetType,
-      photoId,
-      reportedUserId,
-      ...(reason === ReportReason.CHILD_SAFETY ? { NOT: NOT_JUDGED_ON_ITS_OWN.NOT } : NOT_JUDGED_ON_ITS_OWN),
-      AND: targetType === ReportTargetType.MEMBER ? [keepsNoOtherPicture(report)] : [],
+    const { eventId, targetType, reason } = report;
+    // A verdict closes the reports on the same photo or member together. Not
+    // another one about a moderator, or a child-safety one when it is for
+    // something else, or an intimate-image one about a person: those wait for
+    // their own. One on a person's picture counts in every event.
+    const sameTarget = onSameTarget(report);
+    const onTarget = sameTarget && {
+      AND: [
+        sameTarget,
+        reason === ReportReason.CHILD_SAFETY ? { NOT: NOT_JUDGED_ON_ITS_OWN.NOT } : NOT_JUDGED_ON_ITS_OWN,
+      ],
     };
-    // Without the account, nothing says that two reports are about the same person.
-    const isPersonGone = targetType === ReportTargetType.MEMBER && !reportedUserId;
-    const together = [isPersonGone ? null : onTarget, dismissedWithPicture(report)].filter((where) => where !== null);
-    const settled =
-      targetType === ReportTargetType.EVENT
-        ? { id: reportId }
-        : {
-            OR: [
-              { id: reportId },
-              // An empty OR would match every report here.
-              ...(together.length > 0 ? [await withoutModeratorReports(db, { OR: together })] : []),
-            ],
-          };
+    // For a child-safety or intimate-image report, free is who can give both answers (docs/moderation.md §8).
+    const needsBoth = PLATFORM_ONLY_REPORT_REASONS.includes(reason);
+    const cover = targetType === ReportTargetType.EVENT ? report.evidence?.objectS3Key : null;
+    const isIntimateCover = reason === ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE && cover;
+    const together = [
+      onTarget,
+      dismissedWithPicture(report),
+      needsBoth ? removedWithPicture(report) : null,
+      isIntimateCover ? onSameCover(eventId, cover) : null,
+    ].filter((where) => where !== null);
+    const settled = {
+      OR: [
+        { id: reportId },
+        // An empty OR would match every report here.
+        ...(together.length > 0 ? [await withoutModeratorReports(db, { OR: together })] : []),
+      ],
+    };
     for (const { id } of await db.user.findMany({ where: WORKING_MODERATOR, select: { id: true } })) {
       const isTheirs =
         targetType === ReportTargetType.EVENT && eventId
