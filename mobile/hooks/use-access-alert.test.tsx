@@ -1,6 +1,6 @@
 import { I18nProvider } from "@/providers/i18n-provider";
 import { renderHook } from "@testing-library/react-native";
-import { Alert, Linking, type AlertButton } from "react-native";
+import { Alert, Linking, Platform, type AlertButton } from "react-native";
 import { useAccessAlert } from "./use-access-alert";
 
 const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
@@ -25,4 +25,16 @@ test.each([
   expect(openSettings).not.toHaveBeenCalled();
   settings.onPress?.();
   expect(openSettings).toHaveBeenCalledTimes(1);
+});
+
+test("a refused save on Android names storage, as its Settings do", async () => {
+  const platform = jest.replaceProperty(Platform, "OS", "android");
+  const { result } = await renderHook(() => useAccessAlert(), { wrapper: I18nProvider });
+  result.current("savePhotos");
+  platform.restore();
+  expect(alert).toHaveBeenCalledWith(
+    "No access to storage",
+    "Allow storage access in Settings to save photos.",
+    expect.any(Array),
+  );
 });

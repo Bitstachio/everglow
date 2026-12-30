@@ -68,7 +68,8 @@
     "storageTitle": "No access to storage",
     "storage": "Allow storage access in Settings to take a photo.",
     "savePhotosTitle": "No access to Photos",
-    "savePhotos": "Allow photo access in Settings to save photos."
+    "savePhotos": "Allow photo access in Settings to save photos.",
+    "savePhotosStorage": "Allow storage access in Settings to save photos."
   },
   "picker": {
     "take": "Take a photo",
