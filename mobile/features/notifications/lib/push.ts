@@ -27,7 +27,7 @@ const RETIRED_CHANNEL_IDS = ["default"];
 
 export type PushPermission = "granted" | "denied" | "undetermined";
 
-/** The EAS project push tokens are issued for. Null until the app has one (docs/notifications.md §6). */
+/** The Expo project push tokens are issued for (`app.json`, docs/notifications.md §6). Null when the app names none. */
 export const pushProjectId = (): string | null => {
   const extra = Constants.expoConfig?.extra as { eas?: { projectId?: string } } | undefined;
   return extra?.eas?.projectId ?? Constants.easConfig?.projectId ?? null;
