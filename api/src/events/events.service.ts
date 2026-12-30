@@ -709,7 +709,9 @@ export class EventsService {
    * DELETE their photos in the event go too; with KEEP they stay in the
    * gallery until it closes. On a closed event `photos` is ignored: its
    * gallery is gone, and what the close job kept (photos with open reports) is
-   * evidence a member must not be able to delete.
+   * evidence a member must not be able to delete. That is read with the event
+   * locked, so a close either came first and counts, or waits for this. A
+   * review or suspension changes nothing here: the photos are the member's own.
    */
   async leaveEvent(eventId: string, callerId: string, photos: MemberPhotos = MEMBER_PHOTOS.KEEP): Promise<void> {
     const loaded = await this.prisma.event.findUnique({
@@ -721,12 +723,15 @@ export class EventsService {
 
     if (!loaded.eventAccesses[0]) throw new ApiException("NOT_A_MEMBER", { eventId });
 
-    const deletesPhotos = photos === MEMBER_PHOTOS.DELETE && galleryStateOf(loaded) !== GALLERY_STATES.CLOSED;
-
     const deleted = await this.prisma.$transaction(async (tx) => {
       // Whatever their role was above: the last organizer's account deletion may have made them one since.
       await assertNotLastOrganizer(tx, eventId, callerId);
-      if (deletesPhotos) await lockEventReports(tx, eventId);
+      let deletesPhotos = false;
+      if (photos === MEMBER_PHOTOS.DELETE) {
+        await lockEventReports(tx, eventId);
+        const event = await lockEventState(tx, eventId);
+        deletesPhotos = event !== null && galleryStateOf(event) !== GALLERY_STATES.CLOSED;
+      }
       await tx.eventAccess
         .delete({ where: { userId_eventId: { userId: callerId, eventId } } })
         .catch((error: unknown) => {

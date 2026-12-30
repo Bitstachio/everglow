@@ -1545,6 +1545,7 @@ describe("EventsController (integration)", () => {
 
     it("with ?photos=DELETE, deletes the leaver's photos in the event and purges them", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(buildEvent(), [buildParticipantAccess()]));
+      prisma.$queryRaw.mockResolvedValue([buildEvent()]);
       prisma.eventAccess.delete.mockResolvedValue(buildParticipantAccess());
       prisma.photo.findMany.mockResolvedValue([{ id: TEST_PHOTO_ID, s3Key: "photos/u/e/p", sizeBytes: 1000 }] as never);
       prisma.photo.deleteMany.mockResolvedValue({ count: 1 });

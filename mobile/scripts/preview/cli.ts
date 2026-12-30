@@ -23,10 +23,7 @@ const main = async () => {
   });
   const [command, target] = positionals;
   if (command === "build") return build();
-  if (command === "smoke") {
-    build();
-    return smoke(target);
-  }
+  if (command === "smoke") return smoke(target);
   if (!target || (command !== "shot" && command !== "run")) throw new Error(USAGE);
 
   const sides: Side[] = values.before
