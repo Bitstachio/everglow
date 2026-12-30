@@ -434,8 +434,9 @@ The mobile side lives in `mobile/features/notifications/`.
   `/events/<id>/invite` and `/events/<id>/uploads` open, without any query string or hash. A notification opens
   once, by its `notificationId`, whether it woke the app or reached it running. A tap the account had not opened
   yet is dropped when the account is cleared.
-- **In the foreground.** A notification shows as a banner, without sound, and stays in the list. No banner while
-  its roll is on screen.
+- **In the foreground.** An iPhone shows a notification as a banner, without sound. Android shows no banner for one
+  without sound. On both it stays in the list. No banner while its event is on screen: that page loads what is new
+  instead, without a spinner.
 - **Android.** One channel per kind of notification, matching the 14.9 toggles, created from
   `NOTIFICATION_CHANNELS` in `lib/push.ts`: `account` (account notices, `TEST`, required removals), `reports`
   (host reports to check), `event_opens` (an event just opened), and `event_closing` (the day before an event closes),
