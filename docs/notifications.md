@@ -95,8 +95,8 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
 6. Set `replaceKey` if only the latest push of its kind matters, as for an event's reports. Add a sample to
    `notification-catalogue.spec.ts`.
 7. Write the copy to [voice.md](./voice.md): short, no exclamation marks, plain words for safety and deletion.
-8. If the tap should open a screen that needs more than a path, handle it in the app's notification tap handler,
-   which arrives with the app's side of EV-73.
+8. If the tap should open a page the app doesn't open from a notification yet, add its path to `ROUTES` in
+   `mobile/features/notifications/lib/notification-route.ts`.
 
 | Type              | Sent when                                                                                          | Opens                  | Required | Channel        | ttl    |
 | ----------------- | -------------------------------------------------------------------------------------------------- | ---------------------- | -------- | -------------- | ------ |
@@ -229,8 +229,8 @@ cannot name a channel that does not exist.
 | `event_closing` | Closing reminders (`GALLERY_CLOSING`)                            |
 
 A new kind adds its channel id to `NOTIFICATION_CHANNELS` here **and** to the matching list the app creates its
-channels from, in the same release. That list arrives with the app's side of EV-73
-(`mobile/features/notifications/lib/push.ts`), which creates `account`. A push to a channel the phone never created
+channels from (`mobile/features/notifications/lib/push.ts`), in the same release. A test compares the two
+(`mobile/scripts/notification-channels.test.ts`). A push to a channel the phone never created
 falls back to Expo's default channel.
 
 ## 4. The sender
