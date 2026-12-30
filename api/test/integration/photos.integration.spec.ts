@@ -1600,7 +1600,7 @@ describe("PhotosController (integration)", () => {
       prisma.report.updateMany.mockResolvedValue({ count: 0 });
       prisma.report.findMany.mockResolvedValue([]);
       // The event, read again under its lock before someone else's photo goes.
-      prisma.$queryRaw.mockResolvedValue([{ suspendedAt: null, underReviewAt: null }]);
+      prisma.$queryRaw.mockResolvedValue([buildEvent()]);
     });
 
     it("returns 204 when an organizer deletes another member's photo", async () => {

@@ -20,7 +20,7 @@ const available: UsernameAvailabilityState = {
 
 const renderButton = (props: Partial<Parameters<typeof ChangeUsernameButton>[0]> = {}) => {
   const onSubmit = jest.fn();
-  const all = { username: "ada.l", isDirty: true, isSubmitting: false, availability: available, onSubmit, ...props };
+  const all = { username: "ada.l", isChanged: true, isSubmitting: false, availability: available, onSubmit, ...props };
   return renderWithI18n(<ChangeUsernameButton {...all} />).then(() => onSubmit);
 };
 
@@ -31,7 +31,7 @@ test("a free handle changes from the button", async () => {
 });
 
 test("the current handle can't be changed to itself", async () => {
-  await renderButton({ username: "ada", isDirty: false, availability: { ...available, username: "ada" } });
+  await renderButton({ username: "ada", isChanged: false, availability: { ...available, username: "ada" } });
   expect(screen.getByRole("button", { name: "Change to @ada" })).toBeDisabled();
 });
 

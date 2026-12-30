@@ -18,6 +18,7 @@ import { assertNotHeldByPlatform, lockEventState } from "src/moderation/pending-
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { closeReportsOnDeletedPhotos, lockEventReports } from "src/moderation/report-closure";
 import { logEscalations } from "src/moderation/report-escalation";
+import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
 import { isForeignKeyViolation, isRecordNotFound } from "src/prisma/prisma.errors";
 import { PrismaService } from "src/prisma/prisma.service";
 import { presignedUrlExpiresAt, S3Service } from "src/sdk/aws/s3/s3.service";
@@ -592,11 +593,17 @@ export class PhotosService {
       await deleteObject();
     } else {
       // Checked again with the event locked until the object is gone: once a
-      // suspension or a review has been answered, no photo disappears any more.
+      // suspension or a review has been answered, or the gallery has closed, no
+      // photo disappears any more. In a closed gallery it is a 404, as above.
       await this.prisma.$transaction(
         async (tx) => {
-          const held = await lockEventState(tx, photo.eventId);
-          if (held) assertNotHeldByPlatform(held);
+          const event = await lockEventState(tx, photo.eventId);
+          if (event) {
+            assertNotHeldByPlatform(event);
+            if (galleryStateOf(event) === GALLERY_STATES.CLOSED) {
+              throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Photo", "ID", photoId));
+            }
+          }
           await deleteObject();
         },
         { timeout: PHOTO_DELETE_LOCK_TIMEOUT_MS },

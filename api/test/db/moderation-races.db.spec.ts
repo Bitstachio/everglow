@@ -639,6 +639,17 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       expect(await a.photo.count({ where: { id: photoId } })).toBe(1);
     });
 
+    it("is a 404, with the photo still there, when the gallery closes first", async () => {
+      const photoId = await createPhoto(a, eventId, memberId);
+      const close = () =>
+        b.event.update({ where: { id: eventId }, data: { galleryClosesAt: new Date(Date.now() - 1000) } });
+      const late = photosOn(changedAfter(a, "Photo", "findUnique", close));
+
+      expect(await outcomeOf(late.deletePhoto(photoId, organizerId))).toBeInstanceOf(NotFoundException);
+      expect(photoS3.deleteObjects).not.toHaveBeenCalled();
+      expect(await a.photo.count({ where: { id: photoId } })).toBe(1);
+    });
+
     it("makes a suspension wait until the object is gone", async () => {
       const photoId = await createPhoto(a, eventId, memberId);
       let suspended: Promise<unknown> | undefined;

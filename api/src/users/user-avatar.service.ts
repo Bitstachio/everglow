@@ -8,6 +8,7 @@ import {
   ImageUploadService,
   ImageUploadTarget,
 } from "src/images/image-upload.service";
+import { hiddenAvatarUserIds } from "src/moderation/avatar-visibility";
 import { PrismaService } from "src/prisma/prisma.service";
 import { USER_AVATAR_S3_KEY_PREFIX } from "./users.constants";
 import { UsersService } from "./users.service";
@@ -63,7 +64,9 @@ export class UserAvatarService {
     if (removed) this.logger.info({ event: "user.avatar.removed", userId, audit: true }, "User avatar removed");
   }
 
+  /** The person's own picture, for their own profile: hiddenAvatarUserIds says whether they see it. */
   async getAvatarUrl(user: UserWithDetails): Promise<string | null> {
+    if ((await hiddenAvatarUserIds(this.prisma, user.id, [user])).has(user.id)) return null;
     return this.imageUploads.getDownloadUrl(user.details?.avatarS3Key);
   }
 

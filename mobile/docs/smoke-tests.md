@@ -43,16 +43,18 @@ Because runs never overlap, two CI runs never delete each other's `Smoke-…` ev
 
 ## Try it in Chrome first
 
-A run on GitHub takes about half an hour or more. After a change to a flow, or to a screen that a flow uses, run the same flows in about a minute, from `mobile/`:
+A run on GitHub takes about half an hour or more. After a change to a flow, or to a screen that a flow uses, run the same flows in Chrome, from `mobile/`. All of them take about five minutes, most single ones less than two:
 
 ```sh
 pnpm preview smoke               # builds the app for Chrome and runs the flows, side by side
 pnpm preview smoke event-upload  # one flow
 ```
 
-It needs Google Chrome and [Maestro](./e2e.md), but no simulator, account or staging. The flows are the same files, without `join-paste-invalid`, which opens a link that only a phone can. The login page, the photo picker and the API are made up ([`smoke.ts`](../scripts/preview/smoke.ts)). The login runs twice: with the email and the password on two pages, as on staging, and with both on one. One more run, `clean-up`, checks that `helpers/return-to-first-account.yaml` ends on the first account when the browser still knows the second. When a flow fails, its pictures are in `.preview/out/smoke/`. A line such as `no answer: POST /events` means that the made-up API needs that request too. `not deleted: Smoke-…` means that the flow left its event behind, which also fails the run.
+It needs Google Chrome and [Maestro](./e2e.md), but no simulator, account or staging. The flows are the same files, without `join-paste-invalid`, which opens a link that only a phone can. The login page, the photo picker and the API are made up ([`smoke.ts`](../scripts/preview/smoke.ts)). The login runs twice: with the email and the password on two pages, as on staging, and with both on one. One more run, `clean-up`, checks that `helpers/return-to-first-account.yaml` ends on the first account when the browser still knows the second. When a flow fails, its pictures are in `.preview/out/smoke/`; a flow that passed leaves none. A line such as `no answer: POST /events` means that the made-up API needs that request too. `not deleted: Smoke-…` means that the flow left its event behind, which also fails the run.
 
 It finds a wrong name, a missing step or a wrong order. It can't check the real Auth0 page, the phone's own popups, keyboard and photo picker, or staging, so a change to the flows still needs one run on GitHub.
+
+CI runs it on every pull request that changes `mobile/`, as **Mobile: smoke test in Chrome**. The log names the flow that failed, and its pictures are in the `preview-smoke` download at the bottom of the run's page for five days. It does not block a merge yet.
 
 ## When a nightly fails
 
@@ -96,6 +98,7 @@ The repository is public, so its workflow artifacts are too. Maestro writes ever
 - **Pinned simulator (iOS).** `SIM_DEVICE` and `SIM_RUNTIME` in `ios-smoke.yml` pin the iPhone model and iOS runtime (`iPhone 17` on `iOS 26.5`, from the `macos-26-arm64` image). `scripts/pick-maestro-simulator.ts` prints the device it chose. When the image no longer has that runtime, it uses the newest iOS runtime with the same model and adds a warning annotation to the run; when no runtime has the model, it fails and lists every available iPhone.
 - **Boot overlaps the build (iOS).** The simulator starts booting before `pnpm install` and finishes while the app compiles. The job waits on `simctl bootstatus` only before installing the app. An already booted simulator is fine; any other boot error fails the step.
 - **Sign-in errors in the app.** `helpers/login.yaml` asserts that the app's "Couldn’t sign in" alert is not showing once the sign-in tap has had time to open Auth0, so an app error fails in seconds instead of after the two-minute wait for the Auth0 page. The helper restarts the sign-in only when a page gets stuck, at most three times, and checks for the alert before each restart, so a sign-in that failed once can't pass on a later try. When any later step fails, the CI script reads the screen hierarchy Maestro saved for the failing command (`commands.json` points at `screen-hierarchy/step-*.json`), prints it as `Screen at failure (attempt N): …`, and classifies it with the log. "Couldn’t sign in", `OSStatus`, `errSec…`, "… the Keychain" and Auth0's "Wrong email or password" on screen are clear failures, so they are not retried.
+- **Waits count from the last tap.** Maestro counts the `timeout` of `extendedWaitUntil` from the last tap, opened link or app launch, not from the start of the step. When a wait follows another one, write the time of both together. `scripts/maestro-ids.test.ts` finds two waits in a row whose second is not longer.
 
 ## Retries
 

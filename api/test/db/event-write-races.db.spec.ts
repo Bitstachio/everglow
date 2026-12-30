@@ -431,6 +431,47 @@ describeDbSuite("event write races")("event write races against Postgres", () =>
     });
   });
 
+  describe("leaving with your photos while the event changes", () => {
+    const leaveAfter = async (change?: () => object) => {
+      const [hostId, memberId] = [await newUser(), await newUser()];
+      const eventId = await newEvent([hostId]);
+      await addMember(a, eventId, memberId, AccessLevel.PARTICIPANT);
+      await createPhoto(a, eventId, memberId);
+      const late = serviceOn(
+        a,
+        changedAfterRead(a, "Event", async () => {
+          if (change) await b.event.update({ where: { id: eventId }, data: change() });
+        }),
+      );
+      const outcome = await failureOf(late.leaveEvent(eventId, memberId, "DELETE"));
+      const [photos, members] = await Promise.all([
+        a.photo.count({ where: { eventId } }),
+        a.eventAccess.count({ where: { eventId, userId: memberId } }),
+      ]);
+      return { outcome, photos, members };
+    };
+
+    it("deletes them when nothing changed", async () => {
+      expect(await leaveAfter()).toEqual({ outcome: "succeeded", photos: 0, members: 0 });
+    });
+
+    it("leaves and keeps them when the gallery closed first", async () => {
+      expect(await leaveAfter(() => ({ galleryClosesAt: new Date(Date.now() - HOUR_MS) }))).toEqual({
+        outcome: "succeeded",
+        photos: 1,
+        members: 0,
+      });
+    });
+
+    it("still deletes them when a review started first: they are the member's own", async () => {
+      expect(await leaveAfter(() => ({ underReviewAt: new Date() }))).toEqual({
+        outcome: "succeeded",
+        photos: 0,
+        members: 0,
+      });
+    });
+  });
+
   it("lets an organizer delete the event while another removes a member", async () => {
     const [first, second, targetId] = [await newUser(), await newUser(), await newUser()];
     const eventId = await newEvent([first, second], { closed: true });

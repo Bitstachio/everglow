@@ -1,10 +1,11 @@
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "react-i18next";
-import { normalizeUsername, type UsernameAvailabilityState } from "../lib/username";
+import type { UsernameAvailabilityState } from "../lib/username";
 
 type ChangeUsernameButtonProps = {
+  /** As it is saved, not as it was typed. */
   username: string;
-  isDirty: boolean;
+  isChanged: boolean;
   isSubmitting: boolean;
   availability: UsernameAvailabilityState;
   onSubmit: () => void;
@@ -13,18 +14,17 @@ type ChangeUsernameButtonProps = {
 /** Names the username it changes to, and waits until that one is known to be free. */
 export const ChangeUsernameButton = ({
   username,
-  isDirty,
+  isChanged,
   isSubmitting,
   availability,
   onSubmit,
 }: ChangeUsernameButtonProps) => {
   const { t } = useTranslation("you");
-  const normalized = normalizeUsername(username);
-  const isFree = isDirty && availability.username === normalized && availability.status === "available";
+  const isFree = isChanged && availability.username === username && availability.status === "available";
 
   return (
     <Button
-      title={t("username.change", { username: normalized })}
+      title={t("username.change", { username })}
       onPress={onSubmit}
       isLoading={isSubmitting}
       disabled={!isFree || !availability.canSubmit || isSubmitting}
