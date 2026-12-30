@@ -1,4 +1,5 @@
 import { BottomSheet } from "@/components/ui/bottom-sheet/bottom-sheet";
+import { overModals } from "@/lib/phone-sheet";
 import { goBack, openOver, renderRoutes } from "@/testing/render-routes";
 import { settleSheet } from "@/testing/settle-sheet";
 import { act, render, screen, userEvent, waitFor } from "@testing-library/react-native";
@@ -147,6 +148,42 @@ test("on an iPhone a modal waits until the one inside it has gone", async () => 
 
   await goBack();
   expect([isShown("outer"), isShown("inner")]).toEqual([true, true]);
+});
+
+/** The share sheet, open until the returned function is called. */
+const openShareSheet = async () => {
+  let close = () => {};
+  await act(async () => void overModals(() => new Promise<void>((resolve) => (close = resolve))));
+  return () => act(async () => close());
+};
+
+// The iPhone would close the share sheet instead and leave the modal standing, empty.
+test("on an iPhone a modal under the share sheet waits until that has answered", async () => {
+  await open(SheetPage);
+  const closeShareSheet = await openShareSheet();
+  await openOver("/other");
+  expect(isShown("sheet")).toBe(true);
+
+  await closeShareSheet();
+  expect(isShown("sheet")).toBe(false);
+  await dismissed("sheet");
+  await goBack();
+  expect(isShown("sheet")).toBe(true);
+});
+
+test("a share sheet on the page in front doesn't bring back the modal underneath", async () => {
+  await open(SheetPage);
+  await openOver("/other");
+  const closeFirst = await openShareSheet();
+  expect(isShown("sheet")).toBe(false);
+  await closeFirst();
+
+  // Nor one that was opened while its page was covered.
+  await setOpen(false);
+  await setOpen(true);
+  const closeShareSheet = await openShareSheet();
+  expect(isShown("sheet")).toBe(false);
+  await closeShareSheet();
 });
 
 test("on Android, which doesn't say so, both go at once", async () => {

@@ -1,4 +1,5 @@
 import { usePageInFront } from "@/hooks/use-page-in-front";
+import { useIsPhoneSheetOpen } from "@/lib/phone-sheet";
 import { createContext, use, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 // eslint-disable-next-line local/no-native-modal -- this is the one the others use
 import { Modal, Platform, type ModalProps } from "react-native";
@@ -23,20 +24,26 @@ type PageModalProps = Omit<ModalProps, "visible"> & {
  */
 export const PageModal = ({ visible, leaving = false, onSetAside, onDismiss, children, ...modal }: PageModalProps) => {
   const inFront = usePageInFront();
-  const [setAside, setSetAside] = useState(false);
-  if (setAside ? inFront || !visible : visible && !leaving && !inFront) setSetAside(!setAside);
+  const [wasAside, setWasAside] = useState(false);
+  const aside = visible && !inFront && (wasAside || !leaving);
+  if (aside !== wasAside) setWasAside(aside);
 
-  // An iPhone closes only the modal on top: asked to close one with another in it, it closes the inner one and
-  // leaves the outer one standing. So the outer one waits.
+  // An iPhone closes only what is on top: asked to close a modal with another in it, or with the share sheet over it,
+  // it closes that one and leaves the modal standing, empty. So the modal waits until nothing is over it.
   const [innerCount, setInnerCount] = useState(0);
   const addInner = useCallback(() => {
     setInnerCount((count) => count + 1);
     return () => setInnerCount((count) => count - 1);
   }, []);
-  const shown = visible && (!setAside || innerCount > 0);
+  const isPhoneSheetOpen = useIsPhoneSheetOpen() && Platform.OS === "ios";
+  const [onScreen, setOnScreen] = useState(visible && !aside);
+  const [hadGone, setHadGone] = useState(false);
+  // Once gone it stays so: a share sheet on the page in front has nothing to do with this one.
+  const gone = aside && (hadGone || !onScreen || (innerCount === 0 && !isPhoneSheetOpen));
+  if (gone !== hadGone) setHadGone(gone);
+  const shown = visible && !gone;
 
   // An iPhone says when the modal has gone. Elsewhere it goes at once.
-  const [onScreen, setOnScreen] = useState(shown);
   if (shown && !onScreen) setOnScreen(true);
   if (!shown && onScreen && Platform.OS !== "ios") setOnScreen(false);
 
@@ -45,8 +52,8 @@ export const PageModal = ({ visible, leaving = false, onSetAside, onDismiss, chi
 
   const tellSetAside = useEffectEvent(() => onSetAside?.());
   useEffect(() => {
-    if (setAside) tellSetAside();
-  }, [setAside]);
+    if (gone) tellSetAside();
+  }, [gone]);
 
   // Closed while it was set aside, there is nothing left for the iPhone to dismiss, so it would never say so.
   const wasVisible = useRef(visible);
@@ -65,7 +72,7 @@ export const PageModal = ({ visible, leaving = false, onSetAside, onDismiss, chi
       onDismiss={() => {
         if (!shown) setOnScreen(false);
         // Set aside, it is still open, whatever the phone says.
-        if (!setAside) onDismiss?.();
+        if (!aside) onDismiss?.();
       }}
     >
       <OuterModalContext value={addInner}>{children}</OuterModalContext>

@@ -1,6 +1,7 @@
 import { goBack, openOver, renderRoutes } from "@/testing/render-routes";
-import { screen, userEvent } from "@testing-library/react-native";
+import { act, screen, userEvent, waitFor } from "@testing-library/react-native";
 import type { Href } from "expo-router";
+import Share from "react-native-share";
 import { buildEvent, buildParticipant, buildPhoto } from "../testing/fixtures";
 import EventDetailScreen from "./event-detail-screen";
 import EventPeopleScreen from "./event-people-screen";
@@ -44,6 +45,10 @@ jest.mock(
   () => jest.requireActual<{ default: object }>("react-native-safe-area-context/jest/mock").default,
 );
 jest.mock("react-native-worklets", () => jest.requireActual("react-native-worklets/src/mock"));
+jest.mock("../api/save-event-photos", () => ({
+  ...jest.requireActual<object>("../api/save-event-photos"),
+  prepareSharedPhotos: () => Promise.resolve([{ uri: "file:///photo.jpg" }]),
+}));
 jest.mock("react-native-share", () => ({ __esModule: true, default: { open: jest.fn() } }));
 jest.mock("expo-media-library", () => ({}));
 jest.mock("expo-localization", () => ({
@@ -70,6 +75,22 @@ test("an open photo makes way for a page opened from a notification, and is ther
 
   await goBack();
   expect(screen.getByTestId("photo-viewer-dialog")).toBeOnTheScreen();
+});
+
+test("a photo being shared stays until the share sheet has answered, and then makes way", async () => {
+  let answer = (_: { success: boolean }) => {};
+  jest.mocked(Share.open).mockReturnValue(new Promise((resolve) => (answer = resolve as typeof answer)));
+  await open("/events/event-1");
+  const user = userEvent.setup();
+  await user.press(await screen.findByLabelText(/^Photo 1/));
+  await user.press(screen.getByRole("button", { name: "Share" }));
+  await waitFor(() => expect(Share.open).toHaveBeenCalled());
+
+  await openOver("/other");
+  expect(screen.getByTestId("photo-viewer-dialog", { includeHiddenElements: true })).toBeTruthy();
+
+  await act(async () => answer({ success: true }));
+  expect(screen.queryByTestId("photo-viewer-dialog", { includeHiddenElements: true })).toBeNull();
 });
 
 test("what was chosen about someone's photos is still chosen after Back", async () => {
