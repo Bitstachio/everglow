@@ -15,6 +15,10 @@ jest.mock("expo-router", () => ({
     canGoBack: () => mockCanGoBack,
   },
 }));
+let mockNotifications: { isOn?: boolean; onPress: jest.Mock } = { onPress: jest.fn() };
+jest.mock("@/features/notifications/hooks/use-notifications-row", () => ({
+  useNotificationsRow: () => mockNotifications,
+}));
 let mockUnsentCount = 0;
 jest.mock("@/features/events/lib/upload-queue", () => ({ useUnsentPhotoCount: () => mockUnsentCount }));
 let mockSub = "auth0|user-1";
@@ -185,4 +189,16 @@ test.each([
   mockActive = active;
   const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
   expect(result.current.usageValue).toBe(value);
+});
+
+test.each([
+  ["nothing until the phone has said", undefined, undefined],
+  ["On", true, "On"],
+  ["Off", false, "Off"],
+])("the Notifications row says %s", async (_label, isOn, value) => {
+  mockNotifications = { isOn, onPress: jest.fn() };
+  const { result } = await renderHook(() => useProfileScreen(), { wrapper: I18nProvider });
+  expect(result.current.notificationsValue).toBe(value);
+  result.current.onOpenNotifications();
+  expect(mockNotifications.onPress).toHaveBeenCalledTimes(1);
 });

@@ -57,6 +57,7 @@ Both sides get the same taps at the same moment of the app's clock, so every dif
 | New event                       | `/events/create`                                                                                                                |
 | Open an invite                  | `/join/k8Qm2`; change `world.invite.state` for a full, closed or removed one                                                    |
 | You, usage, blocked people      | `/account-settings`, `/usage`, `/blocked-people`                                                                                |
+| Notifications on, or not asked  | `notifications: "allowed"` or `"notAsked"`; the phone has refused them otherwise                                                |
 | Delete account                  | `/delete-account`                                                                                                               |
 | Sign in                         | `/login` with `signedIn: false`                                                                                                 |
 | Sign-up                         | `world: { me: newPerson() }`, then `/`                                                                                          |

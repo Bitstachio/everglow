@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { FlatList, View, type RefreshControlProps } from "react-native";
 import type { GalleryPhoto } from "../lib/event-page";
 import type { HeldTile } from "../lib/hold-preview";
@@ -95,25 +95,41 @@ export const GalleryGrid = ({
   bottomSpace,
   scrollEnabled,
   ...tile
-}: GalleryGridProps) => (
-  <FlatList
-    testID="event-gallery"
-    data={inBlocks(items)}
-    keyExtractor={(_, index) => `block-${index}`}
-    renderItem={({ item }) => <Block items={item} {...tile} />}
-    ListHeaderComponent={header}
-    ListEmptyComponent={empty}
-    ListFooterComponent={footer}
-    contentContainerStyle={{ paddingBottom: bottomSpace }}
-    refreshControl={refreshControl}
-    scrollEnabled={scrollEnabled}
-    onEndReached={onEndReached}
-    // The next page is asked for a screen early, so a steady scroll doesn't reach the end.
-    onEndReachedThreshold={1}
-    // Blocks, not photos: two fill the first screen, and nine screens stay mounted instead of the
-    // list's own 21, which held hundreds of pictures in memory.
-    initialNumToRender={2}
-    maxToRenderPerBatch={2}
-    windowSize={9}
-  />
-);
+}: GalleryGridProps) => {
+  const blocks = inBlocks(items);
+  // The list draws a new page's blocks one step after it gets them. A foot that went at once would make the page
+  // shorter for that step, and Android would move the photos down to its end. So its room stays until the page grows.
+  const [drawnBlocks, setDrawnBlocks] = useState(blocks.length);
+  const [footHeight, setFootHeight] = useState(0);
+  return (
+    <FlatList
+      testID="event-gallery"
+      data={blocks}
+      keyExtractor={(_, index) => `block-${index}`}
+      renderItem={({ item }) => <Block items={item} {...tile} />}
+      ListHeaderComponent={header}
+      ListEmptyComponent={empty}
+      ListFooterComponent={
+        <View
+          testID="event-gallery-foot"
+          style={{ minHeight: blocks.length > drawnBlocks ? footHeight : 0 }}
+          onLayout={(event) => setFootHeight(event.nativeEvent.layout.height)}
+        >
+          {footer}
+        </View>
+      }
+      onContentSizeChange={() => setDrawnBlocks(blocks.length)}
+      contentContainerStyle={{ paddingBottom: bottomSpace }}
+      refreshControl={refreshControl}
+      scrollEnabled={scrollEnabled}
+      onEndReached={onEndReached}
+      // The next page is asked for a screen early, so a steady scroll doesn't reach the end.
+      onEndReachedThreshold={1}
+      // Blocks, not photos: two fill the first screen, and nine screens stay mounted instead of the
+      // list's own 21, which held hundreds of pictures in memory.
+      initialNumToRender={2}
+      maxToRenderPerBatch={2}
+      windowSize={9}
+    />
+  );
+};
