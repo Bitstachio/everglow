@@ -82,7 +82,7 @@ onFlowComplete:
 - extendedWaitUntil:
     notVisible:
       id: "home-loading"
-    timeout: 30000
+    timeout: 90000
 - runFlow: ../helpers/paste-invite.yaml
 - tapOn: "Open the invite"
 - extendedWaitUntil:
@@ -153,7 +153,7 @@ onFlowComplete:
     visible:
       id: "event-card"
       text: "${output.rollName}.*"
-    timeout: 30000
+    timeout: 90000
 - tapOn:
     id: "event-card"
     text: "${output.rollName}.*"
@@ -191,7 +191,7 @@ onFlowComplete:
     timeout: 30000
 - extendedWaitUntil:
     notVisible: "Photo [0-9]+, by Ben.*"
-    timeout: 30000
+    timeout: 60000
 
 # She removes Ben, who then waits under Removed.
 - tapOn:

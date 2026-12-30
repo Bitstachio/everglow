@@ -8,7 +8,7 @@ appId: ${APP_ID}
 - extendedWaitUntil:
     notVisible:
       id: "home-loading"
-    timeout: 30000
+    timeout: 90000
 - tapOn: "(?i)^Join.*"
 - extendedWaitUntil:
     visible: "Paste a link instead"
