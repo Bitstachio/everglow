@@ -532,10 +532,10 @@ describe("verdictsFor", () => {
       (reason) => {
         for (const where of [gone, { ...picture, eventId: null }]) {
           expect(said("DISMISS", { ...where, reason })).toContain("Only this report closes.");
-          expect(said("DISMISS", { ...where, reason })).not.toContain("Other open reports");
+          expect(said("DISMISS", { ...where, reason })).not.toMatch(/Other open reports|If someone reported them/);
+          const withLoss = said("DISMISS", { ...where, reason, lossIfDismissed: { photos: 3, event: false } });
+          expect(withLoss).toContain("Only this report closes.");
         }
-        const withLoss = said("DISMISS", { ...gone, reason, lossIfDismissed: { photos: 3, event: false } });
-        expect(withLoss).toContain("Only this report closes.");
       },
     );
 
