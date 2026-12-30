@@ -162,7 +162,7 @@ In the list of reports a photo is a preview like any other, blurred while the ph
 
 The photo viewer gives up on an original only after 30 seconds without a byte arriving, and its Try again renews that one photo's links with this endpoint instead of refetching the event's pages.
 
-Saving on mobile (`features/events/api/save-event-photos.ts`) asks only to add to Photos (`requestPermissionsAsync(true, ["photo"])`: iOS's add-only prompt, no media read permission on Android 13+). A link from a list fetched more than 10 minutes earlier is renewed with this endpoint before downloading, and a download that fails on a younger link is tried once more with a new one. Each download goes to its own temporary file, and only one save runs at a time. Trying Save all again after it partly failed saves only the frames it missed.
+Saving on mobile (`features/events/api/save-event-photos.ts`) asks only to add to Photos (`requestPermissionsAsync(true, ["photo"])`: iOS's add-only prompt, storage on Android 10 and older, nothing on Android 11 and later). A link from a list fetched more than 10 minutes earlier is renewed with this endpoint before downloading, and a download that fails on a younger link is tried once more with a new one. Each download goes to its own temporary file, and only one save runs at a time. Trying Save all again after it partly failed saves only the frames it missed.
 
 ---
 

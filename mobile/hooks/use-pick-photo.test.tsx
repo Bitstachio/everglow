@@ -24,6 +24,12 @@ const asset = { uri: "file://IMG_0001.HEIC", width: 4032, height: 3024, mimeType
 
 const render = () => renderHook(() => usePickPhoto(), { wrapper: I18nProvider });
 
+const phone = { OS: Platform.OS, Version: Platform.Version as number };
+afterEach(() => {
+  jest.replaceProperty(Platform, "OS", phone.OS);
+  jest.spyOn(Platform, "Version", "get").mockReturnValue(phone.Version);
+});
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockRequestCamera.mockResolvedValue({ granted: true });
@@ -58,6 +64,54 @@ test("a refused camera says how to allow it, and takes no photo", async () => {
     expect.any(Array),
   );
   expect(mockLaunchCamera).not.toHaveBeenCalled();
+});
+
+/** What the library throws on Android when it is refused what its camera needs. */
+const refusal = () => Object.assign(new Error("User rejected permissions"), { code: "ERR_USER_REJECTED_PERMISSIONS" });
+
+const onAndroid = (version: number) => {
+  jest.replaceProperty(Platform, "OS", "android");
+  jest.spyOn(Platform, "Version", "get").mockReturnValue(version);
+};
+
+test("an Android 9 that refuses storage says how to allow it, and takes no photo", async () => {
+  onAndroid(28);
+  mockLaunchCamera.mockRejectedValue(refusal());
+  const { result } = await render();
+  await expect(result.current.pick("camera")).resolves.toBeNull();
+  expect(alert.mock.calls).toEqual([
+    ["No access to storage", "Allow storage access in Settings to take a photo.", expect.any(Array)],
+  ]);
+});
+
+test("storage isn't blamed for another failure, nor on an Android that doesn't ask for it", async () => {
+  onAndroid(28);
+  mockLaunchCamera.mockRejectedValue(new Error("No camera app"));
+  const { result } = await render();
+  await expect(result.current.pick("camera")).rejects.toThrow("No camera app");
+
+  onAndroid(29);
+  mockLaunchCamera.mockRejectedValue(refusal());
+  await expect(result.current.pick("camera")).rejects.toThrow("User rejected permissions");
+  expect(alert).not.toHaveBeenCalled();
+});
+
+test("a second pick does nothing while one is running, and works again after it", async () => {
+  let refuse = (_: { granted: boolean }) => {};
+  mockRequestCamera.mockReturnValueOnce(new Promise((resolve) => (refuse = resolve)));
+  const { result } = await render();
+  const first = result.current.pick("camera");
+  await expect(result.current.pick("camera")).resolves.toBeNull();
+  await expect(result.current.pick("library")).resolves.toBeNull();
+  expect(mockLaunchLibrary).not.toHaveBeenCalled();
+  refuse({ granted: false });
+  await expect(first).resolves.toBeNull();
+  expect(mockRequestCamera).toHaveBeenCalledTimes(1);
+  expect(alert).toHaveBeenCalledTimes(1);
+
+  mockLaunchLibrary.mockRejectedValueOnce(new Error("Failed"));
+  await expect(result.current.pick("library")).rejects.toThrow();
+  await expect(result.current.pick("library")).resolves.toEqual(expect.objectContaining({ uri: asset.uri }));
 });
 
 test("choosing from Photos asks for no access, even when it was refused before", async () => {

@@ -79,6 +79,11 @@ jest.mock("expo-router", () => ({
   },
 }));
 
+// Its own tests are with it; here the phone has allowed notifications.
+jest.mock("@/features/notifications/hooks/use-notifications-row", () => ({
+  useNotificationsRow: () => ({ isOn: true, onPress: jest.fn() }),
+}));
+
 const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
 
 const initialMetrics = {

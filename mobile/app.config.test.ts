@@ -1,7 +1,11 @@
 import type { ConfigContext, ExpoConfig } from "expo/config";
+import type { ExportedConfig, ExportedConfigWithProps, Mod } from "expo/config-plugins";
+import { expo as appJson } from "./app.json";
 
 // Lets Node read TypeScript; Jest already does.
 jest.mock("tsx/cjs", () => ({}), { virtual: true });
+// Reads iPhone files, which nothing here needs. Jest cannot load it.
+jest.mock("plist", () => ({}));
 
 const COMPLETE = {
   EXPO_PUBLIC_API_URL: "https://api.example.com",
@@ -12,6 +16,13 @@ const COMPLETE = {
 type Settings = Partial<Record<keyof typeof COMPLETE, string>>;
 
 const original = { ...process.env };
+
+/** What is in the project's folder. */
+let mockFiles: string[] = [];
+jest.mock("fs", () => ({
+  ...jest.requireActual<object>("fs"),
+  existsSync: (path: string) => mockFiles.includes(path),
+}));
 
 /** Reads app.config.ts as a build does: the settings are already in the environment. */
 const readConfig = (nodeEnv: string, settings: Settings): ExpoConfig => {
@@ -24,15 +35,26 @@ const readConfig = (nodeEnv: string, settings: Settings): ExpoConfig => {
     const { default: createConfig } = jest.requireActual<{ default: (context: ConfigContext) => ExpoConfig }>(
       "./app.config",
     );
-    config = createConfig({ config: { name: "Everglow", slug: "everglow" } } as ConfigContext);
+    config = createConfig({ config: appJson, projectRoot: "/mobile" } as unknown as ConfigContext);
   });
   return config!;
 };
 
 const readRelease = (settings: Settings) => () => readConfig("production", settings);
 
+type GradleFile = { contents: string };
+
+/** What expo prebuild makes of the Android app's build.gradle. */
+const prebuildGradle = async (config: ExpoConfig, contents: string): Promise<string> => {
+  const change = (config as ExportedConfig).mods?.android?.appBuildGradle as Mod<GradleFile> | undefined;
+  if (!change) return contents;
+  const props = { ...config, modRequest: {}, modResults: { contents } };
+  return (await change(props as unknown as ExportedConfigWithProps<GradleFile>)).modResults.contents;
+};
+
 afterEach(() => {
   process.env = { ...original };
+  mockFiles = [];
 });
 
 describe("a release build", () => {
@@ -89,6 +111,43 @@ describe("a release build", () => {
       expect(readRelease({ ...COMPLETE, EXPO_PUBLIC_API_URL: url })).not.toThrow();
     },
   );
+});
+
+describe("push", () => {
+  it("knows the Expo project in a release build, where the app looks for it", () => {
+    expect(readRelease(COMPLETE)()).toMatchObject({
+      owner: "everglow-app",
+      extra: { eas: { projectId: "7b3f5832-18b8-4556-9782-932db800657f" } },
+    });
+  });
+
+  it("builds for Android without the Firebase file, and keeps the other settings", () => {
+    const { android } = readRelease(COMPLETE)();
+    expect(android).not.toHaveProperty("googleServicesFile");
+    expect(android).toEqual(appJson.android);
+  });
+
+  it("uses the Firebase file when it is there", () => {
+    mockFiles = ["/mobile/google-services.json"];
+    expect(readRelease(COMPLETE)().android).toEqual({
+      ...appJson.android,
+      googleServicesFile: "./google-services.json",
+    });
+  });
+
+  it("stops only an app bundle for Google Play that was made without the Firebase file", async () => {
+    const config = readRelease(COMPLETE)();
+    const gradle = await prebuildGradle(config, "android {\n}\n");
+
+    expect(gradle).toContain(
+      'if (graph.hasTask("${project.path}:packageReleaseBundle") && !plugins.hasPlugin("com.google.gms.google-services"))',
+    );
+    expect(gradle).toMatch(
+      /throw new GradleException\(".*google-services\.json was not in mobile\/.*Firebase project.*In mobile\/, run pnpm exec expo prebuild.*"\)/,
+    );
+    // A second prebuild leaves one check, not two.
+    expect(await prebuildGradle(config, gradle)).toBe(gradle);
+  });
 });
 
 it.each(["development", "test"])("needs no settings in %s", (nodeEnv) => {
