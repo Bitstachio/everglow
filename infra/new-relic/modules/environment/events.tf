@@ -182,18 +182,18 @@ locals {
     }
     "notifications.given_up" = {
       name  = "A notification was given up"
-      what  = "Expo did not take it, after about 2 hours of trying. There may be more: see the log lines."
+      what  = "It did not go out, after about 2 hours of trying. There may be more: see the log lines."
       means = "It never arrives, unless it is a reminder that a gallery closes, which is queued again while it is true."
-      first = "Look at reason in the log lines, and check the status page of Expo."
+      first = "Look at reason in the log lines. http or network: check the status page of Expo. Anything else may be our own error."
       where = "event = 'notification.given_up'"
       page  = "notifications"
       lines = local.notification_lines
     }
     "notifications.refused_later" = {
       name  = "Apple or Google did not take a notification"
-      what  = "Expo had accepted it. The log line has the answer in reasons, and how many in messages."
+      what  = "Expo had accepted it. The log line has the error in codes and reasons, and how many in messages."
       means = "It did not reach that phone. If the reason is about our app, no notification does."
-      first = "Read reasons in the log line, and look the code up in the docs of Expo."
+      first = "Read codes and reasons in the log line, and look them up in the docs of Expo."
       where = "event = 'notification.receipt.refused'"
       page  = "notifications"
       lines = local.notification_lines
