@@ -1217,6 +1217,17 @@ describe("ReportsService", () => {
   describe("reportMember", () => {
     const dto = { reason: ReportReason.HARASSMENT };
     const targetUserId = uploaderId;
+    const avatarS3Key = `avatars/${targetUserId}/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa`;
+
+    const targetIs = (accessLevel: AccessLevel, picture: string | null = null) =>
+      prisma.eventAccess.findUnique.mockResolvedValue({
+        ...access(targetUserId, accessLevel),
+        user: { details: { avatarS3Key: picture } },
+      } as never);
+
+    beforeEach(() => {
+      targetIs(AccessLevel.PARTICIPANT);
+    });
 
     const eventWithCallerAccess = (accessLevel: AccessLevel | null) => ({
       ...event,
@@ -1230,9 +1241,11 @@ describe("ReportsService", () => {
       const result = await service.reportMember(eventId, targetUserId, callerId, dto);
 
       expect(result.targetType).toBe("MEMBER");
-      expect(prisma.eventAccess.findUnique).toHaveBeenCalledWith({
-        where: { userId_eventId: { userId: targetUserId, eventId }, user: { deletionStartedAt: null } },
-      });
+      expect(prisma.eventAccess.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId_eventId: { userId: targetUserId, eventId }, user: { deletionStartedAt: null } },
+        }),
+      );
       expect(prisma.report.createManyAndReturn).toHaveBeenCalledWith({
         data: [
           {
@@ -1338,7 +1351,7 @@ describe("ReportsService", () => {
 
     it("escalates a report of an organizer", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(AccessLevel.PARTICIPANT));
-      prisma.eventAccess.findUnique.mockResolvedValue(access(targetUserId, AccessLevel.ORGANIZER));
+      targetIs(AccessLevel.ORGANIZER);
       prisma.report.createManyAndReturn.mockResolvedValue([memberReport()]);
 
       await service.reportMember(eventId, targetUserId, callerId, dto);
@@ -1354,7 +1367,7 @@ describe("ReportsService", () => {
       );
     });
 
-    it("refuses the intimate-image reason on a member with 400: a member is not an image", async () => {
+    it("refuses the intimate-image reason with 400 on a member without a profile picture", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(AccessLevel.PARTICIPANT));
 
       await expect(
@@ -1363,9 +1376,50 @@ describe("ReportsService", () => {
       expect(prisma.report.createManyAndReturn).not.toHaveBeenCalled();
     });
 
+    it.each([avatarS3Key, null])("keeps the profile picture they have as evidence: %s", async (picture) => {
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(AccessLevel.PARTICIPANT));
+      targetIs(AccessLevel.PARTICIPANT, picture);
+      prisma.report.createManyAndReturn.mockResolvedValue([memberReport()]);
+
+      await service.reportMember(eventId, targetUserId, callerId, dto);
+
+      expect(evidenceService.writeSnapshot).toHaveBeenCalledWith(prisma, reportId, {
+        objectS3Key: picture,
+        subjectUserId: targetUserId,
+      });
+    });
+
+    it.each([
+      [ReportReason.NUDITY_OR_SEXUAL, avatarS3Key, "PLATFORM", ["SEVERE_REASON"]],
+      [ReportReason.NUDITY_OR_SEXUAL, null, "ORGANIZERS", ["SEVERE_REASON"]],
+      [ReportReason.VIOLENCE, avatarS3Key, "ORGANIZERS", ["SEVERE_REASON"]],
+      [ReportReason.HARASSMENT, avatarS3Key, "ORGANIZERS", []],
+      [ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE, avatarS3Key, "PLATFORM", ["SEVERE_REASON", "INTIMATE_IMAGE"]],
+    ])("files %s about a member with the picture %s with %s", async (reason, picture, queue, escalationReasons) => {
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(AccessLevel.PARTICIPANT));
+      targetIs(AccessLevel.PARTICIPANT, picture);
+      prisma.report.createManyAndReturn.mockResolvedValue([memberReport({ reason })]);
+
+      await service.reportMember(eventId, targetUserId, callerId, { reason });
+
+      expect(prisma.report.createManyAndReturn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: [
+            expect.objectContaining({
+              queue,
+              escalatedAt: queue === "PLATFORM" ? (expect.any(Date) as unknown) : null,
+              escalationReasons,
+              removalDueAt:
+                reason === ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE ? (expect.any(Date) as unknown) : null,
+            }),
+          ],
+        }),
+      );
+    });
+
     it("files a report about an organizer straight into the platform's queue", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(AccessLevel.PARTICIPANT));
-      prisma.eventAccess.findUnique.mockResolvedValue(access(targetUserId, AccessLevel.ORGANIZER));
+      targetIs(AccessLevel.ORGANIZER);
       prisma.eventAccess.count.mockResolvedValue(2);
       prisma.report.createManyAndReturn.mockResolvedValue([memberReport()]);
 
