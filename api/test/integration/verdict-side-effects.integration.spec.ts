@@ -277,6 +277,7 @@ describe("Verdict side effects (integration)", () => {
     it("still takes a child-safety report, which only the platform judges", async () => {
       prisma.photo.findUnique.mockResolvedValue(photoWithAccess([buildParticipantAccess()]) as never);
       prisma.report.findFirst.mockResolvedValue(dismissed());
+      prisma.report.updateManyAndReturn.mockResolvedValue([]);
       prisma.report.createManyAndReturn.mockResolvedValue([
         buildReport({ reason: ReportReason.CHILD_SAFETY, queue: "PLATFORM" }),
       ]);

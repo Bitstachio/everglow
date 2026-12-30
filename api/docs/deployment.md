@@ -135,6 +135,14 @@ A deploy starts the new copy of the API next to the old one, moves traffic over 
 
 Migrations run before the new copy starts, so for a few minutes the old code works with the new tables. Add columns and tables in one deploy, and remove or rename what the old code still uses in a later one.
 
+**Going back to a version from before a new enum value** needs one more step: the older code can't read a row that has the value, so every list with such a row in it fails. Change those rows just before the older version starts, and once more when it is live:
+
+| Value                         | Since migration                             | Before going back                                                                                     |
+| ----------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `ReportClosedReason.REPLACED` | `20261228120000_add_report_replaced_reason` | `UPDATE "Report" SET "closedReason" = NULL, "closedByRole" = NULL WHERE "closedReason" = 'REPLACED';` |
+
+Both columns, because the table accepts only both or neither. The reports stay closed, with no recorded reason. The value itself can stay in the database.
+
 Work that no request waits for goes through `trackBackgroundWork` (`src/common/shutdown/background-work.ts`). `runScheduledJob` and the notification sender already do this. Close anything such work uses in `onApplicationShutdown`, after `backgroundWorkDone()`. `onModuleDestroy` is too early: it runs while requests are still being answered.
 
 `GET /api/v2` says only that the process answers. It does not check the database on purpose: if it did, Render would restart every copy during a database outage. So `healthCheckPath` in `render/*.yaml` stays on it. Whether the database answers is `GET /api/v2/health/database`, for an uptime check from outside ([alerting.md](./alerting.md#the-database-asked-from-outside)).

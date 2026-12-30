@@ -42,24 +42,24 @@
   },
   "ended": {
     "stamp": "Ended",
-    "stampLine": "No new guests",
+    "stampLine": "No one new",
     "body": "An organizer ended this event, so no one new can join. Its photos stay until <value>{{date}}</value>."
   },
   "closed": {
     "stamp": "Closed",
-    "stampLine": "No new guests",
+    "stampLine": "No one new",
     "body": "The event closed on <value>{{date}}</value> and its photos were removed, so no one new can join.",
     "bodyPhotosKept": "The event closed on <value>{{date}}</value>, so no one new can join.",
     "bodyNeverOpened": "The event ended on <value>{{date}}</value>, before it opened, so no one new can join."
   },
   "onHold": {
     "stamp": "On hold",
-    "stampLine": "Under review",
+    "stampLine": "In review",
     "body": "Everglow is reviewing this event after reports. Until then the invite doesn’t let anyone new in. People already in can still look."
   },
   "suspended": {
     "stamp": "Suspended",
-    "stampLine": "No new guests",
+    "stampLine": "No one new",
     "body": "This event was suspended for breaking our terms, so no one new can join."
   },
   "full_one": "The event is full, with {{count}} person. No one new can join until someone leaves or is removed.",

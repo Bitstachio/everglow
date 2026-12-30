@@ -121,6 +121,8 @@ export const describeClosing = ({ targetType, closedReason, closedByRole, resolv
       return `Dismissed${by}.`;
     case "REPORTER_REMOVED":
       return `The person who filed it was removed from the event${by}.`;
+    case "REPLACED":
+      return "The person who filed it reported the same thing again for a more serious reason. That report replaced it.";
     case "PHOTO_DELETED":
       return closedByRole === "SUBJECT"
         ? "The person who added the photo deleted it before anyone decided."

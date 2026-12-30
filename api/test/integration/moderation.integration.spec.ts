@@ -480,7 +480,7 @@ describe("Moderation (integration)", () => {
       expect(body.data.nextCursor).toBe(encodeKeysetCursor(first));
       expect(prisma.report.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { AND: [{ eventId: TEST_EVENT_ID, status: "OPEN" }, expect.anything()] },
+          where: { AND: [{ eventId: TEST_EVENT_ID, OR: expect.any(Array) as unknown }, expect.anything()] },
           orderBy: [{ createdAt: "desc" }, { id: "desc" }],
           take: 2,
         }),

@@ -34,6 +34,7 @@ import {
   STALE_REPORT_AFTER_HOURS,
 } from "./moderation.constants";
 import { PhotoVisibilityService } from "./photo-visibility.service";
+import { NOT_REPLACED } from "./replaced-reports";
 import { ReportsService } from "./reports.service";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { buildEvidenceServiceMock, EvidenceServiceMock } from "src/moderation/evidence/testing/evidence-service.mock";
@@ -259,6 +260,8 @@ describe("ReportsService", () => {
 
     prisma.user.findUnique.mockResolvedValue(callerWithDetails);
     prisma.report.findFirst.mockResolvedValue(null);
+    // The caller has no OPEN report that a new one would replace.
+    prisma.report.updateManyAndReturn.mockResolvedValue([]);
     prisma.report.count.mockResolvedValue(1);
     prisma.eventAccess.findUnique.mockResolvedValue(access(uploaderId, AccessLevel.PARTICIPANT));
     prisma.eventAccess.findMany.mockResolvedValue([]);
@@ -445,6 +448,25 @@ describe("ReportsService", () => {
       // The winner's request logged the creation; this one must not log it again.
       expect(logger.info).not.toHaveBeenCalled();
       expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it("closes no report without filing the one that replaces it", async () => {
+      prisma.photo.findUnique.mockResolvedValue(photoFor(AccessLevel.PARTICIPANT) as never);
+      prisma.report.updateManyAndReturn.mockResolvedValue([buildReport()]);
+      prisma.report.createManyAndReturn.mockResolvedValue([]);
+      let rolledBack = false;
+      prisma.$transaction.mockImplementation((fn) =>
+        (fn as (tx: unknown) => Promise<unknown>)(prisma).catch((error: unknown) => {
+          rolledBack = true;
+          throw error;
+        }),
+      );
+
+      await expect(service.reportPhoto(photoId, callerId, { reason: ReportReason.CHILD_SAFETY })).rejects.toMatchObject(
+        { response: { code: "REPORT_CHANGED_CONCURRENTLY" } },
+      );
+
+      expect(rolledBack).toBe(true);
     });
 
     it("answers 409 when the insert was skipped and the winning report is already resolved", async () => {
@@ -1420,7 +1442,7 @@ describe("ReportsService", () => {
         expect.objectContaining({
           where: {
             AND: [
-              { eventId, status: "OPEN" },
+              { eventId, OR: [{ status: "OPEN", AND: NOT_REPLACED }, { id: { in: [] } }] },
               expect.anything(),
               { OR: [{ createdAt: { lt: last.createdAt } }, { createdAt: last.createdAt, id: { lt: last.id } }] },
             ],
