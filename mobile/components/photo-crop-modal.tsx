@@ -4,7 +4,7 @@ import { EdgePrint } from "@/components/ui/edge-print";
 import { MaxTextScale } from "@/constants/text-scale";
 import { cropRect, type CropTransform, type Size } from "@/lib/photo-crop";
 import type { CropRect, PickedImage } from "@/lib/prepare-image";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PageModal } from "@/components/ui/page-modal";
 import { useWindowDimensions, View } from "react-native";
@@ -40,18 +40,20 @@ export const PhotoCropModal = ({ photo, shape, isSaving = false, onCancel, onUse
   const frame: Size = round
     ? { width: 2 * ROUND_CROP_RADIUS, height: 2 * ROUND_CROP_RADIUS }
     : { width: frameWidth, height: (frameWidth * shape.aspect[1]) / shape.aspect[0] };
-  // Kept here and not in the cropper, which is mounted again after another page was in front.
-  const [placement, setPlacement] = useState<{ photo: PickedImage; area: Size; transform: CropTransform } | null>(null);
-  const placed = placement?.photo === photo ? placement : null;
+  const placement = useRef<{ photo: PickedImage; area: Size; transform: CropTransform } | null>(null);
+  // The cropper is mounted again after another page was in front, and then starts where the photo was.
+  const [setAside, setSetAside] = useState<typeof placement.current>(null);
 
   const onUseFrame = () => {
-    if (!photo || !placed || isSaving) return;
-    onUse(cropRect(photo, placed.area, frame, placed.transform));
+    if (!photo || !placement.current || isSaving) return;
+    const { area, transform } = placement.current;
+    onUse(cropRect(photo, area, frame, transform));
   };
 
   return (
     <PageModal
       visible={photo !== null}
+      onSetAside={() => setSetAside(placement.current)}
       animationType="fade"
       onRequestClose={isSaving ? () => undefined : onCancel}
       statusBarTranslucent
@@ -65,8 +67,10 @@ export const PhotoCropModal = ({ photo, shape, isSaving = false, onCancel, onUse
             round={round}
             // A wide photo can be framed whole in a wide window; a circle is filled from the whole screen.
             fill={round ? "screen" : "window"}
-            startAt={placed?.transform}
-            onChange={(area, transform) => setPlacement({ photo, area, transform })}
+            startAt={setAside?.photo === photo ? setAside.transform : undefined}
+            onChange={(area, transform) => {
+              placement.current = { photo, area, transform };
+            }}
           />
         ) : null}
         <View
