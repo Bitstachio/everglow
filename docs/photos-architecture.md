@@ -158,7 +158,7 @@ On mobile, every small preview (the event's photo grid, the preview rows on the 
 - A 403 on a link that is past the time written in it (`X-Amz-Date` and `X-Amz-Expires`) is waited out in the same way, until the list has signed the link again. It counts as missing after all if another link was refused before it, so a phone whose clock is ahead still gets to the original.
 - A load that fails while the phone has no network isn't counted at all: it says nothing about whether the image exists. The preview keeps its placeholder and asks for the same image again once the network is back.
 
-In the list of reports a photo is a preview like any other, blurred while the photo is hidden. A report's own page loads the display copy as soon as it opens, blurred on the phone, and a tap to look only takes the blur away; it loads the original only when there is no copy (`report-photo.tsx`). The viewer's page keeps the thumbnail under the picture it loads.
+In the list of reports a photo is a preview like any other, blurred while the photo is hidden or with Everglow. A report's own page loads the display copy as soon as it opens, blurred on the phone, and a tap to look only takes the blur away; it loads the original only when there is no copy (`report-photo.tsx`). The viewer's page keeps the thumbnail under the picture it loads.
 
 The photo viewer gives up on an original only after 30 seconds without a byte arriving, and its Try again renews that one photo's links with this endpoint instead of refetching the event's pages.
 
