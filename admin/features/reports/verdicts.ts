@@ -174,11 +174,15 @@ const removePhoto = (report: Decided, now: number): Verdict => {
   };
 };
 
-/** What a removal of the picture leaves behind. Nobody has looked at a picture they have set since. */
-const newPictureStays = ({ memberHasAnotherPicture }: Decided): string[] =>
-  memberHasAnotherPicture
-    ? ["They have another profile picture now, which stays. Nobody has decided about it yet."]
-    : [];
+const HIDDEN_UNLESS_FREE = "unless another open report or a suspension hides it";
+
+/** The last of these to close shows the picture again, however it closes (docs/moderation.md §5). */
+const hidesPicture = (report: Decided) =>
+  keepsPicture(report) && isModeratorsOnly(report.reason) && report.reportedUserId !== null;
+
+/** Whether they have a picture now isn't known here. */
+const pictureIsBack = (report: Decided): string[] =>
+  hidesPicture(report) ? [`If they have a profile picture, everyone sees it again, ${HIDDEN_UNLESS_FREE}.`] : [];
 
 const EVERY_COPY = "every identical photo, cover and profile picture on Everglow";
 
@@ -212,6 +216,29 @@ const removePicture = (report: Decided, now: number): Verdict => {
       finalWord: isEverywhere ? wordFor(report, label) : null,
     };
   }
+  // The reported one left the profile when they set the new one. Nobody has looked at that.
+  if (report.memberHasAnotherPicture) {
+    const left = "They have replaced the reported picture themselves.";
+    return {
+      value: "REMOVE_PHOTO",
+      label,
+      description: isEverywhere
+        ? `${left} This deletes ${EVERY_COPY}. ${copies}`
+        : `${left} This closes the report as upheld.`,
+      consequences: [
+        isEverywhere
+          ? `The reported picture is no longer on the profile of ${subject}. Now ${EVERY_COPY} is deleted for everyone. ${copies}`
+          : `The reported picture is no longer on the profile of ${subject}.`,
+        `Their new profile picture stays. Nobody has decided about it yet.${
+          hidesPicture(report) ? ` Everyone sees it again, ${HIDDEN_UNLESS_FREE}.` : ""
+        }`,
+        "They stay in their events, and aren’t told.",
+        others,
+      ],
+      done: `The report on ${nameTarget(report)} is upheld.`,
+      finalWord: isEverywhere ? wordFor(report, label) : null,
+    };
+  }
   return {
     value: "REMOVE_PHOTO",
     label,
@@ -222,7 +249,6 @@ const removePicture = (report: Decided, now: number): Verdict => {
       isEverywhere
         ? `The reported picture is deleted from the profile of ${subject}, and so is ${EVERY_COPY}. ${copies}`
         : `The reported picture is deleted from the profile of ${subject}, in every event.`,
-      ...newPictureStays(report),
       "They stay in their events. They see that the picture is gone, but aren’t told why.",
       others,
     ],
@@ -265,6 +291,7 @@ const removeMember = (report: Decided, now: number): Verdict => {
             "Their profile picture stays, and this report closes. If the picture has to go, choose Remove Picture instead.",
           ]
         : []),
+      ...pictureIsBack(report),
       othersAboutMemberUpheld(report),
       "Reports they filed in this event stop counting if the organizers still have them: those for nudity or violence, and those about a moderator, come to moderators, the others close as dismissed.",
     ],
@@ -314,6 +341,7 @@ const upholdReport = (report: Decided): Verdict => {
     description: upheldOnce(report),
     consequences: [
       "The report closes as upheld. That by itself removes nothing and tells nobody.",
+      ...pictureIsBack(report),
       ONLY_THIS_ONE,
       ...(canLoseEvent
         ? [
@@ -344,8 +372,10 @@ const alsoDismissed = (report: Decided) => {
   if (targetType === "PHOTO") return "Other open reports on this photo close as dismissed too";
   const ofPicture = `of this picture ${reason === "NUDITY_OR_SEXUAL" ? "for nudity" : "as an intimate image"} in every event`;
   // Those about a deleted account are no longer known to be about the same person. The picture still is the same.
-  if (isAboutPicture(report) && reportedUserId === null)
-    return `Other open reports ${ofPicture} close as dismissed too`;
+  if (reportedUserId === null)
+    return isAboutPicture(report)
+      ? `Other open reports ${ofPicture} close as dismissed too`
+      : "Only this report closes";
   const them = "about them as a member in this event";
   return `Other open reports ${isAboutPicture(report) ? `${them}, and those ${ofPicture},` : them} close as dismissed too`;
 };
@@ -355,9 +385,13 @@ const othersDismissed = (report: Decided, isHidden = false) => {
   const { targetType, reason } = report;
   if (targetType === "EVENT") return `${ONLY_THIS_ONE} Other open reports about the event stay open.`;
   const others = alsoDismissed(report);
+  if (targetType === "MEMBER" && report.reportedUserId === null && !isAboutPicture(report)) return ONLY_THIS_ONE;
+  const isIntimateImage = reason === "NON_CONSENSUAL_INTIMATE_IMAGE";
   const kept = [
     ...(reason === "CHILD_SAFETY" ? [] : ["for child safety"]),
-    ...(reason === "NON_CONSENSUAL_INTIMATE_IMAGE" ? [] : ["as an intimate image"]),
+    ...(isIntimateImage ? [] : ["as an intimate image"]),
+    // One about a photo is about that photo. One about a person is about the picture they had then.
+    ...(isIntimateImage && targetType === "MEMBER" ? ["for another profile picture as an intimate image"] : []),
   ].join(" or ");
   return `${others}. If someone reported ${targetType === "MEMBER" ? "them" : "it"} ${kept}, that report stays open${
     isHidden ? ", and the photo stays hidden" : ""
@@ -365,12 +399,6 @@ const othersDismissed = (report: Decided, isHidden = false) => {
 };
 
 const COVER_IS_BACK = "shows again for everyone in the event, unless another open report hides it";
-
-/** These two hide the picture (docs/moderation.md §5). Whether they have one now isn't known here. */
-const pictureIsBack = (report: Decided): string[] =>
-  keepsPicture(report) && isModeratorsOnly(report.reason) && report.reportedUserId !== null
-    ? ["If they have a profile picture, everyone sees it again, unless another open report or a suspension hides it."]
-    : [];
 
 /** What a dismissal says besides what it deletes. */
 const closedByLoss = (report: Decided) => [
