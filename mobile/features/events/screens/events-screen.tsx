@@ -16,7 +16,7 @@ import { EventCard } from "../components/event-card";
 import { HomeEventsFiltersSheet } from "../components/home-events-filters-sheet";
 import { useEventsScreen } from "../hooks/use-events-screen";
 import { readsTheSame } from "../lib/events";
-import { neverOpened } from "../lib/invite-status";
+import { saysPhotosAreRemoved } from "../lib/invite-status";
 import { LEAVE_MOTION } from "../lib/left-event";
 import type { Event } from "../types";
 
@@ -90,6 +90,7 @@ const EventsScreen = () => {
     retryingLoad,
     isRefreshing,
     isOffline,
+    isUnreachable,
     savedAtLabel,
     now,
     profileAvatar,
@@ -100,12 +101,13 @@ const EventsScreen = () => {
     onOpenCard,
   } = useEventsScreen();
 
-  const showFirstRun = !isLoading && !hasEvents && !isOffline && !loadFailure;
+  const showsSaved = isOffline || isUnreachable;
+  const showFirstRun = !isLoading && !hasEvents && !showsSaved && !loadFailure;
   // Archive rule only when closed sits under live/upcoming — not for a closed-only list.
   const showClosedHeading = groups.closed.length > 0 && (groups.live.length > 0 || groups.upcoming.length > 0);
   const moving = leavingEventPreview !== null;
-  // Offline, each roll says when it was last loaded (03.5).
-  const offlineAsOf = isOffline ? savedAtLabel : null;
+  // Out of reach, each roll says when it was last loaded.
+  const savedAsOf = showsSaved ? savedAtLabel : null;
 
   const rows: HomeRow[] =
     isLoading || loadFailure
@@ -178,10 +180,10 @@ const EventsScreen = () => {
         }
       />
 
-      {/* With nothing saved, the offline state below says it instead. */}
-      {isOffline && !loadFailure ? (
+      {/* With nothing saved, the failed load below says it instead. */}
+      {showsSaved && !loadFailure ? (
         <View className="mx-5 mb-3 mt-2.5 flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-t border-outline-soft py-2">
-          <EdgePrint tone="text">{t("offline.edge")}</EdgePrint>
+          <EdgePrint tone="text">{t(isOffline ? "offline.edge" : "offline.unreachableEdge")}</EdgePrint>
           <EdgePrint>{t("offline.note")}</EdgePrint>
         </View>
       ) : null}
@@ -195,7 +197,7 @@ const EventsScreen = () => {
             <EventRow
               event={event}
               now={now}
-              savedAt={offlineAsOf}
+              savedAt={savedAsOf}
               moving={moving}
               leaving={event.id === leavingEventPreview?.id}
               onOpen={onOpenEvent}
@@ -204,7 +206,7 @@ const EventsScreen = () => {
             <ListRow moving={moving}>
               <View className="mx-5 mb-1.5 mt-7.75 flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t-2 border-text pt-2.5">
                 <EdgePrint tone="text">{t("closed.heading", { count: groups.closed.length })}</EdgePrint>
-                {groups.closed.every(neverOpened) ? null : <EdgePrint>{t("closed.note")}</EdgePrint>}
+                {groups.closed.some(saysPhotosAreRemoved) ? <EdgePrint>{t("closed.note")}</EdgePrint> : null}
               </View>
             </ListRow>
           )

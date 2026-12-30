@@ -18,6 +18,7 @@ let mockRegenerating = false;
 jest.mock("../api/mutations", () => ({
   useRegenerateInviteMutation: () => ({ mutateAsync: mockRegenerate, isPending: mockRegenerating }),
 }));
+jest.mock("../api/invite-resets", () => ({ useIsResettingInvite: () => mockRegenerating }));
 jest.mock("@/context/auth-context", () => ({
   useAuth: () => ({ user: { id: "user-1", details: { name: "Ada Lovelace" } } }),
 }));
@@ -213,12 +214,20 @@ test("05.6 a closed roll's envelope is shut, with the day its photos went", asyn
   expect(result.current.shut).toEqual({
     state: "closed",
     stamp: "Closed",
-    stampLine: "No new guests",
+    stampLine: "No one new",
     body: "closed.body",
     date: "Mon, 21 Sep",
   });
   expect(result.current.invite).toMatchObject({ admits: "participant", pickUpBy: "Mon, 21 Sep" });
   expect(result.current.invitationUrl).toBeNull();
+});
+
+test("a closed event under review doesn't say that its photos were removed", async () => {
+  mockEvent = {
+    data: buildEvent({ galleryState: "CLOSED", status: "UNDER_REVIEW", galleryClosesAt: "2026-09-21T12:00:00.000Z" }),
+  };
+  const { result } = await render();
+  expect(result.current.shut).toMatchObject({ state: "closed", body: "closed.bodyPhotosKept", date: "Mon, 21 Sep" });
 });
 
 test("05.7 a roll under review is on hold, and its links are kept back", async () => {
@@ -229,7 +238,7 @@ test("05.7 a roll under review is on hold, and its links are kept back", async (
   expect(result.current.shut).toEqual({
     state: "onHold",
     stamp: "On hold",
-    stampLine: "Under review",
+    stampLine: "In review",
     body: "onHold.body",
     date: undefined,
   });

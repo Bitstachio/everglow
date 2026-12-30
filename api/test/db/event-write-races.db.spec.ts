@@ -227,6 +227,77 @@ describeDbSuite("event write races")("event write races against Postgres", () =>
     expect(await a.eventAccess.count({ where: { eventId, userId: joinerId } })).toBe(0);
   });
 
+  describe("two organizers changing an upcoming event at once", () => {
+    const DAY_MS = 24 * HOUR_MS;
+    const dayFromNow = (days: number) => new Date(Date.now() + days * DAY_MS).toISOString().slice(0, 10);
+    const upcoming = async () => {
+      const organizers = [await newUser(), await newUser()];
+      const eventId = await newEvent(organizers);
+      await a.event.update({
+        where: { id: eventId },
+        data: {
+          date: new Date(`${dayFromNow(10)}T00:00:00.000Z`),
+          timezone: "UTC",
+          galleryWindowDays: 14,
+          galleryOpensAt: new Date(`${dayFromNow(10)}T00:00:00.000Z`),
+          galleryClosesAt: new Date(`${dayFromNow(23)}T23:59:59.999Z`),
+        },
+      });
+      return { eventId, organizers };
+    };
+
+    it("keeps the new date of one and the new length of the other", async () => {
+      const { eventId, organizers } = await upcoming();
+      const late = serviceOn(
+        a,
+        changedAfterRead(a, "Event", () => serviceOn(b).update(eventId, organizers[0], { date: dayFromNow(20) })),
+      );
+
+      await late.update(eventId, organizers[1], { galleryWindowDays: 7 });
+
+      const event = await a.event.findUniqueOrThrow({ where: { id: eventId } });
+      expect(event).toMatchObject({
+        date: new Date(`${dayFromNow(20)}T00:00:00.000Z`),
+        galleryWindowDays: 7,
+        galleryOpensAt: new Date(`${dayFromNow(20)}T00:00:00.000Z`),
+        galleryClosesAt: new Date(`${dayFromNow(26)}T23:59:59.999Z`),
+      });
+    });
+
+    it("waits for a change that isn't saved yet", async () => {
+      const { eventId, organizers } = await upcoming();
+      let second: Promise<unknown> = Promise.resolve();
+      await b.$transaction(async (tx) => {
+        await tx.event.update({ where: { id: eventId }, data: { galleryWindowDays: 7 } });
+        second = failureOf(serviceOn(a).update(eventId, organizers[1], { date: dayFromNow(20) }));
+        await Promise.race([second, untilOneWaits(a)]);
+      });
+
+      expect(await second).toBe("succeeded");
+      const event = await a.event.findUniqueOrThrow({ where: { id: eventId } });
+      expect(event).toMatchObject({
+        galleryWindowDays: 7,
+        galleryOpensAt: new Date(`${dayFromNow(20)}T00:00:00.000Z`),
+        galleryClosesAt: new Date(`${dayFromNow(26)}T23:59:59.999Z`),
+      });
+    });
+
+    it("saves a new title without waiting for the schedule, and changes nothing else", async () => {
+      const { eventId, organizers } = await upcoming();
+      const late = serviceOn(
+        a,
+        changedAfterRead(a, "Event", () => serviceOn(b).update(eventId, organizers[0], { date: dayFromNow(20) })),
+      );
+
+      await late.update(eventId, organizers[1], { title: "Lake weekend" });
+
+      expect(await a.event.findUniqueOrThrow({ where: { id: eventId } })).toMatchObject({
+        title: "Lake weekend",
+        date: new Date(`${dayFromNow(20)}T00:00:00.000Z`),
+      });
+    });
+  });
+
   describe("a join and a removal of the same person at once", () => {
     // They left before, so the removal finds no membership to wait for.
     const remove = (tx: Prisma.TransactionClient, eventId: string, userId: string, removedById: string) =>
@@ -321,6 +392,44 @@ describeDbSuite("event write races")("event write races against Postgres", () =>
       expect(await failureOf(late.removeUserFromEvent(eventId, hostId, targetId))).toBeInstanceOf(NotFoundException);
     },
   );
+
+  describe("removing a member with their photos while the event changes", () => {
+    const closeTime = () => ({ galleryClosesAt: new Date(Date.now() - HOUR_MS) });
+    const removeAfter = async (change?: () => object) => {
+      const [hostId, memberId] = [await newUser(), await newUser()];
+      const eventId = await newEvent([hostId]);
+      await addMember(a, eventId, memberId, AccessLevel.PARTICIPANT);
+      await createPhoto(a, eventId, memberId);
+      const late = serviceOn(
+        a,
+        changedAfterRead(a, "EventAccess", async () => {
+          if (change) await b.event.update({ where: { id: eventId }, data: change() });
+        }),
+      );
+      const outcome = await failureOf(late.removeUserFromEvent(eventId, hostId, memberId, "DELETE"));
+      const [photos, members] = await Promise.all([
+        a.photo.count({ where: { eventId } }),
+        a.eventAccess.count({ where: { eventId, userId: memberId } }),
+      ]);
+      return { outcome, photos, members };
+    };
+
+    it("deletes them when nothing changed", async () => {
+      expect(await removeAfter()).toEqual({ outcome: "succeeded", photos: 0, members: 0 });
+    });
+
+    it("removes them and keeps their photos when the gallery closed first", async () => {
+      expect(await removeAfter(closeTime)).toEqual({ outcome: "succeeded", photos: 1, members: 0 });
+    });
+
+    it("changes nothing when a review started first", async () => {
+      expect(await removeAfter(() => ({ underReviewAt: new Date() }))).toEqual({
+        outcome: "EVENT_UNDER_REVIEW",
+        photos: 1,
+        members: 1,
+      });
+    });
+  });
 
   it("lets an organizer delete the event while another removes a member", async () => {
     const [first, second, targetId] = [await newUser(), await newUser(), await newUser()];
@@ -455,6 +564,17 @@ describeDbSuite("event write races")("event write races against Postgres", () =>
       expect(await failureOf(late.delete(eventId, hostId))).toBe("EVENT_STILL_ACTIVE");
       await added;
       expect(await a.photo.count({ where: { eventId } })).toBe(1);
+    });
+
+    it("keeps it when it is open again by the time it is locked", async () => {
+      const hostId = await newUser();
+      const eventId = await newEvent([hostId], { ended: true });
+      const reopened = changedAfterRead(a, "Event", () =>
+        b.event.update({ where: { id: eventId }, data: { deactivatedAt: null } }),
+      );
+
+      expect(await failureOf(serviceOn(a, reopened).delete(eventId, hostId))).toBe("EVENT_STILL_ACTIVE");
+      expect(await stillThere(eventId)).toBe(true);
     });
 
     it("lets no photo in once it has looked for them", async () => {

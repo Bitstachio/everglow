@@ -7,6 +7,7 @@ import {
 import { useMayShowPhotos } from "@/features/events/api/refusals";
 import { formatEventMoment } from "@/features/events/lib/event-clock";
 import { inviteState } from "@/features/events/lib/invite-status";
+import { knownPhotoCount } from "@/features/events/lib/leave-event";
 import { useAuth } from "@/context/auth-context";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { useOneAtATime } from "@/hooks/use-one-at-a-time";
@@ -170,6 +171,7 @@ export const useReportCheckScreen = () => {
     withEverglow,
     photo,
     subject,
+    subjectPhotoCount: knownPhotoCount(participantsQuery, subject?.userId),
     revealed,
     // With one report the count says nothing the title doesn't.
     /** Every reason on the reports the API lists for organizers. */
@@ -186,6 +188,8 @@ export const useReportCheckScreen = () => {
     canRemoveFrame: !!photo,
     canRemovePerson,
     joining: eventQuery.data ? inviteState(eventQuery.data) : undefined,
+    /** Their other photos can't be deleted while Everglow reviews the event, nor once it has closed. */
+    photosStay: eventQuery.data?.status === "UNDER_REVIEW" || eventQuery.data?.galleryState === "CLOSED",
     error,
     pending: resolve.isPending ? resolve.variables?.action : undefined,
     /** What the last button does: hand it to Everglow, keep what is there, or only close the organizers' reports. */

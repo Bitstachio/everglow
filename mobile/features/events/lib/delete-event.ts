@@ -1,18 +1,15 @@
 import { toCheckCount, type ReportGroup } from "@/features/moderation/lib/report-groups";
 import i18n from "@/i18n/instance";
 import type { EventResponseDto } from "../types";
-import { hasEnded } from "./invite-status";
+import { endedWithoutPhotos } from "./invite-status";
 
 /**
  * Whether an organizer can delete it already, moderation aside: once it has
- * closed, or once it was ended and no photo is left in it. The storage counts
- * every photo, those still uploading too, as the API does before it deletes.
+ * closed, or once it was ended and no photo is left in it.
  */
 export const isDeletable = (
   event: Pick<EventResponseDto, "deactivatedAt" | "galleryState" | "status" | "usage">,
-): boolean =>
-  event.galleryState === "CLOSED" ||
-  (hasEnded(event) && event.status !== "SUSPENDED" && Number(event.usage.storageBytes) === 0);
+): boolean => event.galleryState === "CLOSED" || (endedWithoutPhotos(event) && event.status !== "SUSPENDED");
 
 /**
  * Why an event that is over can't be deleted yet, for the row that offers it; null when

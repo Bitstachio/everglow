@@ -17,12 +17,14 @@ const bodyKeys = (joining: InviteState) => {
 
 type RemovePersonDialogProps = {
   name: string;
-  /** Their frames on the roll, as the roll call counts them. */
-  frameCount: number;
+  /** Their photos in the event, as the people list counts them. Null when that isn't known. */
+  photoCount: number | null;
   /** Removing them settles a report on one of their frames, which goes either way (10.9). */
   reportedFrame?: boolean;
   /** Whether people can join the event: People lists who to let back in only while they can. */
   joining?: InviteState;
+  /** It's too late to delete their photos, so nothing is asked about them (docs/moderation.md §6). */
+  photosStay?: boolean;
   busy?: boolean;
   onConfirm: (photos: MemberPhotos) => void;
   onCancel: () => void;
@@ -34,9 +36,10 @@ type RemovePersonDialogProps = {
  */
 export const RemovePersonDialog = ({
   name,
-  frameCount,
+  photoCount,
   reportedFrame = false,
   joining = "open",
+  photosStay = false,
   busy = false,
   onConfirm,
   onCancel,
@@ -45,52 +48,58 @@ export const RemovePersonDialog = ({
   const [photos, setPhotos] = useState<MemberPhotos>("KEEP");
   const firstName = name.split(" ")[0];
   const body = bodyKeys(joining);
-  const others = Math.max(frameCount - (reportedFrame ? 1 : 0), 0);
+  const others = photoCount === null ? null : Math.max(photoCount - (reportedFrame ? 1 : 0), 0);
+  // The words for several fit an unknown number, without naming it.
+  const count = others ?? 2;
+  const asks = others !== 0 && !photosStay;
+  const leaves = t(reportedFrame ? body.reported : body.leaves);
+  // Nobody sees the photos of a closed event any more, so there is nothing to say about them.
+  const staying =
+    others === 0 || joining === "closed"
+      ? null
+      : t(reportedFrame ? "remove.otherPhotosStay" : "remove.photosStay", { count });
 
   return (
     <DialogCard
       edge={t("remove.edge", { name })}
       title={
-        others === 0
+        !asks
           ? t("remove.title", { name: firstName })
           : reportedFrame
-            ? t("remove.otherPhotos", { count: others })
-            : t("remove.photos", { count: others })
+            ? others === null
+              ? t("remove.otherPhotosNoCount")
+              : t("remove.otherPhotos", { count })
+            : others === null
+              ? t("remove.photosNoCount")
+              : t("remove.photos", { count })
       }
-      body={
-        others === 0
-          ? reportedFrame
-            ? t(body.reported)
-            : t(body.leaves)
-          : reportedFrame
-            ? t("remove.reported")
-            : undefined
-      }
+      body={!asks ? (staying ? `${leaves} ${staying}` : leaves) : reportedFrame ? t("remove.reported") : undefined}
       actions={
         <>
           <Button
             title={t("remove.confirm", { name: firstName })}
             variant="danger"
             isLoading={busy}
-            onPress={() => onConfirm(photos)}
+            // The number or a review can come in while the sheet is open: what isn't asked any more stays.
+            onPress={() => onConfirm(asks ? photos : "KEEP")}
           />
           <Button title={t("common:actions.cancel")} variant="secondary" disabled={busy} onPress={onCancel} />
         </>
       }
     >
-      {others > 0 ? (
+      {asks ? (
         <View className="mb-0.5">
           <View accessibilityRole="radiogroup">
             <OptionRow
-              title={t("remove.keep", { count: others })}
-              description={t("remove.keepBody", { count: others })}
+              title={t("remove.keep", { count })}
+              description={t("remove.keepBody", { count })}
               selected={photos === "KEEP"}
               onPress={() => setPhotos("KEEP")}
               disabled={busy}
             />
             <OptionRow
-              title={t("remove.delete", { count: others })}
-              description={t("remove.deleteBody", { count: others })}
+              title={t("remove.delete", { count })}
+              description={others === null ? t("remove.deleteBodyNoCount") : t("remove.deleteBody", { count })}
               selected={photos === "DELETE"}
               onPress={() => setPhotos("DELETE")}
               disabled={busy}

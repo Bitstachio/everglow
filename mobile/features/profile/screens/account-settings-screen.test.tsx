@@ -72,6 +72,15 @@ const mockScreen = {
     hasAvatar: false,
     isUpdatingAvatar: false,
     onChangePhoto: jest.fn(),
+    avatarMenu: {
+      visible: false,
+      title: "",
+      options: [],
+      asking: null,
+      onChoose: jest.fn(),
+      onClose: jest.fn(),
+      onClosed: jest.fn(),
+    },
     avatarCrop: {
       photo: null as { uri: string; width: number; height: number } | null,
       onCancel: jest.fn(),

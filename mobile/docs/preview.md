@@ -62,7 +62,7 @@ Both sides get the same taps at the same moment of the app's clock, so every dif
 | Sign-up                         | `world: { me: newPerson() }`, then `/`                                                                                          |
 | Suspended account               | `world: { me: person({ suspendedAt: "2026-09-20T12:00:00.000Z" }) }`, then `/`                                                  |
 | A closed event, or no photos    | `world: { events: [buildEvent({ galleryState: "CLOSED" })] }`, `world: { events: [buildEvent({ photoCount: 0 })], photos: [] }` |
-| An error, or no connection      | Answer the request with `{ code, status }` or `"offline"`; the app retries first, so wait for the words with `see`              |
+| An error, or no answer          | Answer the request with `{ code, status }` or `"offline"`; the app retries first, so wait for the words with `see`              |
 
 The design kit (`/design-kit`) only opens in development, so it is not here.
 

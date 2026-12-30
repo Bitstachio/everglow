@@ -20,6 +20,7 @@ jobs:
   changes:
     name: Find what changed
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       pull-requests: read # paths-filter lists the PR's files; required on a private repo
@@ -44,22 +45,29 @@ jobs:
               # api/src/common/logging/alert-rules.spec.ts compares the alert rules with the events the API logs.
               - 'infra/new-relic/**'
               - '.github/workflows/**'
+              - '.github/actions/**'
             functions:
               - 'functions/**'
               # The job also validates the Terraform, which deploys the function.
               - 'infra/**'
               - '.github/workflows/**'
+              - '.github/actions/**'
             landing:
               - 'landing/**'
               - '.github/workflows/**'
+              - '.github/actions/**'
             admin:
               - 'admin/**'
               - 'api/openapi/**'
+              # admin/features/work/agent-key.test.ts compares the shape of our keys with this file.
+              - '.gitleaks.toml'
               - '.github/workflows/**'
+              - '.github/actions/**'
             mobile:
               - 'mobile/**'
               - 'api/openapi/**'
               - '.github/workflows/**'
+              - '.github/actions/**'
       - name: Scripts of the workflows work
         run: node --test .github/scripts/*.test.mjs
 
@@ -68,6 +76,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       pull-requests: write # coverage comment
@@ -77,17 +86,9 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: ./.github/actions/setup-pnpm
         with:
-          version: 11.25.0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: "22"
-          cache: pnpm
-          cache-dependency-path: api/pnpm-lock.yaml
-
-      - run: pnpm install --frozen-lockfile
+          directory: api
 
       - run: pnpm run format:check
         background: true
@@ -130,6 +131,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: api
@@ -190,15 +192,9 @@ jobs:
         working-directory: api
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: ./.github/actions/setup-pnpm
         with:
-          version: 11.25.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: "22"
-          cache: pnpm
-          cache-dependency-path: api/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
+          directory: api
       - run: pnpm exec prisma migrate deploy
       - run: pnpm run test:db ${{ matrix.files }}
 
@@ -207,6 +203,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.mobile == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       coverage: ${{ steps.coverage.outputs.total }}
     defaults:
@@ -215,17 +212,9 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: ./.github/actions/setup-pnpm
         with:
-          version: 11.25.0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: "22"
-          cache: pnpm
-          cache-dependency-path: mobile/pnpm-lock.yaml
-
-      - run: pnpm install --frozen-lockfile
+          directory: mobile
 
       - name: Generated API types are up to date
         run: pnpm run openapi:check
@@ -251,6 +240,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.mobile == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       coverage: ${{ steps.coverage.outputs.total }}
     defaults:
@@ -259,17 +249,9 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: ./.github/actions/setup-pnpm
         with:
-          version: 11.25.0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: "22"
-          cache: pnpm
-          cache-dependency-path: mobile/pnpm-lock.yaml
-
-      - run: pnpm install --frozen-lockfile
+          directory: mobile
 
       - run: pnpm test:integration --coverage
       - id: coverage
@@ -281,6 +263,7 @@ jobs:
     needs: [mobile, mobile-integration]
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # A fork PR's read-only token can't comment; don't fail the run for it.
     continue-on-error: true
     permissions:
@@ -309,16 +292,12 @@ jobs:
     needs: changes
     if: needs.changes.outputs.functions == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: ./.github/actions/setup-pnpm
         with:
-          version: 11.25.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: "22"
-      - run: pnpm install --frozen-lockfile
-        working-directory: functions/image-processor
+          directory: functions/image-processor
       - run: pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build
         working-directory: functions/image-processor
       - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
@@ -336,20 +315,15 @@ jobs:
     needs: changes
     if: needs.changes.outputs.landing == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: landing
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: ./.github/actions/setup-pnpm
         with:
-          version: 11.25.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: "22"
-          cache: pnpm
-          cache-dependency-path: landing/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
+          directory: landing
       - run: pnpm format:check && pnpm lint && pnpm build
       # The tests use Node alone, so the worker's packages aren't installed.
       - run: pnpm test
@@ -366,15 +340,10 @@ jobs:
         working-directory: admin
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: ./.github/actions/setup-pnpm
         with:
-          version: 11.25.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
+          directory: admin
           node-version-file: admin/.nvmrc
-          cache: pnpm
-          cache-dependency-path: admin/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
       - name: Generated API types are up to date
         run: pnpm api:check
       - run: pnpm format:check
@@ -404,21 +373,15 @@ jobs:
       WORK_TEST_SERVER_URL: postgresql://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: ./.github/actions/setup-pnpm
         with:
-          version: 11.25.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
+          directory: admin
           node-version-file: admin/.nvmrc
-          cache: pnpm
-          cache-dependency-path: admin/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
       - run: pnpm test:db
 
-  admin-secrets:
-    name: "Dashboard: secret scan"
-    needs: changes
-    if: needs.changes.outputs.admin == 'true'
+  # Runs on every change: a secret can be in any file.
+  secrets:
+    name: Secret scan
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -434,40 +397,26 @@ jobs:
           curl -fsSL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum --check
           tar -xzf gitleaks.tar.gz -C "$RUNNER_TEMP" gitleaks
-      # Scan the monorepo history, but only the commits that touch admin/.
-      - run: '"$RUNNER_TEMP/gitleaks" git --redact --verbose --config admin/.gitleaks.toml --log-opts="-- admin" .'
+      # HEAD: this branch and main. Without it, a secret on someone else's branch fails this run.
+      - run: '"$RUNNER_TEMP/gitleaks" git --redact --verbose --config .gitleaks.toml --log-opts=HEAD .'
 
   ci-success:
     name: CI
-    needs: [changes, api, api-image, api-database, mobile, mobile-integration, functions, landing, admin, admin-database, admin-secrets]
+    # Every job that checks something. mobile-coverage is left out: it only posts a comment.
+    needs: [changes, api, api-image, api-database, mobile, mobile-integration, functions, landing, admin, admin-database, secrets]
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Require passing jobs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        # A skipped job is fine: nothing changed there. If "changes" itself fails, every
+        # other job is skipped, so its own result has to count too.
         run: |
-          FAILED=0
-          check_job() {
-            name="$1"
-            result="$2"
-            if [ "$result" = "failure" ] || [ "$result" = "cancelled" ]; then
-              echo "$name job: $result (see that job's logs for details)"
-              FAILED=1
-            fi
-          }
-          # If change detection fails, API and Mobile are skipped; that must
-          # not read as a pass, or a PR can merge with nothing tested.
-          check_job "Find what changed" "${{ needs.changes.result }}"
-          check_job "API: code and tests" "${{ needs.api.result }}"
-          check_job "API: Docker image" "${{ needs.api-image.result }}"
-          check_job "API: database tests" "${{ needs.api-database.result }}"
-          check_job "Mobile: code and tests" "${{ needs.mobile.result }}"
-          check_job "Mobile: integration tests" "${{ needs.mobile-integration.result }}"
-          check_job "Photo processing and infra: code and tests" "${{ needs.functions.result }}"
-          check_job "Website: code and tests" "${{ needs.landing.result }}"
-          check_job "Dashboard: code and tests" "${{ needs.admin.result }}"
-          check_job "Dashboard: database tests" "${{ needs.admin-database.result }}"
-          check_job "Dashboard: secret scan" "${{ needs.admin-secrets.result }}"
-          if [ "$FAILED" = "1" ]; then
+          failed="$(jq -r 'to_entries[] | select(.value.result | IN("success", "skipped") | not) | "\(.key): \(.value.result)"' <<< "$NEEDS")"
+          if [ -n "$failed" ]; then
+            printf 'These jobs did not pass. Their own logs say why.\n%s\n' "$failed"
             exit 1
           fi
-          echo "All executed jobs passed (or were skipped)."
+          echo "All jobs passed or were skipped."

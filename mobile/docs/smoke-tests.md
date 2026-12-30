@@ -10,7 +10,7 @@ Two GitHub Actions workflows build the app and run the same Maestro flows agains
 | Runs on     | A hosted Mac                                              | A Linux runner with KVM                                                     |
 | Phone       | iPhone 17 simulator, iOS 26.5                             | `pixel_7` emulator, Android API 35 (`google_apis`, `x86_64`), no animations |
 | App         | Release simulator app, built with `xcodebuild` (no Metro) | Release APK for `x86_64` only, built with Gradle (no Metro)                 |
-| Time limit  | 90 minutes                                                | 75 minutes                                                                  |
+| Time limit  | 90 minutes                                                | 90 minutes                                                                  |
 | Test script | `pnpm test:e2e:login:ios:ci`                              | `pnpm test:e2e:login:android:ci`                                            |
 
 ## What a run does
@@ -81,7 +81,7 @@ To change the Maestro version, set `MAESTRO_VERSION` and `MAESTRO_SHA256` togeth
 
 Each run, failed or not, uploads these files from `.maestro/results/` and keeps them for 7 days:
 
-- `report.xml`, `attempts.json` and the `attempt-N.log` files
+- `report.xml`, `attempts.json` and the `attempt-N.log` files, and `attempt-N-device-lost.log` when adb lost the emulator
 - each flow's `commands.json`, `maestro.log` and `screenshots/`
 - the pictures a flow takes itself with `takeScreenshot`, from `takeScreenshot/`. Anyone can open them, so never take one of the sign-in page, the account's email or an invite
 
@@ -115,6 +115,32 @@ A retry usually lands on Auth0's "Authorize App" consent page instead of the log
 
 Maestro replaces `report.xml` on each run. Before a retry, the first attempt is copied to `.maestro/results/attempt-1/`. Logs are `attempt-1.log` and, when a retry ran, `attempt-2.log`. The root `report.xml` is the last attempt. Routine startup text such as `XCTest driver started` does not count as a flake.
 
+### When Everglow crashes
+
+After each attempt the script looks for crashes of Everglow: on iOS in the crash reports on the Mac (`scripts/ios-crash-reports.ts`), on Android in the emulator's event log (`scripts/android-crash-events.ts`).
+
+- **A crash** fails the run, even when the retry passes.
+- **"Not responding"** (Android only) does not, because GitHub's emulator is sometimes that slow. The run gets a warning, and when the attempt and its retry failed, the summary calls it the likely reason.
+- **If the script can't look**, the run fails, and the summary says that the crash check didn't work.
+
+The job summary shows the error type, on iOS also the top lines of the crash, and nothing else, because the rest can hold private details and the results are public. The log always has a line such as `Everglow in attempt 1: 0 crashes, 0 times not responding`. macOS can write a report half a minute late, so on iOS the script waits up to 40 seconds after the last attempt. A late report of the first attempt is counted in the second.
+
+The emulator hides Android's "isn't responding" and crash dialogs (`hide_error_dialogs`), because one about the launcher covered Everglow and failed two attempts. Android then stops the program instead of asking. That also hides a dialog about Everglow, so don't remove the check without the setting.
+
+### When adb loses the emulator
+
+Sometimes the connection between adb and the emulator breaks for a moment, and Maestro does not connect again. We don't know why yet. The class is then `lost-device`, but only when the first step that failed got adb's own answer, "device offline" or "not found".
+
+- **The suite runs once more**, at most once per run, when the emulator is back for five seconds in a row and Everglow did not crash. The normal retry stays available, so a run has at most three attempts. A second loss fails the run.
+- **Each loss adds a `Smoke test: Android device lost` warning** to the run.
+- **`attempt-N-device-lost.log`** helps to find the reason: the lines of the adb server and of adbd about the connection, restarts of adbd, programs stopped to free memory, and the runner's memory and load. A new process id of adbd means that it was restarted.
+
+The results are public, and adb carries what Maestro types. So `scripts/android-device-loss.ts` shows only the messages on its list, and counts the rest. Never add one that can hold a command or typed text.
+
+### When iOS does not open the invite link
+
+Sometimes iOS takes the tap on "Open" and still stays on its home screen. "Join: wrong links" then opens the link once more, as a person would. It does this only from the home screen, so a page of Everglow that never finishes loading still fails. Each time adds a `Smoke test: iOS second opening` warning to the run, so it can be counted like a retry (below).
+
 ### Where retries are recorded
 
 `scripts/maestro-attempt-summary.ts` keeps each attempt's result, failure class and duration in three places:
@@ -144,7 +170,7 @@ The hosted runner is ephemeral. Cross-run speedups come from Actions caches. Bum
 
 | Layer                     | Path                                    | Key inputs                                                                 | Notes                                                                                                                                                                                                           |
 | ------------------------- | --------------------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| pnpm store                | via `actions/setup-node`                | `mobile/pnpm-lock.yaml`                                                    | Already present before EV-210                                                                                                                                                                                   |
+| pnpm store                | via `.github/actions/setup-pnpm`        | `mobile/pnpm-lock.yaml`                                                    | Already present before EV-210                                                                                                                                                                                   |
 | Built app (iOS)           | `~/everglow-app`                        | epoch + Xcode + everything in `mobile/` but flows, docs, scripts and tests | On a hit the prebuild and the build are skipped, so a run that only changes the flows is about 10 minutes shorter                                                                                               |
 | CocoaPods downloads (iOS) | `~/Library/Caches/CocoaPods`            | epoch + lockfile + Expo config                                             | Speeds `pod install` fetches during prebuild; does not cache `ios/Pods`                                                                                                                                         |
 | Maestro CLI               | `~/.maestro`                            | version + checksum                                                         | Skips the download on a hit                                                                                                                                                                                     |

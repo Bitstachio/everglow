@@ -98,7 +98,13 @@ export const useChangeAvatar = () => {
     picker.openMenu({
       title: t("photo.menuTitle"),
       onPick: (source) => void pickFrom(source),
-      remove: hasAvatar ? { label: t("photo.remove"), onPress: removeAvatar } : undefined,
+      remove: hasAvatar
+        ? {
+            label: t("photo.remove"),
+            question: { title: t("photo.removeTitle"), body: t("photo.removeBody") },
+            onPress: removeAvatar,
+          }
+        : undefined,
     });
   };
 
@@ -106,6 +112,7 @@ export const useChangeAvatar = () => {
     hasAvatar,
     isUpdatingAvatar,
     handleChangeAvatar,
+    avatarMenu: picker.menu,
     avatarCrop: {
       photo: picked,
       onCancel: () => setPicked(null),

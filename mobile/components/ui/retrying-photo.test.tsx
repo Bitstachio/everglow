@@ -1,10 +1,12 @@
 import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { savedLink } from "@/lib/saved-link";
+import { missingPicture, networkFailure } from "@/testing/picture-errors";
 import { askAgainForBlankImages, gaveUpOnImage, RetryingPhoto } from "./retrying-photo";
 
 afterEach(() => onlineManager.setOnline(true));
 
-const fail = () => fireEvent(screen.getByTestId("preview"), "error", { nativeEvent: { error: "not ready" } });
+const fail = () => fireEvent(screen.getByTestId("preview"), "error", missingPicture());
 
 /** An image that can't be late gives up after its one retry: fail, wait it out, fail again. Needs fake timers. */
 const failForGood = async () => {
@@ -154,7 +156,7 @@ describe("fallback", () => {
   const sources = () => screen.getAllByTestId("preview").map((photo) => photo.props.source);
   const found = () => fireEvent(late()!, "load", { nativeEvent: { source: { width: 1, height: 1 } } });
   const late = () => screen.queryByTestId("preview-late", { includeHiddenElements: true });
-  const failLate = () => fireEvent(late()!, "error", { nativeEvent: { error: "404" } });
+  const failLate = () => fireEvent(late()!, "error", missingPicture());
 
   test("a late image shows the fallback after its quick tries, and is asked for again out of sight", async () => {
     jest.useFakeTimers();
@@ -261,7 +263,7 @@ describe("fallback", () => {
           jest.advanceTimersByTime(delay);
         });
         await found();
-        await fireEvent(screen.getAllByTestId("preview")[1]!, "error", { nativeEvent: { error: "403" } });
+        await fireEvent(screen.getAllByTestId("preview")[1]!, "error", missingPicture());
         expect(sources()).toEqual([[original("a4")]]);
       }
       // Still capped at about two minutes, with the same original on screen throughout.
@@ -518,8 +520,276 @@ describe("asking again", () => {
   });
 });
 
+describe("on a bad network", () => {
+  const original = (id: string) => ({ uri: `https://bucket/${id}.jpg`, cacheKey: `photo:${id}:original` });
+  const tile = (id: string, mayBeLate = false) => (
+    <RetryingPhoto
+      testID="preview"
+      uri={`https://bucket/${id}.webp`}
+      cacheKey={`photo:${id}:thumbnail`}
+      fallback={original(id)}
+      mayBeLate={mayBeLate}
+    />
+  );
+  const failNetwork = () => fireEvent(screen.getByTestId("preview"), "error", networkFailure());
+  const wait = (ms: number) => act(async () => jest.advanceTimersByTime(ms));
+  const shownUri = () => screen.getByTestId("preview").props.source[0].uri;
+
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  test.each([
+    ["an old photo", false],
+    ["a new photo", true],
+  ])("%s never loads its original instead, and is asked for again ever more slowly", async (name, mayBeLate) => {
+    const id = name.replaceAll(" ", "-");
+    const view = await render(tile(id, mayBeLate));
+    for (const delay of [1500, 3000, 5000, 10_000, 20_000, 30_000, 60_000, 60_000]) {
+      await failNetwork();
+      await wait(delay - 1);
+      expect(screen.queryByTestId("preview")).not.toBeOnTheScreen();
+      await wait(1);
+      expect(shownUri()).toBe(`https://bucket/${id}.webp`);
+    }
+    expect(gaveUpOnImage(`photo:${id}:thumbnail`)).toBe(false);
+    await view.unmount();
+  });
+
+  test("still loads the original once the storage says that the image isn't there", async () => {
+    const view = await render(tile("net-then-missing"));
+    await failNetwork();
+    await wait(1500);
+    await failForGood();
+    expect(shownUri()).toBe("https://bucket/net-then-missing.jpg");
+    await view.unmount();
+  });
+
+  test("an image the viewer couldn't load doesn't bring the original to its tile", async () => {
+    const viewer = await render(
+      <RetryingPhoto testID="preview" uri="https://bucket/net-viewer.webp" cacheKey="photo:net-viewer:thumbnail" />,
+    );
+    for (const delay of [1500, 3000, 5000]) {
+      await failNetwork();
+      await wait(delay);
+    }
+    await failNetwork();
+    expect(screen.queryByTestId("preview")).not.toBeOnTheScreen();
+    await viewer.unmount();
+
+    const view = await render(tile("net-viewer"));
+    expect(shownUri()).toBe("https://bucket/net-viewer.webp");
+    await view.unmount();
+  });
+
+  test("a pull to refresh asks at once", async () => {
+    const view = await render(tile("net-pull"));
+    for (const delay of [1500, 3000, 5000, 10_000]) {
+      await failNetwork();
+      await wait(delay);
+    }
+    await failNetwork();
+    expect(screen.queryByTestId("preview")).not.toBeOnTheScreen();
+    await act(async () => askAgainForBlankImages());
+    expect(shownUri()).toBe("https://bucket/net-pull.webp");
+    await view.unmount();
+  });
+});
+
+describe("when the phone reconnects", () => {
+  const wait = (ms: number) => act(async () => jest.advanceTimersByTime(ms));
+  const failNetwork = () => fireEvent(screen.getByTestId("preview"), "error", networkFailure());
+  const reconnect = async () => {
+    await act(async () => onlineManager.setOnline(false));
+    await act(async () => onlineManager.setOnline(true));
+  };
+  const original = (id: string) => ({ uri: `https://bucket/${id}.jpg`, cacheKey: `photo:${id}:original` });
+
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  test("a tile in a long wait asks at once, and its waits start from the beginning", async () => {
+    const view = await render(
+      <RetryingPhoto
+        testID="preview"
+        uri="https://bucket/back.webp"
+        cacheKey="photo:back:thumbnail"
+        fallback={original("back")}
+      />,
+    );
+    for (const delay of [1500, 3000, 5000, 10_000, 20_000, 30_000]) {
+      await failNetwork();
+      await wait(delay);
+    }
+    await failNetwork();
+    expect(screen.queryByTestId("preview")).not.toBeOnTheScreen();
+
+    await reconnect();
+
+    expect(screen.getByTestId("preview").props.source[0].uri).toBe("https://bucket/back.webp");
+    await failNetwork();
+    await wait(1500);
+    expect(screen.getByTestId("preview")).toBeOnTheScreen();
+    await view.unmount();
+  });
+
+  test("a photo with only an original is asked for again after it was given up on", async () => {
+    const view = await render(
+      <RetryingPhoto testID="preview" cacheKey="photo:heic:thumbnail" fallback={original("heic")} />,
+    );
+    for (const delay of [1500, 3000, 5000]) {
+      await failNetwork();
+      await wait(delay);
+    }
+    await failNetwork();
+    await wait(60_000);
+    expect(screen.queryByTestId("preview")).not.toBeOnTheScreen();
+
+    await reconnect();
+
+    // With all its tries: the first of them is followed by another.
+    for (const delay of [1500, 3000, 5000]) {
+      await failNetwork();
+      await wait(delay);
+    }
+    expect(screen.getByTestId("preview").props.source).toEqual([original("heic")]);
+    await view.unmount();
+  });
+
+  test("a picture that loaded after a failure stays as it is", async () => {
+    const view = await render(
+      <RetryingPhoto testID="preview" cacheKey="photo:steady:thumbnail" fallback={original("steady")} />,
+    );
+    await failNetwork();
+    await wait(1500);
+    const photo = screen.getByTestId("preview");
+    await fireEvent(photo, "display");
+
+    await reconnect();
+
+    // The same view: a new one would make the picture blink.
+    expect(screen.getByTestId("preview")).toBe(photo);
+    await view.unmount();
+  });
+
+  test("an image the storage doesn't have yet keeps its wait, and one it never had stays given up on", async () => {
+    const view = await render(
+      <RetryingPhoto testID="preview" uri="https://bucket/none.webp" cacheKey="photo:none:thumbnail" />,
+    );
+    for (const delay of [1500, 3000, 5000]) {
+      await fail();
+      await reconnect();
+      expect(screen.queryByTestId("preview")).not.toBeOnTheScreen();
+      await wait(delay);
+    }
+    await fail();
+    await reconnect();
+    expect(screen.queryByTestId("preview")).not.toBeOnTheScreen();
+    await view.unmount();
+  });
+});
+
+describe("a refused link", () => {
+  const NOW = new Date("2026-12-28T12:00:00Z");
+  const EXPIRED = "20261228T114000Z";
+  const FRESH = "20261228T115900Z";
+  const link = (file: string, signedAt: string) =>
+    `https://bucket/${file}?X-Amz-Date=${signedAt}&X-Amz-Expires=900&X-Amz-Signature=${signedAt}`;
+  const tile = (id: string, signedAt: string) => (
+    <RetryingPhoto
+      testID="preview"
+      uri={link(`${id}.webp`, signedAt)}
+      cacheKey={`photo:${id}:thumbnail`}
+      fallback={{ uri: link(`${id}.jpg`, signedAt), cacheKey: `photo:${id}:original` }}
+      mayBeLate={false}
+    />
+  );
+  const wait = (ms: number) => act(async () => jest.advanceTimersByTime(ms));
+  const shownUri = () => screen.getByTestId("preview").props.source[0].uri;
+
+  beforeEach(() => jest.useFakeTimers({ now: NOW }));
+  afterEach(() => jest.useRealTimers());
+
+  test("that has expired never brings the original, and the renewed one loads the image", async () => {
+    const view = await render(tile("old-link", EXPIRED));
+    for (const delay of [1500, 3000, 5000]) {
+      await fail();
+      await wait(delay);
+      expect(shownUri()).toBe(link("old-link.webp", EXPIRED));
+    }
+    // The list is signed again while the last try is still under way: that try is judged by its own link.
+    await view.rerender(tile("old-link", FRESH));
+    await fail();
+    await wait(10_000);
+    expect(shownUri()).toBe(link("old-link.webp", FRESH));
+    expect(gaveUpOnImage("photo:old-link:thumbnail")).toBe(false);
+    await view.unmount();
+  });
+
+  test("that is still valid means that the image isn't there, even if the list keeps that link", async () => {
+    const view = await render(tile("no-thumbnail", FRESH));
+    await failForGood();
+    expect(shownUri()).toBe(link("no-thumbnail.jpg", FRESH));
+    await view.unmount();
+  });
+
+  test("counts once another link was refused before it, for a phone whose clock is ahead", async () => {
+    const renewed = "20261228T114400Z";
+    const view = await render(tile("clock", EXPIRED));
+    await fail();
+    await view.rerender(tile("clock", renewed));
+    await wait(1500);
+    await failForGood();
+    expect(shownUri()).toBe(link("clock.jpg", renewed));
+    await view.unmount();
+  });
+
+  test("counts at once when the answer is a 404", async () => {
+    const view = await render(tile("not-found", EXPIRED));
+    await fireEvent(screen.getByTestId("preview"), "error", missingPicture(404));
+    await wait(1500);
+    await fireEvent(screen.getByTestId("preview"), "error", missingPicture(404));
+    expect(shownUri()).toBe(link("not-found.jpg", EXPIRED));
+    await view.unmount();
+  });
+
+  test("doesn't use up the tries of a photo with only an original", async () => {
+    const photo = (signedAt: string) => (
+      <RetryingPhoto
+        testID="preview"
+        cacheKey="photo:heic-link:thumbnail"
+        fallback={{ uri: link("heic-link.heic", signedAt), cacheKey: "photo:heic-link:original" }}
+      />
+    );
+    const view = await render(photo(EXPIRED));
+    for (const delay of [1500, 3000, 5000, 10_000]) {
+      await fail();
+      await wait(delay);
+    }
+    await fail();
+    await view.rerender(photo(FRESH));
+    await wait(20_000);
+    expect(shownUri()).toBe(link("heic-link.heic", FRESH));
+    await view.unmount();
+  });
+});
+
 describe("without a network", () => {
   const original = { uri: "https://bucket/original.jpg", cacheKey: "photo:20:original" };
+
+  test("a photo from the list saved on the phone waits for its link, also with a network, and isn't given up on", async () => {
+    const photo = (uri: string) => (
+      <RetryingPhoto testID="preview" uri={uri} cacheKey="photo:21:thumbnail" fallback={original} mayBeLate={false} />
+    );
+    const view = await render(photo(savedLink("21/thumbnail")));
+    await fail();
+    expect(screen.queryByTestId("preview")).not.toBeOnTheScreen();
+    expect(gaveUpOnImage("photo:21:thumbnail")).toBe(false);
+
+    await view.rerender(photo("https://bucket/21.webp"));
+    expect(screen.getByTestId("preview").props.source).toEqual([
+      { uri: "https://bucket/21.webp", cacheKey: "photo:21:thumbnail" },
+    ]);
+  });
 
   test("a failed load isn't counted: the same image is asked for again once the network is back", async () => {
     const view = await render(

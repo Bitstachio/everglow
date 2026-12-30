@@ -35,7 +35,11 @@ type PaperFieldProps = {
   maxLines?: number;
 };
 
-/** A printed label with a value filled in by hand. */
+/**
+ * A printed label with a value filled in by hand. A name can have letters that
+ * reach far above or below the line (Å, ğ, Chinese), and a text cuts what is
+ * outside its own box. So the value's box reaches over the row's padding.
+ */
 export const PaperField = ({ label, value, lead = false, maxLines = 2 }: PaperFieldProps) => (
   <View
     className={`border-b border-paper-rule pb-1 pt-2.5 ${lead ? "flex-col gap-0.5" : "flex-row items-baseline gap-3"}`}
@@ -47,7 +51,7 @@ export const PaperField = ({ label, value, lead = false, maxLines = 2 }: PaperFi
       {label}
     </Text>
     <Text
-      className={`font-hand text-ink-blue ${lead ? "text-filled-in-name" : "flex-1 text-filled-in"}`}
+      className={`font-hand text-ink-blue ${lead ? "-mb-0.5 -mt-2 pb-0.5 pt-2 text-filled-in-name" : "-mb-1 -mt-2.5 flex-1 pb-[1.25px] pt-2 text-filled-in"}`}
       numberOfLines={maxLines}
       maxFontSizeMultiplier={lead ? MaxTextScale.bigName : MaxTextScale.bar}
     >

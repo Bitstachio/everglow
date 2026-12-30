@@ -192,6 +192,9 @@ the clock of the place they went to, and the dedupe key keeps it to one. Clock c
   "closes tomorrow" at once (`GalleryClosingReminderService.kick`), or after 21:00 "closes today" the next morning. The
   organizer who ended it gets no closing reminder. When it was about to close anyway and they have had the reminder,
   they get no second one.
+- **An event under review.** Its gallery closes on time and members can save the photos until then, so the reminders go
+  out as always. Their copy doesn't say that the photos are removed: they are kept, hidden, until the review is decided.
+  A suspended event gets no reminders.
 - **No next morning.** A push that would wait until after the gallery closes goes out in the evening instead, but
   never between midnight and 09:00: at 23:00 on a Vancouver event's last day, a guest in Halifax is left to sleep.
 - **People who join an open event** get no `GALLERY_OPENED`, also when they join before 09:00: they have seen it open.
@@ -397,10 +400,10 @@ The mobile side lives in `mobile/features/notifications/`.
   removed the phones with the account. When the API does not confirm in time, the phone switches its own push
   off. An iPhone should need no network for that. Android does, so what is left is noted on the phone and tried again when
   the network is back, when the app comes to the front and at launch. The note goes once push is off or the next
-  account has registered, so it never switches off that account's push. A session that ended by itself does the
+  account has registered, so it never switches off that account's push. A session that ended by itself, or left with "Use another account", does the
   same; one that only could not be checked (`sessionLeft`) does not. Signing in turns push on again by registering
   the phone. A failing handler never stops the
-  Auth0 sign-out. After a sign-out or a deleted account, its messages leave the phone's list too. After an expired
+  Auth0 sign-out. After a sign-out, a deleted account or "Use another account", its messages leave the phone's list too. After an expired
   session they stay for the same person to come back to, and go when someone else signs in.
 - **Tapping.** Opens the notification's `url` once an account is signed in and onboarded and the app is past the
   launch redirect, sign-in and onboarding, so the screen opens on top of Home. Only `/events/<id>`,

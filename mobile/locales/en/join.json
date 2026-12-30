@@ -19,6 +19,7 @@
   },
   "invite": {
     "label": "Invite for {{title}}",
+    "labelFrom": "Invite for {{title}} from {{host}}",
     "labelLoading": "Opening the invite",
     "pickUpNever": "No end date"
   },
@@ -27,9 +28,10 @@
     "joinParticipant": "Join and add photos",
     "joinViewer": "Join to look",
     "stamp": "Invited",
-    "stampBy": "by {{organizer}}",
     "theOrganizer": "the organizer",
     "joinFailed": "Couldn’t join",
+    "joinUnconfirmed": "We couldn’t confirm you joined",
+    "joinUnconfirmedBody": "Check your connection, then try again.",
     "loadFailed": "Couldn’t open the invite",
     "backToEvents": "Back to your events"
   },

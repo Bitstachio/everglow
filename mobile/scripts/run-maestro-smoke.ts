@@ -3,6 +3,7 @@
  *
  * Runs the configured npm script once, then retries once when the failure is a
  * flake or ambiguous. Clear failures stop immediately. Does not rebuild the app.
+ * When adb lost the emulator, the suite runs once more on top of that.
  *
  * Maestro replaces `.maestro/results/report.xml` on every run, and may replace
  * the debug output next to it. Attempt logs and the first attempt's results
@@ -11,7 +12,8 @@
  *
  * Each attempt's result, failure class and duration go to `attempts.json` in
  * the results, to the GitHub job summary, and, when a retry rescued the run,
- * to a `::warning::` annotation (see `maestro-attempt-summary.ts`).
+ * to a `::warning::` annotation (see `maestro-attempt-summary.ts`). A crash of
+ * the app, or a failed look for one, fails the run even when a retry passes.
  */
 
 import { spawn } from "node:child_process";
@@ -21,19 +23,31 @@ import { fileURLToPath } from "node:url";
 
 import {
   attemptsRecord,
+  crashVerdict,
+  phoneNotes,
   rescueWarning,
   summaryMarkdown,
   withArticle,
   type MaestroAttempt,
+  type PhoneFindings,
 } from "./maestro-attempt-summary";
 import {
   classifyMaestroFailure,
   failedHierarchyPaths,
   hierarchyText,
-  shouldRetryMaestroFailure,
+  isLostDevice,
+  runsAgain,
   type MaestroFailureClass,
 } from "./maestro-failure-class";
-import { hasInviteLink, secretParts } from "./scrub-maestro-results";
+import { hasInviteLink, sameFlow, secretParts } from "./scrub-maestro-results";
+
+/** What to do when the connection to the phone is lost. */
+export type DeviceLoss = {
+  /** Waits for the phone. `restarted` when it started again after `sinceMs`. */
+  waitUntilBack: (sinceMs: number) => Promise<"back" | "restarted" | "gone">;
+  /** What may tell why, in lines that a public file may show. */
+  evidence: () => string[];
+};
 
 export type MaestroSmokeOptions = {
   npmScript: string;
@@ -42,13 +56,20 @@ export type MaestroSmokeOptions = {
   device?: string;
   runtime?: string;
   artifact?: string;
+  /** What happened to the app since the last look, in lines that a public log may show. Throws when it can't look. */
+  findCrashes?: () => PhoneFindings;
+  /** How long a crash can take to show up. Only the last attempt waits for it: the next one finds what came late. */
+  lateCrashMs?: number;
+  /** Only for a phone that adb can lose. */
+  deviceLoss?: DeviceLoss;
 };
 
 const mobileRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const resultsDir = path.join(mobileRoot, ".maestro", "results");
 const stagingDir = path.join(mobileRoot, ".maestro", "attempt-staging");
-const MAX_ATTEMPTS = 2;
 const SECRET_NAMES = ["E2E_EMAIL", "E2E_PASSWORD", "E2E_GUEST_EMAIL", "E2E_GUEST_PASSWORD"];
+/** The phone needs a moment to write down a crash. */
+const CRASH_REPORT_MS = 5000;
 /** Milliseconds Maestro waits for its own driver on the phone. The default is too short for a slow runner. */
 const MAESTRO_DRIVER_STARTUP_TIMEOUT = "300000";
 
@@ -132,6 +153,76 @@ export const screenTextAtFailure = (dir: string, sinceMs: number, secrets: strin
   return [...text];
 };
 
+/** The label of the step in `join-paste-invalid.yaml` that opens the invite link again. */
+export const SECOND_OPENING = "Open the invite link a second time";
+
+/** Whether this attempt had to open the invite link twice. Maestro lists only the steps that ran. */
+export const neededSecondOpening = (dir: string, sinceMs: number): boolean =>
+  debugCommandFiles(dir, sinceMs).some((file) => {
+    try {
+      const steps = JSON.parse(fs.readFileSync(file, "utf8")) as {
+        command?: { openLinkCommand?: { label?: string } };
+      }[];
+      return steps.some(({ command }) => command?.openLinkCommand?.label === SECOND_OPENING);
+    } catch {
+      return false;
+    }
+  });
+
+/** Why a look failed, as a code only. The error itself can hold all that the command printed, also in its message. */
+export const failureCode = (error: unknown): string => {
+  const { code, status } = (error ?? {}) as { code?: unknown; status?: unknown };
+  if (typeof code === "string" && /^[A-Z_]+$/.test(code)) return code;
+  return typeof status === "number" ? `exit code ${status}` : "no code";
+};
+
+/** Looks every second until there is a crash or the time is over. */
+export const lookForCrashes = async (
+  attempt: number,
+  find: () => PhoneFindings,
+  waitMs: number,
+): Promise<PhoneFindings & { crashCheckFailed?: string }> => {
+  const until = Date.now() + waitMs;
+  let freezes = 0;
+  try {
+    for (;;) {
+      const found = find();
+      freezes += found.freezes;
+      if (found.crashes.length > 0 || Date.now() >= until) {
+        console.log(`Everglow in attempt ${attempt}: ${found.crashes.length} crashes, ${freezes} times not responding`);
+        for (const crash of found.crashes) console.error(crash.join("\n"));
+        return { crashes: found.crashes, freezes };
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+  } catch (error) {
+    const crashCheckFailed = failureCode(error);
+    console.error(`Could not look for crashes of Everglow in attempt ${attempt} (${crashCheckFailed}).`);
+    return { crashes: [], freezes, crashCheckFailed };
+  }
+};
+
+/** Whether the flow that failed in this attempt failed because adb lost the phone. */
+export const lostDevice = (dir: string, sinceMs: number): boolean => {
+  const reportPath = path.join(dir, "report.xml");
+  try {
+    if (fs.statSync(reportPath).mtimeMs < sinceMs) return false;
+    const report = fs.readFileSync(reportPath, "utf8");
+    const failed = [
+      ...report.matchAll(
+        /<testcase [^>]*\bname="([^"]*)"[^>]*>(?:(?!<\/testcase>)[\s\S])*?<failure>([\s\S]*?)<\/failure>/g,
+      ),
+    ];
+    if (failed.length !== 1) return false;
+    const [, flow, failure] = failed[0];
+    const file = debugCommandFiles(dir, sinceMs).find((name) => sameFlow(path.basename(path.dirname(name)), flow));
+    return file !== undefined && isLostDevice(JSON.parse(fs.readFileSync(file, "utf8")), failure);
+  } catch {
+    // Without the files there is no proof, so it counts as any other failure.
+    return false;
+  }
+};
+
 const failureText = (stdio: string, screenText: string[]): string => {
   const reportPath = path.join(resultsDir, "report.xml");
   const report = fs.existsSync(reportPath) ? fs.readFileSync(reportPath, "utf8") : "";
@@ -186,6 +277,7 @@ const recordAttempts = (options: MaestroSmokeOptions, attempts: MaestroAttempt[]
     fs.writeFileSync(path.join(resultsDir, "attempts.json"), `${JSON.stringify(attemptsRecord(run), null, 2)}\n`);
     const warning = rescueWarning(attempts, run.artifact, options.suite);
     if (warning) console.log(warning);
+    for (const note of phoneNotes(attempts, options.suite)) console.log(note);
     if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summaryMarkdown(run));
   } catch (error) {
     console.error("Failed to record Maestro attempts:", error);
@@ -200,15 +292,27 @@ export const runMaestroSmoke = async (options: MaestroSmokeOptions): Promise<voi
   clearPreviousAttemptArtifacts();
   let firstFailureClass: MaestroFailureClass | null = null;
   try {
-    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    for (let attempt = 1; ; attempt++) {
       console.log(`Maestro login smoke attempt ${attempt}`);
       // Whole seconds: some file systems store coarse mtimes.
       const startedMs = Math.floor(Date.now() / 1000) * 1000;
       const result = await runLoginSmoke(options.npmScript, path.join(stagingDir, `attempt-${attempt}.log`));
       const durationMs = Date.now() - startedMs;
       exitCode = result.code;
+      const secondOpening = neededSecondOpening(resultsDir, startedMs);
+      const phone = async (last: boolean) =>
+        options.findCrashes &&
+        lookForCrashes(attempt, options.findCrashes, (last && options.lateCrashMs) || CRASH_REPORT_MS);
       if (exitCode === 0) {
-        attempts.push({ attempt, passed: true, failureClass: null, durationMs, retried: false });
+        attempts.push({
+          attempt,
+          passed: true,
+          failureClass: null,
+          durationMs,
+          retried: false,
+          secondOpening,
+          ...(await phone(true)),
+        });
         if (firstFailureClass !== null) {
           console.log(
             `Maestro login smoke passed on attempt ${attempt} after ${withArticle(firstFailureClass)} failure.`,
@@ -221,10 +325,27 @@ export const runMaestroSmoke = async (options: MaestroSmokeOptions): Promise<voi
       if (screenText.length > 0) {
         console.error(`Screen at failure (attempt ${attempt}): ${screenText.join(" | ").slice(0, 600)}`);
       }
-      const failureClass = classifyMaestroFailure(failureText(result.text, screenText));
+      const lost = options.deviceLoss !== undefined && lostDevice(resultsDir, startedMs);
+      const failureClass = lost ? "lost-device" : classifyMaestroFailure(failureText(result.text, screenText));
       if (firstFailureClass === null) firstFailureClass = failureClass;
-      const retry = shouldRetryMaestroFailure(failureClass, attempt, MAX_ATTEMPTS);
-      attempts.push({ attempt, passed: false, failureClass, durationMs, retried: retry });
+      const failures = [...attempts.flatMap((earlier) => earlier.failureClass ?? []), failureClass];
+      let retry: boolean;
+      let findings: Awaited<ReturnType<typeof phone>>;
+      if (lost && options.deviceLoss) {
+        const state = await options.deviceLoss.waitUntilBack(startedMs);
+        console.error(`adb lost the emulator in attempt ${attempt}. Now it is: ${state}`);
+        fs.writeFileSync(
+          path.join(stagingDir, `attempt-${attempt}-device-lost.log`),
+          `${options.deviceLoss.evidence().join("\n")}\n`,
+        );
+        findings = await phone(true);
+        const appIsFine = findings?.crashes.length === 0 && !findings.crashCheckFailed;
+        retry = runsAgain(failures, state === "back" && appIsFine);
+      } else {
+        retry = runsAgain(failures, false);
+        findings = await phone(!retry);
+      }
+      attempts.push({ attempt, passed: false, failureClass, durationMs, retried: retry, secondOpening, ...findings });
       if (retry) {
         console.error(
           `Maestro login smoke attempt ${attempt} failed (${failureClass}). Retrying once without rebuilding.`,
@@ -232,7 +353,7 @@ export const runMaestroSmoke = async (options: MaestroSmokeOptions): Promise<voi
         snapshotResults(path.join(stagingDir, `attempt-${attempt}`));
         continue;
       }
-      const why = failureClass === "clear" ? " Not retrying." : "";
+      const why = failureClass === "clear" || lost ? " Not retrying." : "";
       console.error(`Maestro login smoke attempt ${attempt} failed (${failureClass}).${why}`);
       return;
     }
@@ -245,6 +366,7 @@ export const runMaestroSmoke = async (options: MaestroSmokeOptions): Promise<voi
     }
     fs.rmSync(stagingDir, { recursive: true, force: true });
     recordAttempts(options, attempts);
+    if (crashVerdict(attempts) !== null) exitCode = 1;
     process.exitCode = exitCode;
   }
 };

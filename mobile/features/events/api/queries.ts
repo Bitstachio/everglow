@@ -11,10 +11,11 @@ import {
   publicInvitesControllerFindOne,
 } from "@/lib/api/generated";
 import { unwrapEnvelope } from "@/lib/api/envelope";
-import { isApiError } from "@/lib/api/errors";
+import { isApiError, isTimeoutError } from "@/lib/api/errors";
 import { asClosed, clockSays } from "../lib/events";
 import { ASK_AGAIN_MS, useClockSays } from "./clock-says";
 import type { GalleryPage } from "./gallery";
+import { withoutResettingInvites } from "./invite-resets";
 import { eventsKeys } from "./keys";
 import { forgetRefusal, isRefusal, readRemembering } from "./refusals";
 import type {
@@ -32,11 +33,11 @@ export const useEventsQuery = (userId: string | undefined) =>
     enabled: Boolean(userId),
     // Home opens from this when the app starts offline.
     meta: { persist: true },
-    queryFn: async ({ signal }): Promise<EventResponseDto[]> => {
+    queryFn: async ({ signal, client }): Promise<EventResponseDto[]> => {
       const { data } = await eventsControllerFindAll({ signal, throwOnError: true });
       // The generated options type the envelope as one event; runtime returns an array.
       // Keep that existing schema workaround here until the OpenAPI schema is corrected.
-      return unwrapEnvelope(data) as unknown as EventResponseDto[];
+      return withoutResettingInvites(client, unwrapEnvelope(data) as unknown as EventResponseDto[]);
     },
   });
 
@@ -226,9 +227,14 @@ export const useRemovedPeopleQuery = (eventId: string | undefined, enabled: bool
     queryFn: ({ signal }) => fetchRemovedPeople(eventId!, signal),
   });
 
-/** Whether to ask about an invite again: after a dropped connection or a server error, never after a refusal (4xx). */
+/** Whether to ask about an invite again: after a dropped connection or a server error, never after a refusal (4xx) or a timeout. */
 const retryInvite = (failureCount: number, error: unknown) =>
-  failureCount < 2 && !(isApiError(error) && (error.status ?? 500) < 500);
+  failureCount < 2 && !isTimeoutError(error) && !(isApiError(error) && (error.status ?? 500) < 500);
+
+export const fetchInvitePreview = async (token: string, signal?: AbortSignal): Promise<InvitePreviewResponseDto> => {
+  const { data } = await eventsControllerPreviewInvite({ path: { token }, signal, throwOnError: true });
+  return unwrapEnvelope(data);
+};
 
 /**
  * The invite behind an invite token. Previews share join's rate limit
@@ -244,10 +250,7 @@ export const useInvitePreviewQuery = (token: string | undefined) =>
     gcTime: 0,
     refetchOnWindowFocus: false,
     retry: retryInvite,
-    queryFn: async ({ signal }): Promise<InvitePreviewResponseDto> => {
-      const { data } = await eventsControllerPreviewInvite({ path: { token: token! }, signal, throwOnError: true });
-      return unwrapEnvelope(data);
-    },
+    queryFn: ({ signal }) => fetchInvitePreview(token!, signal),
   });
 
 /**

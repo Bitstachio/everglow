@@ -75,6 +75,7 @@ export const useProfileCardEdit = () => {
     hasAvatar: avatar.hasAvatar,
     isUpdatingAvatar: avatar.isUpdatingAvatar,
     onChangePhoto: avatar.handleChangeAvatar,
+    avatarMenu: avatar.avatarMenu,
     avatarCrop: avatar.avatarCrop,
     startName,
     startUsername,

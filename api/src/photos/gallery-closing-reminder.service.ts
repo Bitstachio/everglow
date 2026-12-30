@@ -110,7 +110,8 @@ export class GalleryClosingReminderService {
 
   /**
    * Open galleries with confirmed photos that close after `fromHours` and at
-   * most `toHours` from now.
+   * most `toHours` from now. Under review too: that doesn't stop the clock, and
+   * members can still save the photos until then.
    */
   private async findClosing(
     now: Date,
@@ -125,7 +126,6 @@ export class GalleryClosingReminderService {
         ...(eventId && { id: eventId }),
         galleryClosedAt: null,
         suspendedAt: null,
-        underReviewAt: null,
         galleryClosesAt: { gt: from, lte: until },
         photos: { some: { status: PhotoStatus.READY } },
       },

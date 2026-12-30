@@ -2,7 +2,15 @@ import { subject } from "@casl/ability";
 import { accessibleBy } from "@casl/prisma";
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { randomUUID } from "crypto";
-import { AccessLevel, Event, EventInvite, Prisma, ReportActorRole, ReportEscalation } from "generated/prisma/client";
+import {
+  AccessLevel,
+  Event,
+  EventInvite,
+  Plan,
+  Prisma,
+  ReportActorRole,
+  ReportEscalation,
+} from "generated/prisma/client";
 import { EventPlanService, galleryNotClosed } from "src/plans/event-plan.service";
 import {
   calendarDateOf,
@@ -35,6 +43,7 @@ import { UpdateEventDto } from "./dto/update-event.dto";
 import {
   accessLevelOnJoin,
   lockEventAndMember,
+  lockedMemberPhotos,
   lockMembership,
   MEMBER_PHOTOS,
   MemberPhotos,
@@ -466,47 +475,53 @@ export class EventsService {
 
   async update(eventId: string, callerId: string, dto: UpdateEventDto): Promise<Event> {
     const event = await this.getUpdatable(eventId, callerId);
-    const now = new Date();
-    const schedule = await this.rescheduleFor(event, dto, now);
-    const reschedules = Object.keys(schedule).length > 0;
+    const asksSchedule = dto.date !== undefined || dto.timezone !== undefined || dto.galleryWindowDays !== undefined;
+    // The event's own plan version, not the newest one. An event keeps it, so it is read before the lock.
+    const plan = asksSchedule ? await this.eventPlanService.planFor(event.planId) : null;
 
-    const updated = await this.prisma
+    const { updated, opened } = await this.prisma
       .$transaction(async (tx) => {
+        // The three make one schedule, so it is worked out from the event as it
+        // is under its lock: what another organizer changed since the read
+        // above stays, and an event that was ended meanwhile is not reopened.
+        const current = plan ? await this.lockForReschedule(tx, eventId) : event;
+        const now = new Date();
+        const schedule = plan && this.rescheduleFor(current, dto, plan, now);
         const saved = await tx.event.update({
-          // Still upcoming when the new schedule is written: it must not reopen
-          // an event another organizer deactivated since it was read.
-          where: { id: eventId, ...(reschedules && { AND: [{ galleryOpensAt: { gt: now } }, galleryNotClosed(now)] }) },
+          where: { id: eventId },
           data: {
             ...(dto.title !== undefined && { title: dto.title }),
             ...(dto.description !== undefined && { description: dto.description }),
             ...schedule,
           },
         });
-        if (reschedules && saved.galleryOpensAt <= now) await this.galleryOpenNotify.leaveOut(tx, eventId, callerId);
-        return saved;
+        const opensGallery = schedule !== null && saved.galleryOpensAt <= now;
+        if (opensGallery) await this.galleryOpenNotify.leaveOut(tx, eventId, callerId);
+        return { updated: saved, opened: opensGallery };
       })
-      .catch(async (error: unknown) => {
-        if (reschedules && isRecordNotFound(error) && (await this.eventExists(eventId))) {
-          throw new ApiException("EVENT_SCHEDULE_LOCKED");
-        }
-        return this.rethrowEventGone(error, eventId);
-      });
+      .catch((error: unknown) => this.rethrowEventGone(error, eventId));
 
     this.logger.info({ event: "event.updated", eventId, callerId, fields: Object.keys(dto) }, "Event updated");
-    if (reschedules && updated.galleryOpensAt <= now) this.galleryOpenNotify.kick(eventId);
+    if (opened) this.galleryOpenNotify.kick(eventId);
 
     return updated;
   }
 
+  /** The event as it is with its row locked until the transaction ends. The same lock an update takes. */
+  private async lockForReschedule(tx: Prisma.TransactionClient, eventId: string): Promise<Event> {
+    await tx.$executeRaw`SELECT 1 FROM "Event" WHERE "id" = ${eventId}::uuid FOR NO KEY UPDATE`;
+    return tx.event.findUniqueOrThrow({ where: { id: eventId } });
+  }
+
   /**
-   * The new date, timezone and gallery schedule an update asks for, or nothing
+   * The new date, timezone and gallery schedule an update asks for, or null
    * when it changes none of them: sending the current values is not a change.
    * They can change only while the event is upcoming. Once its gallery opens
    * they are locked: a later date would lengthen a gallery people already use,
    * and nobody in it can reopen a closed one (docs/event-quotas.md). The title,
    * description and cover can always change.
    */
-  private async rescheduleFor(event: Event, dto: UpdateEventDto, now: Date): Promise<Prisma.EventUpdateInput> {
+  private rescheduleFor(event: Event, dto: UpdateEventDto, plan: Plan, now: Date): Prisma.EventUpdateInput | null {
     const date = dto.date === undefined ? calendarDateOf(event.date) : this.requireCalendarDate(dto.date);
     const askedTimezone = dto.timezone === undefined ? event.timezone : this.requireTimeZone(dto.timezone);
     // Stored before names were canonical, or under its other name: the same zone is not a change.
@@ -518,18 +533,14 @@ export class EventsService {
       timezone === event.timezone &&
       galleryWindowDays === event.galleryWindowDays
     ) {
-      return {};
+      return null;
     }
 
     if (galleryStateOf(event, now) !== GALLERY_STATES.UPCOMING) {
       throw new ApiException("EVENT_SCHEDULE_LOCKED");
     }
     this.assertDateInRange(date, now);
-    if (dto.galleryWindowDays !== undefined) {
-      // The options of the event's own plan version, not the newest one.
-      const plan = await this.eventPlanService.planFor(event.planId);
-      this.eventPlanService.resolveGalleryWindow(plan, dto.galleryWindowDays);
-    }
+    if (dto.galleryWindowDays !== undefined) this.eventPlanService.resolveGalleryWindow(plan, dto.galleryWindowDays);
 
     return {
       date: new Date(`${date}T00:00:00.000Z`),
@@ -857,8 +868,9 @@ export class EventsService {
 
   /**
    * Removing a member bans them from rejoining through the invitation link
-   * until an organizer lifts it. With DELETE their photos in the event go too;
-   * rows in the transaction, objects after it.
+   * until an organizer lifts it. With DELETE their photos in the event go too,
+   * unless its gallery has closed (lockedMemberPhotos); rows in the
+   * transaction, objects after it.
    */
   async removeUserFromEvent(
     eventId: string,
@@ -866,11 +878,7 @@ export class EventsService {
     targetUserId: string,
     photos: MemberPhotos = MEMBER_PHOTOS.KEEP,
   ): Promise<void> {
-    const event = await this.getUpdatable(eventId, callerId);
-
-    if (photos === MEMBER_PHOTOS.DELETE && event.underReviewAt) {
-      throw new ApiException("EVENT_UNDER_REVIEW");
-    }
+    await this.getUpdatable(eventId, callerId);
 
     if (callerId === targetUserId) throw new ApiException("CANNOT_REMOVE_SELF");
 
@@ -888,7 +896,7 @@ export class EventsService {
           userId: targetUserId,
           removedById: callerId,
           removedByRole: ReportActorRole.ORGANIZER,
-          photos,
+          photos: await lockedMemberPhotos(tx, eventId, photos),
         });
       })
       .catch(async (error: unknown) => {
@@ -993,10 +1001,17 @@ export class EventsService {
       // also needs: what it says now still holds when the delete runs.
       const locked = await tx.event.findUnique({
         where: { id: eventId },
-        select: { suspendedAt: true, galleryOpensAt: true, galleryClosesAt: true, galleryClosedAt: true },
+        select: {
+          suspendedAt: true,
+          deactivatedAt: true,
+          galleryOpensAt: true,
+          galleryClosesAt: true,
+          galleryClosedAt: true,
+        },
       });
       if (!locked) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Event", "ID", eventId));
       if (locked.suspendedAt) throw new ApiException("EVENT_SUSPENDED");
+      if (!isEventOver(locked)) throw new ApiException("EVENT_STILL_ACTIVE");
 
       // The photos of an event that was ended stay until its gallery closes, so
       // any row at all, whatever its state, keeps the event until then. A new

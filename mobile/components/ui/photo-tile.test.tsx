@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { missingPicture } from "@/testing/picture-errors";
 import { PhotoTile } from "./photo-tile";
 
 test("opens on press and keeps the accessibility label without a visible frame number", async () => {
@@ -33,11 +34,11 @@ test("shows the photo when its thumbnail is missing, and reports it ready", asyn
   // An older photo's thumbnail is tried once more before the photo stands in.
   jest.useFakeTimers();
   try {
-    await fireEvent(screen.getByTestId("photo-tile-photo"), "error", { nativeEvent: { error: "404" } });
+    await fireEvent(screen.getByTestId("photo-tile-photo"), "error", missingPicture());
     await act(async () => {
       jest.advanceTimersByTime(2000);
     });
-    await fireEvent(screen.getByTestId("photo-tile-photo"), "error", { nativeEvent: { error: "404" } });
+    await fireEvent(screen.getByTestId("photo-tile-photo"), "error", missingPicture());
   } finally {
     jest.useRealTimers();
   }

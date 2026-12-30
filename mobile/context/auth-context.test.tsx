@@ -1,3 +1,4 @@
+/* eslint-disable no-restricted-syntax -- Native File APIs require constructable filesystem test doubles. */
 import { onAccountCleared } from "@/lib/account-cleared";
 import * as beforeSignOut from "@/lib/before-sign-out";
 import { onBeforeSignOut } from "@/lib/before-sign-out";
@@ -59,6 +60,28 @@ jest.mock("@/lib/session-cache", () => ({
   saveSessionSnapshot: (snapshot: unknown) => mockSaveSnapshot(snapshot),
   removeSessionSnapshot: () => mockRemoveSnapshot(),
 }));
+const mockFiles = new Map<string, string>();
+jest.mock("expo-file-system", () => {
+  class File {
+    uri: string;
+    constructor(...parts: string[]) {
+      this.uri = parts.join("/");
+    }
+    get exists() {
+      return mockFiles.has(this.uri);
+    }
+    write(text: string) {
+      mockFiles.set(this.uri, text);
+    }
+    textSync() {
+      return mockFiles.get(this.uri)!;
+    }
+    delete() {
+      mockFiles.delete(this.uri);
+    }
+  }
+  return { File, Paths: { document: "file://document" } };
+});
 jest.mock("@/lib/image-cache", () => ({ clearImageCaches: () => mockClearImages() }));
 jest.mock("@/lib/shared-files", () => ({ clearSharedFiles: () => mockClearShared() }));
 jest.mock("@/lib/auth0", () => ({
@@ -66,8 +89,8 @@ jest.mock("@/lib/auth0", () => ({
   hasValidSession: () => mockHasValidSession(),
   getSignedInIdentity: () => mockStoredIdentity(),
   clearLocalCredentials: () => mockClearLocalCredentials(),
-  isUserCancellation: () => false,
-  loginWithUniversalLogin: () => mockLogin(),
+  isUserCancellation: (error: Error) => error.message === "Cancelled",
+  loginWithUniversalLogin: (options: unknown) => mockLogin(options),
   logoutFromAuth0: () => mockLogoutFromAuth0(),
 }));
 
@@ -109,6 +132,7 @@ const renderProvider = () =>
   );
 
 const offline = () => toApiError({ request: {}, message: "Network Error" });
+const broken = () => toApiError({ response: { status: 500 } });
 const profile = { id: "u1", isOnboarded: true };
 const ada = { sub: "auth0|ada", email: "ada@example.com", name: "Ada" };
 const ben = { sub: "google-oauth2|ben", email: "ben@example.com", name: "Ben" };
@@ -117,6 +141,9 @@ beforeEach(() => {
   queryClient = new QueryClient();
   // Home's events opt in to being saved, as `useEventsQuery` does in the app.
   queryClient.setQueryDefaults(["events"], { meta: { persist: true } });
+  mockFiles.clear();
+  // Ada signed in last on this phone.
+  mockFiles.set("file://document/sign-in.json", JSON.stringify({ signedInAs: ada.sub }));
   mockHasValidSession.mockReset().mockResolvedValue(true);
   mockReplace.mockReset();
   mockCanDismiss.mockReset().mockReturnValue(false);
@@ -138,6 +165,13 @@ beforeEach(() => {
 });
 
 afterAll(() => onlineManager.setOnline(true));
+
+/** The app closed, and opened again. */
+const restart = async (closed: { unmount: () => unknown }) => {
+  await closed.unmount();
+  queryClient.clear();
+  return renderAuth();
+};
 
 /** What a launch with the network saved: the profile, and Home's events. */
 const savedSession = () => {
@@ -174,7 +208,35 @@ describe("opening the app offline", () => {
     const { result } = await renderAuth();
 
     await waitFor(() => expect(result.current.identity).toEqual(ada));
-    expect(mockReadSnapshot).toHaveBeenCalledWith({ sub: undefined });
+    expect(mockReadSnapshot).toHaveBeenCalledWith({ sub: "auth0|ada" });
+  });
+
+  test("with no word on who is signed in, it waits instead of opening", async () => {
+    mockFiles.clear();
+    mockGetUserProfile.mockRejectedValue(offline());
+    mockStoredIdentity.mockResolvedValue(undefined);
+    mockReadSnapshot.mockReturnValue(savedSession());
+    onlineManager.setOnline(false);
+
+    const { result } = await renderAuth();
+
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeOnTheScreen();
+    expect(result.current.user).toBeNull();
+  });
+
+  test("a launch where Auth0 said who it is lets the next one open without it", async () => {
+    mockFiles.clear();
+    mockGetUserProfile.mockResolvedValue(profile);
+    const online = await renderAuth();
+    await waitFor(() => expect(online.result.current.identity).toEqual(ada));
+
+    mockGetUserProfile.mockRejectedValue(offline());
+    mockStoredIdentity.mockResolvedValue(undefined);
+    mockReadSnapshot.mockReturnValue(savedSession());
+    onlineManager.setOnline(false);
+    const { result } = await restart(online);
+
+    await waitFor(() => expect(result.current.user).toEqual(profile));
   });
 
   test("doesn't save what it loaded from the phone again, as if it were new", async () => {
@@ -207,8 +269,7 @@ describe("opening the app offline", () => {
   test("an error from the API on reconnect leaves the person where they are, and it is asked again", async () => {
     jest.useFakeTimers();
     try {
-      // getUserProfile answers null for anything that isn't a connection failure (a 500, a 429).
-      mockGetUserProfile.mockResolvedValueOnce(null).mockResolvedValue(profile);
+      mockGetUserProfile.mockRejectedValueOnce(broken()).mockResolvedValue(profile);
       mockReadSnapshot.mockReturnValue(savedSession());
       onlineManager.setOnline(false);
       const { result } = await renderAuth();
@@ -396,12 +457,15 @@ describe("opening the app from the saved session", () => {
     }
   });
 
-  test("someone else's session goes even when Everglow can't be reached, and the app offers to try again", async () => {
+  test.each([
+    ["can't be reached", offline],
+    ["answers with a 500", broken],
+  ])("someone else's session goes even when Everglow %s, and the app offers to try again", async (_, failure) => {
     jest.useFakeTimers();
     try {
       let renewed: (value: unknown) => void = () => undefined;
       mockStoredIdentity.mockImplementation(() => new Promise((resolve) => (renewed = resolve)));
-      mockGetUserProfile.mockRejectedValue(offline());
+      mockGetUserProfile.mockRejectedValue(failure());
       await launch();
       await act(async () => jest.advanceTimersByTimeAsync(IDENTITY_WAIT_MS));
 
@@ -493,6 +557,24 @@ test("with nobody signed in, a session left on the phone is deleted at launch", 
 
   expect(mockRemoveSnapshot).toHaveBeenCalled();
   expect(mockGetUserProfile).not.toHaveBeenCalled();
+  // The clean-up it leaves for later must not land in the next test.
+  await waitFor(() => expect(mockClearImages).toHaveBeenCalled());
+});
+
+test("with nobody signed in, the launch forgets who signed in last, and keeps the wish for the login page", async () => {
+  const note = () => mockFiles.get("file://document/sign-in.json");
+  mockHasValidSession.mockResolvedValue(false);
+
+  const first = await renderAuth();
+  await waitFor(() => expect(first.result.current.isLoading).toBe(false));
+  expect(note()).toBeUndefined();
+
+  mockFiles.set("file://document/sign-in.json", JSON.stringify({ showLoginPage: true }));
+  const second = await restart(first);
+  await waitFor(() => expect(second.result.current.isLoading).toBe(false));
+  expect(note()).toBe(JSON.stringify({ showLoginPage: true }));
+  // Runs a moment after each launch, and must not reach into the next test.
+  await waitFor(() => expect(mockClearImages).toHaveBeenCalledTimes(2));
 });
 
 test("with nobody signed in, cached pictures and shared files are deleted at launch, without the launch waiting", async () => {
@@ -580,12 +662,13 @@ test("a retry that is still offline stays on can't connect", async () => {
   expect(mockReplace).not.toHaveBeenCalled();
 });
 
-test("a retry answered with an error stays on can't connect, and works once Everglow does", async () => {
-  mockGetUserProfile.mockRejectedValueOnce(offline()).mockResolvedValueOnce(null).mockResolvedValueOnce(profile);
+test("a retry answered with an error says Everglow has a problem, and works once it doesn't", async () => {
+  mockGetUserProfile.mockRejectedValueOnce(offline()).mockRejectedValueOnce(broken()).mockResolvedValueOnce(profile);
   await renderProvider();
   fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
   await waitFor(() => expect(mockGetUserProfile).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled());
+  expect(screen.getByRole("header", { name: "Everglow has\na problem." })).toBeOnTheScreen();
   expect(mockReplace).not.toHaveBeenCalled();
 
   fireEvent.press(screen.getByRole("button", { name: "Try again" }));
@@ -619,32 +702,39 @@ describe("a login that can't be checked at launch", () => {
     expect(mockClearLocalCredentials).not.toHaveBeenCalled();
   });
 
-  test("never leaves the person stuck: they can sign in again, and unfinished uploads stay", async () => {
-    const reasons: string[] = [];
-    const stop = onAccountCleared((reason) => reasons.push(reason));
-    try {
-      mockGetUserProfile.mockRejectedValue(unchecked());
-      await renderProvider();
+  test.each([
+    ["a login that can't be checked", unchecked, "Sign in again", "sessionLeft"],
+    ["a problem at Everglow", broken, "Use another account", "switchingAccount"],
+  ])(
+    "%s never leaves the person stuck: they can sign in, and unfinished uploads stay",
+    async (_, failure, way, reason) => {
+      const reasons: string[] = [];
+      const stop = onAccountCleared((reason) => reasons.push(reason));
+      try {
+        mockGetUserProfile.mockRejectedValue(failure());
+        await renderProvider();
 
-      fireEvent.press(await screen.findByRole("button", { name: "Sign in again" }));
+        fireEvent.press(await screen.findByRole("button", { name: way }));
 
-      await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: "/login", params: { signedOut: "1" } }));
-      expect(mockClearLocalCredentials).toHaveBeenCalledTimes(1);
-      // Nothing said the session is over.
-      expect(reasons).toEqual(["sessionLeft"]);
-      expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
-    } finally {
-      stop();
-    }
-  });
+        await waitFor(() =>
+          expect(mockReplace).toHaveBeenCalledWith({ pathname: "/login", params: { signedOut: "1" } }),
+        );
+        expect(mockClearLocalCredentials).toHaveBeenCalledTimes(1);
+        expect(reasons).toEqual([reason]);
+        expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
+      } finally {
+        stop();
+      }
+    },
+  );
 
-  test("a retry that finds no network says that instead", async () => {
+  test("a retry that nothing answers says that instead", async () => {
     mockGetUserProfile.mockRejectedValueOnce(unchecked()).mockRejectedValue(offline());
     await renderProvider();
 
     fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
 
-    expect(await screen.findByText("No connection")).toBeOnTheScreen();
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Try again in a moment."));
     expect(screen.queryByRole("button", { name: "Sign in again" })).not.toBeOnTheScreen();
   });
 
@@ -668,12 +758,145 @@ test("a retry whose session is refused goes to the welcome", async () => {
   await waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen());
 });
 
-test("an answer from the API that isn't a connection failure goes to the welcome", async () => {
-  mockGetUserProfile.mockRejectedValue(toApiError({ response: { status: 500 } }));
-  jest.spyOn(console, "error").mockImplementation(() => undefined);
+test("a launch refused by the API goes to the welcome", async () => {
+  // What the service gives for a refusal, such as a 403.
+  mockGetUserProfile.mockResolvedValue(null);
   await renderProvider();
   expect(await screen.findByText("App")).toBeOnTheScreen();
   expect(screen.queryByText("Try again")).not.toBeOnTheScreen();
+});
+
+describe("a launch that Everglow answers with a 500", () => {
+  test("with nothing saved says that Everglow has a problem, and keeps the sign-in", async () => {
+    mockGetUserProfile.mockRejectedValue(broken());
+    await renderProvider();
+
+    expect(await screen.findByRole("header", { name: "Everglow has\na problem." })).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
+    expect(mockClearLocalCredentials).not.toHaveBeenCalled();
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["a 429, with a login Auth0 refused", 429, null, ada],
+    ["a 500, with a login Auth0 refused", 500, null, ada],
+    ["a 408, with a login Auth0 refused", 408, null, ada],
+    ["a 500, with a login Auth0 couldn't name", 500, undefined, null],
+    ["a 500, with a saved session that names nobody", 500, ada, null],
+  ])("%s, shows the page and not what is saved", async (_what, status, signedIn, savedFor) => {
+    mockStoredIdentity.mockResolvedValue(signedIn);
+    mockGetUserProfile.mockRejectedValue(toApiError({ response: { status } }));
+    // On hold, so it never opens before Everglow was asked.
+    const onHold = { ...profile, suspendedAt: "2026-10-01" };
+    mockReadSnapshot.mockReturnValue({ ...savedSession(), identity: savedFor, profile: onHold });
+
+    const { result } = await renderAuth();
+
+    expect(await screen.findByRole("header", { name: "Everglow has\na problem." })).toBeOnTheScreen();
+    expect(result.current.user).toBeNull();
+    expect(queryClient.getQueryData(["events"])).toBeUndefined();
+  });
+
+  test("opens the account saved on the phone, also one that is on hold", async () => {
+    const onHold = { ...profile, suspendedAt: "2026-10-01" };
+    mockGetUserProfile.mockRejectedValue(broken());
+    mockReadSnapshot.mockReturnValue({ ...savedSession(), profile: onHold });
+
+    const { result } = await renderAuth();
+
+    await waitFor(() => expect(result.current.user).toEqual(onHold));
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
+  });
+});
+
+describe("the can't connect page goes on by itself", () => {
+  const reconnect = () => {
+    onlineManager.setOnline(false);
+    onlineManager.setOnline(true);
+  };
+  const comeToFront = () => {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+  };
+  afterEach(() => focusManager.setFocused(undefined));
+
+  test.each([
+    ["the phone reconnects", reconnect],
+    ["the app comes to the front", comeToFront],
+  ])("when %s", async (_what, comeBack) => {
+    mockGetUserProfile.mockRejectedValueOnce(offline()).mockResolvedValue(profile);
+    await renderProvider();
+    await screen.findByRole("button", { name: "Try again" });
+
+    await act(async () => comeBack());
+
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events"));
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeOnTheScreen();
+  });
+
+  test("one question at a time, none while offline, and again after the next failure", async () => {
+    mockGetUserProfile.mockRejectedValueOnce(offline());
+    await renderProvider();
+    await screen.findByRole("button", { name: "Try again" });
+
+    await act(async () => onlineManager.setOnline(false));
+    await act(async () => comeToFront());
+    expect(mockGetUserProfile).toHaveBeenCalledTimes(1);
+
+    let fail!: (error: Error) => void;
+    mockGetUserProfile.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    await act(async () => onlineManager.setOnline(true));
+    await act(async () => comeToFront());
+    await act(async () => reconnect());
+    expect(mockGetUserProfile).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeBusy();
+
+    // What came back meanwhile is asked about once, when this one has ended.
+    mockGetUserProfile.mockRejectedValueOnce(broken());
+    await act(async () => fail(offline()));
+    expect(await screen.findByRole("header", { name: "Everglow has\na problem." })).toBeOnTheScreen();
+    expect(mockGetUserProfile).toHaveBeenCalledTimes(3);
+    mockGetUserProfile.mockResolvedValue(profile);
+    await act(async () => comeToFront());
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events"));
+    expect(mockGetUserProfile).toHaveBeenCalledTimes(4);
+  });
+
+  test("a reconnect during a try that then times out is followed by one more try", async () => {
+    let timeOut!: (error: Error) => void;
+    mockGetUserProfile
+      .mockRejectedValueOnce(offline())
+      .mockReturnValueOnce(new Promise((_, reject) => (timeOut = reject)))
+      .mockResolvedValue(profile);
+    await renderProvider();
+    await fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
+
+    await act(async () => reconnect());
+    expect(mockGetUserProfile).toHaveBeenCalledTimes(2);
+    await act(async () => timeOut(offline()));
+
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events"));
+    expect(mockGetUserProfile).toHaveBeenCalledTimes(3);
+  });
+
+  test("a try that ends without the network waits for it to come back", async () => {
+    let fail!: (error: Error) => void;
+    mockGetUserProfile
+      .mockRejectedValueOnce(offline())
+      .mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+      .mockResolvedValue(profile);
+    await renderProvider();
+    await fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
+
+    await act(async () => reconnect());
+    await act(async () => onlineManager.setOnline(false));
+    await act(async () => fail(offline()));
+    expect(mockGetUserProfile).toHaveBeenCalledTimes(2);
+
+    await act(async () => onlineManager.setOnline(true));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events"));
+    expect(mockGetUserProfile).toHaveBeenCalledTimes(3);
+  });
 });
 
 test("a 401 sends the person to the welcome with the signed-out slip", async () => {
@@ -815,10 +1038,111 @@ test("a login that can't be used right after signing in offers to try again, and
   expect(mockClearLocalCredentials).not.toHaveBeenCalled();
 });
 
-test("signing in says so when Everglow answers with an error", async () => {
+test("a sign-in that Everglow then answers with a 500 is kept, and goes on once it works", async () => {
+  await renderSignedOut();
+  mockGetUserProfile.mockRejectedValueOnce(broken()).mockResolvedValue(profile);
+
+  fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
+  expect(await screen.findByRole("header", { name: "Everglow has\na problem." })).toBeOnTheScreen();
+  fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events"));
+  expect(mockLogin).toHaveBeenCalledTimes(1);
+});
+
+describe("the launch after a sign-in whose profile didn't load", () => {
+  test.each([
+    ["Auth0 takes long to answer", () => new Promise(() => undefined)],
+    ["Auth0 can't say who it is", async () => undefined],
+  ])("opens only what was saved for the person who signed in, when %s", async (_, identity) => {
+    mockHasValidSession.mockResolvedValue(false);
+    mockGetUserProfile.mockRejectedValue(offline());
+    mockReadSnapshot.mockReturnValue(savedSession());
+    const signedOut = await renderAuth();
+    await act(() => signedOut.result.current.login());
+
+    jest.useFakeTimers();
+    try {
+      mockHasValidSession.mockResolvedValue(true);
+      mockStoredIdentity.mockImplementation(identity);
+      const { result } = await restart(signedOut);
+      await act(async () => jest.advanceTimersByTimeAsync(IDENTITY_WAIT_MS));
+
+      expect(result.current?.user ?? null).toBeNull();
+      expect(queryClient.getQueryData(["events"])).toBeUndefined();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
+
+describe("the sign-in after the can't connect page", () => {
+  const leaveBy = async (failure: Error, way: string) => {
+    mockGetUserProfile.mockRejectedValue(failure);
+    const rendered = await renderAuth();
+    await fireEvent.press(await screen.findByRole("button", { name: way }));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: "/login", params: { signedOut: "1" } }));
+    mockGetUserProfile.mockResolvedValue(profile);
+    return rendered;
+  };
+  const asked = () => mockLogin.mock.calls.map(([options]) => options.freshLogin);
+
+  test.each([["Cancelled"], ["Failed"]])(
+    "Use another account shows the login page until someone has signed in, also after one that ends as %s",
+    async (how) => {
+      const { result } = await leaveBy(broken(), "Use another account");
+      mockLogin.mockRejectedValueOnce(new Error(how));
+
+      await act(() => result.current.login().catch(() => undefined));
+      await act(() => result.current.login());
+
+      expect(asked()).toEqual([true, true]);
+    },
+  );
+
+  test.each([
+    ["Signing in", "login"],
+    ["Signing up", "signup"],
+  ] as const)("%s shows the login page also after a restart, until someone has signed in", async (_, way) => {
+    const left = await leaveBy(broken(), "Use another account");
+    mockHasValidSession.mockResolvedValue(false);
+    const reopened = await restart(left);
+    mockLogin.mockRejectedValueOnce(new Error("Cancelled"));
+    await act(() => reopened.result.current[way]());
+    await act(() => reopened.result.current[way]());
+    await act(() => reopened.result.current.logout());
+
+    const later = await restart(reopened);
+    await act(() => later.result.current.login());
+
+    expect(asked()).toEqual([true, true, false]);
+  });
+
+  test("once someone has signed in, the sign-in after that is like any other", async () => {
+    const { result } = await leaveBy(broken(), "Use another account");
+    await act(() => result.current.login());
+    await act(() => result.current.logout());
+    await act(() => result.current.login());
+    expect(asked()).toEqual([true, false]);
+  });
+
+  test("Use another account shows it to someone who signs up too", async () => {
+    const { result } = await leaveBy(broken(), "Use another account");
+    await act(() => result.current.signup());
+    expect(mockLogin).toHaveBeenCalledWith({ signup: true, freshLogin: true });
+  });
+
+  test("Sign in again is a sign-in like any other", async () => {
+    const { result } = await leaveBy(createSignInCheckError(new Error("Auth0 is busy")), "Sign in again");
+    await act(() => result.current.login());
+    expect(asked()).toEqual([false]);
+  });
+});
+
+test("signing in says so when Everglow refuses", async () => {
   mockHasValidSession.mockResolvedValue(false);
   const { result } = await renderAuth();
-  // What the service gives for a refused request, such as a 500.
+  // What the service gives for a refused request, such as a 403.
   mockGetUserProfile.mockResolvedValue(null);
 
   let failure: unknown;

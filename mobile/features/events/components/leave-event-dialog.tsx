@@ -10,8 +10,8 @@ import type { MemberPhotos } from "../types";
 
 type LeaveEventDialogProps = {
   rollTitle: string;
-  /** Frames this member added. */
-  frameCount: number;
+  /** Photos this member added. Null when that isn't known. */
+  photoCount: number | null;
   /** Whether an invite would let them back in. */
   invite: InviteState;
   /** They created it, so it keeps one of their places until it ends (docs/event-quotas.md). */
@@ -35,7 +35,7 @@ const RETURN_KEYS = {
 /** What happens to the frames you added, then leave or stay. */
 export const LeaveEventDialog = ({
   rollTitle,
-  frameCount,
+  photoCount,
   invite,
   countsAsYours,
   photos,
@@ -46,13 +46,21 @@ export const LeaveEventDialog = ({
   onStay,
 }: LeaveEventDialogProps) => {
   const { t } = useTranslation("event");
-  const asks = asksAboutPhotos(frameCount, invite === "closed");
+  const asks = asksAboutPhotos(photoCount, invite === "closed");
+  // The words for several fit an unknown number, without naming it.
+  const count = photoCount ?? 2;
   const after = [t(RETURN_KEYS[invite]), countsAsYours ? t("leave.stillCounts") : null].filter(Boolean).join(" ");
 
   return (
     <DialogCard
       edge={asks ? t("leave.edge", { title: rollTitle }) : undefined}
-      title={asks ? t("leave.photosTitle", { count: frameCount }) : t("leave.title", { title: rollTitle })}
+      title={
+        !asks
+          ? t("leave.title", { title: rollTitle })
+          : photoCount === null
+            ? t("leave.photosTitleNoCount")
+            : t("leave.photosTitle", { count })
+      }
       titleMaxScale={MaxTextScale.bigName}
       body={asks ? undefined : after}
       actions={
@@ -72,15 +80,21 @@ export const LeaveEventDialog = ({
         <View className="-mt-2">
           <View accessibilityRole="radiogroup">
             <OptionRow
-              title={t("leave.keep", { count: frameCount })}
-              description={t("leave.keepBody", { count: frameCount })}
+              title={t("leave.keep", { count })}
+              description={t("leave.keepBody", { count })}
               selected={photos === "KEEP"}
               disabled={isLeaving}
               onPress={() => onChoose("KEEP")}
             />
             <OptionRow
-              title={t("leave.take", { count: frameCount })}
-              description={frameCount === 2 ? t("leave.takeBodyBoth") : t("leave.takeBody", { count: frameCount })}
+              title={t("leave.take", { count })}
+              description={
+                photoCount === null
+                  ? t("leave.takeBodyNoCount")
+                  : photoCount === 2
+                    ? t("leave.takeBodyBoth")
+                    : t("leave.takeBody", { count })
+              }
               selected={photos === "DELETE"}
               disabled={isLeaving}
               onPress={() => onChoose("DELETE")}

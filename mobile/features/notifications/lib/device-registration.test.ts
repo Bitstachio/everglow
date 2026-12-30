@@ -298,6 +298,19 @@ describe("an account that left without the API confirming it", () => {
     expect(mockStore.get("push.device-id")).toBe(DEVICE_ID);
   });
 
+  it("switches push off when the next sign-in is for another account, and that one turns it on again", async () => {
+    await registerThisDevice(ADA);
+    resetDeviceRegistration("switchingAccount");
+    await finishSwitchOff();
+    expect(switchOff).toHaveBeenCalledTimes(1);
+    expect(mockStore.has("push.device-id")).toBe(false);
+
+    await expect(registerThisDevice(BEN)).resolves.toBe(true);
+    expect(mockStore.get("push.device-id")).toBe(DEVICE_ID);
+    await finishSwitchOff();
+    expect(switchOff).toHaveBeenCalledTimes(1);
+  });
+
   it("tries again until it worked, and then no more", async () => {
     switchOff.mockRejectedValueOnce(offline).mockRejectedValueOnce(offline);
     await adaSignsOutOffline();

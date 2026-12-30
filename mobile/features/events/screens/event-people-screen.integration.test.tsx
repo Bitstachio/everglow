@@ -6,9 +6,12 @@ import { act, fireEvent, render, screen, userEvent, waitFor, within } from "@tes
 import { Alert } from "react-native";
 import EventPeopleScreen from "./event-people-screen";
 import { buildEvent, buildParticipant, deferred } from "../testing/fixtures";
+// Reload a list as coming back to the app does.
+// eslint-disable-next-line no-restricted-imports
+import { eventsKeys } from "../api/keys";
 import { pressTwice } from "@/testing/press-twice";
 import { runAccountCleared } from "@/lib/account-cleared";
-import { createApiError, createConnectionError } from "@/lib/api/errors";
+import { createApiError, createConnectionError, createSignInCheckError, toApiError } from "@/lib/api/errors";
 
 const mockFindOne = jest.fn();
 const mockGetParticipants = jest.fn();
@@ -189,6 +192,63 @@ test.each([
   expect(screen.queryByRole("button", { name: /^Report/ })).not.toBeOnTheScreen();
 });
 
+const changes = [
+  {
+    what: "a role change",
+    ask: async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.press(await screen.findByRole("button", { name: "Change role" }));
+      await user.press(await screen.findByRole("radio", { name: /^Viewer/ }));
+      await user.press(screen.getByRole("button", { name: "Save" }));
+    },
+    request: mockUpdateAccess,
+    now: [organizer, { ...grace, accessLevel: "VIEWER" }],
+    says: "We couldn’t confirm the role was changed",
+    shows: () => expect(screen.getByRole("button", { name: /Grace Hopper.*Viewer/ })).toBeOnTheScreen(),
+  },
+  {
+    what: "removing someone",
+    ask: async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.press(await screen.findByRole("button", { name: /^Remove/ }));
+      await user.press(await screen.findByRole("button", { name: "Remove Grace" }));
+    },
+    request: mockRemove,
+    now: [organizer],
+    says: "We couldn’t confirm Grace Hopper was removed",
+    shows: () => expect(screen.queryByRole("button", { name: /Grace Hopper/ })).not.toBeOnTheScreen(),
+  },
+];
+
+test.each(changes)(
+  "$what without an answer says so, and People shows whether it worked",
+  async ({ ask, request, now, says, shows }) => {
+    await renderScreen();
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: /Grace Hopper/ }));
+    request.mockRejectedValue(toApiError({ request: {} }));
+    mockGetParticipants.mockResolvedValue({ data: { data: now } });
+
+    await ask(user);
+
+    await waitFor(() =>
+      expect(Alert.alert).toHaveBeenCalledWith(says, "Check your connection, then look at People again."),
+    );
+    await waitFor(shows);
+  },
+);
+
+test.each(changes)("$what that never left the phone gives the reason, not a maybe", async ({ ask, request }) => {
+  await renderScreen();
+  const user = userEvent.setup();
+  await user.press(await screen.findByRole("button", { name: /Grace Hopper/ }));
+  request.mockRejectedValue(createSignInCheckError(new Error("busy")));
+
+  await ask(user);
+
+  await waitFor(() =>
+    expect(Alert.alert).toHaveBeenCalledWith(expect.stringMatching(/^Everglow can’t check your sign-in right now/)),
+  );
+});
+
 test("a role change refused because you're no longer an organizer takes the organizer's actions away", async () => {
   await renderScreen();
   const user = userEvent.setup();
@@ -251,6 +311,26 @@ test.each([
   expect(Alert.alert).not.toHaveBeenCalled();
 });
 
+test("removing someone after the list failed to reload asks about their photos without a number", async () => {
+  mockGetParticipants
+    .mockResolvedValueOnce({ data: { data: [organizer, { ...grace, photoCount: 0 }] } })
+    .mockRejectedValue(createConnectionError(new Error("offline")));
+  mockRemove.mockReset().mockResolvedValue({});
+  await renderScreen();
+  await screen.findByRole("button", { name: /Grace Hopper/ });
+  await act(() => clients.at(-1)!.invalidateQueries({ queryKey: eventsKeys.participants("event-1") }));
+  const user = userEvent.setup();
+  await user.press(screen.getByRole("button", { name: /Grace Hopper/ }));
+  await user.press(await screen.findByRole("button", { name: /^Remove/ }));
+
+  expect(await screen.findByRole("header", { name: "What about their photos?" })).toBeOnTheScreen();
+  await user.press(screen.getByRole("radio", { name: /Delete them too/ }));
+  await user.press(screen.getByRole("button", { name: "Remove Grace" }));
+  await waitFor(() =>
+    expect(mockRemove).toHaveBeenCalledWith(expect.objectContaining({ query: { photos: "DELETE" } })),
+  );
+});
+
 test("places the notice above the bottom safe area inset", async () => {
   mockSafeAreaInsets.mockReturnValue({ top: 0, bottom: 48, left: 0, right: 0 });
   mockBlock.mockReset().mockResolvedValue({ data: {} });
@@ -311,11 +391,11 @@ test("People that fail to load say so in place and retry", async () => {
   expect(screen.queryByTestId("screen-state-error")).not.toBeOnTheScreen();
 });
 
-test("People offline say you're offline, and Back leaves", async () => {
+test("People that can't reach Everglow say so, and Back leaves", async () => {
   mockFindOne.mockRejectedValue(createConnectionError(new Error("Network request failed")));
   await renderScreen();
 
-  expect(await screen.findByRole("header", { name: "You’re offline" })).toBeOnTheScreen();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Can’t reach Everglow. Try again in a moment.");
   await userEvent.setup().press(screen.getByRole("button", { name: "Back" }));
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
@@ -442,7 +522,7 @@ describe("letting removed people back in", () => {
   const priya = { userId: "gone-2", name: "Priya Nair", username: "priyanair" };
   const removed = (...items: (typeof luca)[]) => ({ data: { data: { items } } });
   const button = (person: typeof luca) => ({ name: `Let ${person.name} back in` });
-  const noAnswer = () => createConnectionError(new Error("Network request failed"));
+  const noAnswer = () => toApiError({ request: {} });
 
   /** The API as it is: letting someone back in takes them off the list. */
   const answerWith = (...people: (typeof luca)[]) => {
@@ -640,6 +720,9 @@ describe("letting removed people back in", () => {
   });
 
   test("the end of a double tap doesn't let in the person who moves up", async () => {
+    // The clock stands still, so both taps are one double tap on a slow machine too.
+    let now = Date.now();
+    jest.spyOn(Date, "now").mockImplementation(() => now);
     answerWith(luca, priya);
     await renderScreen();
     await fireEvent.press(await screen.findByRole("button", button(luca)));
@@ -648,7 +731,7 @@ describe("letting removed people back in", () => {
     expect(mockLetBackIn).toHaveBeenCalledTimes(1);
 
     // A tap that is meant for them works.
-    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 600)));
+    now += 600;
     await fireEvent.press(screen.getByRole("button", button(priya)));
     expect(mockLetBackIn).toHaveBeenCalledTimes(2);
   });

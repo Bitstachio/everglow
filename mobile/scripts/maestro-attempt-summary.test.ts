@@ -1,6 +1,8 @@
 import {
   attemptsRecord,
+  crashVerdict,
   formatDuration,
+  phoneNotes,
   rescueWarning,
   rescuedFrom,
   summaryMarkdown,
@@ -119,4 +121,74 @@ test("uses the Android names when suite and deviceKind are provided", () => {
   });
   expect(markdown).toContain("## Smoke test: Android");
   expect(markdown).toContain("- Emulator: pixel_7 on Android API 35");
+});
+
+test("a crash fails the run even when the retry passed, and is not a rescued flake", () => {
+  const attempts = [{ ...fail(1, "ambiguous", true), crashes: [["EXC_CRASH SIGABRT", "Everglow: main"]] }, pass(2)];
+  expect(rescueWarning(attempts)).toBeNull();
+  expect(attemptsRecord(run(attempts)).outcome).toBe("failed");
+  expect(summaryMarkdown(run(attempts))).toContain(
+    "**Everglow crashed**\n\n```text\nEXC_CRASH SIGABRT\nEverglow: main\n```",
+  );
+  expect(phoneNotes(attempts)).toEqual([
+    "::error title=Smoke test%3A iOS crash::Everglow crashed (1). The run fails even if a later attempt passed.",
+  ]);
+});
+
+test("a crash in an attempt that passed fails the run too", () => {
+  const attempts = [{ ...pass(1), crashes: [["EXC_CRASH SIGABRT"]] }];
+  expect(attemptsRecord(run(attempts)).outcome).toBe("failed");
+  expect(summaryMarkdown(run(attempts))).toContain("| 1 | passed, but the app crashed |");
+});
+
+test("notes each attempt that had to open the invite link twice", () => {
+  const attempts = [{ ...pass(1), secondOpening: true }];
+  expect(phoneNotes(attempts)).toEqual([
+    "::warning title=Smoke test%3A iOS second opening::Attempt 1 had to open the invite link a second time.",
+  ]);
+  expect(phoneNotes([pass(1)])).toEqual([]);
+});
+
+test("says that the crash check didn't work instead of passed", () => {
+  const attempts = [fail(1, "flake", true), { ...pass(2), crashCheckFailed: "exit code 1" }];
+  const why = "The crash check didn't work in attempt 2 (exit code 1), so a crash may have been missed.";
+  expect(attemptsRecord(run(attempts))).toMatchObject({ outcome: "failed", rescuedFrom: null });
+  expect(rescueWarning(attempts)).toBeNull();
+  expect(summaryMarkdown(run(attempts))).toContain(`**Result:** failed`);
+  expect(summaryMarkdown(run(attempts))).toContain(`- ${why}\n`);
+  expect(summaryMarkdown(run(attempts))).toContain("| 2 | passed, but the crash check didn't work |");
+  expect(phoneNotes(attempts)).toEqual([`::error title=Smoke test%3A iOS crash::${why}`]);
+});
+
+test("only warns when Everglow stopped responding and the retry passed", () => {
+  const attempts = [{ ...fail(1, "ambiguous", true), freezes: 1 }, pass(2)];
+  expect(crashVerdict(attempts)).toBeNull();
+  expect(attemptsRecord(run(attempts)).outcome).toBe("passed after retry");
+  expect(summaryMarkdown(run(attempts))).toContain("- Everglow stopped responding in attempt 1. The retry passed.\n");
+  expect(phoneNotes(attempts, "Smoke test: Android")).toEqual([
+    "::warning title=Smoke test%3A Android not responding::Everglow stopped responding in attempt 1. The retry passed.",
+  ]);
+});
+
+test("names not responding as the likely reason when the last attempt failed", () => {
+  const attempts = [fail(1, "ambiguous", true), { ...fail(2, "ambiguous", false), freezes: 2 }];
+  expect(summaryMarkdown(run(attempts))).toContain(
+    "- Everglow stopped responding in attempt 2. This is the likely reason that the attempt failed.\n",
+  );
+});
+
+test("warns each time the emulator was lost, whatever came after it", () => {
+  const lost = { ...fail(1, "ambiguous", true), failureClass: "lost-device" as const };
+  const again = { ...lost, attempt: 2, retried: false };
+  const where = "See attempt-1-device-lost.log in the results.";
+
+  expect(phoneNotes([lost, pass(2)], "Smoke test: Android")).toEqual([
+    `::warning title=Smoke test%3A Android device lost::The connection to the emulator was lost in attempt 1. The whole suite ran once more. ${where}`,
+  ]);
+  expect(phoneNotes([lost, again])).toHaveLength(2);
+  expect(summaryMarkdown(run([lost, again]))).toContain("| 2 | failed (lost-device), not retried |");
+  expect(attemptsRecord(run([lost, pass(2)]))).toMatchObject({
+    outcome: "passed after retry",
+    rescuedFrom: "lost-device",
+  });
 });

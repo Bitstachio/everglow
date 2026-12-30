@@ -1,7 +1,11 @@
 import { I18nProvider } from "@/providers/i18n-provider";
 import { getErrorMessage } from "@/lib/api/errors";
-import { act, renderHook } from "@testing-library/react-native";
-import { Alert, Platform, type AlertButton } from "react-native";
+import { PhotoMenuSheet } from "@/components/photo-menu-sheet";
+import { pressInPhotoMenu } from "@/testing/photo-menu";
+import { renderWithI18n } from "@/testing/render";
+import { act, renderHook, screen, userEvent, within } from "@testing-library/react-native";
+import { Alert, Button, Platform } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { usePickPhoto } from "./use-pick-photo";
 
 const mockRequestLibrary = jest.fn();
@@ -83,32 +87,83 @@ test("a cancelled picker returns nothing", async () => {
   await expect(result.current.pick("library")).resolves.toBeNull();
 });
 
-test("the menu has the same options everywhere, and Remove only when given", async () => {
-  const { result } = await render();
-  const onPick = jest.fn();
-  const remove = jest.fn();
+const PHONE = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, left: 0, right: 0, bottom: 34 } };
 
-  await act(() => result.current.openMenu({ title: "Cover", onPick }));
-  expect(alert).toHaveBeenLastCalledWith(
-    "Cover",
-    undefined,
-    [
-      expect.objectContaining({ text: "Take a photo" }),
-      expect.objectContaining({ text: "Choose from Photos" }),
-      expect.objectContaining({ text: "Cancel", style: "cancel" }),
-    ],
-    { cancelable: true },
+/** The menu on its own, as each of its three screens draws it. */
+const renderMenu = async (request: Parameters<ReturnType<typeof usePickPhoto>["openMenu"]>[0]) => {
+  const Menu = () => {
+    const { openMenu, menu } = usePickPhoto();
+    return (
+      <>
+        <Button title="Open" onPress={() => openMenu(request)} />
+        <PhotoMenuSheet {...menu} />
+      </>
+    );
+  };
+  await renderWithI18n(
+    <SafeAreaProvider initialMetrics={PHONE}>
+      <Menu />
+    </SafeAreaProvider>,
   );
+  await userEvent.setup().press(screen.getByRole("button", { name: "Open" }));
+};
+const rows = () =>
+  within(screen.getByTestId("photo-menu"))
+    .getAllByRole("button")
+    .map(({ props }) => props.accessibilityLabel);
 
-  await act(() => result.current.openMenu({ title: "Cover", onPick, remove: { label: "Remove", onPress: remove } }));
-  const buttons = alert.mock.lastCall?.[2] as AlertButton[];
-  expect(buttons.map((button) => button.text)).toEqual(["Take a photo", "Choose from Photos", "Remove", "Cancel"]);
-  // Android leaves out the fourth button, Cancel, so back and a tap outside have to close the menu.
-  expect(alert.mock.lastCall?.[3]).toEqual({ cancelable: true });
+test("the menu has the same options everywhere, and Remove only when given", async () => {
+  await renderMenu({ title: "Cover", onPick: jest.fn() });
+  expect(screen.getByLabelText("Cover")).toBeOnTheScreen();
+  // The first two close the sheet: the dimmed page and the grabber.
+  expect(rows()).toEqual(["Dismiss", "Dismiss", "Take a photo", "Choose from Photos"]);
+  await screen.unmount();
 
-  buttons[0].onPress?.();
-  buttons[1].onPress?.();
-  buttons[2].onPress?.();
-  expect(onPick.mock.calls).toEqual([["camera"], ["library"]]);
-  expect(remove).toHaveBeenCalledTimes(1);
+  await renderMenu({ title: "Cover", onPick: jest.fn(), remove: { label: "Remove", onPress: jest.fn() } });
+  expect(rows()).toEqual(["Dismiss", "Dismiss", "Take a photo", "Choose from Photos", "Remove"]);
+  expect(screen.getByText("Remove")).toHaveProp("className", expect.stringContaining("text-pencil"));
+  expect(screen.getByText("Take a photo")).toHaveProp("className", expect.not.stringContaining("text-pencil"));
+  expect(alert).not.toHaveBeenCalled();
+});
+
+test.each([
+  ["Take a photo", "camera"],
+  ["Choose from Photos", "library"],
+])("%s opens nothing until the sheet has gone", async (label, source) => {
+  const onPick = jest.fn();
+  await renderMenu({ title: "Cover", onPick });
+  const { onDismiss } = screen.getByTestId("photo-menu").props as { onDismiss: () => void };
+  await userEvent.setup().press(screen.getByRole("button", { name: label }));
+  expect(onPick).not.toHaveBeenCalled();
+  await act(async () => onDismiss());
+  expect(onPick.mock.calls).toEqual([[source]]);
+});
+
+test("closing the menu does nothing", async () => {
+  const onPick = jest.fn();
+  await renderMenu({ title: "Cover", onPick });
+  const { onDismiss } = screen.getByTestId("photo-menu").props as { onDismiss: () => void };
+  await userEvent.setup().press(screen.getAllByRole("button", { name: "Dismiss" })[0]);
+  await act(async () => onDismiss());
+  expect(onPick).not.toHaveBeenCalled();
+});
+
+test("a photo that isn't saved yet is removed at once, a saved one after a question", async () => {
+  const unsaved = jest.fn();
+  await renderMenu({ title: "Cover", onPick: jest.fn(), remove: { label: "Remove", onPress: unsaved } });
+  await pressInPhotoMenu("Remove");
+  expect(unsaved).toHaveBeenCalledTimes(1);
+  await screen.unmount();
+
+  const saved = jest.fn();
+  const question = { title: "Remove the cover?", body: "For everyone." };
+  await renderMenu({ title: "Cover", onPick: jest.fn(), remove: { label: "Remove", question, onPress: saved } });
+  const user = userEvent.setup();
+  const { onDismiss } = screen.getByTestId("photo-menu").props as { onDismiss: () => void };
+  await user.press(screen.getByRole("button", { name: "Remove" }));
+  expect(screen.getByRole("header", { name: "Remove the cover?" })).toBeOnTheScreen();
+  expect(saved).not.toHaveBeenCalled();
+  await user.press(screen.getByRole("button", { name: "Remove" }));
+  await act(async () => onDismiss());
+  expect(saved).toHaveBeenCalledTimes(1);
 });

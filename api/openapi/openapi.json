@@ -2082,7 +2082,7 @@
             "name": "photos",
             "required": false,
             "in": "query",
-            "description": "What happens to the photos the member uploaded to this event. KEEP (default): they stay, still credited to the member. DELETE: they are all deleted, and their open reports are closed. Either way the member is banned from rejoining through the invitation link until an organizer lifts the ban.",
+            "description": "What happens to the photos the member uploaded to this event. KEEP (default): they stay, still credited to the member. DELETE: they are all deleted, and their open reports are closed, unless the gallery has already closed, in which case nothing is deleted. 403 EVENT_UNDER_REVIEW for DELETE during a review. Either way the member is banned from rejoining through the invitation link until an organizer lifts the ban.",
             "schema": {
               "$ref": "#/components/schemas/MemberPhotos"
             }
@@ -4578,6 +4578,44 @@
           "Health"
         ]
       }
+    },
+    "/api/v2/app/minimum-versions": {
+      "get": {
+        "description": "Public: the app asks before anyone is signed in.",
+        "operationId": "AppVersionsController_getMinimumVersions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The limit for each phone system, or null without one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/MinimumVersionsResponseDto"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMetaDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "summary": "The oldest app versions that still work",
+        "tags": [
+          "app"
+        ]
+      }
     }
   },
   "info": {
@@ -5478,7 +5516,7 @@
           "KEEP",
           "DELETE"
         ],
-        "description": "REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed, except the child-safety ones."
+        "description": "REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed, except the child-safety ones; nothing of theirs is deleted once the gallery has closed. 403 EVENT_UNDER_REVIEW for DELETE during a review."
       },
       "ShownReportsDto": {
         "type": "object",
@@ -5506,7 +5544,7 @@
           },
           "photos": {
             "default": "KEEP",
-            "description": "REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed, except the child-safety ones.",
+            "description": "REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed, except the child-safety ones; nothing of theirs is deleted once the gallery has closed. 403 EVENT_UNDER_REVIEW for DELETE during a review.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/MemberPhotos"
@@ -7049,9 +7087,10 @@
           "DISMISSED",
           "PHOTO_DELETED",
           "ACCOUNT_DELETED",
-          "REPORTER_REMOVED"
+          "REPORTER_REMOVED",
+          "REPLACED"
         ],
-        "description": "Why the report closed. Null while OPEN, and on reports closed before it was recorded."
+        "description": "Why the report closed. Null while OPEN, and on reports closed before it was recorded. REPLACED: the same person reported the same thing again for a graver reason."
       },
       "ReportActorRole": {
         "type": "string",
@@ -7213,7 +7252,7 @@
           },
           "closedReason": {
             "nullable": true,
-            "description": "Why the report closed. Null while OPEN, and on reports closed before it was recorded.",
+            "description": "Why the report closed. Null while OPEN, and on reports closed before it was recorded. REPLACED: the same person reported the same thing again for a graver reason.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/ReportClosedReason"
@@ -7339,7 +7378,7 @@
             "format": "date-time",
             "type": "string",
             "nullable": true,
-            "description": "The legal removal deadline, null when it has none."
+            "description": "Always null: only another moderator is told a deadline."
           },
           "waitsForAnotherModerator": {
             "type": "boolean",
@@ -7471,7 +7510,7 @@
           },
           "closedReason": {
             "nullable": true,
-            "description": "Why the report closed. Null while OPEN, and on reports closed before it was recorded.",
+            "description": "Why the report closed. Null while OPEN, and on reports closed before it was recorded. REPLACED: the same person reported the same thing again for a graver reason.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/ReportClosedReason"
@@ -7652,7 +7691,7 @@
         "properties": {
           "photos": {
             "default": "KEEP",
-            "description": "REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed, except the child-safety ones.",
+            "description": "REMOVE_MEMBER only (400 with any other action): what happens to the other photos the member uploaded to this event. KEEP (default): they stay. DELETE: they are all deleted, and their open reports are closed, except the child-safety ones; nothing of theirs is deleted once the gallery has closed. 403 EVENT_UNDER_REVIEW for DELETE during a review.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/MemberPhotos"
@@ -9707,6 +9746,54 @@
           "jobs",
           "notifications",
           "stuck"
+        ]
+      },
+      "MinimumVersionDto": {
+        "type": "object",
+        "properties": {
+          "minimumVersion": {
+            "type": "string",
+            "example": "1.2.0",
+            "description": "The oldest version that still works. An older one has to update."
+          },
+          "storeUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "Where to get the new version"
+          }
+        },
+        "required": [
+          "minimumVersion",
+          "storeUrl"
+        ]
+      },
+      "MinimumVersionsResponseDto": {
+        "type": "object",
+        "properties": {
+          "ios": {
+            "nullable": true,
+            "description": "null: every version works",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MinimumVersionDto"
+              }
+            ]
+          },
+          "android": {
+            "nullable": true,
+            "description": "null: every version works",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MinimumVersionDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "ios",
+          "android"
         ]
       },
       "LastStaffChangeDto": {
