@@ -1,4 +1,5 @@
 import type { ConfigContext, ExpoConfig } from "expo/config";
+import { expo as appJson } from "./app.json";
 
 // Lets Node read TypeScript; Jest already does.
 jest.mock("tsx/cjs", () => ({}), { virtual: true });
@@ -13,6 +14,13 @@ type Settings = Partial<Record<keyof typeof COMPLETE, string>>;
 
 const original = { ...process.env };
 
+/** What is in the project's folder. */
+let mockFiles: string[] = [];
+jest.mock("fs", () => ({
+  ...jest.requireActual<object>("fs"),
+  existsSync: (path: string) => mockFiles.includes(path),
+}));
+
 /** Reads app.config.ts as a build does: the settings are already in the environment. */
 const readConfig = (nodeEnv: string, settings: Settings): ExpoConfig => {
   process.env = { ...original, NODE_ENV: nodeEnv } as NodeJS.ProcessEnv;
@@ -24,7 +32,7 @@ const readConfig = (nodeEnv: string, settings: Settings): ExpoConfig => {
     const { default: createConfig } = jest.requireActual<{ default: (context: ConfigContext) => ExpoConfig }>(
       "./app.config",
     );
-    config = createConfig({ config: { name: "Everglow", slug: "everglow" } } as ConfigContext);
+    config = createConfig({ config: appJson, projectRoot: "/mobile" } as unknown as ConfigContext);
   });
   return config!;
 };
@@ -33,6 +41,7 @@ const readRelease = (settings: Settings) => () => readConfig("production", setti
 
 afterEach(() => {
   process.env = { ...original };
+  mockFiles = [];
 });
 
 describe("a release build", () => {
@@ -89,6 +98,29 @@ describe("a release build", () => {
       expect(readRelease({ ...COMPLETE, EXPO_PUBLIC_API_URL: url })).not.toThrow();
     },
   );
+});
+
+describe("push", () => {
+  it("knows the Expo project in a release build, where the app looks for it", () => {
+    expect(readRelease(COMPLETE)()).toMatchObject({
+      owner: "everglow-app",
+      extra: { eas: { projectId: "7b3f5832-18b8-4556-9782-932db800657f" } },
+    });
+  });
+
+  it("builds for Android without the Firebase file, and keeps the other settings", () => {
+    const { android } = readRelease(COMPLETE)();
+    expect(android).not.toHaveProperty("googleServicesFile");
+    expect(android).toEqual(appJson.android);
+  });
+
+  it("uses the Firebase file when it is there", () => {
+    mockFiles = ["/mobile/google-services.json"];
+    expect(readRelease(COMPLETE)().android).toEqual({
+      ...appJson.android,
+      googleServicesFile: "./google-services.json",
+    });
+  });
 });
 
 it.each(["development", "test"])("needs no settings in %s", (nodeEnv) => {
