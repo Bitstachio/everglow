@@ -5377,6 +5377,25 @@ describe("chapter 09 gallery", () => {
     await waitFor(() => expect(mockAwake.size).toBe(0));
   });
 
+  test("a stopped save says how many it saved, not that the rest went wrong", async () => {
+    await renderScreen({ photos: threeWithUrls });
+    const second = deferred<{ uri: string; delete: typeof mockDeleteDownload }>();
+    mockDownloadFile
+      .mockImplementationOnce(async (_url: string, destination: { uri: string }) => ({
+        uri: destination.uri,
+        delete: mockDeleteDownload,
+      }))
+      .mockReturnValueOnce(second.promise);
+    const user = userEvent.setup();
+    await saveAll(user);
+    await waitFor(() => expect(mockDownloadFile).toHaveBeenCalledTimes(2));
+    await user.press(screen.getByRole("button", { name: "Stop saving or sharing" }));
+    await act(async () => second.reject(new Error("aborted")));
+
+    expect(await screen.findByText("Stopped. 1 of 3 saved.")).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Retry 2 unsaved" })).toBeOnTheScreen();
+  });
+
   test("a long share shows how far it has got and can be stopped, opening no share sheet", async () => {
     mockUser = { id: "user-2" };
     await renderScreen({ photos: mixed, participants: [organizer, participant] });

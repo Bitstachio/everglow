@@ -10,7 +10,7 @@ Two GitHub Actions workflows build the app and run the same Maestro flows agains
 | Runs on     | A hosted Mac                                              | A Linux runner with KVM                                                     |
 | Phone       | iPhone 17 simulator, iOS 26.5                             | `pixel_7` emulator, Android API 35 (`google_apis`, `x86_64`), no animations |
 | App         | Release simulator app, built with `xcodebuild` (no Metro) | Release APK for `x86_64` only, built with Gradle (no Metro)                 |
-| Time limit  | 90 minutes                                                | 75 minutes                                                                  |
+| Time limit  | 90 minutes                                                | 90 minutes                                                                  |
 | Test script | `pnpm test:e2e:login:ios:ci`                              | `pnpm test:e2e:login:android:ci`                                            |
 
 ## What a run does
@@ -81,7 +81,7 @@ To change the Maestro version, set `MAESTRO_VERSION` and `MAESTRO_SHA256` togeth
 
 Each run, failed or not, uploads these files from `.maestro/results/` and keeps them for 7 days:
 
-- `report.xml`, `attempts.json` and the `attempt-N.log` files
+- `report.xml`, `attempts.json` and the `attempt-N.log` files, and `attempt-N-device-lost.log` when adb lost the emulator
 - each flow's `commands.json`, `maestro.log` and `screenshots/`
 - the pictures a flow takes itself with `takeScreenshot`, from `takeScreenshot/`. Anyone can open them, so never take one of the sign-in page, the account's email or an invite
 
@@ -96,6 +96,7 @@ The repository is public, so its workflow artifacts are too. Maestro writes ever
 - **Pinned simulator (iOS).** `SIM_DEVICE` and `SIM_RUNTIME` in `ios-smoke.yml` pin the iPhone model and iOS runtime (`iPhone 17` on `iOS 26.5`, from the `macos-26-arm64` image). `scripts/pick-maestro-simulator.ts` prints the device it chose. When the image no longer has that runtime, it uses the newest iOS runtime with the same model and adds a warning annotation to the run; when no runtime has the model, it fails and lists every available iPhone.
 - **Boot overlaps the build (iOS).** The simulator starts booting before `pnpm install` and finishes while the app compiles. The job waits on `simctl bootstatus` only before installing the app. An already booted simulator is fine; any other boot error fails the step.
 - **Sign-in errors in the app.** `helpers/login.yaml` asserts that the app's "Couldn’t sign in" alert is not showing once the sign-in tap has had time to open Auth0, so an app error fails in seconds instead of after the two-minute wait for the Auth0 page. The helper restarts the sign-in only when a page gets stuck, at most three times, and checks for the alert before each restart, so a sign-in that failed once can't pass on a later try. When any later step fails, the CI script reads the screen hierarchy Maestro saved for the failing command (`commands.json` points at `screen-hierarchy/step-*.json`), prints it as `Screen at failure (attempt N): …`, and classifies it with the log. "Couldn’t sign in", `OSStatus`, `errSec…`, "… the Keychain" and Auth0's "Wrong email or password" on screen are clear failures, so they are not retried.
+- **Waits count from the last tap.** Maestro counts the `timeout` of `extendedWaitUntil` from the last tap, opened link or app launch, not from the start of the step. When a wait follows another one, write the time of both together. `scripts/maestro-ids.test.ts` finds two waits in a row whose second is not longer.
 
 ## Retries
 
@@ -126,6 +127,16 @@ After each attempt the script looks for crashes of Everglow: on iOS in the crash
 The job summary shows the error type, on iOS also the top lines of the crash, and nothing else, because the rest can hold private details and the results are public. The log always has a line such as `Everglow in attempt 1: 0 crashes, 0 times not responding`. macOS can write a report half a minute late, so on iOS the script waits up to 40 seconds after the last attempt. A late report of the first attempt is counted in the second.
 
 The emulator hides Android's "isn't responding" and crash dialogs (`hide_error_dialogs`), because one about the launcher covered Everglow and failed two attempts. Android then stops the program instead of asking. That also hides a dialog about Everglow, so don't remove the check without the setting.
+
+### When adb loses the emulator
+
+Sometimes the connection between adb and the emulator breaks for a moment, and Maestro does not connect again. We don't know why yet. The class is then `lost-device`, but only when the first step that failed got adb's own answer, "device offline" or "not found".
+
+- **The suite runs once more**, at most once per run, when the emulator is back for five seconds in a row and Everglow did not crash. The normal retry stays available, so a run has at most three attempts. A second loss fails the run.
+- **Each loss adds a `Smoke test: Android device lost` warning** to the run.
+- **`attempt-N-device-lost.log`** helps to find the reason: the lines of the adb server and of adbd about the connection, restarts of adbd, programs stopped to free memory, and the runner's memory and load. A new process id of adbd means that it was restarted.
+
+The results are public, and adb carries what Maestro types. So `scripts/android-device-loss.ts` shows only the messages on its list, and counts the rest. Never add one that can hold a command or typed text.
 
 ### When iOS does not open the invite link
 
@@ -160,7 +171,7 @@ The hosted runner is ephemeral. Cross-run speedups come from Actions caches. Bum
 
 | Layer                     | Path                                    | Key inputs                                                                 | Notes                                                                                                                                                                                                           |
 | ------------------------- | --------------------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| pnpm store                | via `actions/setup-node`                | `mobile/pnpm-lock.yaml`                                                    | Already present before EV-210                                                                                                                                                                                   |
+| pnpm store                | via `.github/actions/setup-pnpm`        | `mobile/pnpm-lock.yaml`                                                    | Already present before EV-210                                                                                                                                                                                   |
 | Built app (iOS)           | `~/everglow-app`                        | epoch + Xcode + everything in `mobile/` but flows, docs, scripts and tests | On a hit the prebuild and the build are skipped, so a run that only changes the flows is about 10 minutes shorter                                                                                               |
 | CocoaPods downloads (iOS) | `~/Library/Caches/CocoaPods`            | epoch + lockfile + Expo config                                             | Speeds `pod install` fetches during prebuild; does not cache `ios/Pods`                                                                                                                                         |
 | Maestro CLI               | `~/.maestro`                            | version + checksum                                                         | Skips the download on a hit                                                                                                                                                                                     |

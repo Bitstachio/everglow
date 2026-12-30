@@ -111,6 +111,7 @@ describe("EventsService", () => {
       username: "jane",
       name: "Jane Doe",
       avatarS3Key: null,
+      avatarSha256: null,
       createdAt: now,
       updatedAt: now,
     },
@@ -125,6 +126,7 @@ describe("EventsService", () => {
     creatorId,
     invitationUrl: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
     coverS3Key: null,
+    coverSha256: null,
     coverUpdatedById: null,
     underReviewAt: null,
     suspendedAt: null,
@@ -153,6 +155,7 @@ describe("EventsService", () => {
     creatorId: userId,
     invitationUrl: "invite-created",
     coverS3Key: null,
+    coverSha256: null,
     coverUpdatedById: null,
     underReviewAt: null,
     suspendedAt: null,
@@ -178,6 +181,7 @@ describe("EventsService", () => {
     creatorId: otherUserId,
     invitationUrl: "invite-access",
     coverS3Key: null,
+    coverSha256: null,
     coverUpdatedById: null,
     underReviewAt: null,
     suspendedAt: null,
@@ -213,6 +217,7 @@ describe("EventsService", () => {
       username: "other",
       name: "Other User",
       avatarS3Key: null,
+      avatarSha256: null,
       createdAt: now,
       updatedAt: now,
     },
@@ -301,6 +306,7 @@ describe("EventsService", () => {
       username: "target",
       name: "Target User",
       avatarS3Key: null,
+      avatarSha256: null,
       createdAt: now,
       updatedAt: now,
     },
@@ -388,8 +394,8 @@ describe("EventsService", () => {
     prisma.user.findMany.mockResolvedValue([]);
     // No blocks unless a test says otherwise.
     prisma.userBlock.findMany.mockResolvedValue([]);
-    // Moderation needs no event unless a test says otherwise.
-    prisma.$queryRaw.mockResolvedValue([{ underReviewAt: null }]);
+    // Moderation needs no event, and its gallery is open, unless a test says otherwise.
+    prisma.$queryRaw.mockResolvedValue([{ underReviewAt: null, galleryOpensAt: new Date(0), galleryClosesAt: null }]);
     prisma.report.count.mockResolvedValue(0);
     prisma.report.findMany.mockResolvedValue([]);
     logger = {
@@ -2026,8 +2032,11 @@ describe("EventsService", () => {
       galleryWindowDays: 30,
       galleryClosesAt: new Date("2026-10-15T18:00:00.000Z"),
     };
-    const asOrganizerOf = (event: Event) =>
+    /** `locked`: as it is once the update holds its row, for one that changed since it was read. */
+    const asOrganizerOf = (event: Event, locked = event) => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(event, [organizerAccess]));
+      prisma.event.findUniqueOrThrow.mockResolvedValue(locked);
+    };
 
     beforeEach(() => {
       jest.useFakeTimers({ now: today });
@@ -2038,15 +2047,6 @@ describe("EventsService", () => {
     });
 
     describe("while the event is upcoming", () => {
-      // A new schedule is only written to an event that hasn't opened or closed meanwhile.
-      const stillUpcoming = {
-        id: eventId,
-        AND: [
-          { galleryOpensAt: { gt: today } },
-          { galleryClosedAt: null, OR: [{ galleryClosesAt: null }, { galleryClosesAt: { gt: today } }] },
-        ],
-      };
-
       const leaveOut = jest.fn();
 
       beforeEach(() => {
@@ -2060,7 +2060,7 @@ describe("EventsService", () => {
         await service.update(eventId, callerId, { date: "2026-11-14" });
 
         expect(prisma.event.update).toHaveBeenCalledWith({
-          where: stillUpcoming,
+          where: { id: eventId },
           data: {
             date: new Date("2026-11-14T00:00:00.000Z"),
             timezone: "UTC",
@@ -2075,7 +2075,7 @@ describe("EventsService", () => {
         await service.update(eventId, callerId, { galleryWindowDays: 7 });
 
         expect(prisma.event.update).toHaveBeenCalledWith({
-          where: stillUpcoming,
+          where: { id: eventId },
           data: {
             date: upcomingEvent.date,
             timezone: "UTC",
@@ -2084,6 +2084,27 @@ describe("EventsService", () => {
             galleryClosesAt: new Date("2026-11-07T23:59:59.999Z"),
           },
         });
+      });
+
+      it("works the schedule out from the event under its lock, keeping what another organizer just changed", async () => {
+        asOrganizerOf(upcomingEvent, { ...upcomingEvent, date: new Date("2026-11-14T00:00:00.000Z") });
+
+        await service.update(eventId, callerId, { galleryWindowDays: 7 });
+
+        expect(prisma.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
+          prisma.event.findUniqueOrThrow.mock.invocationCallOrder[0],
+        );
+        expect(prisma.event.update.mock.calls[0][0].data).toMatchObject({
+          date: new Date("2026-11-14T00:00:00.000Z"),
+          galleryClosesAt: new Date("2026-11-20T23:59:59.999Z"),
+        });
+      });
+
+      it("takes no lock and reads nothing again for a title and a description", async () => {
+        await service.update(eventId, callerId, { title: "Lake weekend", description: "By the lake" });
+
+        expect(prisma.$executeRaw).not.toHaveBeenCalled();
+        expect(prisma.event.findUniqueOrThrow).not.toHaveBeenCalled();
       });
 
       it("opens the gallery right away when the new date has passed", async () => {
@@ -2130,7 +2151,7 @@ describe("EventsService", () => {
         await service.update(eventId, callerId, updateAllFieldsDto);
 
         expect(prisma.event.update).toHaveBeenCalledWith({
-          where: stillUpcoming,
+          where: { id: eventId },
           data: {
             title: updateAllFieldsDto.title,
             description: updateAllFieldsDto.description,
@@ -2169,7 +2190,7 @@ describe("EventsService", () => {
         await service.update(eventId, callerId, { timezone: "America/Toronto" });
 
         expect(prisma.event.update).toHaveBeenCalledWith({
-          where: stillUpcoming,
+          where: { id: eventId },
           data: {
             date: upcomingEvent.date,
             timezone: "America/Toronto",
@@ -3339,12 +3360,12 @@ describe("EventsService", () => {
   });
 
   describe("leaveEvent", () => {
-    it("ignores photos=DELETE on a closed event, so kept evidence can't be deleted", async () => {
-      prisma.event.findUnique.mockResolvedValue(
-        eventWithCallerAccess({ ...eventCreatedByUser, galleryClosesAt: new Date(Date.now() - 60_000) }, [
-          participantAccess,
-        ]),
-      );
+    it("ignores photos=DELETE when the event is closed once it is locked, so kept evidence can't be deleted", async () => {
+      // Still open when it was read.
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(eventCreatedByUser, [participantAccess]));
+      prisma.$queryRaw.mockResolvedValue([
+        { galleryOpensAt: new Date(0), galleryClosesAt: new Date(Date.now() - 1000) },
+      ]);
       prisma.eventAccess.delete.mockResolvedValue(participantAccess);
 
       await service.leaveEvent(eventId, callerId, "DELETE");
@@ -4211,23 +4232,46 @@ describe("EventsService", () => {
       );
     });
 
-    it("refuses to remove a member with their photos with 403 EVENT_UNDER_REVIEW while the platform reviews the event", async () => {
-      prisma.event.findUnique.mockResolvedValue(
-        eventWithCallerAccess({ ...eventCreatedByUser, underReviewAt: new Date("2026-06-09T12:00:00.000Z") }, [
-          organizerAccess,
-        ]),
-      );
-      prisma.eventAccess.findUnique.mockResolvedValue(targetParticipantAccess);
-      prisma.photo.findMany.mockResolvedValue([
-        { id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", s3Key: "photos/a", sizeBytes: 1000 },
-      ] as never);
-      prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
+    describe("with DELETE, as the event is under its lock", () => {
+      const lockedAs = (state: object) =>
+        prisma.$queryRaw.mockResolvedValueOnce([
+          { suspendedAt: null, underReviewAt: null, galleryClosedAt: null, galleryClosesAt: null, ...state },
+        ]);
 
-      await expect(service.removeUserFromEvent(eventId, callerId, targetUserId, "DELETE")).rejects.toMatchObject({
-        response: { code: "EVENT_UNDER_REVIEW" },
+      beforeEach(() => {
+        setupOrganizerRemove();
+        prisma.photo.findMany.mockResolvedValue([
+          { id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", s3Key: "photos/a", sizeBytes: 1000 },
+        ] as never);
+        prisma.photo.deleteMany.mockResolvedValue({ count: 1 });
       });
 
-      expect(prisma.photo.deleteMany).not.toHaveBeenCalled();
+      it.each([
+        ["EVENT_UNDER_REVIEW", { underReviewAt: new Date() }],
+        ["EVENT_SUSPENDED", { suspendedAt: new Date() }],
+      ])("is refused with %s and changes nothing", async (code, state) => {
+        lockedAs(state);
+
+        await expect(service.removeUserFromEvent(eventId, callerId, targetUserId, "DELETE")).rejects.toMatchObject({
+          response: { code },
+        });
+        expect(prisma.eventAccess.deleteMany).not.toHaveBeenCalled();
+        expect(prisma.photo.deleteMany).not.toHaveBeenCalled();
+      });
+
+      it("removes them and keeps their photos once the gallery has closed", async () => {
+        lockedAs({ galleryClosesAt: new Date("2020-01-01T00:00:00.000Z") });
+
+        await service.removeUserFromEvent(eventId, callerId, targetUserId, "DELETE");
+
+        expect(prisma.eventAccess.deleteMany).toHaveBeenCalled();
+        expect(prisma.photo.deleteMany).not.toHaveBeenCalled();
+      });
+
+      it("asks nothing about the event when the photos stay anyway", async () => {
+        await service.removeUserFromEvent(eventId, callerId, targetUserId, "KEEP");
+        expect(prisma.$queryRaw).not.toHaveBeenCalled();
+      });
     });
 
     it("removes a viewer when the caller is an organizer", async () => {

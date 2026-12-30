@@ -3,18 +3,20 @@ import { ConfigService } from "@nestjs/config";
 import { Photo, PhotoStatus } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
-import { IdenticalCopiesService } from "src/moderation/evidence/identical-copies.service";
 import { PrismaService } from "src/prisma/prisma.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { hashPhotoOriginals } from "./photo-hashing";
 
 export interface PhotoHashBackfillResult {
   hashed: number;
-  /** Photos whose original couldn't be read; they go to the back of the queue. */
+  /** Images that couldn't be read; a later run tries again. */
   failed: number;
-  /** Hashes that turned out to be of a removed intimate or child-safety image; their photos were removed. */
+  /** Hashes that turned out to be of a removed intimate or child-safety image; what had them was removed. */
   removedImageMatches: number;
 }
+
+/** A cover or profile picture without a hash: its event's or profile's id, and its key. */
+type UnhashedImage = { id: string; s3Key: string };
 
 /**
  * Hashes READY photos that have no SHA-256 yet: those confirmed before
@@ -22,7 +24,8 @@ export interface PhotoHashBackfillResult {
  * (docs/moderation.md §7). A batch per run, oldest untouched first. A photo
  * that turns out to be an identical copy of an intimate or child-safety image
  * the platform already removed is removed with it, as it would have been at
- * the time: under its own report, held and paging for child safety. One that
+ * the time: under its own report, held and paging for child safety. Event
+ * covers and profile pictures are hashed and matched the same way. A photo that
  * turns out to be a second copy of its uploader's own photo in the event
  * stays, and is logged (docs/uploads.md, "The same photo twice").
  */
@@ -31,7 +34,6 @@ export class PhotoHashBackfillService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly s3Service: S3Service,
-    private readonly identicalCopiesService: IdenticalCopiesService,
     private readonly evidenceService: EvidenceService,
     private readonly configService: ConfigService,
     private readonly logger: PinoLogger,
@@ -49,7 +51,6 @@ export class PhotoHashBackfillService {
       take: batchSize,
       select: { id: true, s3Key: true, eventId: true, addedById: true },
     });
-    if (photos.length === 0) return result;
 
     const hashes = await hashPhotoOriginals(this.s3Service, photos);
     for (const photo of photos) {
@@ -65,22 +66,56 @@ export class PhotoHashBackfillService {
       if (sha256) result.hashed += count;
     }
 
-    const hashed = [...hashes.values()].filter((hash): hash is string => Boolean(hash));
-    const removed = await this.identicalCopiesService.findRemovedImages(hashed, now);
-    result.removedImageMatches = removed.size;
-    if (removed.size > 0) {
-      const closed = await this.identicalCopiesService.removeCopies([...new Set(removed.values())], now);
-      await this.evidenceService.discardImages(closed, now);
-    }
+    const imageHashes = await this.hashCoversAndAvatars(batchSize, result);
+
+    const hashed = [...hashes.values(), ...imageHashes].filter((hash): hash is string => Boolean(hash));
+    result.removedImageMatches = await this.evidenceService.removeKnownImages(hashed, now);
     await this.logCopiesKept(photos, hashes);
 
     if (result.failed > 0) {
       this.logger.warn(
         { event: "photo.hash_backfill.read_failed", failed: result.failed },
-        "Some photos could not be read for hashing; a later run retries them",
+        "Some images could not be read for hashing; a later run retries them",
       );
     }
     return result;
+  }
+
+  /**
+   * A batch of each, in random order, so ones that can never be read don't
+   * hold up the rest. In SQL because of that order, and so that `updatedAt`,
+   * which the app is sent, doesn't change for a hash. The key that was read is
+   * part of the write: an image replaced meanwhile doesn't get this one's hash.
+   */
+  private async hashCoversAndAvatars(
+    batchSize: number,
+    result: PhotoHashBackfillResult,
+  ): Promise<Array<string | null>> {
+    const covers = await this.prisma.$queryRaw<UnhashedImage[]>`
+      SELECT "id", "coverS3Key" AS "s3Key" FROM "Event"
+      WHERE "coverS3Key" IS NOT NULL AND "coverSha256" IS NULL ORDER BY random() LIMIT ${batchSize}`;
+    const avatars = await this.prisma.$queryRaw<UnhashedImage[]>`
+      SELECT "id", "avatarS3Key" AS "s3Key" FROM "UserDetails"
+      WHERE "avatarS3Key" IS NOT NULL AND "avatarSha256" IS NULL ORDER BY random() LIMIT ${batchSize}`;
+
+    const hashes = await hashPhotoOriginals(this.s3Service, [...covers, ...avatars]);
+    for (const { id, s3Key } of covers) {
+      const sha256 = hashes.get(id);
+      if (!sha256) result.failed += 1;
+      else {
+        result.hashed += await this.prisma.$executeRaw`
+          UPDATE "Event" SET "coverSha256" = ${sha256} WHERE "id" = ${id}::uuid AND "coverS3Key" = ${s3Key}`;
+      }
+    }
+    for (const { id, s3Key } of avatars) {
+      const sha256 = hashes.get(id);
+      if (!sha256) result.failed += 1;
+      else {
+        result.hashed += await this.prisma.$executeRaw`
+          UPDATE "UserDetails" SET "avatarSha256" = ${sha256} WHERE "id" = ${id}::uuid AND "avatarS3Key" = ${s3Key}`;
+      }
+    }
+    return [...hashes.values()];
   }
 
   /**

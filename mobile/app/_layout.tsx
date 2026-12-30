@@ -3,6 +3,7 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { ErrorBoundary, ScreenErrorBoundary } from "@/components/route-error-boundary";
+import { RequiredUpdate } from "@/components/required-update";
 import { AuthProvider, useAuth } from "@/context/auth-context";
 import { I18nProvider } from "@/providers/i18n-provider";
 import { QueryProvider } from "@/providers/query-provider";
@@ -43,6 +44,8 @@ const RootLayout = () => (
           <RootNavigator />
         </AppThemeProvider>
       </AuthProvider>
+      {/* Outside AuthProvider, which shows nothing else while the session is checked. */}
+      <RequiredUpdate />
     </QueryProvider>
   </I18nProvider>
 );

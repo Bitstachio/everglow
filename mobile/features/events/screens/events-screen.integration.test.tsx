@@ -193,6 +193,16 @@ test("says photos were removed only when a closed event had opened", async () =>
   expect(screen.queryByText("Photos removed")).toBeNull();
 });
 
+test("doesn't say photos were removed when the only closed event is under review", async () => {
+  const kept = buildEvent({ id: "kept", title: "Lake weekend", galleryState: "CLOSED", status: "UNDER_REVIEW" });
+  const live = buildEvent({ id: "live-1", title: "Sam & Jo’s wedding", galleryState: "OPEN" });
+  mockFindAll.mockResolvedValue({ data: { data: [live, kept] } });
+  await renderScreen();
+
+  expect(await screen.findByText("Closed · 1")).toBeOnTheScreen();
+  expect(screen.queryByText("Photos removed")).toBeNull();
+});
+
 test("hides the closed separator when the filtered list is closed-only", async () => {
   mockFindAll.mockResolvedValue({
     data: {

@@ -60,9 +60,15 @@ export const useEndEarlyScreen = () => {
   const loadFailure = useLoadFailure(eventQuery, event !== null || cutting);
 
   const stays = t("cut.bodyStays", { count: members });
-  const photosLine = photoCount > 0 && event && t("cut.bodyPhotos", { day: formatDate(lastDayIfEnded(event, now)) });
-  // As the API: nobody gets a message about one Everglow is looking at, or that closes that day anyway.
-  const tellsOthers = members > 1 && event?.status === "ACTIVE" && closesSoonerIfEnded(event, now);
+  // While Everglow reviews the event its photos are kept after that day, only hidden from everyone.
+  const photosLine =
+    photoCount > 0 &&
+    event &&
+    t(event.status === "UNDER_REVIEW" ? "cut.bodyPhotosKept" : "cut.bodyPhotos", {
+      day: formatDate(lastDayIfEnded(event, now)),
+    });
+  // As the API: also while Everglow looks at it, but nobody gets a message about one that closes that day anyway.
+  const tellsOthers = members > 1 && event !== null && closesSoonerIfEnded(event, now);
   const toldLine = photosLine && tellsOthers && t("cut.bodyTold");
   // Ending frees its place at once, only for whoever created it, whichever organizer ends it. Said when
   // that is the place they need, and left out while the app can't be sure.

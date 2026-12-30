@@ -6,6 +6,14 @@ export const MOBILE = path.join(__dirname, "../..");
 export const PREVIEW = path.join(MOBILE, ".preview");
 export const BUILD = path.join(PREVIEW, "build");
 
+// The export is a release build, which needs these. The preview uses none of them: see stand-ins/env.js.
+const MADE_UP_SETTINGS = {
+  EXPO_PUBLIC_API_URL: "https://api.example.com",
+  EXPO_PUBLIC_AUTH0_DOMAIN: "example.com",
+  EXPO_PUBLIC_AUTH0_CLIENT_ID: "preview",
+  EXPO_PUBLIC_AUTH0_AUDIENCE: "https://api.example.com",
+};
+
 /** Builds this checkout for a browser, with the stand-ins, into .preview/build. */
 export const build = () => {
   rmSync(BUILD, { recursive: true, force: true });
@@ -14,6 +22,7 @@ export const build = () => {
     stdio: ["ignore", "ignore", "inherit"],
     env: {
       ...process.env,
+      ...MADE_UP_SETTINGS,
       CI: "1",
       EXPO_NO_DOTENV: "1",
       EXPO_NO_TELEMETRY: "1",

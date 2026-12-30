@@ -639,6 +639,17 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       expect(await a.photo.count({ where: { id: photoId } })).toBe(1);
     });
 
+    it("is a 404, with the photo still there, when the gallery closes first", async () => {
+      const photoId = await createPhoto(a, eventId, memberId);
+      const close = () =>
+        b.event.update({ where: { id: eventId }, data: { galleryClosesAt: new Date(Date.now() - 1000) } });
+      const late = photosOn(changedAfter(a, "Photo", "findUnique", close));
+
+      expect(await outcomeOf(late.deletePhoto(photoId, organizerId))).toBeInstanceOf(NotFoundException);
+      expect(photoS3.deleteObjects).not.toHaveBeenCalled();
+      expect(await a.photo.count({ where: { id: photoId } })).toBe(1);
+    });
+
     it("makes a suspension wait until the object is gone", async () => {
       const photoId = await createPhoto(a, eventId, memberId);
       let suspended: Promise<unknown> | undefined;
@@ -672,6 +683,46 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
 
       expect(await outcomeOf(photosOn(a).deletePhoto(photoId, memberId))).toBe("succeeded");
       expect(await a.photo.count({ where: { id: photoId } })).toBe(0);
+    });
+  });
+
+  describe("an organizer removing a reported member with their photos while the event changes", () => {
+    const removeAfter = async (change: object) => {
+      const photoId = await createPhoto(a, eventId, memberId);
+      const onPhoto = await newReport({ targetType: "PHOTO", photoId });
+      const aboutMember = await newReport();
+      const late = reportsOn(
+        changedAfter(a, "Report", "findUnique", () => b.event.update({ where: { id: eventId }, data: change })),
+      );
+      const outcome = await outcomeOf(late.resolveReport(aboutMember, organizerId, "REMOVE_MEMBER", "DELETE"));
+      const open = await a.report.findMany({ where: { eventId, status: ReportStatus.OPEN }, select: { id: true } });
+      return {
+        outcome,
+        photos: await a.photo.count({ where: { id: photoId } }),
+        members: await a.eventAccess.count({ where: { eventId, userId: memberId } }),
+        open: {
+          onPhoto: open.some(({ id }) => id === onPhoto),
+          aboutMember: open.some(({ id }) => id === aboutMember),
+        },
+      };
+    };
+
+    it("changes nothing when a review started first", async () => {
+      expect(await removeAfter({ underReviewAt: new Date() })).toEqual({
+        outcome: "EVENT_UNDER_REVIEW",
+        photos: 1,
+        members: 1,
+        open: { onPhoto: true, aboutMember: true },
+      });
+    });
+
+    it("keeps the photo and the report on it when the gallery closed first", async () => {
+      expect(await removeAfter({ galleryClosesAt: new Date(Date.now() - 1000) })).toEqual({
+        outcome: "succeeded",
+        photos: 1,
+        members: 0,
+        open: { onPhoto: true, aboutMember: false },
+      });
     });
   });
 

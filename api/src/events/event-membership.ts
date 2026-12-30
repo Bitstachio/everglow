@@ -9,8 +9,10 @@ import {
 } from "generated/prisma/client";
 import { SEVERE_REPORT_REASONS } from "src/moderation/moderation.constants";
 import { keepModeratorReports } from "src/moderation/moderator-reports";
+import { assertNotHeldByPlatform, lockEventState } from "src/moderation/pending-moderation";
 import { EscalatedReport, escalateToPlatform } from "src/moderation/report-escalation";
 import { deleteUploadsInTransaction } from "src/photos/photo-deletion";
+import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
 import { lockForTransaction } from "src/prisma/advisory-lock";
 import { type EventInviteAccessLevel } from "./events.invitation";
 
@@ -25,6 +27,26 @@ export const MEMBER_PHOTOS = {
   DELETE: "DELETE",
 } as const;
 export type MemberPhotos = (typeof MEMBER_PHOTOS)[keyof typeof MEMBER_PHOTOS];
+
+/**
+ * What an organizer's choice for a removed member's photos comes to, with the
+ * event's row locked until the transaction ends (docs/moderation.md §6). Refuses
+ * to delete them while the platform reviews or suspended the event. In a closed
+ * one the photos still there are kept for the platform, so they stay, as when a
+ * member leaves. Take it after lockEventReports.
+ */
+export const lockedMemberPhotos = async (
+  tx: Prisma.TransactionClient,
+  eventId: string,
+  photos: MemberPhotos,
+): Promise<MemberPhotos> => {
+  if (photos === MEMBER_PHOTOS.KEEP) return photos;
+  const event = await lockEventState(tx, eventId);
+  // Gone: the writes that follow say so.
+  if (!event) return photos;
+  assertNotHeldByPlatform(event);
+  return galleryStateOf(event) === GALLERY_STATES.CLOSED ? MEMBER_PHOTOS.KEEP : photos;
+};
 
 /**
  * Remembers that an organizer made this member a viewer, so that joining the

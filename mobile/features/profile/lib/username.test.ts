@@ -65,6 +65,12 @@ describe("usernameRuleBreak", () => {
     expect(usernameRuleBreak("maya chen!!-")).toEqual({ kind: "characters", spaces: true, characters: ["!", "-"] });
   });
 
+  it("lets a space around the name be, which a keyboard can add and the save leaves out", () => {
+    expect(usernameRuleBreak("maya ")).toBeNull();
+    expect(usernameRuleBreak(" maya")).toBeNull();
+    expect(usernameRuleBreak("ma ")).toEqual({ kind: "tooShort" });
+  });
+
   it("reports the length after the characters", () => {
     expect(usernameRuleBreak("ma")).toEqual({ kind: "tooShort" });
     expect(usernameRuleBreak("m".repeat(31))).toEqual({ kind: "tooLong" });

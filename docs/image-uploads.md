@@ -25,8 +25,8 @@ interface ImageUploadTarget {
 } // where the image lives
 interface ImageSlot {
   currentKey: string | null;
-  save(key: string | null): Promise<void>;
-} // the column
+  save(image: { key: string; sha256: string | null } | null): Promise<void>;
+} // the columns: the key and the hash, always written together
 ```
 
 ### Limits
@@ -56,7 +56,8 @@ Photos insert a `PENDING` row before minting a URL, because they reserve quota. 
    - **re-derives the key on the server** from the target and the `uploadId`. The client never sends a key, and `ownerId` always comes from the server side (the access token, or a row the caller was authorized against), so a caller can only ever name objects under its own owner;
    - returns at once if the slot already references that key (idempotent; a retried confirm must never delete the image it just set);
    - `HeadObject`: missing → **404**; older than the confirm window (§6) → object discarded, **422**; type not allowed or size outside `1..MAX_IMAGE_SIZE_BYTES` → object discarded, **422**. Nothing was stored at mint time, so the check is against the module's limits rather than the declared values, which the signed URL already enforced;
-   - deletes the previously referenced object, then calls `slot.save(key)`.
+   - reads the object once for its SHA-256. The bytes of an image the platform removed → object discarded, **422** `PHOTO_REJECTED_MATCHES_REMOVED_IMAGE`, as for an event photo ([moderation.md §7](./moderation.md#child-safety)). A read that fails never fails the confirm: the image is saved without a hash, and the hourly hash backfill reads it later;
+   - deletes the previously referenced object, then calls `slot.save({ key, sha256 })`, and looks for a removed image once more, for one removed in between.
 4. **Read.** `getDownloadUrl(key)` presigns a GET (TTL 15 min), or returns `null` for an unset image. URLs are never stored. Signing is local CPU work with no network call, so presigning one URL per listed row is fine; what a listing must not do is add a database query per row.
 5. **Remove.** `remove(slot)` deletes the object, then calls `slot.save(null)`. No image → no-op.
 
@@ -147,7 +148,7 @@ So the reconciler can never delete an object that a confirm is still allowed to 
 
 What the event cover (§5) did, as the recipe for the next one:
 
-1. **Schema:** a nullable, `@unique` `VarChar(255)` key column on the owning model (unique gives the reconciler its index).
+1. **Schema:** a nullable, `@unique` `VarChar(255)` key column on the owning model (unique gives the reconciler its index), and an indexed `Char(64)` column for its SHA-256, which `IdenticalCopiesService` and the hash backfill also have to look at.
 2. **Prefix:** a constant ending in `/` (e.g. `EVENT_COVER_S3_KEY_PREFIX = "event-covers/"`) that overlaps no registered prefix.
 3. **Module:** import `ImagesModule`.
 4. **Service:** authorize the caller with the feature's own rules, then call `createUpload` / `confirmUpload` / `remove` with `{ prefix, ownerId }` and an `ImageSlot` whose `save` is a conditional `updateMany` on the key that was read (throw 409 on `count === 0`). Log the feature's own audit events. `api/src/users/user-avatar.service.ts` and `api/src/events/event-cover.service.ts` are the references.
