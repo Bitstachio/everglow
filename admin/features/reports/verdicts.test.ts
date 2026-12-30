@@ -450,10 +450,23 @@ describe("verdictsFor", () => {
       expect(said("REMOVE_PHOTO", picture)).toContain("They stay in their events.");
     });
 
-    it("says that a newer picture stays only when there is one", () => {
-      expect(said("REMOVE_PHOTO", { ...picture, memberHasAnotherPicture: true })).toContain("another profile picture");
-      expect(said("REMOVE_PHOTO", picture)).not.toContain("another profile picture");
-    });
+    it.each([{}, { reason: "NUDITY_OR_SEXUAL" }] as const)(
+      "says that the reported picture has left the profile when there is a newer one: %j",
+      (changes) => {
+        const newer = find("REMOVE_PHOTO", { ...picture, ...changes, memberHasAnotherPicture: true });
+        const text = [newer.description, ...newer.consequences].join(" ");
+        expect(text).toContain("is no longer on the profile of @petra.lund.");
+        expect(text).toContain("Their new profile picture stays. Nobody has decided about it yet.");
+        expect(text).not.toMatch(/deleted from the profile|Takes it off|see that the picture is gone/);
+        expect(newer.done).toBe("The report on @petra.lund is upheld.");
+        // Copies elsewhere are still deleted for good.
+        expect(newer.finalWord).toBe("reason" in changes ? null : "petra.lund");
+
+        const current = said("REMOVE_PHOTO", { ...picture, ...changes });
+        expect(current).toContain("is deleted from the profile of @petra.lund");
+        expect(current).not.toContain("new profile picture");
+      },
+    );
 
     it("counts in every event, for the reports the API closes with it", () => {
       expect(said("REMOVE_PHOTO", picture)).toContain(
@@ -482,13 +495,44 @@ describe("verdictsFor", () => {
       expect(said("DISMISS", harassment)).not.toContain("another event");
     });
 
-    it("says that a dismissal shows the picture again only where the report hid it", () => {
-      const back = "everyone sees it again";
-      expect(said("DISMISS", picture)).toContain(back);
-      expect(said("DISMISS", { ...picture, eventId: null })).toContain(back);
-      expect(said("DISMISS", { ...picture, reason: "NUDITY_OR_SEXUAL" })).not.toContain(back);
-      expect(said("DISMISS", gone)).not.toContain(back);
+    it("says when a hidden picture shows again, whatever the decision", () => {
+      const back = /everyone sees it again, unless another open report or a suspension hides it/i;
+      const childSafety = { ...picture, reason: "CHILD_SAFETY" } as const;
+      const newer = { memberHasAnotherPicture: true };
+      expect(said("DISMISS", picture)).toMatch(back);
+      expect(said("DISMISS", { ...picture, eventId: null })).toMatch(back);
+      expect(said("UPHOLD", childSafety)).toMatch(back);
+      expect(said("REMOVE_MEMBER", childSafety)).toMatch(back);
+      expect(said("REMOVE_PHOTO", { ...picture, ...newer })).toMatch(back);
+      expect(said("REMOVE_PHOTO", { ...childSafety, ...newer })).toMatch(back);
+      // Nothing is left to show.
+      expect(said("REMOVE_PHOTO", picture)).not.toMatch(back);
+      expect(said("DISMISS", gone)).not.toMatch(back);
+      expect(said("UPHOLD", { ...gone, reason: "CHILD_SAFETY" })).not.toMatch(back);
+      // These hide nothing.
+      for (const reason of ["NUDITY_OR_SEXUAL", "HARASSMENT"] as const) {
+        for (const value of ["DISMISS", "REMOVE_MEMBER", "REMOVE_PHOTO"]) {
+          expect(said(value, { ...picture, ...newer, reason })).not.toMatch(back);
+        }
+      }
+      expect(said("UPHOLD", { ...childSafety, memberHasAnotherPicture: null })).not.toMatch(back);
     });
+
+    it("says that an intimate-image report of another picture stays open", () => {
+      const other = "for another profile picture as an intimate image, that report stays open";
+      expect(said("DISMISS", picture)).toContain(other);
+      expect(said("DISMISS", { ...picture, reason: "NUDITY_OR_SEXUAL" })).not.toContain(other);
+    });
+
+    it.each(["HARASSMENT", "CHILD_SAFETY"] as const)(
+      "says that dismissing a %s report closes no other once the account is gone",
+      (reason) => {
+        expect(said("DISMISS", { ...gone, reason })).toContain("Only this report closes.");
+        expect(said("DISMISS", { ...gone, reason })).not.toContain("Other open reports");
+        const withLoss = said("DISMISS", { ...gone, reason, lossIfDismissed: { photos: 3, event: false } });
+        expect(withLoss).toContain("Only this report closes.");
+      },
+    );
 
     it("says before the member is removed that the picture stays", () => {
       expect(said("REMOVE_MEMBER", { ...picture, reason: "HARASSMENT" })).toContain("Their profile picture stays");
