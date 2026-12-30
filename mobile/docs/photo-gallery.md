@@ -276,6 +276,11 @@ no permission. On an iPhone it asks only to add to Photos, when saving.
 Expo's plugins add the microphone, the media reads and the photo location by
 themselves, so `android.blockedPermissions` in `app.json` takes them out of the
 built app. A feature that needs one has to remove it from that list.
+The list also takes out drawing over other apps, which a debug build declares
+again for React Native's own tools. On an iPhone the libraries bring texts for
+the microphone and Face ID, which the app never asks for; `app.json` replaces
+both with our own words. `app-declarations.test.ts` fails when a library adds a
+permission or a text of its own.
 
 Sharing uses `react-native-share` with local files, for both one photo and a
 selection. It never shares signed storage URLs and does not require library
