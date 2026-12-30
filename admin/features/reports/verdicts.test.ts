@@ -270,11 +270,11 @@ describe("verdictsFor", () => {
       expect(dismissed({})).toContain(`${photo} for child safety, that report stays open, and the photo stays hidden.`);
       const them = "Other open reports about them as a member in this event close as dismissed too.";
       expect(dismissed({ ...member, reason: "SPAM" })).toContain(
-        `${them} If someone reported them for child safety or as an intimate image, that report stays open.`,
+        `${them} If someone reported them for child safety or as an intimate image or when they had a profile picture, that report stays open.`,
       );
       expect(dismissed({ ...member, reason: "CHILD_SAFETY" })).toMatch(
         new RegExp(
-          `${them} If someone reported them as an intimate image, that report stays open. If they are a moderator, all the others about them stay open.$`,
+          `${them} If someone reported them as an intimate image or when they had a profile picture, that report stays open. If they are a moderator, all the others about them stay open.$`,
         ),
       );
       expect(dismissed({ reason: "SPAM" })).toContain("If it is a moderator’s photo, all the others stay open.");
@@ -533,19 +533,40 @@ describe("verdictsFor", () => {
       expect(said("UPHOLD", { ...childSafety, memberHasAnotherPicture: null })).not.toMatch(back);
     });
 
-    it("says that an intimate-image report of another picture stays open", () => {
-      const other = "for another profile picture as an intimate image, that report stays open";
-      expect(said("DISMISS", picture)).toContain(other);
-      expect(said("DISMISS", { ...picture, reason: "NUDITY_OR_SEXUAL" })).not.toContain(other);
-    });
+    it.each(["NON_CONSENSUAL_INTIMATE_IMAGE", "NUDITY_OR_SEXUAL", "HARASSMENT", "CHILD_SAFETY"] as const)(
+      "says that dismissing a %s report leaves the ones on another picture open",
+      (reason) => {
+        expect(said("DISMISS", { ...picture, reason })).toContain(
+          "when they had another profile picture, that report stays open",
+        );
+      },
+    );
+
+    it.each([
+      ["NON_CONSENSUAL_INTIMATE_IMAGE", "as an intimate image"],
+      ["NUDITY_OR_SEXUAL", "for nudity"],
+    ] as const)(
+      "says that dismissing a %s report closes only those of the picture once the account or the event is gone",
+      (reason, why) => {
+        for (const where of [gone, { ...picture, eventId: null }]) {
+          const text = said("DISMISS", { ...where, reason });
+          expect(text).toContain(
+            `Other open reports of this picture ${why} in every event close as dismissed too. Every other report about them stays open.`,
+          );
+          expect(text).not.toContain("about them as a member in this event");
+        }
+      },
+    );
 
     it.each(["HARASSMENT", "CHILD_SAFETY"] as const)(
-      "says that dismissing a %s report closes no other once the account is gone",
+      "says that dismissing a %s report closes no other once the account or the event is gone",
       (reason) => {
-        expect(said("DISMISS", { ...gone, reason })).toContain("Only this report closes.");
-        expect(said("DISMISS", { ...gone, reason })).not.toContain("Other open reports");
-        const withLoss = said("DISMISS", { ...gone, reason, lossIfDismissed: { photos: 3, event: false } });
-        expect(withLoss).toContain("Only this report closes.");
+        for (const where of [gone, { ...picture, eventId: null }]) {
+          expect(said("DISMISS", { ...where, reason })).toContain("Only this report closes.");
+          expect(said("DISMISS", { ...where, reason })).not.toMatch(/Other open reports|If someone reported them/);
+          const withLoss = said("DISMISS", { ...where, reason, lossIfDismissed: { photos: 3, event: false } });
+          expect(withLoss).toContain("Only this report closes.");
+        }
       },
     );
 

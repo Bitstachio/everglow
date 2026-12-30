@@ -372,11 +372,11 @@ const LETS_GO = "the gallery has closed or nobody is in the event any more";
 const ONLY_THIS_ONE = "Only this report closes.";
 
 const alsoDismissed = (report: Decided) => {
-  const { targetType, reason, reportedUserId } = report;
+  const { targetType, reason, reportedUserId, eventId } = report;
   if (targetType === "PHOTO") return "Other open reports on this photo close as dismissed too";
   const ofPicture = `of this picture ${reason === "NUDITY_OR_SEXUAL" ? "for nudity" : "as an intimate image"} in every event`;
-  // Those about a deleted account are no longer known to be about the same person. The picture still is the same.
-  if (reportedUserId === null)
+  // Once the account or the event is deleted, only the picture still says which reports belong together.
+  if (reportedUserId === null || eventId === null)
     return isAboutPicture(report)
       ? `Other open reports ${ofPicture} close as dismissed too`
       : "Only this report closes";
@@ -389,13 +389,16 @@ const othersDismissed = (report: Decided, isHidden = false) => {
   const { targetType, reason } = report;
   if (targetType === "EVENT") return `${ONLY_THIS_ONE} Other open reports about the event stay open.`;
   const others = alsoDismissed(report);
-  if (targetType === "MEMBER" && report.reportedUserId === null && !isAboutPicture(report)) return ONLY_THIS_ONE;
-  const isIntimateImage = reason === "NON_CONSENSUAL_INTIMATE_IMAGE";
+  const isAlone = report.reportedUserId === null || report.eventId === null;
+  if (targetType === "MEMBER" && isAlone) {
+    if (!isAboutPicture(report)) return ONLY_THIS_ONE;
+    return `${others}. Every other report about them stays open. If they are a moderator, so do those of this picture.`;
+  }
   const kept = [
     ...(reason === "CHILD_SAFETY" ? [] : ["for child safety"]),
-    ...(isIntimateImage ? [] : ["as an intimate image"]),
-    // One about a photo is about that photo. One about a person is about the picture they had then.
-    ...(isIntimateImage && targetType === "MEMBER" ? ["for another profile picture as an intimate image"] : []),
+    ...(reason === "NON_CONSENSUAL_INTIMATE_IMAGE" ? [] : ["as an intimate image"]),
+    // Nobody looked at that one.
+    ...(targetType === "MEMBER" ? [`when they had ${keepsPicture(report) ? "another" : "a"} profile picture`] : []),
   ].join(" or ");
   return `${others}. If someone reported ${targetType === "MEMBER" ? "them" : "it"} ${kept}, that report stays open${
     isHidden ? ", and the photo stays hidden" : ""

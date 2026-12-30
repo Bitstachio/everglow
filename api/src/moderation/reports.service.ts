@@ -92,7 +92,7 @@ import {
   withReplacementOutcome,
 } from "./replaced-reports";
 import { findReportedEventIds, lockEventReports, lockEvents, writeFreeReports } from "./report-closure";
-import { dismissedWithPicture, onSamePicture } from "./same-picture";
+import { dismissedWithPicture, keepsNoOtherPicture, onSamePicture } from "./same-picture";
 import {
   ageInDays,
   alertRemovalDeadlines,
@@ -143,6 +143,8 @@ interface EscalationContext {
   coverUpdatedById?: string | null;
   /** For an EVENT report, the event's member count, which sets the under-review threshold. */
   memberCount?: number;
+  /** For a MEMBER report, whether they have a profile picture, which organizers can't remove. */
+  memberHasPicture?: boolean;
   /** The event's gallery has closed: organizers can no longer see its photos, so the platform handles it. */
   galleryClosed?: boolean;
 }
@@ -265,17 +267,23 @@ export class ReportsService {
 
     await this.assertCanReportIn(event, callerId);
     if (targetUserId === callerId) throw new ApiException("CANNOT_REPORT_SELF");
-    // A member is not an image; the intimate-image reason is for a photo or a cover.
-    if (dto.reason === ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE) {
-      throw new BadRequestException(
-        RESPONSE_TEMPLATES.INVALID_VALUE("reason", dto.reason, "used on photo and event reports only"),
-      );
-    }
 
     const targetAccess = await this.prisma.eventAccess.findUnique({
       where: { userId_eventId: { userId: targetUserId, eventId }, ...LISTED_MEMBER },
+      include: { user: { select: { details: { select: { avatarS3Key: true } } } } },
     });
     if (!targetAccess) throw new ApiException("TARGET_NOT_A_MEMBER", { userId: targetUserId, eventId });
+    const picture = targetAccess.user.details?.avatarS3Key ?? null;
+    // Without a picture there is no image to report.
+    if (dto.reason === ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE && !picture) {
+      throw new BadRequestException(
+        RESPONSE_TEMPLATES.INVALID_VALUE(
+          "reason",
+          dto.reason,
+          "used on a member only when they have a profile picture",
+        ),
+      );
+    }
 
     const target: ReportTarget = {
       eventId,
@@ -289,8 +297,8 @@ export class ReportsService {
       callerId,
       target,
       dto,
-      { reportedAccess: targetAccess, galleryClosed: isGalleryClosed(event) },
-      { subjectUserId: targetUserId },
+      { reportedAccess: targetAccess, memberHasPicture: picture !== null, galleryClosed: isGalleryClosed(event) },
+      { objectS3Key: picture, subjectUserId: targetUserId },
     );
   }
 
@@ -1237,11 +1245,11 @@ export class ReportsService {
         ? (goneObject ?? this.sameTargetWhere(report, REPORT_RESOLUTION_ACTIONS.DISMISS))
         : null;
     const sameMatter = childSafety ? { ...childSafety, reason: ReportReason.CHILD_SAFETY } : samePicture;
-    const settled =
-      action === REPORT_RESOLUTION_ACTIONS.DISMISS
-        ? [{ reason: { notIn: judgedOnTheirOwn } }]
-        : [NOT_JUDGED_ON_ITS_OWN, ...(sameMatter ? [sameMatter] : [])];
-    return [sameTarget, { OR: settled }];
+    if (action === REPORT_RESOLUTION_ACTIONS.DISMISS) {
+      const samePictureOrNone = report.targetType === ReportTargetType.MEMBER ? [keepsNoOtherPicture(report)] : [];
+      return [sameTarget, { reason: { notIn: judgedOnTheirOwn } }, ...samePictureOrNone];
+    }
+    return [sameTarget, { OR: [NOT_JUDGED_ON_ITS_OWN, ...(sameMatter ? [sameMatter] : [])] }];
   }
 
   /** The ban a removal writes can't point at an account that was deleted since the report was read. */
@@ -1463,10 +1471,13 @@ export class ReportsService {
     if (openRepeat) return openRepeat;
 
     // Where it starts is decided before the insert, from facts known now: a
-    // report about the event, about an organizer, or in a closed gallery is the
-    // platform's from the start (docs/moderation.md §3).
+    // report about the event, about an organizer, for nudity about someone with a
+    // profile picture, or in a closed gallery is the platform's from the start
+    // (docs/moderation.md §3).
     const routing = await this.routingReasonsFor(dto.reason, target.eventId, context);
-    const toPlatform = routing.some((reason) => PLATFORM_ESCALATIONS.includes(reason));
+    const toPlatform =
+      routing.some((reason) => PLATFORM_ESCALATIONS.includes(reason)) ||
+      (dto.reason === ReportReason.NUDITY_OR_SEXUAL && context.memberHasPicture === true);
 
     // `skipDuplicates` is ON CONFLICT DO NOTHING: of two submissions exactly
     // one inserts, and the other gets no row back instead of a unique

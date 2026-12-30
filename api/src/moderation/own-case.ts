@@ -12,7 +12,7 @@ import { NOT_JUDGED_ON_ITS_OWN } from "./moderation.constants";
 import { withoutModeratorReports } from "./moderator-reports";
 import { PLATFORM_TEAM } from "./platform-team";
 import { withReplacementOutcome } from "./replaced-reports";
-import { dismissedWithPicture } from "./same-picture";
+import { dismissedWithPicture, keepsNoOtherPicture } from "./same-picture";
 
 /**
  * A platform moderator, or admin, who can act. A suspended account can't reach /admin,
@@ -285,14 +285,16 @@ export const isNobodyFree = async (db: Prisma.TransactionClient, reportId: strin
     // A verdict closes the reports on the same photo or member together, but
     // one about the event alone: the others may be about something else in it.
     // Nor does it close another one about a moderator, or a child-safety one
-    // when it is for something else, or an intimate-image one about a person:
-    // those wait for their own. One on a person's picture counts in every event.
+    // when it is for something else, or an intimate-image one about a person, or
+    // one that keeps another picture of them: those wait for their own. One on a
+    // person's picture counts in every event.
     const onTarget = {
       eventId,
       targetType,
       photoId,
       reportedUserId,
       ...(reason === ReportReason.CHILD_SAFETY ? { NOT: NOT_JUDGED_ON_ITS_OWN.NOT } : NOT_JUDGED_ON_ITS_OWN),
+      AND: targetType === ReportTargetType.MEMBER ? [keepsNoOtherPicture(report)] : [],
     };
     // Without the account, nothing says that two reports are about the same person.
     const isPersonGone = targetType === ReportTargetType.MEMBER && !reportedUserId;
