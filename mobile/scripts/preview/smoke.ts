@@ -1,5 +1,15 @@
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
@@ -361,7 +371,7 @@ const endedByMaestro = (out: string) => {
 };
 
 /** One flow in its own Chrome. Every flow but the login one starts signed in, as it does on the phone. */
-const runFlow = async (name: string, out: string, onePageLogin: boolean, tries = 3): Promise<boolean> => {
+const runFlow = async (name: string, out: string, onePageLogin: boolean, tries = 2): Promise<boolean> => {
   mkdirSync(out, { recursive: true });
   const missing = new Set<string>();
   const { origin, left, stop } = await serve(name, onePageLogin, missing);
@@ -387,7 +397,7 @@ const runFlow = async (name: string, out: string, onePageLogin: boolean, tries =
   const passed = finished && notDeleted.length === 0;
   if (!finished && tries > 1 && endedByMaestro(out)) {
     console.log(`again   ${path.basename(out)}: Maestro lost its connection to Chrome (Maestro issue 3775)`);
-    rmSync(out, { recursive: true, force: true });
+    renameSync(out, `${out}-lost`);
     return runFlow(name, out, onePageLogin, tries - 1);
   }
   console.log(
@@ -437,7 +447,7 @@ export const smoke = async (only?: string) => {
     return next();
   };
   await Promise.all(Array.from({ length: AT_ONCE }, next));
-  if (!results.includes(false)) return;
   removeColons(out);
+  if (!results.includes(false)) return;
   throw new Error(`Maestro's pictures and logs are in ${out}`);
 };
