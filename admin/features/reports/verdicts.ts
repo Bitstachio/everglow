@@ -390,7 +390,10 @@ const othersDismissed = (report: Decided, isHidden = false) => {
   if (targetType === "EVENT") return `${ONLY_THIS_ONE} Other open reports about the event stay open.`;
   const others = alsoDismissed(report);
   const isAlone = report.reportedUserId === null || report.eventId === null;
-  if (targetType === "MEMBER" && isAlone && !isAboutPicture(report)) return ONLY_THIS_ONE;
+  if (targetType === "MEMBER" && isAlone) {
+    if (!isAboutPicture(report)) return ONLY_THIS_ONE;
+    return `${others}. Every other report about them stays open. If they are a moderator, so do those of this picture.`;
+  }
   const kept = [
     ...(reason === "CHILD_SAFETY" ? [] : ["for child safety"]),
     ...(reason === "NON_CONSENSUAL_INTIMATE_IMAGE" ? [] : ["as an intimate image"]),

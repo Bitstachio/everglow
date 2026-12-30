@@ -542,6 +542,22 @@ describe("verdictsFor", () => {
       },
     );
 
+    it.each([
+      ["NON_CONSENSUAL_INTIMATE_IMAGE", "as an intimate image"],
+      ["NUDITY_OR_SEXUAL", "for nudity"],
+    ] as const)(
+      "says that dismissing a %s report closes only those of the picture once the account or the event is gone",
+      (reason, why) => {
+        for (const where of [gone, { ...picture, eventId: null }]) {
+          const text = said("DISMISS", { ...where, reason });
+          expect(text).toContain(
+            `Other open reports of this picture ${why} in every event close as dismissed too. Every other report about them stays open.`,
+          );
+          expect(text).not.toContain("about them as a member in this event");
+        }
+      },
+    );
+
     it.each(["HARASSMENT", "CHILD_SAFETY"] as const)(
       "says that dismissing a %s report closes no other once the account or the event is gone",
       (reason) => {
