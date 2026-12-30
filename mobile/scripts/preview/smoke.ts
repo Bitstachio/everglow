@@ -15,12 +15,14 @@ import { type Answer, type Api, defaultApi } from "./api";
 import { BUILD, build, MOBILE, PREVIEW } from "./build";
 import { drawPhoto, newPerson, person, world } from "./data";
 import { TYPES } from "./app";
+import { lostChrome } from "./lost-chrome";
 import { removeColons } from "../scrub-maestro-results";
 
 // Runs the smoke tests' own Maestro flows on the browser build, in a hidden Chrome. See docs/smoke-tests.md.
 
 const YEAR = 365 * 86_400_000;
 const LOGIN = "login-smoke";
+const LONGEST = "two-people";
 const ADA = "ada@example.com";
 const GUEST = "ben@example.com";
 /** Not a flow for the phones: what the two-people flow does after a step failed halfway Ben's sign-in. */
@@ -349,8 +351,18 @@ const copyFlows = (to: string, origin: string) => {
   writeFileSync(path.join(to, `flows/${CLEAN_UP}.yaml`), cleanUp);
 };
 
+/** Whether Maestro's own bug ended the flow, and not the app. */
+const endedByMaestro = (out: string) => {
+  const logs = path.join(out, ".maestro/tests");
+  if (!existsSync(logs)) return false;
+  return readdirSync(logs, { recursive: true, encoding: "utf8" })
+    .filter((file) => path.basename(file) === "maestro.log")
+    .some((file) => lostChrome(readFileSync(path.join(logs, file), "utf8")));
+};
+
 /** One flow in its own Chrome. Every flow but the login one starts signed in, as it does on the phone. */
-const runFlow = async (name: string, out: string, onePageLogin: boolean) => {
+const runFlow = async (name: string, out: string, onePageLogin: boolean, tries = 3): Promise<boolean> => {
+  mkdirSync(out, { recursive: true });
   const missing = new Set<string>();
   const { origin, left, stop } = await serve(name, onePageLogin, missing);
   copyFlows(path.join(out, ".maestro"), origin);
@@ -360,7 +372,10 @@ const runFlow = async (name: string, out: string, onePageLogin: boolean) => {
   let printed = "";
   const started = Date.now();
   const finished = await new Promise<boolean>((resolve, reject) => {
-    const maestro = spawn("maestro", [...args, ...account, path.join(out, ".maestro/flows", `${name}.yaml`)]);
+    // Java's quick compiler alone: less work for the processor, so Maestro loses Chrome less often.
+    const env = { ...process.env, MAESTRO_OPTS: "-XX:TieredStopAtLevel=1" };
+    const flow = path.join(out, ".maestro/flows", `${name}.yaml`);
+    const maestro = spawn("maestro", [...args, ...account, flow], { env });
     maestro.stdout.on("data", (text) => (printed += text));
     maestro.stderr.on("data", (text) => (printed += text));
     maestro.once("error", () => reject(new Error("Maestro was not found. docs/e2e.md says how to install it.")));
@@ -370,6 +385,11 @@ const runFlow = async (name: string, out: string, onePageLogin: boolean) => {
   // Maestro can pass without deleting: "no such event" is also true when it looks in the wrong place.
   const notDeleted = left();
   const passed = finished && notDeleted.length === 0;
+  if (!finished && tries > 1 && endedByMaestro(out)) {
+    console.log(`again   ${path.basename(out)}: Maestro lost its connection to Chrome (Maestro issue 3775)`);
+    rmSync(out, { recursive: true, force: true });
+    return runFlow(name, out, onePageLogin, tries - 1);
+  }
   console.log(
     `${passed ? "passed" : "FAILED"}  ${path.basename(out)} (${Math.round((Date.now() - started) / 1000)} s)`,
   );
@@ -381,11 +401,14 @@ const runFlow = async (name: string, out: string, onePageLogin: boolean) => {
   return passed;
 };
 
+/** Maestro loses Chrome far more often when more flows share the four processors of GitHub's machine. */
+const AT_ONCE = 3;
+
 /** Opens an `everglowmobile://` link, which only a phone can. */
 const PHONE_ONLY = "join-paste-invalid";
 
 /**
- * Builds the app, then runs all flows that a browser can at once, or one by its file name. The login runs twice:
+ * Builds the app, then runs all flows that a browser can, a few at a time, or one by its file name. The login runs twice:
  * with the email and the password on two pages, as on staging, and with both on one.
  */
 export const smoke = async (only?: string) => {
@@ -401,12 +424,16 @@ export const smoke = async (only?: string) => {
   rmSync(out, { recursive: true, force: true });
   const runs = flows.map((name) => ({ name, folder: name, onePageLogin: false }));
   if (flows.includes(LOGIN)) runs.push({ name: LOGIN, folder: `${LOGIN}-one-page`, onePageLogin: true });
-  const results = await Promise.all(
-    runs.map(({ name, folder, onePageLogin }) => {
-      mkdirSync(path.join(out, folder), { recursive: true });
-      return runFlow(name, path.join(out, folder), onePageLogin);
-    }),
-  );
+  // The longest first, so that the others run beside it.
+  runs.sort((a, b) => Number(b.name === LONGEST) - Number(a.name === LONGEST));
+  const results: boolean[] = [];
+  const next = async (): Promise<void> => {
+    const run = runs.shift();
+    if (!run) return;
+    results.push(await runFlow(run.name, path.join(out, run.folder), run.onePageLogin));
+    return next();
+  };
+  await Promise.all(Array.from({ length: AT_ONCE }, next));
   if (!results.includes(false)) return;
   removeColons(out);
   throw new Error(`Maestro's pictures and logs are in ${out}`);
