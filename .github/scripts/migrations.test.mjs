@@ -5,6 +5,8 @@ import { test } from "node:test";
 const MIGRATIONS = new URL("../../api/prisma/migrations/", import.meta.url);
 // The newest migration from before this check. An applied migration is never edited.
 const LAST_UNCHECKED = "20261228120000_add_report_replaced_reason";
+// In the middle of a migration, these split it into parts that succeed or fail alone.
+const ENDS_OR_STARTS = /^(BEGIN|START|COMMIT|END|ROLLBACK|ABORT)\b/i;
 const REASON = /^-- No transaction: \S/m;
 
 /** The statements of a file. Comments, texts, quoted names and function bodies can hold a ";" too. */
@@ -21,7 +23,10 @@ const statementsOf = (sql) =>
 const isSafe = (sql) => {
   const statements = statementsOf(sql);
   if (statements.length < 2 || REASON.test(sql)) return true;
-  return /^BEGIN$/i.test(statements[0]) && /^COMMIT$/i.test(statements.at(-1));
+  const [first, last] = [statements[0], statements.at(-1)];
+  return (
+    /^BEGIN$/i.test(first) && /^COMMIT$/i.test(last) && !statements.slice(1, -1).some((s) => ENDS_OR_STARTS.test(s))
+  );
 };
 
 test("a new migration with several statements is one transaction", () => {
@@ -52,4 +57,7 @@ test("only a whole transaction or a reason makes several statements safe", () =>
   assert.equal(isSafe(`BEGIN;\n${two}`), false);
   assert.equal(isSafe(`CREATE TABLE "c" ();\nBEGIN;\n${two}\nCOMMIT;`), false);
   assert.equal(isSafe(`-- No transaction:\n${two}`), false);
+  for (const middle of ["COMMIT;\nBEGIN;", "ROLLBACK;", "end transaction;"]) {
+    assert.equal(isSafe(`BEGIN;\n${two}\n${middle}\n${two}\nCOMMIT;`), false);
+  }
 });
