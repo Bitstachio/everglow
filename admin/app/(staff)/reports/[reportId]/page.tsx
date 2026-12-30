@@ -21,6 +21,7 @@ import { ReportEvidence } from "@/features/reports/report-evidence";
 import { ChildSafetySteps, DeadlineNote } from "@/features/reports/report-guidance";
 import { historyOf } from "@/features/reports/report-history";
 import { ReportedEvent } from "@/features/reports/reported-event";
+import { keepsPicture } from "@/features/reports/reported-picture";
 import type { Report } from "@/lib/api/reports";
 import { requireStaff } from "@/lib/auth/staff";
 import { readId } from "@/lib/read-id";
@@ -90,7 +91,9 @@ const ReportPage = async ({ params }: PageProps<"/reports/[reportId]">) => {
       <DeadlineNote report={report} now={now} />
       <div className="flex flex-wrap items-start gap-6">
         <div className="flex min-w-0 flex-[999_1_520px] flex-col gap-6">
-          {report.reason === "CHILD_SAFETY" && report.status === "OPEN" && <ChildSafetySteps />}
+          {report.reason === "CHILD_SAFETY" && report.status === "OPEN" && (
+            <ChildSafetySteps hasPicture={keepsPicture(report)} />
+          )}
           <ReportEvidence key={report.id} report={report} now={now} />
           <ReportDetails report={report} staffId={staffId} />
           {report.eventId && <OtherReports report={report} eventId={report.eventId} />}
