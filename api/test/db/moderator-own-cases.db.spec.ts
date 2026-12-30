@@ -621,6 +621,47 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
     expect(await outcomeOf(verdict(reportId, "DISMISS")(moderatorId))).toBe("CANNOT_RESOLVE_OWN_REPORT");
   });
 
+  it.each([
+    ["is nobody's when the only moderator reported the same cover", true, "covers/db-test", false],
+    ["is nobody's when they did so and the event is gone", true, "covers/db-test", true],
+    ["isn't when they reported another cover of the event", false, "covers/db-test-newer", false],
+  ])("an intimate-image report on a cover %s", async (_, nobody, theirs, isGone) => {
+    await leaveNobodyElse();
+    const onCover = (objectS3Key: string, filedBy: string) =>
+      newReport({
+        ...aboutEvent(),
+        ...(isGone ? { eventId: null } : {}),
+        reporterId: filedBy,
+        reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE,
+        evidence: { create: { objectS3Key } },
+      });
+    await onCover(theirs, moderatorId);
+    const reportId = await onCover("covers/db-test", reporterId);
+
+    expect(await isNobodyFree(prisma, reportId)).toBe(nobody);
+    if (nobody) {
+      expect(await outcomeOf(verdict(reportId, "REMOVE_PHOTO")(moderatorId))).toBe("CANNOT_RESOLVE_OWN_REPORT");
+    }
+    expect(await outcomeOf(verdict(reportId, "DISMISS")(moderatorId))).toBe("succeeded");
+  });
+
+  it.each([
+    ["free when they only filed one on another deleted photo", false, "photos/db-test-other", "succeeded"],
+    ["not free when they filed one on the same deleted photo", true, "photos/db-test", "CANNOT_RESOLVE_OWN_REPORT"],
+  ])(
+    "says of the only moderator, for a report on a deleted photo, that they are %s",
+    async (_, nobody, theirs, outcome) => {
+      await leaveNobodyElse();
+      const onDeleted = (objectS3Key: string, filedBy: string) =>
+        newReport({ ...aboutPhoto(), photoId: null, reporterId: filedBy, evidence: { create: { objectS3Key } } });
+      await onDeleted(theirs, moderatorId);
+      const reportId = await onDeleted("photos/db-test", reporterId);
+
+      expect(await isNobodyFree(prisma, reportId)).toBe(nobody);
+      expect(await outcomeOf(verdict(reportId, "DISMISS")(moderatorId))).toBe(outcome);
+    },
+  );
+
   it("leaves a report one moderator filed about another to a third one", async () => {
     const reportId = await newReport({ reporterId: anotherModeratorId, reportedUserId: moderatorId });
 
