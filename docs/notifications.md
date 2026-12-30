@@ -269,7 +269,9 @@ falls back to Expo's default channel.
 - **Broken credentials.** `InvalidCredentials` or `MismatchSenderId`, at send or in a receipt, means the APNs key
   or FCM credentials in EAS no longer work, so every push on that platform fails. Each Expo request or receipt
   page that sees one logs a single `notification.credentials_invalid` error, which alarms
-  ([alerting.md](../api/docs/alerting.md)).
+  ([alerting.md](../api/docs/alerting.md)). Expo can hide such a problem behind a code of its own (`ProviderError`), so
+  what Apple or Google answered, in `details.apns` or `details.fcm`, is searched for it too
+  (`api/src/sdk/expo/expo-push-refusal.ts`).
 - **Retries.** When Expo refuses or does not answer the whole request, its rows go back to `PENDING` with a backoff
   of 1 minute doubling up to an hour: 1, 2, 4, 8, 16, 32, then 60 minutes. After `NOTIFICATION_MAX_ATTEMPTS` (8)
   they are `FAILED` and logged as `notification.given_up` ([alerting.md](../api/docs/alerting.md)), so the last
@@ -279,7 +281,8 @@ falls back to Expo's default channel.
   fast) is retried the same way instead of `FAILED`.
 - **Receipts.** Every 15 minutes the receipts of tickets between 15 minutes and 24 hours old are checked:
   `DELIVERED` or `FAILED`. A phone Expo answers with `DeviceNotRegistered`, at send or in a receipt, is
-  unregistered. A receipt only unregisters a phone not registered again since its ticket: a reinstall that
+  unregistered. A refusal without a line of its own is logged once per page as `notification.receipt.refused`, with what Apple or Google
+  answered and without push tokens. A receipt only unregisters a phone not registered again since its ticket: a reinstall that
   registers the same token keeps the row and moves `lastSeenAt` past the ticket, so the late receipt leaves it. A receipt that says `MessageRateExceeded` is marked `FAILED` and logged as
   `notification.receipt.rate_limited`, but not resent: the notification is already `SENT` and its other phones
   have it, and resending one phone's copy would need per-phone retries the outbox does not have. At our volume
