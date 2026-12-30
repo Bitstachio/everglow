@@ -45,12 +45,8 @@ export const ReportEvidence = ({ report, now }: { report: Report; now: number })
           The event has a cover now that isn’t the reported one. If it has to go too, remove it on the event’s page.
         </Note>
       )}
-      {report.reportedUserId && report.memberHasAnotherPicture && isNews(report) && (
-        <Note
-          tone="amber"
-          title="Another Picture"
-          action={<PageLink href={`/accounts/${report.reportedUserId}`}>View Account</PageLink>}
-        >
+      {report.memberHasAnotherPicture && isNews(report) && (
+        <Note tone="amber" title="Another Picture">
           They have a profile picture now that isn’t the reported one. Nobody has decided about it yet.
         </Note>
       )}
