@@ -568,7 +568,7 @@ export const reportsControllerReportPhoto = <ThrowOnError extends boolean = fals
 /**
  * Report a member of an event
  *
- * Any member of the event, about any other member. Idempotent: while the caller's earlier report on the member is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on them being dismissed. 429 REPORT_DAILY_LIMIT_REACHED once the caller filed as many new reports in the event as 24 hours allow (REPORT_DAILY_LIMIT). Child-safety and intimate-image reports are neither limited nor counted.
+ * Any member of the event, about any other member. The report keeps the profile picture they have now. The intimate-image reason is for that picture: 400 when they have none. Idempotent: while the caller's earlier report on the member is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on them being dismissed. 429 REPORT_DAILY_LIMIT_REACHED once the caller filed as many new reports in the event as 24 hours allow (REPORT_DAILY_LIMIT). Child-safety and intimate-image reports are neither limited nor counted.
  */
 export const reportsControllerReportMember = <ThrowOnError extends boolean = false>(
   options: Options<ReportsControllerReportMemberData, ThrowOnError>,
