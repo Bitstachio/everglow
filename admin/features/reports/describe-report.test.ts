@@ -28,6 +28,15 @@ describe("describeTarget", () => {
 });
 
 describe("describeEscalations", () => {
+  it("says who still sees a reported profile picture, only when the report is sure to be about it", () => {
+    const why = (reason: "INTIMATE_IMAGE" | "CHILD_SAFETY", targetType: "MEMBER" | "PHOTO" = "MEMBER") =>
+      describeEscalations(sampleReport({ targetType, escalationReasons: [reason] })).join(" ");
+    const hidden = "Their profile picture is hidden from everyone but them.";
+    expect(why("INTIMATE_IMAGE")).toContain(hidden);
+    expect(why("CHILD_SAFETY")).not.toContain("profile picture");
+    expect(why("INTIMATE_IMAGE", "PHOTO")).not.toContain("profile picture");
+  });
+
   it("puts the reason with a legal procedure first, and says what is hidden", () => {
     const report = sampleReport({ targetType: "EVENT", escalationReasons: ["TARGET_IS_EVENT", "INTIMATE_IMAGE"] });
     expect(describeEscalations(report)).toEqual([
