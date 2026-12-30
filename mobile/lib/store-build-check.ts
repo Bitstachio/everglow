@@ -3,7 +3,7 @@ import { CodeGenerator, withAppBuildGradle } from "expo/config-plugins";
 
 const MISSING_FILE =
   "This Android app bundle would never get a push notification: google-services.json was not in mobile/ when the Android project was made. " +
-  "Download it from our Firebase project, put it in mobile/, run pnpm exec expo prebuild --platform android, and build again. " +
+  "Download it from our Firebase project and put it in mobile/. In mobile/, run pnpm exec expo prebuild --platform android, then build again. " +
   "See docs/notifications.md, section 6.";
 
 // Google Play takes only an app bundle, and nothing else here makes one: the smoke

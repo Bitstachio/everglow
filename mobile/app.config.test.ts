@@ -143,7 +143,7 @@ describe("push", () => {
       'if (graph.hasTask("${project.path}:packageReleaseBundle") && !plugins.hasPlugin("com.google.gms.google-services"))',
     );
     expect(gradle).toMatch(
-      /throw new GradleException\(".*google-services\.json was not in mobile\/.*Firebase project.*"\)/,
+      /throw new GradleException\(".*google-services\.json was not in mobile\/.*Firebase project.*In mobile\/, run pnpm exec expo prebuild.*"\)/,
     );
     // A second prebuild leaves one check, not two.
     expect(await prebuildGradle(config, gradle)).toBe(gradle);
