@@ -56,10 +56,12 @@ export const matchingReports = (
  * that asks what reports say: finding theirs under a reason or a reporter
  * would tell them the reason or the reporter. The queue is not asked either,
  * so theirs are all listed from the start: a report on a member that goes
- * straight to the platform is about child safety or an intimate image.
+ * straight to the platform is about child safety or an intimate image. The
+ * status is the caller's to compare, as a replaced report has another's
+ * (withReplacementOutcome).
  */
 export const matchingAboutCaller = (
   query: ListPlatformReportsQueryDto,
   aboutCaller: string[],
 ): Prisma.ReportWhereInput | null =>
-  contentFilters(query).length > 0 ? null : { AND: [{ id: { in: aboutCaller } }, placeFilters(query)] };
+  contentFilters(query).length > 0 ? null : { id: { in: aboutCaller }, eventId: query.eventId };

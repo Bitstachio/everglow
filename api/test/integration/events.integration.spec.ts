@@ -1236,6 +1236,8 @@ describe("EventsController (integration)", () => {
         galleryClosesAt: open.galleryClosesAt,
       });
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(upcoming, [buildOrganizerAccess()]));
+      // Read again under its lock.
+      prisma.event.findUniqueOrThrow.mockResolvedValue(upcoming);
       prisma.event.update.mockResolvedValue({ ...upcoming, galleryWindowDays: 14, ...next });
 
       const response = await request(httpServer)
@@ -1245,8 +1247,7 @@ describe("EventsController (integration)", () => {
         .expect(200);
 
       expect(prisma.event.update).toHaveBeenCalledWith({
-        // Only while it is still upcoming.
-        where: { id: TEST_EVENT_ID, AND: expect.any(Array) as unknown },
+        where: { id: TEST_EVENT_ID },
         data: {
           date,
           timezone: "UTC",
@@ -1273,6 +1274,7 @@ describe("EventsController (integration)", () => {
 
     it("returns 403 EVENT_SCHEDULE_LOCKED for a new date once the gallery has opened", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(buildEvent(), [buildOrganizerAccess()]));
+      prisma.event.findUniqueOrThrow.mockResolvedValue(buildEvent());
 
       const response = await request(httpServer)
         .patch(path())

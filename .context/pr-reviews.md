@@ -15,7 +15,7 @@ For agents that review a PR, and for people who brief one. The author of a chang
 Whoever wrote the change usually wrote its tests, so a green run only shows that the two agree. Compare the tests with the linked issue and with what the PR says it does. On a stack, ask only for tests of what this layer changes.
 
 - **Missing:** no test fails when a new behavior or branch is taken out. Look for who is refused as well as who is allowed, bad input as well as good, and cleanup.
-- **Invalid:** the test passes for another reason. It checks a value it stubbed itself, mocks the code it is about, or gets the expected value from the same formula as the code.
+- **Invalid:** the test passes for another reason. It checks a value it stubbed itself, mocks the code it is about, or gets the expected value from the same formula as the code. A mock can also repeat a wrong belief about a library: check it in the installed version.
 - **Weak:** it checks too little, such as only the status where `expectApiError` can check the code, or only `toBeDefined`. An existing test that got weaker counts too.
 
 Leave an `it.failing` test alone unless the PR says it fixes that bug: it marks a known one.
@@ -25,6 +25,8 @@ To show one, break the behavior and run the tests: they still pass. [Testing](..
 # What counts as a finding
 
 A finding needs a run that shows it: the command, what came out, and what should have come out. Leave out style, and risks you could not show. "Nothing found" is a good result.
+
+If a finding matches a row in [Repeat mistakes](./repeat-mistakes.md), name the row in your comment, with this PR's number. If it isn't there but happened in an earlier PR too, name that PR and ask for a check. The author adds the check and updates the table in the fix.
 
 # The review comment
 

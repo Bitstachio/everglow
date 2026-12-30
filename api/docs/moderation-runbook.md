@@ -39,7 +39,7 @@ A moderator or admin can't be suspended, by themselves or by anyone else (403 `C
 
 **When two moderators are both reported in one event and there is no third,** neither can remove the other while both reports are open. The owner gives a third person the role (the SQL above), who decides both.
 
-**A report about you stays shut to you**: opening it, its evidence, its hold and its authority report answer 403 `CANNOT_HANDLE_OWN_REPORT`. `GET /admin/reports` lists it under `aboutCaller`, with its id and `removalDueAt`. Send the id to another moderator the same day.
+**A report about you stays shut to you**: opening it, its evidence, its hold and its authority report answer 403 `CANNOT_HANDLE_OWN_REPORT`. `GET /admin/reports` lists it under `aboutCaller`, with its id. Send the id to another moderator the same day.
 
 **When the other moderator doesn't react**, nothing opens by itself, however late it gets. The report pages when it is filed if it is severe, and an intimate-image one pages again at 36 and 48 hours. Have more than one moderator read the alert emails (`alert_emails` in [`infra/new-relic`](../../infra/new-relic/README.md)), so a case about one of them doesn't depend on them passing it on. Before the 48 hours are over:
 
