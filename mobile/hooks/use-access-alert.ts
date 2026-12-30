@@ -4,10 +4,11 @@ import { Alert, Linking } from "react-native";
 // Names what is off and how to turn it on.
 const DENIED = {
   camera: { title: "access.cameraTitle", message: "access.camera" },
+  storage: { title: "access.storageTitle", message: "access.storage" },
   savePhotos: { title: "access.savePhotosTitle", message: "access.savePhotos" },
 } as const;
 
-/** What to show when the phone refuses the camera or saving to Photos: the same alert everywhere, with a way to Settings. */
+/** What to show when the phone refuses the camera, storage or saving to Photos: the same alert everywhere, with a way to Settings. */
 export const useAccessAlert = () => {
   const { t } = useTranslation("common");
   return (denied: keyof typeof DENIED) =>

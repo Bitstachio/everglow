@@ -10,6 +10,7 @@ beforeEach(() => jest.clearAllMocks());
 
 test.each([
   ["camera", "No access to the camera", "Allow camera access in Settings to take a photo."],
+  ["storage", "No access to storage", "Allow storage access in Settings to take a photo."],
   ["savePhotos", "No access to Photos", "Allow photo access in Settings to save photos."],
 ] as const)("a refusal (%s) names what is off, and opens Settings or closes", async (denied, title, message) => {
   const { result } = await renderHook(() => useAccessAlert(), { wrapper: I18nProvider });
