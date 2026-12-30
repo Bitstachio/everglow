@@ -257,6 +257,60 @@ jobs:
       - id: coverage
         run: echo "total=$(jq -c '{total}' coverage/integration/coverage-summary.json)" >> "$GITHUB_OUTPUT"
 
+  # The smoke tests' flows in Chrome, with made-up data (mobile/docs/smoke-tests.md). Not in ci-success:
+  # it can fail without blocking a merge until it has run for a while without a false alarm.
+  mobile-preview-smoke:
+    name: "Mobile: smoke test in Chrome"
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true' && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # The same as in android-smoke.yml, whose nightly run saves this cache.
+      MAESTRO_VERSION: "2.10.0"
+      MAESTRO_SHA256: 29b675e10cc12080e445e9bfb2e2b4e4dfb9c0f2e30d5884120d258b5e1cd991
+      MAESTRO_CLI_NO_ANALYTICS: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/setup-pnpm
+        with:
+          directory: mobile
+
+      - name: Restore Maestro CLI
+        id: maestro-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.maestro
+          key: ${{ runner.os }}-maestro-${{ env.MAESTRO_VERSION }}-${{ env.MAESTRO_SHA256 }}
+      - name: Install Maestro
+        if: steps.maestro-cache.outputs.cache-hit != 'true'
+        run: |
+          zip="$RUNNER_TEMP/maestro.zip"
+          curl -fsSL -o "$zip" "https://github.com/mobile-dev-inc/Maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip"
+          echo "$MAESTRO_SHA256  $zip" | sha256sum --check --strict
+          unzip -q "$zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/maestro" "$HOME/.maestro"
+
+      - name: Run the flows in Chrome
+        id: smoke
+        working-directory: mobile
+        run: |
+          google-chrome --version
+          PATH="$HOME/.maestro/bin:$PATH" pnpm preview smoke
+
+      # Only what failed is still there. The people, events and photos in the pictures are made up.
+      - name: Upload the pictures of what failed
+        if: failure() && steps.smoke.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: preview-smoke
+          path: |
+            mobile/.preview/out/smoke/**/*.png
+            mobile/.preview/out/smoke/**/maestro.log
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 5
+
   # One comment with both suites. CI doesn't wait for it, as it checks nothing.
   mobile-coverage:
     name: "Mobile: coverage comment"
@@ -403,6 +457,7 @@ jobs:
   ci-success:
     name: CI
     # Every job that checks something. mobile-coverage is left out: it only posts a comment.
+    # mobile-preview-smoke is left out until it has proved itself; its own comment says more.
     needs: [changes, api, api-image, api-database, mobile, mobile-integration, functions, landing, admin, admin-database, secrets]
     if: always()
     runs-on: ubuntu-latest

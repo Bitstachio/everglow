@@ -18,7 +18,7 @@ export interface ObjectsWithDerivativesDeletion {
  * have already been through EvidenceService.preserveBeforeDelete: a retained
  * original keeps its derived copies, which go when the evidence job finally
  * deletes it. A derived key that does not exist counts as deleted, so an
- * original the image processor never rendered (HEIC, or not processed yet)
+ * original the image processor never rendered (undecodable, or not processed yet)
  * costs nothing extra.
  *
  * Results are reported for the given keys only. A derived key that fails does

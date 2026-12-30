@@ -27,6 +27,7 @@ import { UserWithDetails } from "src/users/users.types";
 import { resolveApiErrorMessage } from "src/common/errors/api-error-codes";
 import {
   DEFAULT_REPORT_DAILY_LIMIT,
+  NOT_JUDGED_ON_ITS_OWN,
   REPORT_DISMISSAL_COOLDOWN_DAYS,
   REPORT_HIDE_THRESHOLD,
   SMALL_EVENT_REPORT_HIDE_THRESHOLD,
@@ -2310,12 +2311,7 @@ describe("ReportsService", () => {
       });
       expect(prisma.report.updateManyAndReturn).toHaveBeenNthCalledWith(2, {
         where: {
-          AND: [
-            { id: { not: reportId } },
-            { status: "OPEN" },
-            { photoId },
-            { OR: [{ reason: { not: "CHILD_SAFETY" } }] },
-          ],
+          AND: [{ id: { not: reportId } }, { status: "OPEN" }, { photoId }, { OR: [NOT_JUDGED_ON_ITS_OWN] }],
         },
         data: closure,
         select: { id: true },
@@ -2341,7 +2337,7 @@ describe("ReportsService", () => {
               { id: { not: reportId } },
               { status: "OPEN" },
               { evidence: { is: { objectS3Key: `photos/${uploaderId}/${eventId}/${photoId}` } } },
-              { OR: [{ reason: { not: "CHILD_SAFETY" } }] },
+              { OR: [NOT_JUDGED_ON_ITS_OWN] },
             ],
           },
         }),
@@ -2480,7 +2476,7 @@ describe("ReportsService", () => {
                 reason: "NON_CONSENSUAL_INTIMATE_IMAGE",
                 evidence: { is: { objectS3Key: coverKey } },
               },
-              { OR: [{ reason: { not: "CHILD_SAFETY" } }] },
+              { OR: [NOT_JUDGED_ON_ITS_OWN] },
             ],
           },
           data: actioned,
@@ -2698,7 +2694,7 @@ describe("ReportsService", () => {
                 { id: { not: reportId } },
                 { status: "OPEN" },
                 { eventId, reportedUserId: uploaderId, OR: [{ targetType: "MEMBER" }] },
-                { OR: [{ reason: { not: "CHILD_SAFETY" } }] },
+                { OR: [NOT_JUDGED_ON_ITS_OWN] },
               ],
             },
           }),
@@ -2789,7 +2785,7 @@ describe("ReportsService", () => {
                   reportedUserId: uploaderId,
                   OR: expect.arrayContaining([{ targetType: "MEMBER" }]) as unknown,
                 }),
-                { OR: [{ reason: { not: "CHILD_SAFETY" } }] },
+                { OR: [NOT_JUDGED_ON_ITS_OWN] },
               ],
             },
           }),

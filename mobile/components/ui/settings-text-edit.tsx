@@ -3,9 +3,9 @@ import { useSheetRoom } from "@/components/ui/bottom-sheet/use-sheet-room";
 import { Button } from "@/components/ui/button";
 import { EdgePrint } from "@/components/ui/edge-print";
 import { RuledInput } from "@/components/ui/ruled-input";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AccessibilityInfo, Keyboard, Platform, Text, View, type TextInputProps } from "react-native";
+import { AccessibilityInfo, Keyboard, Platform, Text, View, type TextInput, type TextInputProps } from "react-native";
 
 type SettingsTextEditProps = Pick<
   TextInputProps,
@@ -57,7 +57,15 @@ export const SettingsTextEdit = ({
   const length = value?.length ?? 0;
   const atLimit = maxLength != null && length >= maxLength;
 
-  const { height: room } = useSheetRoom();
+  const { height: room, atRest } = useSheetRoom();
+  const field = useRef<TextInput>(null);
+  // Once, so a drag that lets the sheet stay open doesn't bring back a keyboard that was closed.
+  const keyboardAsked = useRef(false);
+  useEffect(() => {
+    if (Platform.OS !== "android" || !atRest || keyboardAsked.current) return;
+    keyboardAsked.current = true;
+    field.current?.focus();
+  }, [atRest]);
   const [fieldHeight, setFieldHeight] = useState(0);
   // Decided once, when the message of a failed save has taken its room: a tap in the text later keeps the keyboard.
   const [messagesShown, setMessagesShown] = useState(0);
@@ -84,8 +92,10 @@ export const SettingsTextEdit = ({
             value={value}
             saving={isSubmitting}
             maxLength={maxLength}
-            // The sheet is only this field, so the keyboard comes up with it.
-            autoFocus
+            ref={field}
+            // The sheet is only this field, so the keyboard comes up with it. Android shows none for a sheet that
+            // is still opening, so there the field takes the focus once the sheet stands still.
+            autoFocus={Platform.OS === "ios"}
             returnKeyType={input.lineBreaks ? "default" : "done"}
             {...input}
           />

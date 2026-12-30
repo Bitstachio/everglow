@@ -30,8 +30,10 @@ import {
 import {
   TEST_OTHER_PHOTO_ID,
   TEST_PHOTO_ID,
+  TEST_SIGNED_DISPLAY_URL,
   TEST_SIGNED_GET_URL,
   TEST_SIGNED_PUT_URL,
+  TEST_SIGNED_THUMBNAIL_URL,
   buildPhoto,
   expectedPhotoResponse,
   signedPhotoUrl,
@@ -1494,7 +1496,7 @@ describe("PhotosController (integration)", () => {
       expect(body.data).toMatchObject(expectedPhotoResponse(photo, TEST_SIGNED_GET_URL));
     });
 
-    it("sends a null display link for an iPhone's HEIC, which has no copies", async () => {
+    it("links the copies of an iPhone's HEIC too", async () => {
       prisma.photo.findUnique.mockResolvedValue({
         ...photoWithAccess([buildViewerAccess()]),
         contentType: "image/heic",
@@ -1503,7 +1505,11 @@ describe("PhotosController (integration)", () => {
       const response = await request(httpServer).get(photoPath()).set(authHeader()).expect(200);
 
       const body = response.body as WrappedResponse<PhotoBody>;
-      expect(body.data).toMatchObject({ url: TEST_SIGNED_GET_URL, displayUrl: null });
+      expect(body.data).toMatchObject({
+        url: TEST_SIGNED_GET_URL,
+        thumbnailUrl: TEST_SIGNED_THUMBNAIL_URL,
+        displayUrl: TEST_SIGNED_DISPLAY_URL,
+      });
     });
 
     it("returns 404 when reports or blocks hide the photo from the caller", async () => {
@@ -1594,7 +1600,7 @@ describe("PhotosController (integration)", () => {
       prisma.report.updateMany.mockResolvedValue({ count: 0 });
       prisma.report.findMany.mockResolvedValue([]);
       // The event, read again under its lock before someone else's photo goes.
-      prisma.$queryRaw.mockResolvedValue([{ suspendedAt: null, underReviewAt: null }]);
+      prisma.$queryRaw.mockResolvedValue([buildEvent()]);
     });
 
     it("returns 204 when an organizer deletes another member's photo", async () => {

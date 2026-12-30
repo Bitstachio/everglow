@@ -30,6 +30,7 @@ import { ApiException } from "src/common/errors/api.exception";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
 import { hasControlCharacters } from "src/common/validation/is-readable-text.decorator";
 import { ImageUploadService } from "src/images/image-upload.service";
+import { hiddenAvatarUserIds } from "src/moderation/avatar-visibility";
 import { lockEventReports } from "src/moderation/report-closure";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
 import { GalleryClosingReminderService } from "src/photos/gallery-closing-reminder.service";
@@ -708,7 +709,9 @@ export class EventsService {
    * DELETE their photos in the event go too; with KEEP they stay in the
    * gallery until it closes. On a closed event `photos` is ignored: its
    * gallery is gone, and what the close job kept (photos with open reports) is
-   * evidence a member must not be able to delete.
+   * evidence a member must not be able to delete. That is read with the event
+   * locked, so a close either came first and counts, or waits for this. A
+   * review or suspension changes nothing here: the photos are the member's own.
    */
   async leaveEvent(eventId: string, callerId: string, photos: MemberPhotos = MEMBER_PHOTOS.KEEP): Promise<void> {
     const loaded = await this.prisma.event.findUnique({
@@ -720,12 +723,15 @@ export class EventsService {
 
     if (!loaded.eventAccesses[0]) throw new ApiException("NOT_A_MEMBER", { eventId });
 
-    const deletesPhotos = photos === MEMBER_PHOTOS.DELETE && galleryStateOf(loaded) !== GALLERY_STATES.CLOSED;
-
     const deleted = await this.prisma.$transaction(async (tx) => {
       // Whatever their role was above: the last organizer's account deletion may have made them one since.
       await assertNotLastOrganizer(tx, eventId, callerId);
-      if (deletesPhotos) await lockEventReports(tx, eventId);
+      let deletesPhotos = false;
+      if (photos === MEMBER_PHOTOS.DELETE) {
+        await lockEventReports(tx, eventId);
+        const event = await lockEventState(tx, eventId);
+        deletesPhotos = event !== null && galleryStateOf(event) !== GALLERY_STATES.CLOSED;
+      }
       await tx.eventAccess
         .delete({ where: { userId_eventId: { userId: callerId, eventId } } })
         .catch((error: unknown) => {
@@ -786,12 +792,18 @@ export class EventsService {
     ]);
 
     // Members who have not onboarded have no profile to show. The avatar key
-    // arrives with the details row, so the listing stays at one query;
+    // arrives with the details row, and one query says which are hidden;
     // presigning each URL is local signing work, not a network call.
+    const listed = accesses.filter((access) => access.user.details);
+    const hiddenAvatars = await hiddenAvatarUserIds(
+      this.prisma,
+      callerId,
+      listed.map((access) => access.user),
+    );
     return Promise.all(
-      accesses
-        .filter((access) => access.user.details)
-        .map((access) => this.toEventParticipant(eventId, access, photoCounts.get(access.userId) ?? 0)),
+      listed.map((access) =>
+        this.toEventParticipant(eventId, access, photoCounts.get(access.userId) ?? 0, hiddenAvatars),
+      ),
     );
   }
 
@@ -814,7 +826,8 @@ export class EventsService {
     const photoCount =
       (await this.photoVisibilityService.countVisibleByUploader(callerId, eventId)).get(targetUserId) ?? 0;
     if (targetAccess.accessLevel === accessLevel) {
-      return this.toEventParticipant(eventId, targetAccess, photoCount);
+      const hiddenAvatars = await hiddenAvatarUserIds(this.prisma, callerId, [targetAccess.user]);
+      return this.toEventParticipant(eventId, targetAccess, photoCount, hiddenAvatars);
     }
 
     // An organizer can't judge reports about themselves, so promoting a member
@@ -863,7 +876,9 @@ export class EventsService {
     );
     logEscalations(this.logger, escalated, ReportEscalation.TARGET_IS_ORGANIZER, { callerId });
 
-    return this.toEventParticipant(eventId, updated, photoCount);
+    // Only now, and from what the update returned: they may have been suspended or reported since the read above.
+    const hiddenAvatars = await hiddenAvatarUserIds(this.prisma, callerId, [updated.user]);
+    return this.toEventParticipant(eventId, updated, photoCount, hiddenAvatars);
   }
 
   /**
@@ -1056,6 +1071,7 @@ export class EventsService {
     eventId: string,
     access: EventAccessWithUser,
     photoCount: number,
+    hiddenAvatars: Set<string>,
   ): Promise<EventParticipant> {
     // A member without a profile has no participant to show, as in the roster.
     if (!access.user.details) throw new ApiException("TARGET_NOT_A_MEMBER", { userId: access.userId, eventId });
@@ -1065,7 +1081,9 @@ export class EventsService {
       username: access.user.details.username,
       name: access.user.details.name,
       accessLevel: access.accessLevel,
-      avatarUrl: await this.imageUploads.getDownloadUrl(access.user.details.avatarS3Key),
+      avatarUrl: hiddenAvatars.has(access.userId)
+        ? null
+        : await this.imageUploads.getDownloadUrl(access.user.details.avatarS3Key),
       isBlockedByCaller: access.user.blocksReceived.length > 0,
       photoCount,
     };

@@ -10,7 +10,11 @@ import {
 import { Server } from "http";
 import { DeepMockProxy, mockReset } from "jest-mock-extended";
 import { BAD_REQUEST_CODE, NOT_FOUND_CODE } from "src/common/errors/http.errors";
-import { REPORT_DISMISSAL_COOLDOWN_DAYS, SEVERE_REPORT_REASONS } from "src/moderation/moderation.constants";
+import {
+  NOT_JUDGED_ON_ITS_OWN,
+  REPORT_DISMISSAL_COOLDOWN_DAYS,
+  SEVERE_REPORT_REASONS,
+} from "src/moderation/moderation.constants";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
 import request from "supertest";
@@ -163,7 +167,7 @@ describe("Verdict side effects (integration)", () => {
             { id: { not: TEST_REPORT_ID } },
             { status: "OPEN" },
             { eventId: TEST_EVENT_ID, reportedUserId: TEST_TARGET_USER_ID, OR: [{ targetType: "MEMBER" }] },
-            { OR: [{ reason: { not: "CHILD_SAFETY" } }] },
+            { OR: [NOT_JUDGED_ON_ITS_OWN] },
           ],
         },
         data: expect.objectContaining({ closedReason: "MEMBER_REMOVED", closedByRole: "PLATFORM" }) as unknown,

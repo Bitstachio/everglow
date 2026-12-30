@@ -58,7 +58,7 @@ import {
   RESOLUTION_STATUS,
   ReportResolutionAction,
   CHILD_SAFETY_HOLD_DAYS,
-  NOT_CHILD_SAFETY,
+  NOT_JUDGED_ON_ITS_OWN,
   PLATFORM_ONLY_REPORT_REASONS,
   REPORT_DAILY_LIMIT_WINDOW_HOURS,
   REPORT_DISMISSAL_COOLDOWN_DAYS,
@@ -765,10 +765,12 @@ export class ReportsService {
    * exceptions. A DISMISS leaves open the child-safety and intimate-image
    * reports filed for another reason than the one dismissed: each is its own
    * request, and gets its own decision. A removal leaves open the child-safety
-   * ones, unless it is the verdict on one about the same photo or member
-   * (NOT_CHILD_SAFETY). And every other report about a moderator stays open,
-   * whatever it is for (keepModeratorReports). On a photo that is already gone,
-   * REMOVE_PHOTO upholds the reports. A report about the event itself takes
+   * ones, unless it is the verdict on one about the same photo or member. Both
+   * leave open the intimate-image ones about a person, unless it is the verdict
+   * on one that keeps the same profile picture (NOT_JUDGED_ON_ITS_OWN). And
+   * every other report about a moderator stays open, whatever it is for
+   * (keepModeratorReports). On a photo that is already gone, REMOVE_PHOTO
+   * upholds the reports. A report about the event itself takes
    * DISMISS, or REMOVE_PHOTO when it is an intimate-image one: its image is the
    * event's cover, and this is the verdict on it. Removing an intimate image
    * also deletes its evidence copy: only the hash is kept (§7). A moderator
@@ -1128,25 +1130,36 @@ export class ReportsService {
       goneObject && action !== REPORT_RESOLUTION_ACTIONS.REMOVE_MEMBER
         ? goneObject
         : (sameCover ?? this.sameTargetWhere(report, action, memberPhotos, goneObject));
-    const judgedOnTheirOwn = PLATFORM_ONLY_REPORT_REASONS.filter((reason) => reason !== report.reason);
 
     if (!sameTarget) return null;
+
+    // An intimate-image report about a person is about the picture they had
+    // then. A verdict on it settles the ones that keep the same picture, and
+    // leaves open one that keeps another, which nobody looked at. With no key
+    // to compare, on either side, that isn't known, so they stay open too.
+    const aboutPicture =
+      report.targetType === ReportTargetType.MEMBER && report.reason === ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE;
+    const samePicture =
+      aboutPicture && report.evidence?.objectS3Key
+        ? {
+            targetType: ReportTargetType.MEMBER,
+            reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE,
+            evidence: { is: { objectS3Key: report.evidence.objectS3Key } },
+          }
+        : null;
+    const judgedOnTheirOwn = PLATFORM_ONLY_REPORT_REASONS.filter((reason) => aboutPicture || reason !== report.reason);
     // The photo or the member itself: a verdict on one child-safety report says
     // nothing about another of the member's photos, which nobody looked at.
-    const sameMatter =
+    const childSafety =
       report.reason === ReportReason.CHILD_SAFETY
         ? (goneObject ?? this.sameTargetWhere(report, REPORT_RESOLUTION_ACTIONS.DISMISS))
         : null;
-    return {
-      AND: [
-        { id: { not: report.id } },
-        { status: ReportStatus.OPEN },
-        sameTarget,
-        action === REPORT_RESOLUTION_ACTIONS.DISMISS
-          ? { reason: { notIn: judgedOnTheirOwn } }
-          : { OR: [NOT_CHILD_SAFETY, ...(sameMatter ? [sameMatter] : [])] },
-      ],
-    };
+    const sameMatter = childSafety ? { ...childSafety, reason: ReportReason.CHILD_SAFETY } : samePicture;
+    const settled =
+      action === REPORT_RESOLUTION_ACTIONS.DISMISS
+        ? [{ reason: { notIn: judgedOnTheirOwn } }, ...(samePicture ? [samePicture] : [])]
+        : [NOT_JUDGED_ON_ITS_OWN, ...(sameMatter ? [sameMatter] : [])];
+    return { AND: [{ id: { not: report.id } }, { status: ReportStatus.OPEN }, sameTarget, { OR: settled }] };
   }
 
   /** The ban a removal writes can't point at an account that was deleted since the report was read. */

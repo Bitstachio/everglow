@@ -2,6 +2,7 @@ import { File } from "expo-file-system";
 import type * as ImagePicker from "expo-image-picker";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Platform } from "react-native";
 import { getErrorMessage } from "@/lib/api/errors";
 import { keepScreenOn } from "@/lib/keep-screen-on";
 import { pickFromPhotos } from "@/lib/pick-from-photos";
@@ -22,7 +23,7 @@ import {
   ownsUploadQueues,
   type UploadItem,
 } from "../lib/upload-queue";
-import { releaseUploadFile, retainUploadFiles } from "../lib/upload-queue-storage";
+import { forgetOpenPick, noteOpenPick, releaseUploadFile, retainUploadFiles } from "../lib/upload-queue-storage";
 import type { PhotoResponseDto } from "../types";
 
 // Event photos upload as picked: no crop step and no re-encode, so group
@@ -128,10 +129,14 @@ export const useAddPhotos = ({
   };
 
   const pickPhotos = async () => {
-    if (!eventId) return;
+    if (!eventId || !userId) return;
     setPreparing(true);
+    // Android's picker is another app. When Android closes this one to free memory, what was picked never arrives.
+    if (Platform.OS === "android") noteOpenPick(userId);
     // Also while iOS copies or downloads what was picked, which it does before answering.
-    const result = await pickFromPhotos(PICKER_OPTIONS).finally(keepScreenOn());
+    const result = await pickFromPhotos(PICKER_OPTIONS)
+      .finally(() => forgetOpenPick(userId))
+      .finally(keepScreenOn());
     if (result.canceled || !result.assets?.length) return;
 
     const picked: PickedFile[] = result.assets.map((asset) => ({
