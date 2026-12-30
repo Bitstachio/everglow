@@ -1,7 +1,7 @@
 import { useCameraPermissions } from "expo-camera";
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AppState, Linking } from "react-native";
 import { useNotice } from "@/hooks/use-notice";
@@ -34,19 +34,37 @@ export const useJoinScanScreen = () => {
   // Open the invite only after the paste sheet has fully gone (Android Fabric).
   const pendingToken = useRef<string | null>(null);
 
-  const camera: CameraState = !permission
-    ? "checking"
-    : permission.granted
-      ? "on"
-      : permission.canAskAgain
-        ? "off"
-        : "blocked";
+  const asking = useRef(false);
+  const [asked, setAsked] = useState(false);
+
+  /** Asks the phone, one question at a time. Null when the phone couldn't ask. */
+  const askForCamera = useCallback(async () => {
+    asking.current = true;
+    try {
+      return await requestPermission();
+    } catch {
+      return null;
+    } finally {
+      asking.current = false;
+      setAsked(true);
+    }
+  }, [requestPermission]);
+
+  const undetermined = permission?.status === "undetermined";
+  // Not off while the phone asks for the first time: nobody has refused it yet.
+  const camera: CameraState =
+    !permission || (undetermined && !asked)
+      ? "checking"
+      : permission.granted
+        ? "on"
+        : permission.canAskAgain
+          ? "off"
+          : "blocked";
 
   // Ask once, the first time: the scanner is what this screen is for.
-  const undetermined = permission?.status === "undetermined";
   useEffect(() => {
-    if (undetermined) void requestPermission();
-  }, [undetermined, requestPermission]);
+    if (undetermined && !asking.current) void askForCamera();
+  }, [undetermined, askForCamera]);
 
   // Allowed in Settings meanwhile: the camera comes on when they return.
   const cameraOff = camera === "off" || camera === "blocked";
@@ -93,8 +111,15 @@ export const useJoinScanScreen = () => {
       if (!stillInView) showNotice(t("notAnInvite"));
     },
     onToggleTorch: () => setTorch((on) => !on),
-    onAllowCamera: () => void requestPermission(),
-    onOpenSettings: () => void Linking.openSettings(),
+    onAllowCamera: () => {
+      if (!asking.current) void askForCamera();
+    },
+    // Android may still ask: "Ask every time" in Settings only shows once the app asks again.
+    onOpenSettings: async () => {
+      if (asking.current) return;
+      const answer = await askForCamera();
+      if (!answer || (!answer.granted && !answer.canAskAgain)) await Linking.openSettings();
+    },
     onClose: () => (router.canGoBack() ? router.back() : router.replace("/events")),
     // 06.2: offer the invite on the clipboard, alone or in a message.
     onPasteInstead: async () => {

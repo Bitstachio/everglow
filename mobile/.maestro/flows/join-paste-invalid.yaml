@@ -33,6 +33,15 @@ tags:
     timeout: 30000
 - tapOn: "(?i)Paste a link instead"
 
+# On a second try the link that "Two people" copied is still on the clipboard. Signing in installed the app
+# again, so iOS takes it for another app's text and asks. The question covers the sheet until it is answered.
+- runFlow:
+    when:
+      platform: iOS
+      visible: "Don.t Allow Paste"
+    commands:
+      - tapOn: "Don.t Allow Paste"
+
 - extendedWaitUntil:
     visible: "(?i)From a message.*"
     timeout: 15000
@@ -41,6 +50,10 @@ tags:
     when:
       visible: "(?i)Found on your clipboard"
     commands:
+      # Android fills the link in without asking. From the end of the field, or its start stays: still an invite.
+      - tapOn:
+          text: "(?i)Invite link"
+          point: "95%,50%"
       - eraseText: 40
 - inputText: "nope"
 - tapOn: "(?i)Open the invite"

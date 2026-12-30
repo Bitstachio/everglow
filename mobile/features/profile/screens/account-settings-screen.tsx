@@ -30,6 +30,7 @@ const AccountSettingsScreen = () => {
     email,
     usageLabel,
     usageValue,
+    notificationsValue,
     blockedCount,
     isLoading,
     isChangingPassword,
@@ -39,6 +40,7 @@ const AccountSettingsScreen = () => {
     passwordProvider,
     onOpenPassword,
     onOpenUsage,
+    onOpenNotifications,
     onOpenBlocked,
     onOpenTerms,
     onOpenPrivacy,
@@ -140,6 +142,7 @@ const AccountSettingsScreen = () => {
                 onPress={isChangingPassword ? undefined : onOpenPassword}
               />
               <IndexRow label={usageLabel} value={usageValue} onPress={onOpenUsage} />
+              <IndexRow label={t("index.notifications")} value={notificationsValue} onPress={onOpenNotifications} />
             </IndexGroup>
             <IndexGroup title={t("index.groups.safety")}>
               <IndexRow
