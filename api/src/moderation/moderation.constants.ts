@@ -1,4 +1,4 @@
-import { Prisma, ReportClosedReason, ReportReason, ReportStatus } from "generated/prisma/client";
+import { Prisma, ReportClosedReason, ReportReason, ReportStatus, ReportTargetType } from "generated/prisma/client";
 
 // Matches Report.note VarChar(500) in the Prisma schema.
 export const REPORT_NOTE_MAX_LENGTH = 500;
@@ -58,6 +58,18 @@ export const PLATFORM_ONLY_REPORT_REASONS: readonly ReportReason[] = [
  */
 export const NOT_CHILD_SAFETY = {
   reason: { not: ReportReason.CHILD_SAFETY },
+} satisfies Prisma.ReportWhereInput;
+
+/**
+ * What suspending an account, deleting an event or removing a member may close.
+ * Besides the child-safety reports, an intimate-image one about a person stays
+ * OPEN: it is about their profile picture, which outlives all three, and
+ * closing it as right would count the picture as a removed intimate image
+ * though nobody judged it (docs/moderation.md §7).
+ */
+export const NOT_JUDGED_ON_ITS_OWN = {
+  ...NOT_CHILD_SAFETY,
+  NOT: { reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE, targetType: ReportTargetType.MEMBER },
 } satisfies Prisma.ReportWhereInput;
 
 // Reasons that hide a photo from every non-organizer after a single OPEN
