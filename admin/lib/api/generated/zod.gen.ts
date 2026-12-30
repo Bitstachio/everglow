@@ -384,11 +384,12 @@ export const zPlatformReportResponseDto = z.object({
     lossIfDismissed: zEventLossDto.nullable(),
     newestTargetReportAt: z.iso.datetime().nullable(),
     photosDeletedIfDismissed: z.int().nullable(),
-    eventHasAnotherCover: z.boolean().nullable()
+    eventHasAnotherCover: z.boolean().nullable(),
+    memberHasAnotherPicture: z.boolean().nullable()
 });
 
 /**
- * REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a report about a member or an event was right, and the account or event has been dealt with already; for child-safety reports and those about a moderator only, closes this report alone and removes nothing.
+ * REMOVE_PHOTO: delete the reported photo, or the profile picture that a report about a member keeps. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a report about a member or an event was right, and the account or event has been dealt with already; for child-safety reports and those about a moderator only, closes this report alone and removes nothing.
  */
 export const zPlatformReportResolutionAction = z.enum([
     'REMOVE_PHOTO',
