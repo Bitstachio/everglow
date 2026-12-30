@@ -2,10 +2,15 @@
 -- report about a member or an event says which picture it is about, so one about
 -- a later picture can be open beside it.
 --
--- All in one transaction: the new indexes are there before the old ones go, and
--- no filing sees the table without either. The API that still runs meanwhile
--- inserts with ON CONFLICT DO NOTHING, which names no index, and leaves the
--- column at its default, so its own repeats still collide.
+-- In one transaction, which Prisma doesn't open by itself: the new indexes are
+-- there before the old ones go, no filing sees the table without either, and a
+-- migration that fails leaves nothing behind and can run again.
+--
+-- The API that still runs meanwhile inserts with ON CONFLICT DO NOTHING, which
+-- names no index, and leaves the column at its default, so its own repeats still
+-- collide.
+
+BEGIN;
 
 -- AlterTable
 ALTER TABLE "Report" ADD COLUMN "pictureKey" VARCHAR(255) NOT NULL DEFAULT '';
@@ -30,3 +35,5 @@ DROP INDEX "Report_reporterId_eventId_reportedUserId_key";
 
 -- DropIndex
 DROP INDEX "Report_reporterId_eventId_key";
+
+COMMIT;
