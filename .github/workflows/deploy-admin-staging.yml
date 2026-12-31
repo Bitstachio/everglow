@@ -1,0 +1,86 @@
+# Deploy the staff dashboard to staging on Vercel when main changes it
+# (admin/docs/deploy.md, "Staging deploys by itself").
+#
+# Vercel's own Git deployments are off (admin/vercel.json): it would start one
+# for every push to every branch, and Hobby allows 100 a day. This starts one
+# only when the dashboard changed.
+#
+# Push to main only (plus a manual run). Not pull_request: this job reads the
+# secrets of the admin-staging environment, and fork PRs must not.
+name: "Deploy: dashboard to staging"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "admin/**"
+      - "!admin/docs/**"
+      - "!admin/**/*.md"
+      - ".github/workflows/deploy-admin-staging.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One staging deploy at a time. Finish the one in flight; do not cancel it
+# for a newer push.
+concurrency:
+  group: deploy-admin-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: admin-staging
+    steps:
+      # First, so that a missing secret stops the job before anything is deployed.
+      - name: Check deploy secrets
+        env:
+          APP_BASE_URL: ${{ secrets.APP_BASE_URL }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          missing=""
+          for name in APP_BASE_URL VERCEL_ORG_ID VERCEL_PROJECT_ID VERCEL_TOKEN; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          [ -z "$missing" ] || {
+            echo "::error::Missing secrets on the admin-staging environment:$missing. See admin/docs/deploy.md, \"Staging deploys by itself\"."
+            exit 1
+          }
+
+      # Only the dashboard: everything that is checked out is uploaded to Vercel.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: admin
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: admin/.nvmrc
+
+      # From the root of the repository, because the project's Root Directory is
+      # "admin". Vercel builds it, and the command fails when the build does.
+      - name: Deploy the dashboard
+        env:
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: npx --yes vercel@69.10.0 deploy --prod --yes
+
+      # The build passes without the dashboard's settings. This page needs all of them.
+      - name: Check staging shows the sign-in page
+        env:
+          APP_BASE_URL: ${{ secrets.APP_BASE_URL }}
+        run: |
+          for _ in 1 2 3 4 5 6; do
+            if page="$(curl -fsSL --max-time 20 "$APP_BASE_URL")" && grep -q "Continue with Google" <<< "$page"; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Staging did not show the sign-in page. The Vercel project's Logs name a setting that is missing."
+          exit 1
