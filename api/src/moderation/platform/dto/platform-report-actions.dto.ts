@@ -63,7 +63,7 @@ export class ResolvePlatformReportDto extends OmitType(ReportVerdictDto, ["actio
     enum: ACTIONS,
     enumName: "PlatformReportResolutionAction",
     description:
-      "REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban " +
+      "REMOVE_PHOTO: delete the reported photo, or the profile picture that a report about a member keeps. REMOVE_MEMBER: remove the reported member from the event and ban " +
       "them from rejoining through the invitation link, deleting the reported photo too when the report is about " +
       "one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a report about a member or an event was " +
       "right, and the account or event has been dealt with already; for child-safety reports and those about a " +

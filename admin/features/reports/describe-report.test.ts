@@ -28,6 +28,15 @@ describe("describeTarget", () => {
 });
 
 describe("describeEscalations", () => {
+  it("says who still sees a reported profile picture, only when the report is sure to be about it", () => {
+    const why = (reason: "INTIMATE_IMAGE" | "CHILD_SAFETY", targetType: "MEMBER" | "PHOTO" = "MEMBER") =>
+      describeEscalations(sampleReport({ targetType, escalationReasons: [reason] })).join(" ");
+    const hidden = "Their profile picture is hidden from everyone but them.";
+    expect(why("INTIMATE_IMAGE")).toContain(hidden);
+    expect(why("CHILD_SAFETY")).not.toContain("profile picture");
+    expect(why("INTIMATE_IMAGE", "PHOTO")).not.toContain("profile picture");
+  });
+
   it("puts the reason with a legal procedure first, and says what is hidden", () => {
     const report = sampleReport({ targetType: "EVENT", escalationReasons: ["TARGET_IS_EVENT", "INTIMATE_IMAGE"] });
     expect(describeEscalations(report)).toEqual([
@@ -67,6 +76,7 @@ describe("describeClosing", () => {
   it.each([
     [{ closedReason: "PHOTO_REMOVED", resolvedById: ME }, "Photo removed by you."],
     [{ closedReason: "PHOTO_REMOVED", targetType: "EVENT" }, "Reported cover removed by a moderator."],
+    [{ closedReason: "PHOTO_REMOVED", targetType: "MEMBER" }, "Reported picture removed by a moderator."],
     [{ closedReason: "MEMBER_REMOVED", closedByRole: "ORGANIZER" }, "Member removed from the event by an organizer."],
     [{ closedReason: "MEMBER_REMOVED" }, "Upheld by a moderator. The member was removed from the event."],
     [{ closedReason: "EVENT_SUSPENDED", resolvedById: ME }, "Upheld by you. The event was suspended."],

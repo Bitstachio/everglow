@@ -123,7 +123,7 @@ const Failed = ({ failure, reportId, thing, onRetry }: FailedProps) => {
           description={
             thing === "Cover"
               ? "The event had no cover when it was reported, or no copy was kept."
-              : "No copy of the photo was kept, or it was deleted since."
+              : `No copy of the ${lower} was kept, or it was deleted since.`
           }
         />
       );
@@ -171,7 +171,7 @@ const Failed = ({ failure, reportId, thing, onRetry }: FailedProps) => {
 
 type EvidenceViewerProps = {
   reportId: string;
-  /** What it shows: "Photo" or "Cover". */
+  /** What it shows: "Photo", "Cover" or "Picture". */
   thing: string;
   isHeic: boolean;
 };
