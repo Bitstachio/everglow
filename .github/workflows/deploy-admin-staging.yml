@@ -62,6 +62,12 @@ jobs:
         with:
           node-version-file: admin/.nvmrc
 
+      # Vercel looks for the pnpm version at the root of the repository, which has
+      # no package.json. Without one it takes a pnpm too old for our lockfile.
+      - name: Tell Vercel which pnpm to use
+        run: |
+          jq '{private: true, packageManager}' admin/package.json > package.json
+
       # From the root of the repository, because the project's Root Directory is
       # "admin". Vercel builds it, and the command fails when the build does.
       - name: Deploy the dashboard
