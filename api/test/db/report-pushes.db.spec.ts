@@ -64,6 +64,8 @@ describeDbSuite("report pushes")("report pushes against Postgres", () => {
   let start = morning;
   let settings: Record<string, unknown>;
   let sent: (Sent & { minute: number })[];
+  /** Runs while Expo has the next request. */
+  let duringSend: (() => Promise<unknown>) | null;
   /** What Expo does with the next requests, before it accepts them again. */
   let expoFailures: Error[];
   let eventId: string;
@@ -79,6 +81,9 @@ describeDbSuite("report pushes")("report pushes against Postgres", () => {
   const expo = {
     send: async (messages: Sent[]) => {
       await new Promise((resolve) => setTimeout(resolve, 5));
+      const meanwhile = duringSend;
+      duringSend = null;
+      await meanwhile?.();
       const failure = expoFailures.shift();
       if (failure) throw failure;
       sent.push(...messages.map((message) => ({ ...message, minute: minute() })));
@@ -149,6 +154,7 @@ describeDbSuite("report pushes")("report pushes against Postgres", () => {
     settings = { "notifications.senderEnabled": true, "notifications.maxAttempts": 8 };
     sent = [];
     expoFailures = [];
+    duringSend = null;
     eventId = await createEvent(a);
     organizerId = await createOrganizer();
     uploaderId = await createPerson();
@@ -532,6 +538,72 @@ describeDbSuite("report pushes")("report pushes against Postgres", () => {
       at(10);
       await report(one, ReportReason.VIOLENCE);
       await one.send();
+
+      expect(pushes()).toEqual([
+        [0, "A report to check"],
+        [10, "2 reports to check"],
+      ]);
+    });
+
+    it("sends it at once too when the earlier one went to Everglow before the push", async () => {
+      const { id } = await report(one, ReportReason.VIOLENCE);
+      await a.report.update({ where: { id }, data: { queue: ReportQueue.PLATFORM, escalatedAt: new Date() } });
+      await report(one, ReportReason.VIOLENCE, await createPerson());
+      await one.send();
+      at(10);
+      await report(one, ReportReason.VIOLENCE);
+      await one.send();
+
+      expect(pushes()).toEqual([
+        [0, "A report to check"],
+        [10, "2 reports to check"],
+      ]);
+    });
+
+    it("sends it at once too when the earlier one came during a push and was settled before its own", async () => {
+      await report(one, ReportReason.VIOLENCE, await createPerson());
+      let id = "";
+      duringSend = async () => ({ id } = await report(two, ReportReason.VIOLENCE));
+      at(1);
+      await one.send();
+      at(2);
+      await settle([id]);
+      await tickUntil(3, 9);
+      at(10);
+      await report(one, ReportReason.VIOLENCE);
+      await one.send();
+
+      expect(pushes()).toEqual([
+        [1, "A report to check"],
+        [10, "2 reports to check"],
+      ]);
+    });
+
+    it("sends it at once too when every phone refused the push before", async () => {
+      await report(one, ReportReason.VIOLENCE);
+      await one.send();
+      await a.notificationDelivery.updateMany({
+        where: { notification: { userId: organizerId } },
+        data: { status: "FAILED" },
+      });
+      at(10);
+      await report(one, ReportReason.VIOLENCE);
+      await one.send();
+
+      expect(pushes()).toEqual([
+        [0, "A report to check"],
+        [10, "2 reports to check"],
+      ]);
+    });
+
+    it("takes two people whose accounts are gone for two people", async () => {
+      for (const when of [0, 10]) {
+        at(when);
+        const person = await createPerson();
+        await report(one, ReportReason.VIOLENCE, person);
+        await a.user.delete({ where: { id: person } });
+        await one.send();
+      }
 
       expect(pushes()).toEqual([
         [0, "A report to check"],
