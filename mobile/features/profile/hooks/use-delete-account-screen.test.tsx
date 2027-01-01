@@ -429,7 +429,7 @@ describe("once a deletion may have started", () => {
       "Can’t delete your account right now",
       "Deleting accounts isn't working right now. Nothing was deleted. Try again later.",
     ],
-    [429, "RATE_LIMIT_EXCEEDED", "Couldn’t delete your account", "Too many requests. Try again later."],
+    [429, "RATE_LIMIT_EXCEEDED", "Couldn’t delete your account", "That was a lot at once. Try again in a minute."],
   ])("not when the API refused before starting (%s): the choice stays open", async (status, code, title, body) => {
     const { result } = await failWith(toApiError({ response: { status, data: { code } } }));
     expect(alert).toHaveBeenCalledWith(title, body);

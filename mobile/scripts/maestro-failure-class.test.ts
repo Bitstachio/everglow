@@ -87,7 +87,7 @@ test("does not retry configuration and account states that a second login will n
   expect(classifyMaestroFailure("Everglow is finishing it. You can't sign in to this account in the meantime.")).toBe(
     "clear",
   );
-  expect(classifyMaestroFailure("Could not complete onboarding.")).toBe("clear");
+  expect(classifyMaestroFailure("Couldn’t save your profile")).toBe("clear");
 });
 
 test("does not retry a broken invocation", () => {

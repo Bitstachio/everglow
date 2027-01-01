@@ -531,13 +531,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         }
         if (!profile && sessionEndedRef.current) return;
         // Signed in, but Everglow refused: say so instead of showing the welcome again.
-        if (!profile) throw new Error(i18n.t("auth.failed", { ns: "common" }));
+        if (!profile) throw new Error(i18n.t("error.generic", { ns: "common" }));
         routeForUser(profile);
       } catch (err: any) {
         if (isUserCancellation(err)) {
           return;
         }
-        const message = err?.message || i18n.t("auth.failed", { ns: "common" });
+        const message = err?.message || i18n.t("error.generic", { ns: "common" });
         setError(message);
         throw new Error(message);
       } finally {
@@ -558,7 +558,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       // The caller goes on to the rest of onboarding (the photo step).
       setUser(profile);
     } catch (err: any) {
-      const message = err?.message || i18n.t("auth.onboardingFailed", { ns: "common" });
+      const message = err?.message || i18n.t("error.generic", { ns: "common" });
       setError(message);
       // Keep the API error so the caller can read its code (USERNAME_TAKEN).
       throw err instanceof Error ? err : new Error(message);

@@ -25,7 +25,7 @@ const CLEAR_PATTERNS = [
   /account has been blocked/i,
   /auth0 is not configured/i,
   /you can't sign in to this account/i,
-  /could not complete onboarding/i,
+  /couldn.t save your profile/i,
   // The app's sign-in error alert, with either apostrophe, and the Keychain
   // errors behind it (for example OSStatus -34018 from an unsigned build).
   /couldn.t sign in/i,

@@ -4,6 +4,7 @@ import { getErrorMessage } from "@/lib/api/errors";
 import { isDatabaseIdentity } from "@/lib/auth0-identity";
 import { openPasswordChangeTicket, sessionStillValid } from "@/lib/auth0";
 import { useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
 import { useCreatePasswordChangeTicketMutation } from "../api/mutations";
 
@@ -15,6 +16,7 @@ import { useCreatePasswordChangeTicketMutation } from "../api/mutations";
  * rather than trying to keep a dead session.
  */
 export const useChangePassword = () => {
+  const { t } = useTranslation(["you", "common"]);
   const { identity, endExpiredSession } = useAuth();
   const { mutateAsync: createTicket, isPending } = useCreatePasswordChangeTicketMutation();
   const [isOpeningBrowser, setIsOpeningBrowser] = useState(false);
@@ -39,7 +41,7 @@ export const useChangePassword = () => {
       const stillValid = await sessionStillValid();
       if (!stillValid) await endExpiredSession();
     } catch (error) {
-      if (isMounted()) Alert.alert("Could not change password", getErrorMessage(error, "Please try again."));
+      if (isMounted()) Alert.alert(t("index.passwordFailed"), getErrorMessage(error, t("common:actions.tryAgain")));
     }
     // Not in a `finally`: React Compiler skips a hook with one, and You would redraw every row with it.
     setIsOpeningBrowser(false);

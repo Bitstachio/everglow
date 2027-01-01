@@ -71,12 +71,10 @@ test("while Auth0 is busy, neither action can be pressed", async () => {
 });
 
 test("a failed sign-in says so", async () => {
-  mockLogin.mockRejectedValue(new Error("Authentication failed. Please try again."));
+  mockLogin.mockRejectedValue(new Error("Something went wrong. Try again."));
   await renderWelcome();
   fireEvent.press(screen.getByRole("button", { name: "Sign in" }));
-  await waitFor(() =>
-    expect(mockAlert).toHaveBeenCalledWith("Couldn’t sign in", "Authentication failed. Please try again."),
-  );
+  await waitFor(() => expect(mockAlert).toHaveBeenCalledWith("Couldn’t sign in", "Something went wrong. Try again."));
 });
 
 test("after a 401 the welcome opens with the signed-out slip", async () => {

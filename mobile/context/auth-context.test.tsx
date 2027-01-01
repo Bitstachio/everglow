@@ -1148,7 +1148,7 @@ test("signing in says so when Everglow refuses", async () => {
   let failure: unknown;
   await act(() => result.current.login().catch((error: unknown) => (failure = error)));
 
-  expect(failure).toEqual(new Error("Authentication failed. Please try again."));
+  expect(failure).toEqual(new Error("Something went wrong. Try again."));
   expect(result.current.isAuthenticated).toBe(false);
 });
 

@@ -174,7 +174,7 @@ export const useUsernameAvailability = (
       status: "unavailable",
       username: remote.username,
       reason: null,
-      message: "Could not check availability. Please try again.",
+      message: "Could not check availability. Try again.",
       canSubmit: false,
       suggestions: [],
       retry: () => {

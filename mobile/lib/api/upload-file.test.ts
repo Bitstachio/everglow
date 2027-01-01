@@ -41,7 +41,7 @@ test("does not PUT to a URL that has already expired", async () => {
   });
 
   await expect(uploadFile({ uri: "file://avatar.jpg", contentType: "image/jpeg", mint })).rejects.toThrow(
-    "The upload link expired",
+    "The photo didn't upload. Try again.",
   );
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });

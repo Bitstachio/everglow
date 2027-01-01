@@ -1,10 +1,10 @@
 {
-  "BAD_REQUEST": "That request wasn't valid. Please check and try again.",
-  "CONFLICT": "That conflicts with something already saved. Please try again.",
+  "BAD_REQUEST": "That request wasn't valid. Check it and try again.",
+  "CONFLICT": "Something changed in the meantime. Try again.",
   "FORBIDDEN": "You don't have access to that.",
-  "INTERNAL_ERROR": "Something went wrong. Please try again.",
+  "INTERNAL_ERROR": "$t(common:error.generic)",
   "NOT_FOUND": "We couldn't find that. It may have been deleted.",
-  "TOO_MANY_REQUESTS": "Too many requests. Try again later.",
-  "UNAUTHORIZED": "Please sign in again.",
+  "TOO_MANY_REQUESTS": "That was a lot at once. Try again in a minute.",
+  "UNAUTHORIZED": "Sign in again.",
   "UNPROCESSABLE_ENTITY": "We couldn't complete that request."
 }

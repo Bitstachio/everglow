@@ -3,13 +3,13 @@
   "ACCOUNT_DELETION_IN_PROGRESS": "Your account is being deleted. You can't sign in to it any more.",
   "ACCOUNT_DELETION_UNAVAILABLE": "Deleting accounts isn't working right now. Nothing was deleted. Try again later.",
   "ACCOUNT_SUSPENDED": "Your account was suspended for breaking our terms. You can still delete it.",
-  "AVATAR_CHANGED_CONCURRENTLY": "Your photo was changed on another device. Please try again.",
+  "AVATAR_CHANGED_CONCURRENTLY": "Something changed in the meantime. Try again.",
   "DETAILS_ALREADY_EXIST": "Your profile is already set up.",
   "ONBOARDING_INCOMPLETE": "Finish setting up your profile to continue.",
   "PASSWORD_CHANGE_NOT_AVAILABLE": "Password changes aren't available for this sign-in method.",
   "TERMS_NOT_ACCEPTED": "Accept the terms of service to continue.",
   "TOKEN_NOT_FOR_ROUTE": "This can't be done from here.",
-  "USERNAME_CHANGE_LIMITED": "You've changed your username too many times recently. Please try again later.",
+  "USERNAME_CHANGE_LIMITED": "You've changed your username too many times recently. Try again later.",
   "USERNAME_RESERVED": "That username isn't available.",
   "USERNAME_TAKEN": "This username is taken"
 }
