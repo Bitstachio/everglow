@@ -1,6 +1,7 @@
-import type { ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
 import { PageModal } from "@/components/ui/page-modal";
-import { Text, View, FlatList, useWindowDimensions } from "react-native";
+import { useIsPhoneSheetOpen } from "@/lib/phone-sheet";
+import { Platform, Text, View, FlatList, useWindowDimensions } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -63,10 +64,25 @@ type Props = {
 };
 
 /**
+ * The photo can be taken away while its share sheet is open: deleted, or the
+ * event closed. An iPhone would then leave the viewer standing, empty
+ * (`overModals`). So it keeps what it showed, behind the share sheet, until
+ * that has answered.
+ */
+const useLastWhileSharing = (props: Props): Props => {
+  const isPhoneSheetOpen = useIsPhoneSheetOpen() && Platform.OS === "ios";
+  const [last, setLast] = useState<Props | null>(null);
+  const next = !isPhoneSheetOpen ? null : props.frame ? props : last;
+  if (next !== last) setLast(next);
+  return next ?? props;
+};
+
+/**
  * Chapter 09's viewer. Frames slide on the UI thread; the current frame and
  * one on each side load their originals, two on each side keep thumbnails.
  */
-export const PhotoViewer = (props: Props) => {
+export const PhotoViewer = (given: Props) => {
+  const props = useLastWhileSharing(given);
   const { frame, frames, busy, onReport, onBlock } = props;
   const { t } = useTranslation(["event", "report", "common"]);
   const insets = useSafeAreaInsets();
@@ -128,7 +144,11 @@ export const PhotoViewer = (props: Props) => {
       presentationStyle="fullScreen"
     >
       {/* Gestures inside a native modal need their own root. */}
-      <GestureHandlerRootView className="flex-1">
+      <GestureHandlerRootView
+        testID="photo-viewer-content"
+        className="flex-1"
+        pointerEvents={given.frame ? "auto" : "none"}
+      >
         <View className="flex-1 bg-viewer" style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
           <View className="absolute inset-0">
             <FilmGrain />

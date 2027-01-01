@@ -27,7 +27,9 @@ export const renderRoutes = async (routes: Record<string, ComponentType>, initia
     </I18nProvider>
   );
   await renderRouter({ _layout: Layout, ...routes }, { initialUrl });
-  // renderRouter turns fake timers on; React Query needs the real ones.
+  // renderRouter turns fake timers on; React Query needs the real ones. An answer that is already
+  // waiting on a fake one would never arrive, and the page would load forever.
+  await act(async () => jest.runOnlyPendingTimers());
   jest.useRealTimers();
 };
 

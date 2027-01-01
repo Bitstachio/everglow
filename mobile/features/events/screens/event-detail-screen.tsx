@@ -47,10 +47,22 @@ const CoverButton = ({ children }: { children: ReactNode }) => (
   <View className="rounded-full bg-scrim">{children}</View>
 );
 
+type Screen = ReturnType<typeof useEventDetailScreen>;
+
 const EventDetailScreen = () => {
+  const screen = useEventDetailScreen();
+  return (
+    <>
+      <EventPage screen={screen} />
+      {/* Outside the page, which is replaced as a whole when the event closes or is refused. */}
+      <OpenPhoto screen={screen} />
+    </>
+  );
+};
+
+const EventPage = ({ screen }: { screen: Screen }) => {
   const { t } = useTranslation(["event", "common"]);
   const insets = useSafeAreaInsets();
-  const screen = useEventDetailScreen();
   const { event, frames, role, stage } = screen;
   // Every tile drops its spoken "how to select" hint while selecting, which only a
   // screen reader says. It can follow a moment later: the bars answer first.
@@ -372,8 +384,8 @@ const EventDetailScreen = () => {
   );
 };
 
-/** Everything that opens over the roll: the menu, people, slips, the invite, a frame. */
-const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> }) => {
+/** Everything that opens over the roll: the menu, people, slips, the invite. */
+const Sheets = ({ screen }: { screen: Screen }) => {
   const { t } = useTranslation("event");
   const { event, role } = screen;
   if (!event) return null;
@@ -471,37 +483,43 @@ const Sheets = ({ screen }: { screen: ReturnType<typeof useEventDetailScreen> })
       {!screen.openFrame ? (
         <BlockOwnerSheet blocking={screen.blocking} onCancel={screen.onCancelBlock} onConfirm={screen.onConfirmBlock} />
       ) : null}
-      <PhotoViewer
-        frame={screen.openFrame}
-        frames={screen.frames}
-        timeZone={event.timezone}
-        canDelete={!!screen.openFrameActions?.canDelete}
-        isOwn={!!screen.openFrameActions?.isOwn}
-        busy={!!screen.busy}
-        progressLabel={progressLabel(t, screen.progress)}
-        onStop={screen.progress ? screen.onStopExport : undefined}
-        notice={screen.notice}
-        unsavedCount={screen.unsavedCount}
-        onRetrySave={screen.onRetrySave}
-        onDismissUnsaved={screen.onDismissUnsaved}
-        onClose={screen.onCloseFrame}
-        onRetry={screen.onRetryFrame}
-        onSave={screen.onSaveOpenFrame}
-        onShare={screen.onShareOpenFrame}
-        onDelete={screen.onDeleteOpenFrame}
-        onMove={screen.onMoveFrame}
-        onLoadMore={screen.loadMore}
-        hasMore={screen.hasMore}
-        deleteTargets={screen.openFrame ? screen.deleteTargets : null}
-        onCancelDelete={screen.onCancelDelete}
-        onConfirmDelete={screen.onConfirmDelete}
-        onReport={screen.onReportFrame}
-        onBlock={screen.onBlockFrameOwner}
-        blocking={screen.blocking}
-        onCancelBlock={screen.onCancelBlock}
-        onConfirmBlock={screen.onConfirmBlock}
-      />
     </>
+  );
+};
+
+const OpenPhoto = ({ screen }: { screen: Screen }) => {
+  const { t } = useTranslation("event");
+  return (
+    <PhotoViewer
+      frame={screen.openFrame}
+      frames={screen.frames}
+      timeZone={screen.event?.timezone ?? ""}
+      canDelete={!!screen.openFrameActions?.canDelete}
+      isOwn={!!screen.openFrameActions?.isOwn}
+      busy={!!screen.busy}
+      progressLabel={progressLabel(t, screen.progress)}
+      onStop={screen.progress ? screen.onStopExport : undefined}
+      notice={screen.notice}
+      unsavedCount={screen.unsavedCount}
+      onRetrySave={screen.onRetrySave}
+      onDismissUnsaved={screen.onDismissUnsaved}
+      onClose={screen.onCloseFrame}
+      onRetry={screen.onRetryFrame}
+      onSave={screen.onSaveOpenFrame}
+      onShare={screen.onShareOpenFrame}
+      onDelete={screen.onDeleteOpenFrame}
+      onMove={screen.onMoveFrame}
+      onLoadMore={screen.loadMore}
+      hasMore={screen.hasMore}
+      deleteTargets={screen.openFrame ? screen.deleteTargets : null}
+      onCancelDelete={screen.onCancelDelete}
+      onConfirmDelete={screen.onConfirmDelete}
+      onReport={screen.onReportFrame}
+      onBlock={screen.onBlockFrameOwner}
+      blocking={screen.blocking}
+      onCancelBlock={screen.onCancelBlock}
+      onConfirmBlock={screen.onConfirmBlock}
+    />
   );
 };
 
