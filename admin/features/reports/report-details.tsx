@@ -4,13 +4,17 @@ import { DetailsList } from "@/components/ui/details-list";
 import { describeSubject, targetNouns } from "@/features/reports/describe-report";
 import { ReportedAccount, reportedAccountId } from "@/features/reports/reported-account";
 import { ReportedEvent } from "@/features/reports/reported-event";
+import { keepsPicture } from "@/features/reports/reported-picture";
 import type { Report } from "@/lib/api/reports";
 
 const subjects = { PHOTO: "Added By", MEMBER: "Member", EVENT: "Cover Set By" };
 const queues = { PLATFORM: "Platform", ORGANIZERS: "Organizers" };
 
 /** "Photo, JPEG, 3.4 MB". */
-const describeFile = ({ targetType, photoId, evidence }: Report) => {
+const describeFile = (report: Report) => {
+  const { targetType, photoId, evidence } = report;
+  // Not a file: a report about a member can keep their picture as well.
+  if (targetType === "MEMBER") return keepsPicture(report) ? "Member, with their profile picture" : targetNouns.MEMBER;
   const format = evidence?.contentType?.replace(/^image\//, "").toUpperCase();
   const size = evidence?.sizeBytes ? `${(evidence.sizeBytes / 1024 / 1024).toFixed(1)} MB` : null;
   const kind = targetType === "PHOTO" && !photoId ? "Photo (deleted)" : targetNouns[targetType];

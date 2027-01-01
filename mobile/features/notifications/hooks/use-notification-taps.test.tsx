@@ -83,6 +83,14 @@ test("a tap while the app is running opens its roll", async () => {
   expect(mockPush).toHaveBeenCalledWith(`${ROLL}/uploads`);
 });
 
+test("a tap about new photos opens the event page, by its link alone", async () => {
+  await renderTaps();
+
+  await act(async () => mockSetResponse(tap("system-1", { url: ROLL, type: "PHOTOS_ADDED", notificationId: "n1" })));
+
+  expect(mockPush).toHaveBeenCalledWith(ROLL);
+});
+
 test("a tap about the screen already open loads what's new into it", async () => {
   const photos = jest.fn().mockResolvedValue([]);
   const stop = new QueryObserver(queryClient, {
