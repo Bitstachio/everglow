@@ -75,7 +75,8 @@ opens the event).
 | `REPORT_TO_CHECK` | A report to check              | Open the event's reports to decide.                                                      |
 |                   | 20 reports to check            | 3 photos are hidden until you review them. (One: A photo is hidden until you review it.) |
 | `PHOTO_HIDDEN`    | A photo is hidden              | It stays hidden until you review it.                                                     |
-| `PHOTO_REMOVED`   | A photo was removed            | One of your photos was removed from an event.                                            |
+| `PHOTO_REMOVED`   | One of your photos was removed | It's no longer in the event.                                                             |
+|                   | 3 of your photos were removed  | They're no longer in the event.                                                          |
 | `MEMBER_REMOVED`  | You were removed from an event | Only an organizer can let you back in.                                                   |
 | `GALLERY_OPENED`  | An event is open               | Add your photos.                                                                         |
 |                   |                                | For a viewer: See the photos as people add them.                                         |
