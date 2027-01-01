@@ -3,6 +3,7 @@ import { GalleryOpenNotifyScheduler } from "src/events/gallery-open-notify.sched
 import { EvidenceScheduler } from "src/moderation/evidence/evidence.scheduler";
 import { GalleryCloseScheduler } from "src/photos/gallery-close.scheduler";
 import { GalleryClosingReminderScheduler } from "src/photos/gallery-closing-reminder.scheduler";
+import { NewPhotosNotifyScheduler } from "src/photos/new-photos-notify.scheduler";
 import { PhotoHashBackfillScheduler } from "src/photos/photo-hash-backfill.scheduler";
 import { PhotoPendingCleanupScheduler } from "src/photos/photo-pending-cleanup.scheduler";
 import { S3OrphanReconcilerScheduler } from "src/storage/s3-orphan-reconciler.scheduler";
@@ -40,6 +41,15 @@ describe("scheduled jobs that run on one instance at a time", () => {
     {
       key: "photos:hash-backfill",
       tick: () => new PhotoHashBackfillScheduler(service, lock as never, config, logger as never).handleRun(),
+    },
+    {
+      key: "photos:new-photos-notify",
+      tick: () =>
+        new NewPhotosNotifyScheduler(
+          { isEnabled: () => true, notifyNewPhotos: work } as never,
+          lock as never,
+          logger as never,
+        ).handleNewPhotos(),
     },
     {
       key: "photos:pending-cleanup",
