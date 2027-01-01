@@ -34,7 +34,7 @@ const first = (value: string | string[] | undefined) => (Array.isArray(value) ? 
  * report on it. 10.10 when it's with Everglow: organizers are told no more than that.
  */
 export const useReportCheckScreen = () => {
-  const { t } = useTranslation("report");
+  const { t } = useTranslation(["report", "event"]);
   const { user } = useAuth();
   const params = useLocalSearchParams<Params>();
   const eventId = first(params.id) ?? "";
@@ -64,8 +64,8 @@ export const useReportCheckScreen = () => {
   const photo = (mayShowPhotos && photos.find((item) => item.id === photoId)) || null;
   const number = photoId ? photoNumbers(photos.map((item) => item.id)).get(photoId) : undefined;
   const subject = (participantsQuery.data ?? []).find((person) => person.userId === group?.userId) ?? null;
-  // Someone who left the roll, or deleted their account, is no longer in the roll call.
-  const name = subject?.name || t("check.left");
+  // Not in the list of people: they left, were removed, deleted their account, or joined after it loaded.
+  const name = subject?.name || t("event:people.unknown");
   const firstName = name.split(" ")[0];
   const count = group?.reports.length ?? 0;
   const withEverglow = group?.withEverglow ?? false;
