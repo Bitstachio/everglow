@@ -369,6 +369,8 @@
       "ended": "{{count}} didn’t upload · event ended",
       "cantAdd": "{{count}} can’t be added"
     },
+    "arrived_one": "Your photo is in the event.",
+    "arrived_other": "Your {{count}} photos are in the event.",
     "full": "The upload queue is full. Let what’s waiting go first.",
     "cutOff": {
       "title": "Photos not added",
