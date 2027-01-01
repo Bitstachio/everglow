@@ -107,7 +107,7 @@ describe("a frame (10.1–10.4)", () => {
     ]);
   });
 
-  test("a serious reason goes only to Everglow, and the ticket says that no one in the event is told", async () => {
+  test("a serious reason goes only to Everglow, and the ticket says that the organizers don't see it", async () => {
     await renderScreen();
     expect(await screen.findByText(/The organizers see what was reported/)).toBeOnTheScreen();
     await user().press(screen.getByRole("checkbox", { name: "A child is at risk" }));
@@ -115,7 +115,7 @@ describe("a frame (10.1–10.4)", () => {
     // The "Goes straight to Everglow" divider already says where it goes.
     expect(screen.getByText("Goes straight to Everglow")).toBeOnTheScreen();
     expect(screen.queryByText(/The organizers see what was reported/)).not.toBeOnTheScreen();
-    expect(screen.getByText("No one in the event is told about this report or who sent it.")).toBeOnTheScreen();
+    expect(screen.getByText("The organizers don’t see this report or who sent it.")).toBeOnTheScreen();
     // The app can't name the right emergency number for every country.
     expect(screen.queryByText(/emergency|in danger|911/i)).not.toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Send to Everglow" })).toBeEnabled();
