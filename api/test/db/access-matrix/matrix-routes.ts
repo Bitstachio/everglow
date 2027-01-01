@@ -515,6 +515,16 @@ export const ROUTES: MatrixRoute[] = [
     },
   ),
   account(
+    "GET /admin/users/:userId/picture",
+    { ...MODERATORS_ONLY, dashboardModerator: "200" },
+    { path: ({ ids, pictureVersion }) => `/admin/users/${ids.target}/picture?pictureVersion=${pictureVersion}` },
+  ),
+  account(
+    "DELETE /admin/users/:userId/picture",
+    { ...MODERATORS_ONLY, dashboardModerator: "204" },
+    { path: ({ ids, pictureVersion }) => `/admin/users/${ids.target}/picture?pictureVersion=${pictureVersion}` },
+  ),
+  account(
     "DELETE /admin/users/:userId",
     { ...MODERATORS_ONLY, dashboardModerator: "204" },
     { path: (world) => `/admin/users/${world.ids.target}?photos=KEEP` },

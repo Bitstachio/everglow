@@ -106,6 +106,7 @@ describe("Platform lookups (integration)", () => {
         suspendedAt: null,
         deletionStartedAt: null,
         termsAcceptedAt: TEST_NOW.toISOString(),
+        pictureVersion: null,
         eventCount: 1,
         reportsReceived: { ...none, total: 2, upheld: 2 },
         reportsFiled: none,
