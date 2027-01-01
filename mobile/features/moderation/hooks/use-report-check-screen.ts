@@ -91,7 +91,7 @@ export const useReportCheckScreen = () => {
   const isGone = !isLoading && !loadFailure && !group;
 
   const title =
-    !group || isLoading
+    !group || isLoading || loadFailure
       ? t("check.top")
       : withEverglow
         ? kind === "frame"

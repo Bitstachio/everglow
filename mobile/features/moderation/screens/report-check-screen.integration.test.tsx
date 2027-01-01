@@ -636,6 +636,7 @@ describe("people loaded before someone joined", () => {
 
     const retry = await screen.findByRole("button", { name: "Try again" });
     expect(screen.queryByRole("button", { name: "Close the report" })).not.toBeOnTheScreen();
+    expect(screen.getByRole("header", { name: "Reports" })).toBeOnTheScreen();
 
     mockPeopleFail = false;
     await userEvent.setup().press(retry);
