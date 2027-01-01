@@ -1,7 +1,7 @@
 import sharp, { type Metadata, type ResizeOptions, type Sharp, type SharpOptions } from "sharp";
 import { toUndecodable, UndecodablePhotoError } from "./errors.js";
 import { decodeHeic } from "./heic.js";
-import { withIccProfile } from "./png-icc.js";
+import { displayP3Profile, withIccProfile } from "./png-icc.js";
 
 /** The long edge of a thumbnail of an ordinary photo. */
 const THUMB_LONG_EDGE = 512;
@@ -68,10 +68,11 @@ const decodedBytes = ({ width, height, channels, depth }: Metadata): number =>
  * to sRGB like any other photo's.
  */
 const openHeic = async (input: Buffer): Promise<Sharp> => {
-  const { pixels, width, height, channels, icc } = await decodeHeic(input, MAX_INPUT_PIXELS);
+  const { pixels, width, height, channels, icc, displayP3 } = await decodeHeic(input, MAX_INPUT_PIXELS);
   const small = sharp(pixels, { raw: { width, height, channels } }).resize(LARGE_BOX);
   const png = await small.png({ compressionLevel: 0 }).toBuffer();
-  return sharp(icc ? withIccProfile(png, icc) : png);
+  const profile = icc ?? (displayP3 ? await displayP3Profile() : undefined);
+  return sharp(profile ? withIccProfile(png, profile) : png);
 };
 
 /** A thumbnail's size, in the shape of the large copy it is made from and never larger. */

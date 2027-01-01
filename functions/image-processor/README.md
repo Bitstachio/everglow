@@ -41,7 +41,7 @@ iPhones take HEIC photos (HEVC inside), and Sharp's prebuilt libvips reads only 
 
 - **A thread per photo.** Decoders are where hostile files do damage. This one can only touch its own memory, it starts fresh for every photo, and its thread can be ended from outside, which is what the time limit does. Its memory is capped at 640 MB.
 - **Upright already.** libheif applies the file's rotation, so Sharp must not rotate again.
-- **Colours.** iPhone photos are in Display P3. Sharp can't be told that about raw pixels, so the shrunk picture gets its profile back as a PNG before Sharp converts it to sRGB. A photo that names its colours only by code numbers (nclx), without a profile, is treated as sRGB; a wide-gamut one comes out slightly dull.
+- **Colours.** iPhone photos are in Display P3. Sharp can't be told that about raw pixels, so the shrunk picture gets its profile back as a PNG before Sharp converts it to sRGB. Some Android phones name their colours only by code numbers (nclx), without a profile. Display P3 with the sRGB curve is read from those too; any other numbers, or none, are treated as sRGB.
 - **Strict.** A file that was cut off is refused. By default libheif would fill what is missing with black.
 - **Not used:** depth maps, HDR gain maps and the small preview in the file. The copies are in standard range, like those of every other photo.
 
