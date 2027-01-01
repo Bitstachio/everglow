@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { evidenceResponse } from "@/features/reports/evidence-response";
+import { imageResponse } from "@/features/images/image-response";
+import { openEvidence } from "@/lib/api/evidence";
 import { getAccessToken } from "@/lib/auth/auth0";
 
 vi.mock("@/lib/auth/auth0", () => ({ getAccessToken: vi.fn() }));
@@ -9,7 +10,7 @@ vi.mock("@/lib/env", () => ({ getEnv: () => ({ EVERGLOW_API_URL: "https://api.ex
 const ID = "7c1e0000-0000-4000-8000-00000000a94f";
 const TOKEN = "token-that-must-stay-secret";
 const fetchMock = vi.fn<typeof fetch>();
-const ask = (id = ID) => evidenceResponse(id, new AbortController().signal);
+const ask = (id = ID) => imageResponse(id, (reportId) => openEvidence(reportId, new AbortController().signal));
 
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
@@ -21,7 +22,7 @@ afterEach(() => {
   fetchMock.mockReset();
 });
 
-describe("evidenceResponse", () => {
+describe("imageResponse", () => {
   it("passes on the photo and nothing else the API said, and lets nobody keep it", async () => {
     fetchMock.mockResolvedValue(
       new Response("bytes", {

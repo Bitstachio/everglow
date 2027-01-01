@@ -1,7 +1,7 @@
 import { PageLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Note } from "@/components/ui/note";
-import { EvidenceViewer } from "@/features/reports/evidence-viewer";
+import { ImageViewer } from "@/features/images/image-viewer";
 import { isHeld } from "@/features/reports/holds";
 import { keepsPicture } from "@/features/reports/reported-picture";
 import type { Report } from "@/lib/api/reports";
@@ -26,8 +26,10 @@ export const ReportEvidence = ({ report, now }: { report: Report; now: number })
   return (
     <Card title={`Reported ${thing}`}>
       {canViewEvidence(report, now) ? (
-        <EvidenceViewer
-          reportId={report.id}
+        <ImageViewer
+          address={`/reports/${report.id}/evidence`}
+          returnTo={`/reports/${report.id}`}
+          name={`Reported ${thing}`}
           thing={thing}
           isHeic={/^image\/hei[cf]$/.test(report.evidence?.contentType ?? "")}
         />

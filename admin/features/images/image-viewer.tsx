@@ -25,7 +25,7 @@ const readFailure = async (response: Response): Promise<Failure> => {
 };
 
 /** Fetches the photo into this page's memory only. Leaving or hiding it frees that, or stops it halfway. */
-const useEvidence = (reportId: string) => {
+const useImage = (address: string) => {
   const [view, setView] = useState<View>({ status: "hidden" });
   const release = useRef(() => {});
 
@@ -41,7 +41,7 @@ const useEvidence = (reportId: string) => {
     setView({ status: "loading" });
 
     try {
-      const response = await fetch(`/reports/${reportId}/evidence`, {
+      const response = await fetch(address, {
         method: "POST",
         cache: "no-store",
         // Signed out meanwhile: don't take the sign-in page for the photo.
@@ -107,9 +107,9 @@ const RateLimited = ({ seconds, thing, onRetry }: { seconds: number; thing: stri
   );
 };
 
-type FailedProps = { failure: Failure; reportId: string; thing: string; onRetry: () => void };
+type FailedProps = Pick<ImageViewerProps, "thing" | "returnTo"> & { failure: Failure; onRetry: () => void };
 
-const Failed = ({ failure, reportId, thing, onRetry }: FailedProps) => {
+const Failed = ({ failure, thing, returnTo, onRetry }: FailedProps) => {
   const router = useRouter();
   const lower = thing.toLowerCase();
 
@@ -142,15 +142,15 @@ const Failed = ({ failure, reportId, thing, onRetry }: FailedProps) => {
       return <Frame title="This Report Is About You" description="Another moderator has to look at it." />;
     case "UNAUTHORIZED":
       return (
-        <Frame title="Your Sign-In Ended" description="Sign in again to go on with this report.">
-          <ButtonLink size="large" href={signInUrl({ notice: "ended", returnTo: `/reports/${reportId}` })}>
+        <Frame title="Your Sign-In Ended" description="Sign in again to go on here.">
+          <ButtonLink size="large" href={signInUrl({ notice: "ended", returnTo })}>
             Sign In
           </ButtonLink>
         </Frame>
       );
     case "PLATFORM_MODERATOR_ONLY":
     case "ACCOUNT_SUSPENDED":
-      return <Frame title="You Can’t Open This" description="Your account no longer has access to reports." />;
+      return <Frame title="You Can’t Open This" description="Your account no longer has access." />;
     case "CANNOT_DRAW":
       return (
         <Frame
@@ -169,16 +169,22 @@ const Failed = ({ failure, reportId, thing, onRetry }: FailedProps) => {
   }
 };
 
-type EvidenceViewerProps = {
-  reportId: string;
+type ImageViewerProps = {
+  /** Our own route that passes the image on. */
+  address: string;
+  /** The page to come back to after signing in again. */
+  returnTo: string;
+  /** What to call it: "Reported Photo" or "Profile Picture". */
+  name: string;
   /** What it shows: "Photo", "Cover" or "Picture". */
   thing: string;
-  isHeic: boolean;
+  /** When the page knows beforehand. */
+  isHeic?: boolean;
 };
 
 /** Shows nothing, and asks for nothing, until the moderator clicks: Everglow logs each look under their name. */
-export const EvidenceViewer = ({ reportId, thing, isHeic }: EvidenceViewerProps) => {
-  const { view, show, hide, failToDraw } = useEvidence(reportId);
+export const ImageViewer = ({ address, returnTo, name, thing, isHeic = false }: ImageViewerProps) => {
+  const { view, show, hide, failToDraw } = useImage(address);
   const region = useRef<HTMLDivElement>(null);
   const lower = thing.toLowerCase();
 
@@ -189,7 +195,7 @@ export const EvidenceViewer = ({ reportId, thing, isHeic }: EvidenceViewerProps)
   };
 
   return (
-    <div ref={region} tabIndex={-1} role="group" aria-label={`Reported ${thing}`} className="outline-none">
+    <div ref={region} tabIndex={-1} role="group" aria-label={name} className="outline-none">
       <p role="status" className="sr-only">
         {view.status === "loading" && `Loading ${thing}`}
         {view.status === "shown" && `The ${lower} is shown`}
@@ -222,7 +228,7 @@ export const EvidenceViewer = ({ reportId, thing, isHeic }: EvidenceViewerProps)
       )}
       {view.status === "failed" && (
         <div role="alert">
-          <Failed failure={view.failure} reportId={reportId} thing={thing} onRetry={keepFocus(show)} />
+          <Failed failure={view.failure} thing={thing} returnTo={returnTo} onRetry={keepFocus(show)} />
         </div>
       )}
       {view.status === "shown" && (
@@ -231,7 +237,7 @@ export const EvidenceViewer = ({ reportId, thing, isHeic }: EvidenceViewerProps)
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={view.url}
-            alt={`The reported ${lower}`}
+            alt={`The ${name.toLowerCase()}`}
             draggable={false}
             onContextMenu={(event) => event.preventDefault()}
             onError={failToDraw}

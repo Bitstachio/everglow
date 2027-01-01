@@ -1,6 +1,6 @@
 import "server-only";
 import { ApiError } from "@/lib/api/api-error";
-import { openEvidence } from "@/lib/api/evidence";
+import type { OpenedImage } from "@/lib/api/images";
 import { readId } from "@/lib/read-id";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
@@ -11,13 +11,13 @@ const refuse = (code: string, status: number, retryAfter: number | null = null) 
     { status, headers: { ...NO_STORE, ...(retryAfter === null ? {} : { "Retry-After": String(retryAfter) }) } },
   );
 
-/** Passes the photo on to the browser as it arrives. Nothing keeps a copy on the way, and the token stays here. */
-export const evidenceResponse = async (id: string, signal: AbortSignal): Promise<Response> => {
-  const reportId = readId(id);
-  if (!reportId) return refuse("NOT_FOUND", 404);
+/** Passes the image of a report or an account on to the browser as it arrives. Nothing keeps a copy on the way, and the token stays here. */
+export const imageResponse = async (param: string, open: (id: string) => Promise<OpenedImage>): Promise<Response> => {
+  const id = readId(param);
+  if (!id) return refuse("NOT_FOUND", 404);
 
   try {
-    const { type, body } = await openEvidence(reportId, signal);
+    const { type, body } = await open(id);
     return new Response(body, {
       headers: {
         ...NO_STORE,
