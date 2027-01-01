@@ -83,9 +83,10 @@ clear it. The sheet adds no frame for it, and the picked copy's local file is
 released at once. A DUPLICATE verdict is final even if it names no frame.
 
 Once every photo someone picked is in the event, the event page says so for a
-few seconds ("Your 3 photos are in the event."). The queue counts them until
-nothing is left to send or to retry, so photos added meanwhile and ones brought
-by Retry count too. It says nothing when one failed or can't be added, after
+few seconds ("Your 3 photos are in the event."). The queue keeps the ids of
+those that are in until nothing is left to send or to retry, so photos added
+meanwhile and ones brought by Retry count too, one picked twice counts once, and
+one deleted meanwhile doesn't count. It says nothing when one failed or can't be added, after
 "Cancel the rest", over another screen, or when the event takes no more photos.
 
 Known gap: the API releases a duplicate's slot when it answers, so if that
