@@ -38,6 +38,7 @@ import {
 } from "./notification-catalogue";
 import { ClaimedNotification, claimDueNotifications } from "./notification-claim";
 import { countNewPhotos } from "./new-photos-push";
+import { isCountedInLaterPush } from "./removed-photos-push";
 import { REPORT_PUSH_TYPES, prepareReportPush, reportPushWaitsFrom } from "./report-push-rounds";
 import {
   DEFAULT_NOTIFICATION_DEVICE_STALE_DAYS,
@@ -445,9 +446,10 @@ export class NotificationSenderService {
 
   /**
    * The claim as it can be sent now, or null when it is not sent in this
-   * pass. Two kinds change here. Report pushes (report-push-rounds.ts): their
+   * pass. Three kinds differ here. Report pushes (report-push-rounds.ts): their
    * count is taken, or they are put back or skipped, which is already written.
    * New photos (new-photos-push.ts): counted, or skipped when none are left.
+   * Removed photos (removed-photos-push.ts): skipped once a later push counts them.
    */
   private async prepare(
     claim: ClaimedNotification,
@@ -455,7 +457,8 @@ export class NotificationSenderService {
     result: SendRunResult,
   ): Promise<ClaimedNotification | null> {
     const isAboutNewPhotos = claim.type === NotificationType.NEW_PHOTOS;
-    if (!isAboutNewPhotos && !REPORT_PUSH_TYPES.includes(claim.type)) return claim;
+    const isAboutRemovedPhotos = claim.type === NotificationType.PHOTO_REMOVED;
+    if (!isAboutNewPhotos && !isAboutRemovedPhotos && !REPORT_PUSH_TYPES.includes(claim.type)) return claim;
     if (!notificationDefinitionOf(claim.type).isData(claim.data)) return claim; // render fails it.
 
     if (isAboutNewPhotos) {
@@ -464,6 +467,13 @@ export class NotificationSenderService {
       const count = await countNewPhotos(this.prisma, { userId, eventId });
       if (count) return { ...claim, data: { eventId, ...count } };
       await this.settle([{ claim, kind: "skipped", reason: "nothing_to_see" }], result);
+      return null;
+    }
+
+    if (isAboutRemovedPhotos) {
+      const { userId, createdAt } = claim;
+      if (!(await isCountedInLaterPush(this.prisma, { userId, eventId: eventIdOf(claim)!, createdAt }))) return claim;
+      await this.settle([{ claim, kind: "skipped", reason: "counted_later" }], result);
       return null;
     }
 

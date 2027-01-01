@@ -121,6 +121,8 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
   photo removed from the event so far, and takes the last one's place on the phone.
 - **Nothing is lost or doubled.** Removals for one person and event take turns on an advisory lock. A photo removed
   while a push is on its way gets a later one.
+- **An older number never comes back.** Once a later push about the same event is waiting or was sent, one that is still
+  tried again, as after an outage, is `SKIPPED` as `counted_later`: the later one counts its photos too.
 
 ### New photos
 

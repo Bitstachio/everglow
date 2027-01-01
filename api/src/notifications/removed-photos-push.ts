@@ -55,4 +55,22 @@ export const planRemovedPhotoPush = async (
   };
 };
 
+/**
+ * Whether a later push about the same person's photos in the same event is
+ * waiting or was sent: it counts these photos too, so this one is not sent
+ * anymore. After an outage it could otherwise put the lower number back.
+ */
+export const isCountedInLaterPush = async (
+  db: Pick<Prisma.TransactionClient, "notification">,
+  { userId, eventId, createdAt }: { userId: string; eventId: string; createdAt: Date },
+): Promise<boolean> =>
+  (await db.notification.count({
+    where: {
+      userId,
+      type: NotificationType.PHOTO_REMOVED,
+      data: { path: ["eventId"], equals: eventId },
+      createdAt: { gt: createdAt },
+    },
+  })) > 0;
+
 const after = (time: Date, minutes: number): Date => new Date(time.getTime() + minutes * 60_000);

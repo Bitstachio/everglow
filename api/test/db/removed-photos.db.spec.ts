@@ -10,6 +10,7 @@ import { AccessLevel, DevicePlatform, NotificationType } from "generated/prisma/
 import { NotificationPreferencesService } from "src/notifications/notification-preferences.service";
 import { NotificationSenderService } from "src/notifications/notification-sender.service";
 import { NotificationsService } from "src/notifications/notifications.service";
+import { ExpoPushRequestError } from "src/sdk/expo/expo-push.service";
 import { addMember, cleanUp, createEvent, createUser, describeDbSuite, newClient, quietLogger } from "./helpers";
 
 const SUB_PREFIX = "dbtest|removed-photos|";
@@ -29,6 +30,8 @@ describeDbSuite("removed photos")("pushes about removals against Postgres", () =
   let sent: { minute: number; title: string; body: string; collapseId: string }[];
   /** Runs while Expo has the request. */
   let duringSend: (() => Promise<unknown>) | null;
+  /** Expo takes nothing before this minute. */
+  let outageUntil: number;
   let eventId: string;
   let userId: string;
 
@@ -36,9 +39,11 @@ describeDbSuite("removed photos")("pushes about removals against Postgres", () =
   const at = (minutes: number) => jest.setSystemTime(start.getTime() + minutes * MINUTE);
   const expo = {
     send: async (messages: { title: string; body: string; collapseId: string }[]) => {
-      await duringSend?.();
+      const run = duringSend;
       duringSend = null;
+      await run?.();
       const minute = (Date.now() - start.getTime()) / MINUTE;
+      if (minute < outageUntil) throw new ExpoPushRequestError("unavailable", 503);
       sent.push(...messages.map(({ title, body, collapseId }) => ({ minute, title, body, collapseId })));
       return messages.map(() => ({ status: "ok", id: randomUUID() }));
     },
@@ -91,6 +96,7 @@ describeDbSuite("removed photos")("pushes about removals against Postgres", () =
     });
     sent = [];
     duringSend = null;
+    outageUntil = 0;
     eventId = await createEvent(a);
     userId = await createUser(a, SUB_PREFIX);
     await addMember(a, eventId, userId, AccessLevel.PARTICIPANT);
@@ -144,6 +150,30 @@ describeDbSuite("removed photos")("pushes about removals against Postgres", () =
       [5, ONE],
       [65, "2 of your photos were removed"],
     ]);
+  });
+
+  it("does not put a lower number back after an outage of more than an hour", async () => {
+    await remove();
+    // Removed while Expo fails to take the first push, so it gets a push of its own.
+    duringSend = async () => {
+      await remove(1, { on: b });
+      throw new ExpoPushRequestError("unavailable", 503);
+    };
+    outageUntil = 90;
+
+    expect(await pushes(5, 360)).toEqual([[expect.any(Number), "2 of your photos were removed"]]);
+    const rows = await a.notification.findMany({ where: { userId }, orderBy: { createdAt: "asc" } });
+    expect(rows).toMatchObject([{ status: "SKIPPED", lastError: "counted_later" }, { status: "SENT" }]);
+  });
+
+  it("sends one push in the morning when the evening left two waiting", async () => {
+    at(10 * 60 + 59);
+    await remove();
+    at(12 * 60);
+    await a.notification.updateMany({ where: { userId }, data: { claimedUntil: new Date(Date.now() + MINUTE) } });
+    await remove(1, { on: b });
+
+    expect(await pushes(12 * 60 + 5, NINE + 60)).toEqual([[NINE, "2 of your photos were removed"]]);
   });
 
   it("counts both of two photos removed at the same moment in one push", async () => {
