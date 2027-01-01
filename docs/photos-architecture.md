@@ -202,6 +202,8 @@ Composite index supports the paginated list query (`WHERE eventId = ? AND status
 2. Delete the S3 object, with its thumbnail and display copy in the same `DeleteObjects` batch (§2, [derivative generation](#derivative-generation-ev-5)). A reported photo goes through the evidence check first; a retained original keeps its copies. For someone else's photo, the event is checked again here with its row locked until the object is gone, so a suspension, a review or the close comes either before the delete or after it.
 3. Delete DB row.
 
+Steps 2 and 3 are one transaction that locks the event's reports and the photo's row. A report filed meanwhile waits, and then finds no photo (404). One saved after the evidence check is seen once the photo is locked, and the check runs again before anything is deleted, so no reported photo goes without its copy.
+
 Order matters: if step 2 fails for the original, row stays — operation is retry-safe. A refused derived key does not keep the row; the backstops take it. If step 3 fails after step 2 succeeds, we have a row pointing at nothing — list still works (presigned URL would 404 on read, edge case to handle later).
 
 `PENDING` rows can be deleted too. The uploader holds the `photoId` from `upload-urls`, and deleting it cancels the slot and releases its quota. Like any of the uploader's own photos, this works even after they have left or been removed from the event (§9). S3 `DeleteObject` on a key that was never written is a no-op.

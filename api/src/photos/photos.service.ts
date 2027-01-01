@@ -16,10 +16,14 @@ import { IdenticalCopiesService } from "src/moderation/evidence/identical-copies
 import { EventForPhotoVisibility, eventForPhotoVisibilityInclude } from "src/moderation/moderation.types";
 import { assertNotHeldByPlatform, lockEventState } from "src/moderation/pending-moderation";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
-import { closeReportsOnDeletedPhotos, lockEventReports } from "src/moderation/report-closure";
+import {
+  closeReportsOnDeletedPhotos,
+  type DeletedTargetReports,
+  lockEventReports,
+} from "src/moderation/report-closure";
 import { logEscalations } from "src/moderation/report-escalation";
 import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
-import { isForeignKeyViolation, isRecordNotFound } from "src/prisma/prisma.errors";
+import { isForeignKeyViolation } from "src/prisma/prisma.errors";
 import { PrismaService } from "src/prisma/prisma.service";
 import { presignedUrlExpiresAt, S3Service } from "src/sdk/aws/s3/s3.service";
 import { UploadFileDto } from "./dto/create-upload-urls.dto";
@@ -581,55 +585,8 @@ export class PhotosService {
       refusal: "ORGANIZER_ONLY",
     });
 
-    // S3 first: if it fails the row survives and the delete can be retried. A
-    // reported photo is copied to evidence before it goes; if that copy fails
-    // the original stays for the evidence job, with its derived copies, and
-    // the row goes all the same.
-    const { deletable } = await this.evidenceService.preserveBeforeDelete([photo.s3Key]);
-    const deleteObject = async () => {
-      if (deletable.length > 0) await deleteObjectWithDerivatives(this.s3Service, photo.s3Key);
-    };
-    if (isOwnPhoto) {
-      await deleteObject();
-    } else {
-      // Checked again with the event locked until the object is gone: once a
-      // suspension or a review has been answered, or the gallery has closed, no
-      // photo disappears any more. In a closed gallery it is a 404, as above.
-      await this.prisma.$transaction(
-        async (tx) => {
-          const event = await lockEventState(tx, photo.eventId);
-          if (event) {
-            assertNotHeldByPlatform(event);
-            if (galleryStateOf(event) === GALLERY_STATES.CLOSED) {
-              throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Photo", "ID", photoId));
-            }
-          }
-          await deleteObject();
-        },
-        { timeout: PHOTO_DELETE_LOCK_TIMEOUT_MS },
-      );
-    }
-    // The photo's OPEN reports are settled with it: closed, or moved to the
-    // platform when this delete isn't a verdict on them (closeReportsOnDeletedPhotos).
-    // A concurrent delete of the same photo (a double tap, a retry after a
-    // timeout) can remove the row first: this one then answers 404, as if it
-    // had looked a moment later, and its report changes roll back.
-    const reports = await this.prisma
-      .$transaction(async (tx) => {
-        await lockEventReports(tx, photo.eventId);
-        const settled = await closeReportsOnDeletedPhotos(tx, [photoId], {
-          id: callerId,
-          role: isOwnPhoto ? ReportActorRole.SUBJECT : ReportActorRole.ORGANIZER,
-        });
-        await tx.photo.delete({ where: { id: photoId } });
-        return settled;
-      })
-      .catch((error: unknown) => {
-        if (isRecordNotFound(error)) {
-          throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Photo", "ID", photoId));
-        }
-        throw error;
-      });
+    let reports: DeletedTargetReports | null = null;
+    while (!reports) reports = await this.deleteWithObject(photo, callerId);
     logEscalations(this.logger, reports.escalated, ReportEscalation.TARGET_DELETED, { callerId });
 
     // closedReports > 0 with the uploader as caller is someone removing a
@@ -646,6 +603,55 @@ export class PhotosService {
         audit: true,
       },
       "Photo deleted",
+    );
+  }
+
+  /**
+   * Deletes the photo's object, then its row, and settles its OPEN reports:
+   * closed, or moved to the platform when this delete isn't a verdict on them
+   * (closeReportsOnDeletedPhotos). S3 first: if it fails the row survives and
+   * the delete can be retried. A reported photo is copied to evidence before it
+   * goes; if that copy fails the original stays for the evidence job, with its
+   * derived copies, and the row goes all the same.
+   *
+   * All of it with the photo locked. A report that comes meanwhile waits and
+   * finds no photo; one saved since the copies were made has none yet, so this
+   * deletes nothing and answers null, to be called again. The copies are made
+   * before the lock, as they need a connection of their own.
+   */
+  private async deleteWithObject(photo: Photo, callerId: string): Promise<DeletedTargetReports | null> {
+    const { id: photoId, eventId, s3Key } = photo;
+    const isOwnPhoto = photo.addedById === callerId;
+    const notFound = () => new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Photo", "ID", photoId));
+    const reported = { where: { objectS3Key: s3Key } };
+
+    const copied = await this.prisma.reportEvidence.count(reported);
+    const { deletable } = await this.evidenceService.preserveBeforeDelete([s3Key]);
+    return this.prisma.$transaction(
+      async (tx) => {
+        await lockEventReports(tx, eventId);
+        // Checked again with the event locked until the object is gone: once a
+        // suspension or a review has been answered, or the gallery has closed, no
+        // photo of someone else's disappears any more. In a closed gallery it is a 404.
+        const event = isOwnPhoto ? null : await lockEventState(tx, eventId);
+        if (event) {
+          assertNotHeldByPlatform(event);
+          if (galleryStateOf(event) === GALLERY_STATES.CLOSED) throw notFound();
+        }
+        // None left after a concurrent delete (a double tap, a retry after a timeout).
+        const [locked] = await tx.$queryRaw<unknown[]>`SELECT 1 FROM "Photo" WHERE "id" = ${photoId}::uuid FOR UPDATE`;
+        if (!locked) throw notFound();
+        if ((await tx.reportEvidence.count(reported)) > copied) return null;
+
+        if (deletable.length > 0) await deleteObjectWithDerivatives(this.s3Service, s3Key);
+        const settled = await closeReportsOnDeletedPhotos(tx, [photoId], {
+          id: callerId,
+          role: isOwnPhoto ? ReportActorRole.SUBJECT : ReportActorRole.ORGANIZER,
+        });
+        await tx.photo.delete({ where: { id: photoId } });
+        return settled;
+      },
+      { timeout: PHOTO_DELETE_LOCK_TIMEOUT_MS },
     );
   }
 }

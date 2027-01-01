@@ -108,7 +108,7 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       photoS3 as never,
       {} as never,
       new PhotoVisibilityService(prisma as never),
-      { preserveBeforeDelete: (keys: string[]) => Promise.resolve({ deletable: keys, retained: [] }) } as never,
+      evidenceOn(prisma) as never,
       {} as never,
       quietLogger() as never,
     );
@@ -684,6 +684,49 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       expect(await outcomeOf(photosOn(a).deletePhoto(photoId, memberId))).toBe("succeeded");
       expect(await a.photo.count({ where: { id: photoId } })).toBe(0);
     });
+  });
+
+  describe("deleting a photo while someone reports it", () => {
+    const report = (photoId: string, reason: ReportReason) => reportsOn(b).reportPhoto(photoId, reporterId, { reason });
+
+    it.each([
+      ["its uploader", ReportReason.CHILD_SAFETY],
+      ["its uploader", ReportReason.NUDITY_OR_SEXUAL],
+      ["an organizer", ReportReason.CHILD_SAFETY],
+    ])("keeps a copy when %s deletes it and the report (%s) is saved just before", async (who, reason) => {
+      const photoId = await createPhoto(a, eventId, memberId);
+      const late = photosOn(changedAfter(a, "ReportEvidence", "findMany", () => report(photoId, reason)));
+
+      expect(await outcomeOf(late.deletePhoto(photoId, who === "its uploader" ? memberId : organizerId))).toBe(
+        "succeeded",
+      );
+
+      const { status, queue, evidence } = await a.report.findFirstOrThrow({
+        where: { eventId },
+        include: { evidence: true },
+      });
+      expect([status, queue]).toEqual(["OPEN", "PLATFORM"]);
+      expect(evidence?.evidenceS3Key).not.toBeNull();
+      expect(s3.copyObject.mock.invocationCallOrder[0]).toBeLessThan(photoS3.deleteObjects.mock.invocationCallOrder[0]);
+    });
+
+    it.each([ReportReason.CHILD_SAFETY, ReportReason.NUDITY_OR_SEXUAL])(
+      "answers a report (%s) that comes while the object goes that there is no photo",
+      async (reason) => {
+        const photoId = await createPhoto(a, eventId, memberId);
+        let reported: Promise<unknown> = Promise.resolve();
+        photoS3.deleteObjects.mockImplementationOnce(async (keys) => {
+          reported = outcomeOf(report(photoId, reason));
+          await untilOneWaits(a);
+          return { deleted: keys, failed: [] };
+        });
+
+        expect(await outcomeOf(photosOn(a).deletePhoto(photoId, memberId))).toBe("succeeded");
+
+        expect(await reported).toBeInstanceOf(NotFoundException);
+        expect(await a.report.count({ where: { eventId } })).toBe(0);
+      },
+    );
   });
 
   describe("an organizer removing a reported member with their photos while the event changes", () => {

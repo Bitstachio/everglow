@@ -4,7 +4,7 @@ import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { resolveApiErrorMessage } from "src/common/errors/api-error-codes";
 import { ApiException } from "src/common/errors/api.exception";
 import { Test, TestingModule } from "@nestjs/testing";
-import { Event, EventAccess, Photo, Prisma, PrismaClient } from "generated/prisma/client";
+import { Event, EventAccess, Photo, PrismaClient } from "generated/prisma/client";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
 import { PinoLogger } from "nestjs-pino";
 import { AbilityFactory } from "src/casl/ability.factory";
@@ -1547,13 +1547,6 @@ describe("PhotosService", () => {
 
   describe("deletePhoto", () => {
     const photoId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
-    // What Prisma throws when a delete targets a row that is already gone.
-    const recordNotFound = () =>
-      new Prisma.PrismaClientKnownRequestError("Record to delete does not exist", {
-        code: "P2025",
-        clientVersion: "7.8.0",
-      });
-
     const photoWithEvent = (access: EventAccess[], overrides: Partial<Photo> = {}) => ({
       ...buildPhoto(photoId, { status: "READY", ...overrides }),
       event: { ...event, eventAccesses: access },
@@ -1850,9 +1843,10 @@ describe("PhotosService", () => {
     it("returns 404 NOT_FOUND, not 500, when a concurrent delete removed the row first", async () => {
       prisma.user.findUnique.mockResolvedValue(callerWithDetails);
       prisma.photo.findUnique.mockResolvedValue(photoWithEvent([callerAccess("ORGANIZER")]) as never);
-      prisma.photo.delete.mockRejectedValue(recordNotFound());
+      prisma.$queryRaw.mockResolvedValue([]);
 
       await expect(service.deletePhoto(photoId, callerId)).rejects.toBeInstanceOf(NotFoundException);
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
     });
 
     it("still fails with the database error when the delete fails for another reason", async () => {
