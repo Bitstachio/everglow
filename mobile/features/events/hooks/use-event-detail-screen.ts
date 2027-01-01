@@ -56,6 +56,7 @@ import type { EventParticipantResponseDto, EventResponseDto, MemberPhotos, Photo
 import { eventStorageLeftBytes } from "../utils";
 import { useAddPhotos } from "./use-add-photos";
 import { useArrivalNote } from "./use-arrival-note";
+import { useReloadForNewPeople } from "./use-reload-for-new-people";
 import { useBlockMutation } from "@/features/moderation/api/mutations";
 import { useOrganizerReports } from "@/features/moderation/hooks/use-organizer-reports";
 
@@ -201,21 +202,12 @@ export const useEventDetailScreen = () => {
     () => leftEvent?.participants ?? participantsWithoutPhotos(participantsQuery.data ?? NO_PARTICIPANTS, stillCounted),
     [leftEvent, participantsQuery.data, stillCounted],
   );
-  // Someone who joined after the people were loaded has photos here but no name: load the people again. Once for
-  // each new id, as someone who left stays without a name however often they're asked for.
-  const people = leavingEventPreview ? undefined : participantsQuery.data;
-  const reloadPeople = participantsQuery.refetch;
-  const lookedUp = useRef(new Set<string>());
-  useEffect(() => {
-    if (!people) return;
-    const known = new Set(people.map((person) => person.userId));
-    const strangers = photos.flatMap(({ addedById: id }) =>
-      id && id !== user?.id && !known.has(id) && !lookedUp.current.has(id) ? [id] : [],
-    );
-    if (strangers.length === 0) return;
-    strangers.forEach((id) => lookedUp.current.add(id));
-    void reloadPeople();
-  }, [people, photos, user?.id, reloadPeople]);
+  // Someone who joined after the people were loaded has photos here but no name. Leaving, the people aren't asked for.
+  const uploaders = useMemo(
+    () => (leavingEventPreview ? [] : photos.map((photo) => photo.addedById).filter((id) => id !== user?.id)),
+    [leavingEventPreview, photos, user?.id],
+  );
+  useReloadForNewPeople(participantsQuery, uploaders);
   const role = event ? memberRole(event) : "viewer";
   const you = t("photo.you");
   const galleryCount = filteredPhotoCount(appliedFilters, photos.length, event, participants);
