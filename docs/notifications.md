@@ -438,8 +438,9 @@ The mobile side lives in `mobile/features/notifications/`.
   its invite ("Want to know when your event needs you?"), and only while the system has not asked yet. Never at
   launch. After a join the slip carries the arrival note ("You’re in the event") on its edge, and the
   event hides its own strip meanwhile. Once the system has asked, the slip never shows again: the row on You is
-  the way then. Android 13+ reads the same before the prompt and after one refusal, so the app keeps its own
-  note that it has asked. "Not now" holds for 30 days, then the next event they join or create offers it again. The "Not now" time is kept in the app's documents, not
+  the way then. Android 13+ reads the same before the prompt and after one refusal, so there the app keeps
+  its own note that it has asked. On an iPhone it goes by what the phone says: a new one restored from a backup has the
+  note but was never asked. "Not now" holds for 30 days, then the next event they join or create offers it again. The "Not now" time is kept in the app's documents, not
   the Keychain, so a reinstall (which resets the permission) resets it too. The copy drops the drawing's "when
   people add a batch": no such notification is planned yet.
 - **Turning them on later.** You has a row, "Notifications", with On or Off for this phone
