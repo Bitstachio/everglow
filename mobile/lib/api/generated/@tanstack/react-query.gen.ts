@@ -14,6 +14,8 @@ import {
   accountLookupControllerListEvents,
   accountLookupControllerOpen,
   accountLookupControllerSearch,
+  accountPictureControllerRemove,
+  accountPictureControllerView,
   adminAuditLogControllerList,
   appControllerGetHello,
   appVersionsControllerGetMinimumVersions,
@@ -102,6 +104,12 @@ import type {
   AccountLookupControllerSearchData,
   AccountLookupControllerSearchError,
   AccountLookupControllerSearchResponse,
+  AccountPictureControllerRemoveData,
+  AccountPictureControllerRemoveError,
+  AccountPictureControllerRemoveResponse,
+  AccountPictureControllerViewData,
+  AccountPictureControllerViewError,
+  AccountPictureControllerViewResponse,
   AdminAuditLogControllerListData,
   AdminAuditLogControllerListError,
   AdminAuditLogControllerListResponse,
@@ -2013,6 +2021,62 @@ export const accountLookupControllerListEventsInfiniteOptions = (
   );
   return opts as Omit<typeof opts, "initialData">;
 };
+
+/**
+ * Remove an account's profile picture (platform moderators)
+ *
+ * The account stays as it is otherwise, and nobody is notified. A picture that an OPEN report is about is copied to evidence first, and the report stays OPEN. 409 CHANGED_SINCE_SHOWN when the account has another picture now, or none: nothing is done, and lastChange says which moderator removed it. Sending the same request again is fine: the same moderator gets the same answer, and nothing is done twice. 403 OWN_REPORT_WAITS while a report about the moderator is OPEN, whoever the account is. 403 CANNOT_DECIDE_OWN_CASE for their own account, or when they have an OPEN report about it.
+ */
+export const accountPictureControllerRemoveMutation = (
+  options?: Partial<Options<AccountPictureControllerRemoveData>>,
+): UseMutationOptions<
+  AccountPictureControllerRemoveResponse,
+  AxiosError<AccountPictureControllerRemoveError>,
+  Options<AccountPictureControllerRemoveData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    AccountPictureControllerRemoveResponse,
+    AxiosError<AccountPictureControllerRemoveError>,
+    Options<AccountPictureControllerRemoveData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await accountPictureControllerRemove({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
+export const accountPictureControllerViewQueryKey = (options: Options<AccountPictureControllerViewData>) =>
+  createQueryKey("accountPictureControllerView", options);
+
+/**
+ * Look at an account's profile picture (platform moderators)
+ *
+ * Streams the raw image with Cache-Control: no-store; no URL is handed out. It opens for moderators also while it is hidden from everyone else. Every look is in the audit log as ACCOUNT_PICTURE_VIEWED. 409 CHANGED_SINCE_SHOWN when the account has another picture now, or none.
+ */
+export const accountPictureControllerViewOptions = (options: Options<AccountPictureControllerViewData>) =>
+  queryOptions<
+    AccountPictureControllerViewResponse,
+    AxiosError<AccountPictureControllerViewError>,
+    AccountPictureControllerViewResponse,
+    ReturnType<typeof accountPictureControllerViewQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await accountPictureControllerView({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: accountPictureControllerViewQueryKey(options),
+  });
 
 export const eventLookupControllerSearchQueryKey = (options?: Options<EventLookupControllerSearchData>) =>
   createQueryKey("eventLookupControllerSearch", options);

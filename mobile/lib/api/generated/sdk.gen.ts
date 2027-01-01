@@ -12,6 +12,12 @@ import type {
   AccountLookupControllerSearchData,
   AccountLookupControllerSearchErrors,
   AccountLookupControllerSearchResponses,
+  AccountPictureControllerRemoveData,
+  AccountPictureControllerRemoveErrors,
+  AccountPictureControllerRemoveResponses,
+  AccountPictureControllerViewData,
+  AccountPictureControllerViewErrors,
+  AccountPictureControllerViewResponses,
   AdminAuditLogControllerListData,
   AdminAuditLogControllerListErrors,
   AdminAuditLogControllerListResponses,
@@ -1128,6 +1134,38 @@ export const accountLookupControllerListEvents = <ThrowOnError extends boolean =
   >({
     responseType: "json",
     url: "/api/v2/admin/users/{userId}/events",
+    ...options,
+  });
+
+/**
+ * Remove an account's profile picture (platform moderators)
+ *
+ * The account stays as it is otherwise, and nobody is notified. A picture that an OPEN report is about is copied to evidence first, and the report stays OPEN. 409 CHANGED_SINCE_SHOWN when the account has another picture now, or none: nothing is done, and lastChange says which moderator removed it. Sending the same request again is fine: the same moderator gets the same answer, and nothing is done twice. 403 OWN_REPORT_WAITS while a report about the moderator is OPEN, whoever the account is. 403 CANNOT_DECIDE_OWN_CASE for their own account, or when they have an OPEN report about it.
+ */
+export const accountPictureControllerRemove = <ThrowOnError extends boolean = false>(
+  options: Options<AccountPictureControllerRemoveData, ThrowOnError>,
+): RequestResult<AccountPictureControllerRemoveResponses, AccountPictureControllerRemoveErrors, ThrowOnError> =>
+  (options.client ?? client).delete<
+    AccountPictureControllerRemoveResponses,
+    AccountPictureControllerRemoveErrors,
+    ThrowOnError
+  >({ url: "/api/v2/admin/users/{userId}/picture", ...options });
+
+/**
+ * Look at an account's profile picture (platform moderators)
+ *
+ * Streams the raw image with Cache-Control: no-store; no URL is handed out. It opens for moderators also while it is hidden from everyone else. Every look is in the audit log as ACCOUNT_PICTURE_VIEWED. 409 CHANGED_SINCE_SHOWN when the account has another picture now, or none.
+ */
+export const accountPictureControllerView = <ThrowOnError extends boolean = false>(
+  options: Options<AccountPictureControllerViewData, ThrowOnError>,
+): RequestResult<AccountPictureControllerViewResponses, AccountPictureControllerViewErrors, ThrowOnError> =>
+  (options.client ?? client).get<
+    AccountPictureControllerViewResponses,
+    AccountPictureControllerViewErrors,
+    ThrowOnError
+  >({
+    responseType: "blob",
+    url: "/api/v2/admin/users/{userId}/picture",
     ...options,
   });
 

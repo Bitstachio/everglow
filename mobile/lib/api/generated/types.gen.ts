@@ -858,6 +858,10 @@ export type AccountDetailResponseDto = {
    */
   termsAcceptedAt: string | null;
   /**
+   * Changes when the profile picture does, and null without one. It says nothing of the image, nor whether others see it. Send it back to look at the picture or to remove it.
+   */
+  pictureVersion: string | null;
+  /**
    * Reports about the account, its photos or an event cover it set, in either queue, without those about the caller. On the caller's own account, every report GET /admin/reports lists under aboutCaller.
    */
   reportsReceived: ReportCountsDto;
@@ -1608,6 +1612,10 @@ export type AdminAuditDetailsDto = {
    * EVENT_COVER_REMOVED: which cover it was, as `coverVersion` had it. It doesn't lead to the image.
    */
   coverVersion?: string;
+  /**
+   * ACCOUNT_PICTURE_VIEWED and ACCOUNT_PICTURE_REMOVED: which picture it was, as `pictureVersion` had it. It doesn't lead to the image.
+   */
+  pictureVersion?: string;
 };
 
 export type AdminAuditEntryResponseDto = {
@@ -4331,6 +4339,98 @@ export type AccountLookupControllerListEventsResponses = {
 
 export type AccountLookupControllerListEventsResponse =
   AccountLookupControllerListEventsResponses[keyof AccountLookupControllerListEventsResponses];
+
+export type AccountPictureControllerRemoveData = {
+  body?: never;
+  path: {
+    userId: string;
+  };
+  query: {
+    /**
+     * `pictureVersion` of the account as the page showed it.
+     */
+    pictureVersion: string;
+  };
+  url: "/api/v2/admin/users/{userId}/picture";
+};
+
+export type AccountPictureControllerRemoveErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * No account with this id, or it has been deleted
+   */
+  404: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type AccountPictureControllerRemoveError =
+  AccountPictureControllerRemoveErrors[keyof AccountPictureControllerRemoveErrors];
+
+export type AccountPictureControllerRemoveResponses = {
+  /**
+   * Picture removed (empty data envelope at runtime)
+   */
+  204: void;
+};
+
+export type AccountPictureControllerRemoveResponse =
+  AccountPictureControllerRemoveResponses[keyof AccountPictureControllerRemoveResponses];
+
+export type AccountPictureControllerViewData = {
+  body?: never;
+  path: {
+    userId: string;
+  };
+  query: {
+    /**
+     * `pictureVersion` of the account as the page showed it.
+     */
+    pictureVersion: string;
+  };
+  url: "/api/v2/admin/users/{userId}/picture";
+};
+
+export type AccountPictureControllerViewErrors = {
+  /**
+   * Missing or invalid access token
+   */
+  401: unknown;
+  /**
+   * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   */
+  403: unknown;
+  /**
+   * No account with this id, or the picture's file is gone
+   */
+  404: unknown;
+  /**
+   * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+   */
+  429: ApiErrorDto;
+};
+
+export type AccountPictureControllerViewError =
+  AccountPictureControllerViewErrors[keyof AccountPictureControllerViewErrors];
+
+export type AccountPictureControllerViewResponses = {
+  /**
+   * The profile picture
+   */
+  200: Blob | File;
+};
+
+export type AccountPictureControllerViewResponse =
+  AccountPictureControllerViewResponses[keyof AccountPictureControllerViewResponses];
 
 export type EventLookupControllerSearchData = {
   body?: never;
