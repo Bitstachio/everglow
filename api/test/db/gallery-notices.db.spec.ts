@@ -332,7 +332,15 @@ describeDb("gallery notices against Postgres", () => {
       "an event in %s reaches everyone at 09:00 where they are, and by 18:00 on its last day",
       async (_, timezone, date) => {
         const { eventId } = await schedule({ date, days: 3, timezone });
-        const zones = [VANCOUVER, "America/Edmonton", "America/Regina", TORONTO, HALIFAX, "America/St_Johns"];
+        const zones = [
+          "Pacific/Honolulu",
+          VANCOUVER,
+          "America/Edmonton",
+          "America/Regina",
+          TORONTO,
+          HALIFAX,
+          "America/St_Johns",
+        ];
         const guests = await Promise.all(
           zones.map(async (zone) => {
             const userId = await join(eventId, before);
