@@ -23,6 +23,7 @@ export const sampleOpenAccount = (changes: Partial<Account> = {}): Account => ({
   deletionStartedAt: null,
   eventCount: 2,
   termsAcceptedAt: "2026-03-08T15:02:00.000Z",
+  pictureVersion: "5f0c",
   reportsReceived: { total: 4, open: 1, upheld: 1, dismissed: 1 },
   reportsFiled: { total: 1, open: 0, upheld: 0, dismissed: 1 },
   blocksMade: 1,
