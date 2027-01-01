@@ -127,6 +127,20 @@ const Failed = ({ failure, thing, returnTo, onRetry }: FailedProps) => {
           }
         />
       );
+    // These two are about the picture on an account's page.
+    case "NOT_FOUND":
+      return <Frame title={`There Is No ${thing}`} description="Its file is gone, or the account was deleted since." />;
+    case "CHANGED_SINCE_SHOWN":
+      return (
+        <Frame
+          title={`The ${thing} Has Changed`}
+          description="It was replaced or removed after you opened this page, so nothing was opened."
+        >
+          <Button size="large" onClick={() => router.refresh()}>
+            Reload Page
+          </Button>
+        </Frame>
+      );
     case "EVIDENCE_REPORT_CLOSED":
       return (
         <Frame

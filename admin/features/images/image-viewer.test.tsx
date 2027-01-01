@@ -94,6 +94,7 @@ describe("ImageViewer", () => {
 
   it.each([
     [404, "EVIDENCE_NOT_AVAILABLE", "There Is No Photo"],
+    [404, "NOT_FOUND", "There Is No Photo"],
     [403, "EVIDENCE_REPORT_CLOSED", "The Report Has Closed"],
     [403, "CANNOT_HANDLE_OWN_REPORT", "This Report Is About You"],
     [401, "UNAUTHORIZED", "Your Sign-In Ended"],
@@ -104,6 +105,23 @@ describe("ImageViewer", () => {
     open();
     click("View Photo");
     expect(await screen.findByRole("heading", { name: title })).toBeDefined();
+  });
+
+  it("reloads the page for an image that is another one by now", async () => {
+    refuse(409, "CHANGED_SINCE_SHOWN");
+    open();
+    click("View Photo");
+    expect(await screen.findByRole("heading", { name: "The Photo Has Changed" })).toBeDefined();
+    click("Reload Page");
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("comes back to the page it is on after signing in again", async () => {
+    refuse(401, "UNAUTHORIZED");
+    open();
+    click("View Photo");
+    const link = await screen.findByRole("link", { name: "Sign In" });
+    expect(decodeURIComponent(link.getAttribute("href")!)).toContain(`/reports/${ID}`);
   });
 
   it.each([
