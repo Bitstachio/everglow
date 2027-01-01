@@ -963,7 +963,7 @@
     },
     "/api/v2/events/{eventId}/participants/{targetUserId}/reports": {
       "post": {
-        "description": "Any member of the event, about any other member. Idempotent: while the caller's earlier report on the member is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on them being dismissed. 429 REPORT_DAILY_LIMIT_REACHED once the caller filed as many new reports in the event as 24 hours allow (REPORT_DAILY_LIMIT). Child-safety and intimate-image reports are neither limited nor counted.",
+        "description": "Any member of the event, about any other member. The report keeps the profile picture they have now. The intimate-image reason is for that picture: 400 when they have none. Idempotent: while the caller's earlier report on the member is still OPEN, that report is returned. 409 REPORT_RECENTLY_DISMISSED within 7 days of the caller's report on them being dismissed. 429 REPORT_DAILY_LIMIT_REACHED once the caller filed as many new reports in the event as 24 hours allow (REPORT_DAILY_LIMIT). Child-safety and intimate-image reports are neither limited nor counted.",
         "operationId": "ReportsController_reportMember",
         "parameters": [
           {
@@ -3411,7 +3411,7 @@
         ]
       },
       "patch": {
-        "description": "The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason, that a removal leaves open the child-safety ones, unless it decides one about the same photo or member, and that every other report about a moderator stays open, marked TARGET_IS_MODERATOR. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. UPHOLD closes one report about a member or an event as right, when it is for child safety or about a moderator (400 on any other, and on an intimate image), once the account or event is suspended or gone, or the member is removed from the event: until then 422 REPORTED_MEMBER_STILL_ACTIVE or REPORTED_EVENT_STILL_ACTIVE. It needs no report to the authorities; authorityReportedAt in the answer is null when there is none. 409 REPORT_ALREADY_RESOLVED once it is closed. 409 CHANGED_SINCE_SHOWN when a DISMISS would now delete more than lossIfDismissed said, or close a report filed after newestTargetReportAt. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator filed, or one about them or an event they organize. REMOVE_MEMBER is 403 OWN_REPORT_WAITS for every member of an event in which a report about the moderator is OPEN.",
+        "description": "The organizer verdicts, on any OPEN report in either queue. Closes every OPEN report on the same target, except that DISMISS leaves open the child-safety and intimate-image reports filed for another reason, that a removal leaves open the child-safety ones, unless it decides one about the same photo or member, and that every other report about a moderator stays open, marked TARGET_IS_MODERATOR. REMOVE_PHOTO on a photo that is already gone upholds the reports. A report about the event itself takes DISMISS, or REMOVE_PHOTO when it reports an intimate image, which removes the reported cover. On a report about a member, REMOVE_PHOTO removes the profile picture it keeps, also once the event or the account is gone, and closes the nudity reports on that picture in every event, and the intimate-image ones when the report is one. 422 REPORTED_PHOTO_GONE when it keeps none. A DISMISS of a nudity or intimate-image report about a member counts for that picture in every event too. UPHOLD closes one report about a member or an event as right, when it is for child safety or about a moderator (400 on any other, and on an intimate image), once the account or event is suspended or gone, or the member is removed from the event: until then 422 REPORTED_MEMBER_STILL_ACTIVE or REPORTED_EVENT_STILL_ACTIVE. It needs no report to the authorities; authorityReportedAt in the answer is null when there is none. 409 REPORT_ALREADY_RESOLVED once it is closed. 409 CHANGED_SINCE_SHOWN when a DISMISS would now delete more than lossIfDismissed said, or close a report filed after newestTargetReportAt. REMOVE_MEMBER on the event's only organizer is 422 LAST_ORGANIZER. 403 CANNOT_RESOLVE_OWN_REPORT when the verdict would settle a report the moderator filed, or one about them or an event they organize. REMOVE_MEMBER is 403 OWN_REPORT_WAITS for every member of an event in which a report about the moderator is OPEN.",
         "operationId": "PlatformModerationController_resolveReport",
         "parameters": [
           {
@@ -7605,7 +7605,7 @@
             "format": "date-time",
             "type": "string",
             "nullable": true,
-            "description": "When the newest of the reports that DISMISS would close was filed: this one, or another on the same photo or member. Send it back with a DISMISS. Null once closed, and on a report about the caller."
+            "description": "When the newest of the reports that DISMISS would close was filed: this one, or another on the same photo or member, or on the member's same profile picture in another event. Send it back with a DISMISS. Null once closed, and on a report about the caller."
           },
           "photosDeletedIfDismissed": {
             "type": "integer",
@@ -7617,6 +7617,11 @@
             "type": "boolean",
             "nullable": true,
             "description": "Whether the event has a cover now other than the reported picture. It may have replaced that one, or be the first cover of an event that had none. Removing the reported picture leaves it, so it needs a look of its own. Null when the report isn't about the event itself, when the event is gone or what was reported is no longer known, and on a report about the caller."
+          },
+          "memberHasAnotherPicture": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Whether the reported member has a profile picture now other than the one the report keeps. Removing the reported picture leaves it, so it needs a look of its own. Null when the report isn't about a member or keeps no picture, when the account is gone, and on a report about the caller."
           }
         },
         "required": [
@@ -7648,7 +7653,8 @@
           "lossIfDismissed",
           "newestTargetReportAt",
           "photosDeletedIfDismissed",
-          "eventHasAnotherCover"
+          "eventHasAnotherCover",
+          "memberHasAnotherPicture"
         ]
       },
       "PlatformReportResolutionAction": {
@@ -7659,7 +7665,7 @@
           "DISMISS",
           "UPHOLD"
         ],
-        "description": "REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a report about a member or an event was right, and the account or event has been dealt with already; for child-safety reports and those about a moderator only, closes this report alone and removes nothing."
+        "description": "REMOVE_PHOTO: delete the reported photo, or the profile picture that a report about a member keeps. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a report about a member or an event was right, and the account or event has been dealt with already; for child-safety reports and those about a moderator only, closes this report alone and removes nothing."
       },
       "ShownBeforeDismissalDto": {
         "type": "object",
@@ -7699,7 +7705,7 @@
             ]
           },
           "action": {
-            "description": "REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a report about a member or an event was right, and the account or event has been dealt with already; for child-safety reports and those about a moderator only, closes this report alone and removes nothing.",
+            "description": "REMOVE_PHOTO: delete the reported photo, or the profile picture that a report about a member keeps. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a report about a member or an event was right, and the account or event has been dealt with already; for child-safety reports and those about a moderator only, closes this report alone and removes nothing.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/PlatformReportResolutionAction"

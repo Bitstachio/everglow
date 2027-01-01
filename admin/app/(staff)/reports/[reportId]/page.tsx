@@ -90,7 +90,7 @@ const ReportPage = async ({ params }: PageProps<"/reports/[reportId]">) => {
       <DeadlineNote report={report} now={now} />
       <div className="flex flex-wrap items-start gap-6">
         <div className="flex min-w-0 flex-[999_1_520px] flex-col gap-6">
-          {report.reason === "CHILD_SAFETY" && report.status === "OPEN" && <ChildSafetySteps />}
+          {report.reason === "CHILD_SAFETY" && report.status === "OPEN" && <ChildSafetySteps report={report} />}
           <ReportEvidence key={report.id} report={report} now={now} />
           <ReportDetails report={report} staffId={staffId} />
           {report.eventId && <OtherReports report={report} eventId={report.eventId} />}

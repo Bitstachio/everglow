@@ -55,6 +55,12 @@ describe("GoFurther", () => {
     expect(dialog.queryByText("This report stays open. Uphold it afterwards.") !== null).toBe(stays);
   });
 
+  it("asks to decide about a member's picture before their account is suspended", () => {
+    show({ targetType: "MEMBER", photoId: null });
+    fireEvent.click(screen.getByRole("button", { name: "Suspend @petra.lund" }));
+    expect(within(screen.getByRole("dialog")).getByText(/Decide this report first/)).toBeDefined();
+  });
+
   it("asks first, warns that this report stays open, and says when it is done", async () => {
     vi.mocked(suspendAccount).mockResolvedValue(null);
     show();

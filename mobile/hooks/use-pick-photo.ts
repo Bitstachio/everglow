@@ -5,11 +5,18 @@ import * as ImagePicker from "expo-image-picker";
 import { Camera, Image, Trash, type Icon } from "phosphor-react-native";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Platform } from "react-native";
 
 export type PhotoSource = "camera" | "library";
 
 // Never cropped by the system: iOS's editor only crops square, so the app's crop frames every shape.
 const PICKER_OPTIONS: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 1 };
+
+/** On Android 9 and older the camera also asks for storage, and won't open without it. */
+const isStorageRefusal = (error: unknown) =>
+  Platform.OS === "android" &&
+  Platform.Version < 29 &&
+  (error as { code?: unknown } | null)?.code === "ERR_USER_REJECTED_PERMISSIONS";
 
 /** Asked before the option runs, in the same sheet. */
 type Question = { title: string; body: string };
@@ -41,7 +48,7 @@ const NO_MENU: Pick<PhotoMenuSheetProps, "title" | "options"> = { title: "", opt
 
 /**
  * Asking for a photo, the same way everywhere: the take / choose menu, the
- * camera's permission and its refusal, and the system picker. Choosing from
+ * camera's permissions and their refusal, and the system picker. Choosing from
  * Photos asks for nothing: the system's picker runs outside the app and hands
  * over only what the person picks. The caller draws `menu` as a
  * `PhotoMenuSheet`, and frames the picked photo in `PhotoCropModal`.
@@ -54,17 +61,37 @@ export const usePickPhoto = () => {
   const [asking, setAsking] = useState<PhotoMenuSheetProps["asking"]>(null);
   // Runs once the sheet has gone: the iPhone drops a picker or a camera that opens before that.
   const afterMenu = useRef<(() => void) | null>(null);
+  // A second quick tap would ask, or say it was refused, twice.
+  const picking = useRef(false);
 
-  /** The picked photo, or null when the camera is refused or the picker is cancelled. Throws if the picker fails. */
-  const pick = async (source: PhotoSource): Promise<PickedImage | null> => {
-    if (source === "camera" && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
+  const takePhoto = async () => {
+    if (!(await ImagePicker.requestCameraPermissionsAsync()).granted) {
       showAccessAlert("camera");
       return null;
     }
-    const result =
-      source === "camera" ? await ImagePicker.launchCameraAsync(PICKER_OPTIONS) : await pickFromPhotos(PICKER_OPTIONS);
-    const asset = result.canceled ? null : result.assets[0];
-    return asset ? { uri: asset.uri, width: asset.width, height: asset.height } : null;
+    try {
+      return await ImagePicker.launchCameraAsync(PICKER_OPTIONS);
+    } catch (error) {
+      if (!isStorageRefusal(error)) throw error;
+      showAccessAlert("storage");
+      return null;
+    }
+  };
+
+  /**
+   * The picked photo, or null when access is refused, the picker is cancelled
+   * or another pick is still running. Throws if the picker fails.
+   */
+  const pick = async (source: PhotoSource): Promise<PickedImage | null> => {
+    if (picking.current) return null;
+    picking.current = true;
+    try {
+      const result = source === "camera" ? await takePhoto() : await pickFromPhotos(PICKER_OPTIONS);
+      const asset = result?.assets?.[0];
+      return asset ? { uri: asset.uri, width: asset.width, height: asset.height } : null;
+    } finally {
+      picking.current = false;
+    }
   };
 
   const openMenu = ({ title, onPick, remove }: PhotoMenu) => {
