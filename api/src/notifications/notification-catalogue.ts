@@ -51,7 +51,11 @@ export type NotificationDataByType = {
   REPORT_TO_CHECK: { eventId: string; targetKey: string } & ReportPushRound;
   /** No longer queued: REPORT_TO_CHECK says how many photos are hidden. Kept for rows queued before that. */
   PHOTO_HIDDEN: { eventId: string; photoId: string; firstReportId?: string } & ReportPushRound;
-  PHOTO_REMOVED: { eventId: string; photoId: string };
+  /**
+   * `photoId` is the first photo it is about, `photos` how many of theirs were
+   * removed from the event so far; missing on rows queued before it was added.
+   */
+  PHOTO_REMOVED: { eventId: string; photoId: string; photos?: number };
   /** `reportId` keeps a later removal (after a rejoin) a separate occasion. */
   MEMBER_REMOVED: { eventId: string; reportId: string };
   /** `until` is when the gallery closes; missing when it never does, and on rows queued before it was added. */
@@ -172,8 +176,11 @@ const PHOTO_HIDDEN_COPY: Record<NotificationLocale, Omit<RenderedNotification, "
   en: { title: "A photo is hidden", body: "It stays hidden until you review it." },
 };
 
-const PHOTO_REMOVED_COPY: Record<NotificationLocale, Omit<RenderedNotification, "url">> = {
-  en: { title: "A photo was removed", body: "One of your photos was removed from an event." },
+const PHOTO_REMOVED_COPY: Record<NotificationLocale, (photos: number) => Omit<RenderedNotification, "url">> = {
+  en: (photos) =>
+    photos === 1
+      ? { title: "One of your photos was removed", body: "It's no longer in the event." }
+      : { title: `${photos} of your photos were removed`, body: "They're no longer in the event." },
 };
 
 /** Names nobody: an organizer or an Everglow moderator can have done it. Only organizers lift a ban, whoever made it. */
@@ -287,19 +294,20 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
   PHOTO_REMOVED: {
     required: true,
     needsLiveEvent: false,
-    daytimeOnly: false,
+    daytimeOnly: true,
     channel: "account",
     isData: (data): data is NotificationDataByType["PHOTO_REMOVED"] => hasStringFields(data, "eventId", "photoId"),
     dedupeKey: (userId, { photoId }) => `photo_removed:${photoId}:${userId}`,
-    render: ({ eventId }, locale, access) => ({
-      ...PHOTO_REMOVED_COPY[locale],
+    replaceKey: ({ eventId }) => `photos_removed:${eventId}`,
+    render: ({ eventId, photos = 1 }, locale, access) => ({
+      ...PHOTO_REMOVED_COPY[locale](photos),
       url: eventUrlFor(eventId, access),
     }),
   },
   MEMBER_REMOVED: {
     required: true,
     needsLiveEvent: false,
-    daytimeOnly: false,
+    daytimeOnly: true,
     channel: "account",
     isData: (data): data is NotificationDataByType["MEMBER_REMOVED"] => hasStringFields(data, "eventId", "reportId"),
     dedupeKey: (userId, { eventId, reportId }) => `member_removed:${eventId}:${reportId}:${userId}`,

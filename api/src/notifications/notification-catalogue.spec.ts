@@ -148,6 +148,16 @@ describe("NOTIFICATION_CATALOGUE", () => {
     },
   );
 
+  it.each([
+    [undefined, "One of your photos was removed", "It's no longer in the event."],
+    [1, "One of your photos was removed", "It's no longer in the event."],
+    [3, "3 of your photos were removed", "They're no longer in the event."],
+  ])("says how many of someone's photos were removed: %s", (photos, title, body) => {
+    const { render } = NOTIFICATION_CATALOGUE.PHOTO_REMOVED;
+
+    expect(render({ eventId: "e1", photoId: "p1", photos }, "en", null)).toEqual({ title, body, url: "/" });
+  });
+
   it("tells someone they were removed without saying an organizer did it, since a moderator can have", () => {
     const { render } = NOTIFICATION_CATALOGUE.MEMBER_REMOVED;
 
