@@ -15,6 +15,7 @@ import { createSessionPersister } from "@/lib/query/session-persister";
 import { resolveWithin } from "@/lib/resolve-within";
 import { readSessionSnapshot, type SessionSnapshot } from "@/lib/session-cache";
 import { clearSharedFiles } from "@/lib/shared-files";
+import { describeSignInFailure, signInFailureMessage } from "@/lib/sign-in-failure";
 import { askForLoginPage, asksForLoginPage, forgetSignedIn, lastSignedInAs, noteSignedIn } from "@/lib/sign-in-note";
 import { View } from "react-native";
 import {
@@ -531,13 +532,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         }
         if (!profile && sessionEndedRef.current) return;
         // Signed in, but Everglow refused: say so instead of showing the welcome again.
-        if (!profile) throw new Error(i18n.t("auth.failed", { ns: "common" }));
+        if (!profile) throw new Error(i18n.t("error.generic", { ns: "common" }));
         routeForUser(profile);
       } catch (err: any) {
         if (isUserCancellation(err)) {
           return;
         }
-        const message = err?.message || i18n.t("auth.failed", { ns: "common" });
+        console.error("Sign-in error:", describeSignInFailure(err));
+        const message = signInFailureMessage(err);
         setError(message);
         throw new Error(message);
       } finally {
