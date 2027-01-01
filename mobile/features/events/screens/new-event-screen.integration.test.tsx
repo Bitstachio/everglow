@@ -311,7 +311,7 @@ test("adds a first frame and uploads it once the roll is loaded", async () => {
   expect(mockConfirmCover).toHaveBeenCalledWith(
     expect.objectContaining({ path: { eventId: "roll-1" }, body: { uploadId: "upload-1" } }),
   );
-  expect(Alert.alert).not.toHaveBeenCalledWith("The cover didn’t take", expect.any(String));
+  expect(Alert.alert).not.toHaveBeenCalledWith("Couldn’t add the cover", expect.any(String));
 });
 
 test("loads the roll even when its first frame didn't take", async () => {
@@ -326,7 +326,7 @@ test("loads the roll even when its first frame didn't take", async () => {
 
   await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/events/roll-1/invite?ready=1"));
   expect(Alert.alert).toHaveBeenCalledWith(
-    "The cover didn’t take",
+    "Couldn’t add the cover",
     "The event is ready. Add the cover from its settings.",
   );
   expect(screen.queryByText("Couldn’t create the event. Try again.")).not.toBeOnTheScreen();

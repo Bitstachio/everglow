@@ -221,7 +221,7 @@ test("14.12 Deleted goes back to the start", async () => {
 
 test.each([
   ["KEEP", "Any photos you left in events stay until each event closes, without your name."],
-  ["DELETE", "The photos you added were removed for everyone."],
+  ["DELETE", "The photos you added were deleted for everyone."],
 ])("Deleted says what happened to the photos with %s", async (photos, sentence) => {
   mockParams = { photos };
   await renderScreen(<AccountDeletedScreen />);

@@ -13,19 +13,19 @@ test("stopped: the open footer with a word in the shutter, which says why when p
     <EventFooter
       bottomInset={0}
       kind="stopped"
-      word="Full"
-      accessibilityLabel="Event full. Free up space"
+      word="No space"
+      accessibilityLabel="No space left for photos. Free up space"
       onPress={onPress}
       save={save}
       right={invite}
     />,
   );
 
-  expect(screen.getByText("Full")).toBeOnTheScreen();
+  expect(screen.getByText("No space")).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Save all photos to Photos" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Invite people" })).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
-  await userEvent.setup().press(screen.getByRole("button", { name: "Event full. Free up space" }));
+  await userEvent.setup().press(screen.getByRole("button", { name: "No space left for photos. Free up space" }));
   expect(onPress).toHaveBeenCalledTimes(1);
 });
 
@@ -34,15 +34,15 @@ test("stopped without a right action keeps Save all and the word only", async ()
     <EventFooter
       bottomInset={0}
       kind="stopped"
-      word="Full"
-      accessibilityLabel="Event full"
+      word="No space"
+      accessibilityLabel="No space left for photos"
       onPress={jest.fn()}
       save={save}
     />,
   );
 
   expect(screen.getAllByRole("button")).toHaveLength(2);
-  expect(screen.getByRole("button", { name: "Event full" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "No space left for photos" })).toBeEnabled();
 });
 
 const shutter = { kind: "shutter", addPhotosLabel: "Add photos", busy: false, onAddPhotos: jest.fn() } as const;

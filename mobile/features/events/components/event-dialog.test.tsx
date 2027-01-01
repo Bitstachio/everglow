@@ -50,12 +50,12 @@ describe("when the picked photos don't all fit", () => {
   test.each(askers)("offers %s to send the one that does", async (_, asker, rest) => {
     await openRoom(1, 3, asker);
     expect(screen.getByRole("header", { name: "Only space for 1 of 3." })).toBeOnTheScreen();
-    expect(screen.getByText(`The event has 40 MB left. Send the smallest now, ${rest}`)).toBeOnTheScreen();
+    expect(screen.getByText(`The event has 40 MB left. Add the smallest now, ${rest}`)).toBeOnTheScreen();
   });
 
   test.each(askers)("offers %s to send the ones that do", async (_, asker, rest) => {
     await openRoom(2, 3, asker);
-    expect(screen.getByText(`The event has 40 MB left. Send the 2 smallest now, ${rest}`)).toBeOnTheScreen();
+    expect(screen.getByText(`The event has 40 MB left. Add the 2 smallest now, ${rest}`)).toBeOnTheScreen();
   });
 
   test.each([
@@ -68,8 +68,12 @@ describe("when the picked photos don't all fit", () => {
 });
 
 test.each([
-  [1, "1 photo didn’t make it.", "The event closed before it was sent. Photos are removed when an event closes."],
-  [3, "3 photos didn’t make it.", "The event closed before they were sent. Photos are removed when an event closes."],
+  [1, "1 photo didn’t upload.", "The event closed before it was uploaded. Photos are deleted when an event closes."],
+  [
+    3,
+    "3 photos didn’t upload.",
+    "The event closed before they were uploaded. Photos are deleted when an event closes.",
+  ],
 ])("says %i didn't go before the event closed", async (count, title, body) => {
   await open({ sheet: "closedSending", closedSending: { count, at: "2026-10-01T10:00:00.000Z", landed: 0 } });
   expect(screen.getByRole("header", { name: title })).toBeOnTheScreen();
@@ -77,8 +81,8 @@ test.each([
 });
 
 test.each([
-  [0, "The event ended before they were sent."],
-  [1, "The event ended while they were sending."],
+  [0, "The event ended before they were uploaded."],
+  [1, "The event ended while they were uploading."],
 ])("says photos didn't go before an organizer ended the event (%i did)", async (landed, body) => {
   await open({
     event: buildEvent({ deactivatedAt: "2026-10-01T10:00:00.000Z" }),
