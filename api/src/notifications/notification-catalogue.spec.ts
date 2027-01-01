@@ -168,7 +168,7 @@ describe("NOTIFICATION_CATALOGUE", () => {
     });
   });
 
-  it("names the day a gallery closes, and gives nobody both the day-before and the last-day reminder", () => {
+  it("names the day a gallery closes, with a key for each of its reminders", () => {
     const { render, dedupeKey } = NOTIFICATION_CATALOGUE.GALLERY_CLOSING;
     const eventId = "e1";
 
@@ -183,7 +183,7 @@ describe("NOTIFICATION_CATALOGUE", () => {
     }
     // The keys already stored for "1d" and "7d" keep working.
     expect(GALLERY_CLOSING_WINDOWS.map((window) => dedupeKey("u1", { eventId, window }))).toEqual([
-      "gallery_closing:1d:e1:u1",
+      "gallery_closing:today:e1:u1",
       "gallery_closing:1d:e1:u1",
       "gallery_closing:7d:e1:u1",
     ]);

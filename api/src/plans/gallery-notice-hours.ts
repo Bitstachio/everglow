@@ -51,6 +51,29 @@ export const isGalleryNoticeTime = (
   return now >= firstMorning.toJSDate() && galleryNoticeWaitsUntil({ timezone, galleryClosesAt }, now) === null;
 };
 
+/** When people hear once more, on a gallery's last day, that it closes: at this hour, or so long before it closes. */
+const LAST_DAY_REMINDER_HOUR = 18;
+const LAST_DAY_REMINDER_MS_BEFORE = 6 * 60 * 60 * 1000;
+
+/**
+ * Whether `now`, on the gallery's last day, is a time to remind someone in
+ * `timezone` who already knew: from 18:00 there, or from six hours before it
+ * closes when that is earlier, and never outside the notice hours.
+ */
+export const isLastDayReminderTime = (
+  event: { timezone: string; galleryClosesAt: Date },
+  timezone: string,
+  now: Date,
+): boolean => {
+  if (nextNoticeMorning(timezone, now)) return false;
+  const lastDay = DateTime.fromJSDate(now, { zone: event.timezone }).startOf("day").setZone(timezone);
+  const evening = lastDay.startOf("day").set({ hour: LAST_DAY_REMINDER_HOUR });
+  const firstEvening = evening >= lastDay ? evening : evening.plus({ days: 1 });
+  return (
+    now.getTime() >= Math.min(firstEvening.toMillis(), event.galleryClosesAt.getTime() - LAST_DAY_REMINDER_MS_BEFORE)
+  );
+};
+
 /** What `membersToNotify` reads: each member, with the time zone of the phone they last used. */
 export const noticeMemberSelect = {
   userId: true,
