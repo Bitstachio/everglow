@@ -4,6 +4,7 @@ import { runAccountCleared } from "@/lib/account-cleared";
 import { runBeforeSignOut } from "@/lib/before-sign-out";
 import { forgetThisDevice, resetDeviceRegistration, unregisterThisDevice } from "../lib/device-registration";
 import { forgetTaps } from "../lib/notification-taps";
+import { useOpenEventReload } from "../hooks/use-open-event-reload";
 import { NotificationsProvider } from "./notifications-provider";
 
 const ROLL = "11111111-1111-4111-8111-111111111111";
@@ -32,6 +33,7 @@ jest.mock("expo-file-system", () => ({
 }));
 jest.mock("expo-router", () => ({ usePathname: () => mockPathname }));
 jest.mock("../hooks/use-push-registration", () => ({ usePushRegistration: jest.fn() }));
+jest.mock("../hooks/use-open-event-reload", () => ({ useOpenEventReload: jest.fn() }));
 jest.mock("../hooks/use-notification-taps", () => ({ useNotificationTaps: jest.fn() }));
 jest.mock("../lib/device-registration", () => ({
   unregisterThisDevice: jest.fn(() => Promise.resolve()),
@@ -151,6 +153,12 @@ test("the rest of the clean-up doesn't depend on that list", async () => {
 
   expect(resetDeviceRegistration).toHaveBeenCalledWith("signedOut");
   expect(forgetTaps).toHaveBeenCalledTimes(1);
+  await unmount();
+});
+
+test("the open event hears of a notification about it", async () => {
+  const { unmount } = await render(<NotificationsProvider />);
+  expect(useOpenEventReload).toHaveBeenCalled();
   await unmount();
 });
 
