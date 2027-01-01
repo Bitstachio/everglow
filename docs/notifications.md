@@ -96,8 +96,8 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
 6. Set `replaceKey` if only the latest push of its kind matters, as for an event's reports. Add a sample to
    `notification-catalogue.spec.ts`.
 7. Write the copy to [voice.md](./voice.md): short, no exclamation marks, plain words for safety and deletion.
-8. If the tap should open a screen that needs more than a path, handle it in the app's notification tap handler,
-   which arrives with the app's side of EV-73.
+8. If the tap should open a page the app doesn't open from a notification yet, add its path to `ROUTES` in
+   `mobile/features/notifications/lib/notification-route.ts`.
 
 | Type              | Sent when                                                                                          | Opens                  | Required | Channel        | ttl    |
 | ----------------- | -------------------------------------------------------------------------------------------------- | ---------------------- | -------- | -------------- | ------ |
@@ -246,8 +246,8 @@ cannot name a channel that does not exist.
 | `new_photos`   | Others added photos (`NEW_PHOTOS`)                               |
 
 A new kind adds its channel id to `NOTIFICATION_CHANNELS` here **and** to the matching list the app creates its
-channels from, in the same release. That list arrives with the app's side of EV-73
-(`mobile/features/notifications/lib/push.ts`), which creates `account`. A push to a channel the phone never
+channels from (`mobile/features/notifications/lib/push.ts`), in the app first. A test fails while the API
+has one the app lacks (`mobile/scripts/notification-channels.test.ts`). A push to a channel the phone never
 created is not shown ([Expo's docs](https://docs.expo.dev/push-notifications/sending-notifications/#message-request-format)). Expo's own "Default"
 channel is only for a push that names none, and ours all do. An app from before the new channel would therefore miss
 every push of the new kind, so check which versions are still in use, or give the kind a channel those apps already
