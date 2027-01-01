@@ -1917,6 +1917,28 @@ describe("adding photos (08)", () => {
     expect(screen.queryByText(/in the event\.$/)).not.toBeOnTheScreen();
   });
 
+  test.each<[string, string, Partial<ReturnType<typeof openEvent>>, boolean]>([
+    ["this event", "event-1", {}, true],
+    ["another event", "event-2", {}, false],
+    ["this event once it takes no more photos", "event-1", { deactivatedAt: fromNow(-DAY) }, false],
+  ])("only speaks of photos for the event on the page: %s", async (_name, eventId, details, says) => {
+    mockCreateUploadUrls.mockImplementation(mintSlotPerFile());
+    await renderScreen({ event: { ...openEvent(), ...details }, photos: oneFrame });
+    await screen.findByLabelText("Photo 1, by You");
+    const picked = {
+      key: "a",
+      name: "IMG_1",
+      uri: "file://a.jpg",
+      contentType: "image/jpeg" as const,
+      sizeBytes: IMAGE_BYTES.length,
+    };
+    await act(async () => addToQueue(eventId, [{ ...picked, status: { kind: "waiting" } }], async () => undefined));
+
+    await waitFor(() => expect(mockConfirmUploads).toHaveBeenCalled());
+    await waitFor(() => expect(getQueue(eventId).running).toBe(false));
+    expect(screen.queryAllByText("Your photo is in the event.")).toHaveLength(says ? 1 : 0);
+  });
+
   test("offline, picks past what the phone may hold are refused with a note, and nothing is copied", async () => {
     const queued = Array.from({ length: OFFLINE_QUEUE_LIMIT.files }, (_, index) => ({
       key: `queued-${index}`,
