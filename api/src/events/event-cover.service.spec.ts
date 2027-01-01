@@ -11,6 +11,7 @@ import {
   MAX_IMAGE_SIZE_BYTES,
 } from "src/images/images.constants";
 import { PrismaService } from "src/prisma/prisma.service";
+import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { EventCoverService } from "./event-cover.service";
 import { EVENT_COVER_S3_KEY_PREFIX } from "./events.constants";
@@ -33,6 +34,7 @@ describe("EventCoverService", () => {
     getPresignedDownloadUrl: jest.Mock;
     headObject: jest.Mock;
     deleteObject: jest.Mock;
+    deleteObjects: jest.Mock;
     sha256OfObject: jest.Mock;
   };
   let logger: { setContext: jest.Mock; info: jest.Mock; warn: jest.Mock; error: jest.Mock };
@@ -94,6 +96,7 @@ describe("EventCoverService", () => {
       getPresignedDownloadUrl: jest.fn().mockResolvedValue("https://s3.example/get?sig=1"),
       headObject: jest.fn().mockResolvedValue(uploadedObject()),
       deleteObject: jest.fn().mockResolvedValue(undefined),
+      deleteObjects: jest.fn((keys: string[]) => Promise.resolve({ deleted: keys, failed: [] })),
       sha256OfObject: jest.fn().mockResolvedValue(sha256),
     };
     logger = { setContext: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() };
@@ -104,6 +107,7 @@ describe("EventCoverService", () => {
       providers: [
         EventCoverService,
         ImageUploadService,
+        PhotoPurgeService,
         { provide: PrismaService, useValue: prisma },
         { provide: EventsService, useValue: eventsService },
         { provide: S3Service, useValue: s3Service },
@@ -159,6 +163,7 @@ describe("EventCoverService", () => {
         data: { coverS3Key: coverKey, coverSha256: sha256, coverUpdatedById: callerId },
       });
       expect(s3Service.deleteObject).not.toHaveBeenCalled();
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
       expect(eventsService.findOne).toHaveBeenCalledWith(eventId, callerId);
       expect(result).toEqual(eventWithCover(coverKey));
       expect(logger.info).toHaveBeenCalledWith(
@@ -167,19 +172,19 @@ describe("EventCoverService", () => {
       );
     });
 
-    it("deletes the replaced cover's object before pointing the row at the new one", async () => {
+    it("deletes the replaced cover's object after pointing the row at the new one", async () => {
       eventsService.getUpdatable.mockResolvedValue(eventWithCover(previousCoverKey));
 
       await service.confirmUpload(eventId, callerId, uploadId);
 
-      expect(s3Service.deleteObject).toHaveBeenCalledTimes(1);
-      expect(s3Service.deleteObject).toHaveBeenCalledWith(previousCoverKey);
+      expect(s3Service.deleteObjects).toHaveBeenCalledTimes(1);
+      expect(s3Service.deleteObjects).toHaveBeenCalledWith([previousCoverKey]);
       expect(prisma.event.updateMany).toHaveBeenCalledWith({
         where: { id: eventId, coverS3Key: previousCoverKey },
         data: { coverS3Key: coverKey, coverSha256: sha256, coverUpdatedById: callerId },
       });
-      expect(s3Service.deleteObject.mock.invocationCallOrder[0]).toBeLessThan(
-        prisma.event.updateMany.mock.invocationCallOrder[0],
+      expect(prisma.event.updateMany.mock.invocationCallOrder[0]).toBeLessThan(
+        s3Service.deleteObjects.mock.invocationCallOrder[0],
       );
       expect(logger.info).toHaveBeenCalledWith(
         expect.objectContaining({ event: "event.cover.set", replaced: true, audit: true }),
@@ -187,14 +192,14 @@ describe("EventCoverService", () => {
       );
     });
 
-    it("keeps the current cover when its object cannot be deleted", async () => {
+    it("sets the new cover all the same when the old object cannot be deleted", async () => {
       eventsService.getUpdatable.mockResolvedValue(eventWithCover(previousCoverKey));
-      s3Service.deleteObject.mockRejectedValue(new InternalServerErrorException("s3 down"));
+      s3Service.deleteObjects.mockRejectedValue(new InternalServerErrorException("s3 down"));
 
-      await expect(service.confirmUpload(eventId, callerId, uploadId)).rejects.toThrow(InternalServerErrorException);
+      await service.confirmUpload(eventId, callerId, uploadId);
 
-      expect(prisma.event.updateMany).not.toHaveBeenCalled();
-      expect(logger.info).not.toHaveBeenCalled();
+      expect(prisma.event.updateMany).toHaveBeenCalledTimes(1);
+      expect(logger.info).toHaveBeenCalledWith(expect.objectContaining({ replaced: true }), expect.any(String));
     });
 
     it("is idempotent for the cover that is already set", async () => {
@@ -205,6 +210,7 @@ describe("EventCoverService", () => {
 
       expect(s3Service.headObject).not.toHaveBeenCalled();
       expect(s3Service.deleteObject).not.toHaveBeenCalled();
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
       expect(prisma.event.updateMany).not.toHaveBeenCalled();
       expect(logger.info).not.toHaveBeenCalled();
     });
@@ -267,18 +273,18 @@ describe("EventCoverService", () => {
   });
 
   describe("remove", () => {
-    it("deletes the object, then clears the column", async () => {
+    it("clears the column, then deletes the object", async () => {
       eventsService.getUpdatable.mockResolvedValue(eventWithCover(coverKey));
 
       await service.remove(eventId, callerId);
 
-      expect(s3Service.deleteObject).toHaveBeenCalledWith(coverKey);
+      expect(s3Service.deleteObjects).toHaveBeenCalledWith([coverKey]);
       expect(prisma.event.updateMany).toHaveBeenCalledWith({
         where: { id: eventId, coverS3Key: coverKey },
         data: { coverS3Key: null, coverSha256: null, coverUpdatedById: null },
       });
-      expect(s3Service.deleteObject.mock.invocationCallOrder[0]).toBeLessThan(
-        prisma.event.updateMany.mock.invocationCallOrder[0],
+      expect(prisma.event.updateMany.mock.invocationCallOrder[0]).toBeLessThan(
+        s3Service.deleteObjects.mock.invocationCallOrder[0],
       );
       expect(logger.info).toHaveBeenCalledWith(
         { event: "event.cover.removed", eventId, callerId, audit: true },
@@ -286,14 +292,14 @@ describe("EventCoverService", () => {
       );
     });
 
-    it("keeps the cover when its object cannot be deleted, so the removal can be retried", async () => {
+    it("removes the cover all the same when its object cannot be deleted", async () => {
       eventsService.getUpdatable.mockResolvedValue(eventWithCover(coverKey));
-      s3Service.deleteObject.mockRejectedValue(new InternalServerErrorException("s3 down"));
+      s3Service.deleteObjects.mockRejectedValue(new InternalServerErrorException("s3 down"));
 
-      await expect(service.remove(eventId, callerId)).rejects.toThrow(InternalServerErrorException);
+      await service.remove(eventId, callerId);
 
-      expect(prisma.event.updateMany).not.toHaveBeenCalled();
-      expect(logger.info).not.toHaveBeenCalled();
+      expect(prisma.event.updateMany).toHaveBeenCalledTimes(1);
+      expect(logger.error).toHaveBeenCalledWith(expect.objectContaining({ failed: 1 }), expect.any(String));
     });
 
     it("succeeds when another removal cleared the same cover first", async () => {
@@ -322,6 +328,7 @@ describe("EventCoverService", () => {
       await service.remove(eventId, callerId);
 
       expect(s3Service.deleteObject).not.toHaveBeenCalled();
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
       expect(prisma.event.updateMany).not.toHaveBeenCalled();
       expect(logger.info).not.toHaveBeenCalled();
     });
@@ -332,6 +339,7 @@ describe("EventCoverService", () => {
       await expect(service.remove(eventId, callerId)).rejects.toThrow(notAnOrganizer);
 
       expect(s3Service.deleteObject).not.toHaveBeenCalled();
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
     });
   });
 

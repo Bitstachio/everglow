@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { ApiException } from "src/common/errors/api.exception";
+import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
 import { Event } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
 import {
@@ -96,6 +97,7 @@ export class EventCoverService {
 
     return {
       currentKey,
+      purge: { event: ALERT_EVENTS.EVENT_PHOTOS_PURGED, eventId: event.id, callerId },
       // Conditional on the key that was read: of two organizers confirming at
       // once only one writes, and the loser is told to retry instead of
       // silently leaving the winner's object referenced by nothing.
