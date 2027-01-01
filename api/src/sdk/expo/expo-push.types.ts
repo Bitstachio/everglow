@@ -18,13 +18,18 @@ export interface ExpoPushMessage {
   tag?: string;
 }
 
+/** Why Expo, Apple or Google refused one message. `apns` and `fcm` hold what Apple or Google answered. */
+export interface ExpoPushError {
+  status: "error";
+  message: string;
+  details?: { error?: string; apns?: unknown; fcm?: unknown };
+}
+
 /** Expo's answer per message, in the order sent. */
-export type ExpoPushTicket =
-  | { status: "ok"; id: string }
-  | { status: "error"; message: string; details?: { error?: string } };
+export type ExpoPushTicket = { status: "ok"; id: string } | ExpoPushError;
 
 /** What Apple or Google said, looked up by ticket id some minutes later. */
-export type ExpoPushReceipt = { status: "ok" } | { status: "error"; message: string; details?: { error?: string } };
+export type ExpoPushReceipt = { status: "ok" } | ExpoPushError;
 
 /** The phone uninstalled the app or turned the token off: stop sending to it. */
 export const EXPO_DEVICE_NOT_REGISTERED = "DeviceNotRegistered";

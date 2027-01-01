@@ -31,7 +31,8 @@
         "android.permission.READ_MEDIA_VIDEO",
         "android.permission.READ_MEDIA_AUDIO",
         "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
-        "android.permission.ACCESS_MEDIA_LOCATION"
+        "android.permission.ACCESS_MEDIA_LOCATION",
+        "android.permission.SYSTEM_ALERT_WINDOW"
       ],
       "package": "social.everglow.app",
       "intentFilters": [
@@ -88,8 +89,11 @@
           "backgroundColor": "#0e0e0e"
         }
       ],
-      "expo-secure-store",
-      "expo-camera",
+      ["expo-secure-store", { "faceIDPermission": "Everglow doesn’t use Face ID." }],
+      [
+        "expo-camera",
+        { "microphonePermission": "Everglow doesn’t record sound. It only scans invite codes and takes photos." }
+      ],
       "expo-image-picker",
       "expo-media-library",
       [

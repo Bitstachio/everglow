@@ -147,7 +147,7 @@ export class PlatformReportResponseDto extends PlatformReportListItemDto {
     nullable: true,
     description:
       "When the newest of the reports that DISMISS would close was filed: this one, or another on the same photo or " +
-      "member. Send it back with a DISMISS. Null once closed, and on a report about the caller.",
+      "member, or on the member's same profile picture in another event. Send it back with a DISMISS. Null once closed, and on a report about the caller.",
   })
   newestTargetReportAt: Date | null;
 
@@ -165,6 +165,16 @@ export class PlatformReportResponseDto extends PlatformReportListItemDto {
       "known, and on a report about the caller.",
   })
   eventHasAnotherCover: boolean | null;
+
+  @ApiProperty({
+    type: Boolean,
+    nullable: true,
+    description:
+      "Whether the reported member has a profile picture now other than the one the report keeps. Removing the " +
+      "reported picture leaves it, so it needs a look of its own. Null when the report isn't about a member or keeps " +
+      "no picture, when the account is gone, and on a report about the caller.",
+  })
+  memberHasAnotherPicture: boolean | null;
 }
 
 export class PlatformReportListResponseDto {

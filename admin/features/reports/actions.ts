@@ -27,7 +27,7 @@ const verdictSchema = z.union([
 /** The API doesn't say which of the two it was. */
 const MORE_THAN_SHOWN: Refusal = {
   message:
-    "Nothing was closed. Since you opened the page, someone reported this again, or more photos would be deleted now. Reload, look for a new report under “Other Open Reports in This Event”, then decide again.",
+    "Nothing was closed. Since you opened the page, someone reported this again, or more photos would be deleted now. Reload, look for a new report under “Other Open Reports in This Event”, or on the same profile picture in another event, then decide again.",
   next: "reload",
 };
 

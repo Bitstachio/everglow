@@ -19,7 +19,7 @@ import { PrismaService } from "src/prisma/prisma.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { CHILD_SAFETY_HOLD_DAYS, NOT_CHILD_SAFETY } from "../moderation.constants";
 import { keepModeratorReports } from "../moderator-reports";
-import { lockEvents } from "../report-closure";
+import { findReportedEventIds, lockEvents } from "../report-closure";
 import { EscalatedReport, escalationAlertFields, escalationLogName, logEscalations } from "../report-escalation";
 import { EvidenceService, EvidenceSnapshot } from "./evidence.service";
 
@@ -531,6 +531,16 @@ export class IdenticalCopiesService {
           UPDATE "UserDetails" SET "avatarSha256" = ${actual}
           WHERE "userId" = ${userId}::uuid AND "avatarS3Key" = ${avatarS3Key} AND "avatarSha256" = ${sha256}`,
         remove: async (tx) => {
+          // Only the intimate-image reports on this very picture, in every event, as the verdict on it
+          // (ReportsService.settledOnPicture). The others may be about the person.
+          const onPicture = {
+            targetType: ReportTargetType.MEMBER,
+            status: ReportStatus.OPEN,
+            reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE,
+            evidence: { is: { objectS3Key: avatarS3Key } },
+          };
+          const settles = removedImage.reason === ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE;
+          if (settles) await lockEvents(tx, { reports: await findReportedEventIds(tx, onPicture) });
           // Before the profile, as a delete of the account takes them. The linked report needs the account anyway.
           await tx.$executeRaw`SELECT 1 FROM "User" WHERE "id" = ${userId}::uuid FOR KEY SHARE`;
           const { count } = await tx.userDetails.updateMany({
@@ -546,7 +556,15 @@ export class IdenticalCopiesService {
             reportedUserId: userId,
             snapshot: { objectS3Key: avatarS3Key, subjectUserId: userId },
           });
-          return { linked, settled: [], moved: [] };
+          if (!settles) return { linked, settled: [], moved: [] };
+
+          const others = await keepModeratorReports(tx, onPicture);
+          const settled = await tx.report.updateManyAndReturn({
+            where: others.settled,
+            data: this.closureOf(removedImage, now),
+            select: { id: true },
+          });
+          return { linked, settled: settled.map((report) => report.id), moved: others.moved };
         },
       })),
     );

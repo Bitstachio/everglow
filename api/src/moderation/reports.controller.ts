@@ -58,7 +58,8 @@ export class ReportsController {
   @ApiOperation({
     summary: "Report a member of an event",
     description:
-      "Any member of the event, about any other member. " +
+      "Any member of the event, about any other member. The report keeps the profile picture they have now. " +
+      "The intimate-image reason is for that picture: 400 when they have none. " +
       "Idempotent: while the caller's earlier report on the member is still OPEN, that report is returned. " +
       recentlyDismissed("them") +
       dailyLimit,

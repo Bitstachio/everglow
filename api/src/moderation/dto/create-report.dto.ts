@@ -4,7 +4,7 @@ import { IsEnum, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from "cl
 import { ReportReason } from "generated/prisma/client";
 import { REPORT_NOTE_MAX_LENGTH, REPORT_NOTE_PATTERN } from "../moderation.constants";
 
-/** The target comes from the route (a photo or a member), so the body is the same for both. */
+/** The target comes from the route (a photo, a member or the event), so the body is the same for all three. */
 export class CreateReportDto {
   @ApiProperty({ enum: ReportReason, enumName: "ReportReason" })
   @IsEnum(ReportReason)
