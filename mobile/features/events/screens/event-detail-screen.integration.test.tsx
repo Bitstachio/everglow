@@ -4543,6 +4543,36 @@ describe("holding a photo", () => {
     return { user, client };
   };
 
+  test("names a guest who joined after the people were loaded, and asks only once about someone who left", async () => {
+    const client = await renderScreen({ participants: [organizer, participant], photos: oneFrame });
+    await screen.findByLabelText("Photo 1, by You");
+    expect(mockGetParticipants).toHaveBeenCalledTimes(1);
+    const guest = buildParticipant({ userId: "user-7", name: "Nadia Haddad" });
+    mockGetParticipants.mockResolvedValue({ data: { data: [organizer, participant, guest] } });
+    mockListPhotos.mockResolvedValue({
+      data: {
+        data: {
+          items: [
+            buildPhoto({ id: "new-2", addedById: "user-7" }),
+            buildPhoto({ id: "new-1", addedById: "user-7" }),
+            buildPhoto({ id: "left", addedById: "user-9" }),
+            ...oneFrame,
+          ],
+          nextCursor: null,
+        },
+      },
+    });
+    const reload = () => act(() => client.refetchQueries({ queryKey: eventsKeys.photos("event-1") }));
+
+    await reload();
+    expect(await screen.findAllByLabelText(/^Photo \d, by Nadia$/)).toHaveLength(2);
+    expect(mockGetParticipants).toHaveBeenCalledTimes(2);
+
+    await reload();
+    expect(mockListPhotos).toHaveBeenCalledTimes(3);
+    expect(mockGetParticipants).toHaveBeenCalledTimes(2);
+  });
+
   test.each([
     { people: "is missing", label: "Photo 1" },
     { people: "is there without them", label: "Photo by Unknown photographer" },
