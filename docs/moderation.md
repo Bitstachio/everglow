@@ -661,7 +661,7 @@ Deletes waiting for moderation ([EV-106](https://linear.app/mehrshadfb/issue/EV-
 
 ### Evidence
 
-- **A snapshot is written with every report**, in the same transaction (`EvidenceService.writeSnapshot`). `ReportEvidence` holds the reported object's key (the photo, the event's cover, or the profile picture the reported member had), its type and size where they are known, and the subject's id and username at that time. It has no foreign keys to them, so it outlives the photo and the account.
+- **A snapshot is written with every report**, in the same transaction (`EvidenceService.writeSnapshot`). `ReportEvidence` holds the reported object's key (the photo, the event's cover, or the profile picture the reported member had), its type and size where they are known, and the subject's id and username at that time. It has no foreign keys to them, so it outlives the photo and the account. The key is checked with the row that names it locked until the report is saved (`isAsRead`), so the snapshot always names the current file, and a change of it comes after the report.
 - **Quarantine instead of purge.** Before any path deletes an object a report is about, it copies the object to `evidence/{reportId}/{original key}` and points the snapshot at the copy, with the SHA-256 S3 computes while copying (`EvidenceService.preserveBeforeDelete`). Every photo, cover and profile picture delete goes through it (`PhotoPurgeService`, `PhotosService.deletePhoto`, a verdict's photo delete, `ImageUploadService` replacing or removing a cover or profile picture). That covers deletes by:
   - the uploader or an organizer;
   - a member's removal or departure;
