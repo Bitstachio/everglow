@@ -119,7 +119,7 @@ import { REPORT_ACTIONS, REPORT_SUBJECT } from "./reports.abilities";
 import { liftReviewWhenEventReportsSettled } from "./review-lift";
 
 /** What a new report points at; `photoId` is set for PHOTO reports only. */
-interface ReportTarget extends Pick<Report, "targetType" | "photoId" | "reportedUserId"> {
+interface ReportTarget extends Pick<Report, "targetType" | "photoId" | "reportedUserId" | "pictureKey"> {
   eventId: string;
   /** The event's title now, kept on the report after the event is gone. */
   eventTitle: string;
@@ -230,6 +230,8 @@ export class ReportsService {
       targetType: ReportTargetType.PHOTO,
       photoId,
       reportedUserId: photo.addedById,
+      // The photo says it all.
+      pictureKey: "",
     };
 
     // A photo the caller cannot see (blocked, or already hidden from everyone)
@@ -298,6 +300,7 @@ export class ReportsService {
       targetType: ReportTargetType.MEMBER,
       photoId: null,
       reportedUserId: targetUserId,
+      pictureKey: picture ?? "",
     };
 
     return this.createReport(
@@ -329,6 +332,7 @@ export class ReportsService {
       targetType: ReportTargetType.EVENT,
       photoId: null,
       reportedUserId: null,
+      pictureKey: event.coverS3Key ?? "",
     };
 
     return this.createReport(
@@ -1364,11 +1368,21 @@ export class ReportsService {
     };
   }
 
-  /** The caller's OPEN report on the target, if any: the row the partial unique indexes protect. */
+  /**
+   * The caller's OPEN report on the target and the picture it has now, if any:
+   * the row the partial unique indexes protect. One on an earlier picture is
+   * another report, since nobody would look at this picture for it.
+   */
+  private callersOpenReportOn(callerId: string, target: ReportTarget): Prisma.ReportWhereInput {
+    return {
+      ...this.callersReportsOn(callerId, target),
+      pictureKey: target.pictureKey,
+      status: ReportStatus.OPEN,
+    };
+  }
+
   private findOpenReport(callerId: string, target: ReportTarget): Promise<Report | null> {
-    return this.prisma.report.findFirst({
-      where: { ...this.callersReportsOn(callerId, target), status: ReportStatus.OPEN },
-    });
+    return this.prisma.report.findFirst({ where: this.callersOpenReportOn(callerId, target) });
   }
 
   /**
@@ -1496,7 +1510,7 @@ export class ReportsService {
         await tx.$executeRaw`SELECT 1 FROM "Event" WHERE "id" = ${target.eventId}::uuid FOR KEY SHARE`;
       }
       const replaced = mayReplace
-        ? await closeReplacedReport(tx, this.callersReportsOn(callerId, target), dto.reason)
+        ? await closeReplacedReport(tx, this.callersOpenReportOn(callerId, target), dto.reason)
         : null;
       const [row] = await tx.report.createManyAndReturn({
         data: [
@@ -1732,8 +1746,7 @@ export class ReportsService {
 
   /**
    * Puts the event under review once its OPEN event reports reach
-   * `underReviewThreshold`; each is by a different member
-   * (Report_reporterId_eventId_key), so the rows are at most one per member.
+   * `underReviewThreshold`. A member with one on each of two covers counts once.
    * Returns whether this call did it: the update only matches an event not
    * already under review, so of two reports that cross the threshold together
    * exactly one says so. Only the platform lifts it.
@@ -1745,14 +1758,15 @@ export class ReportsService {
   ): Promise<boolean> {
     const openReports = await tx.report.findMany({
       where: { eventId, targetType: ReportTargetType.EVENT, status: ReportStatus.OPEN },
-      select: { reason: true },
+      select: { id: true, reason: true, reporterId: true },
     });
+    const reporters = new Set(openReports.map(({ id, reporterId }) => reporterId ?? id));
     const severity = openReports.some((open) => PLATFORM_ONLY_REPORT_REASONS.includes(open.reason))
       ? "platform_only"
       : openReports.some((open) => SEVERE_REPORT_REASONS.includes(open.reason))
         ? "severe"
         : "none";
-    if (openReports.length < underReviewThreshold(memberCount, severity)) return false;
+    if (reporters.size < underReviewThreshold(memberCount, severity)) return false;
 
     const { count } = await tx.event.updateMany({
       where: { id: eventId, underReviewAt: null },
