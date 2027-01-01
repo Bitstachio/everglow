@@ -85,6 +85,10 @@ const listeners = new Set<() => void>();
 const progressListeners = new Set<() => void>();
 /** Told when a roll stopped taking this account's photos for good, and how many it dropped. */
 const droppedListeners = new Set<(dropped: { eventId: string; count: number }) => void>();
+/** Told once when everything someone picked for an event is in it, and how many photos that was. */
+const arrivedListeners = new Set<(arrived: { eventId: string; count: number }) => void>();
+/** The photos of each event's picks that are in it, until all of them are. */
+const arrived = new Map<string, Set<string>>();
 /** The local file of each photo this phone added, so its frame never blanks while the roll's copy loads. */
 const localFiles = new Map<string, string>();
 
@@ -203,6 +207,9 @@ const applyUpdate = (eventId: string, key: string, update: EventPhotoUpdate) => 
       },
     }));
   }
+  if (update.kind === "uploaded" || update.kind === "inEvent") {
+    arrived.set(eventId, (arrived.get(eventId) ?? new Set()).add(key));
+  }
   mapItems(
     eventId,
     (item) => {
@@ -230,6 +237,17 @@ const applyUpdate = (eventId: string, key: string, update: EventPhotoUpdate) => 
     },
     durable,
   );
+};
+
+const isInEvent = ({ status }: UploadItem) => status.kind === "uploaded" || status.kind === "inEvent";
+
+/** Says that someone's photos are in the event, unless one of them isn't: it failed, or can't be added. */
+const tellIfAllArrived = (eventId: string) => {
+  const queue = getQueue(eventId);
+  const count = arrived.get(eventId)?.size ?? 0;
+  if (count === 0 || queue.closed || queue.storageError || !queue.items.every(isInEvent)) return;
+  arrived.delete(eventId);
+  arrivedListeners.forEach((listener) => listener({ eventId, count }));
 };
 
 /**
@@ -300,6 +318,9 @@ const run = async (eventId: string) => {
     letSleep();
     // A cleared account's run must never settle, restart or overwrite a later run.
     if (!isCurrent()) return;
+    // After "Cancel the rest" the others never went, so there's nothing to say about all of them.
+    if (controller.signal.aborted) arrived.delete(eventId);
+    else tellIfAllArrived(eventId);
     let refreshed = false;
     try {
       await settlers.get(eventId)?.();
@@ -410,6 +431,14 @@ export const onPhotosDropped = (listener: (dropped: { eventId: string; count: nu
   };
 };
 
+/** Calls back when all the photos someone picked for an event are in it. */
+export const onPhotosArrived = (listener: (arrived: { eventId: string; count: number }) => void) => {
+  arrivedListeners.add(listener);
+  return () => {
+    arrivedListeners.delete(listener);
+  };
+};
+
 /** Whether the queue can send now. Offline, picked photos wait in the queue instead. */
 export const isQueueOnline = () => connected;
 
@@ -441,6 +470,9 @@ export const addToQueue = (eventId: string, items: UploadItem[], settle: () => P
   // Later than any earlier pick, even one made in the same millisecond.
   lastPickedAt = Math.max(Date.now(), lastPickedAt + 1);
   const pickedAt = lastPickedAt;
+  // Nothing of an earlier pick is left to send or to retry: these are counted from one again.
+  const { items: earlier, running } = getQueue(eventId);
+  if (!running && earlier.every(isInEvent)) arrived.delete(eventId);
   setQueue(eventId, (queue) => ({
     ...queue,
     items: [...items.map((item) => ({ ...item, pickedAt })), ...queue.items],
@@ -497,6 +529,7 @@ export const forgetQueue = (eventId: string) => {
   requestControllers.delete(eventId);
   settlers.delete(eventId);
   sessions.delete(eventId);
+  arrived.delete(eventId);
   const userId = activeUserId;
   if (userId) getQueue(eventId).items.forEach((item) => releaseUploadFile(userId, item.uri));
   if (queues.delete(eventId) && userId) {
@@ -549,6 +582,7 @@ export const clearUploadQueues = (reason: AccountClearedReason = "signedOut") =>
   settlers.clear();
   queues.clear();
   sessions.clear();
+  arrived.clear();
   localFiles.clear();
   if (oldUserId && reason === "signedOut") removeUploadStorage(oldUserId);
   emit();
@@ -594,6 +628,8 @@ export const reconcileQueuePhotos = (eventId: string, photos: Pick<PhotoResponse
     // Still sending the rest: it stays, so "7 of 20" doesn't start over.
     if (entry.status.kind === "uploaded" && queue.running)
       return { ...entry, status: { ...entry.status, listed: true } };
+    // It counted as failed, but it arrived.
+    if (entry.status.kind === "failed") arrived.get(eventId)?.add(entry.key);
     localFiles.set(entry.minted.photoId, entry.uri);
     const session = sessions.get(eventId);
     if (session) {
