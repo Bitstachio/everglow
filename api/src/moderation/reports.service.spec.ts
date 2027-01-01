@@ -1242,11 +1242,13 @@ describe("ReportsService", () => {
     const targetUserId = uploaderId;
     const avatarS3Key = `avatars/${targetUserId}/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa`;
 
-    const targetIs = (accessLevel: AccessLevel, picture: string | null = null) =>
+    const targetIs = (accessLevel: AccessLevel, picture: string | null = null) => {
       prisma.eventAccess.findUnique.mockResolvedValue({
         ...access(targetUserId, accessLevel),
         user: { details: { avatarS3Key: picture } },
       } as never);
+      prisma.userDetails.findUnique.mockResolvedValue({ avatarS3Key: picture } as never);
+    };
 
     beforeEach(() => {
       targetIs(AccessLevel.PARTICIPANT);

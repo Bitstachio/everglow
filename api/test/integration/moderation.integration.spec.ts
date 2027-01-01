@@ -347,11 +347,13 @@ describe("Moderation (integration)", () => {
   describe("POST /events/:eventId/participants/:targetUserId/reports", () => {
     const payload = { reason: ReportReason.HARASSMENT };
 
-    const targetIs = (accessLevel: AccessLevel, avatarS3Key: string | null = null) =>
+    const targetIs = (accessLevel: AccessLevel, avatarS3Key: string | null = null) => {
       prisma.eventAccess.findUnique.mockResolvedValue({
         ...buildTargetParticipantAccess({ accessLevel }),
         user: { details: { avatarS3Key } },
       } as never);
+      prisma.userDetails.findUnique.mockResolvedValue({ avatarS3Key } as never);
+    };
 
     beforeEach(() => {
       // The membership, locked while the report is saved.

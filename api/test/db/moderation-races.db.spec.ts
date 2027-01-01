@@ -10,7 +10,7 @@
  * notifications and the logger are stubs.
  */
 import { randomBytes } from "crypto";
-import { NotFoundException } from "@nestjs/common";
+import { BadRequestException, NotFoundException } from "@nestjs/common";
 import {
   AccountDeletionPhotoPolicy,
   AccessLevel,
@@ -238,6 +238,106 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       const late = reportsOn(changedAfter(a, "Report", "findFirst", () => b.event.delete({ where: { id: eventId } })));
 
       expect(await outcomeOf(late.reportEvent(eventId, reporterId, dto))).toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  describe("reporting something whose image changes at the same moment", () => {
+    const reason = ReportReason.NUDITY_OR_SEXUAL;
+    const keyOf = (name: string) => `dbtest/${eventId}/${name}`;
+    let photoId: string;
+
+    beforeEach(async () => {
+      photoId = await createPhoto(a, eventId, memberId);
+      await a.event.update({ where: { id: eventId }, data: { coverS3Key: keyOf("old cover") } });
+      await a.userDetails.update({ where: { userId: memberId }, data: { avatarS3Key: keyOf("old picture") } });
+    });
+
+    const file = (target: string, prisma: unknown = a) => {
+      if (target === "photo") return reportsOn(prisma).reportPhoto(photoId, reporterId, { reason });
+      if (target === "member") return reportsOn(prisma).reportMember(eventId, memberId, reporterId, { reason });
+      return reportsOn(prisma).reportEvent(eventId, reporterId, { reason });
+    };
+    const change = (target: string, key: string | null): Promise<unknown> => {
+      if (target === "photo") return b.photo.update({ where: { id: photoId }, data: { s3Key: key! } });
+      if (target === "member") {
+        return b.userDetails.update({ where: { userId: memberId }, data: { avatarS3Key: key } });
+      }
+      return b.event.update({ where: { id: eventId }, data: { coverS3Key: key } });
+    };
+    const kept = () =>
+      a.report.findMany({
+        where: { eventId },
+        select: { pictureKey: true, evidence: { select: { objectS3Key: true } } },
+      });
+
+    it.each([
+      ["photo", "new", ""],
+      ["member", "new", "new"],
+      ["member", null, ""],
+      ["event", "new", "new"],
+      ["event", null, ""],
+    ])("names the image there is when the report is saved (%s: %s)", async (target, name, pictureName) => {
+      const key = name && keyOf(name);
+      const late = changedAfter(a, "Report", "findFirst", () => change(target, key));
+
+      expect(await outcomeOf(file(target, late))).toBe("succeeded");
+      expect(await kept()).toEqual([{ pictureKey: pictureName && keyOf(pictureName), evidence: { objectS3Key: key } }]);
+    });
+
+    it("refuses an intimate-image report on a member whose picture was just removed", async () => {
+      const late = changedAfter(a, "EventAccess", "findUnique", () => change("member", null));
+      const dto = { reason: ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE };
+
+      expect(await outcomeOf(reportsOn(late).reportMember(eventId, memberId, reporterId, dto))).toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(await kept()).toEqual([]);
+    });
+
+    it.each(["photo", "member", "event"])(
+      "makes a change of the image of a %s wait until it is saved",
+      async (target) => {
+        let reportsSeen = -1;
+        let changed: Promise<unknown> = Promise.resolve();
+        const midway = changedAfter(a, "Report", "createManyAndReturn", async () => {
+          changed = change(target, keyOf("new")).then(async () => {
+            reportsSeen = await b.report.count({ where: { eventId } });
+          });
+          await untilOneWaits(a);
+        });
+
+        expect(await outcomeOf(file(target, midway))).toBe("succeeded");
+        await changed;
+        expect(reportsSeen).toBe(1);
+      },
+    );
+
+    it.each(["before", "while"])("follows a kept photo that moves %s the report is saved", async (when) => {
+      const from = `photos/${memberId}/${eventId}/${photoId}`;
+      await a.photo.update({ where: { id: photoId }, data: { s3Key: from } });
+      const outbox = new AccountDeletionOutboxService(
+        b as never,
+        {} as never,
+        { ...s3, headObject: () => Promise.resolve({ exists: false }) } as never,
+        { get: () => false } as never,
+        quietLogger() as never,
+      );
+      await b.$transaction((tx) => outbox.enqueueRekey(tx, memberId, [{ id: photoId, eventId, s3Key: from }]));
+      let moved: Promise<{ done: number }> = Promise.resolve({ done: 0 });
+      const late =
+        when === "before"
+          ? changedAfter(a, "Report", "findFirst", () => (moved = outbox.drain({ userId: memberId })))
+          : changedAfter(a, "Report", "createManyAndReturn", async () => {
+              moved = outbox.drain({ userId: memberId });
+              await untilOneWaits(a);
+            });
+
+      expect(await outcomeOf(file("photo", late))).toBe("succeeded");
+      expect((await moved).done).toBe(1);
+
+      const { s3Key: to } = await a.photo.findUniqueOrThrow({ where: { id: photoId } });
+      expect(to).not.toBe(from);
+      expect(await kept()).toEqual([{ pictureKey: "", evidence: { objectS3Key: to } }]);
     });
   });
 
