@@ -69,8 +69,8 @@ this.notifications.kick();
   (`gallery_closing:1d:<eventId>:<userId>`). Notifying again with the same key is a no-op, so a job that runs twice,
   or a retried request, does not notify twice. With `againIfNeverSent`, a row that never reached anyone goes back in
   the outbox instead: it `FAILED`, was `SENT` but refused in the receipts for every phone, or was `SKIPPED` for
-  `no_devices` or `expired`. It keeps its id, so if Expo did send
-  one it never answered for, the phone still shows it once. Only the closing reminder asks for this.
+  `no_devices` or `expired`. It keeps its id, so if Expo did send one it never answered for, the phone still shows it
+  once. The closing reminder and `NEW_PHOTOS` ask for this.
 - **Preferences.** `notify` asks `NotificationPreferencesService` which recipients want the type, except for types
   marked `required` (safety and account notices). It lets everyone through until
   [EV-142](https://linear.app/mehrshadfb/issue/EV-142) builds the settings.
@@ -113,7 +113,30 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
 ### New photos
 
 `NEW_PHOTOS` tells someone that others added photos to their event, once per person and event: the dedupe key has no date
-or number of photos in it, only a `1`, so that a second one stays possible later. Nothing queues it yet.
+or number of photos in it, only a `1`, so that a second one stays possible later.
+
+The new photos job (`NewPhotosNotifyService`, every 15 minutes) queues it:
+
+- **When.** At noon where the recipient is, or at a pass until 14:00, from the event's second day on. People add most
+  photos during the event and look at the others' the day after. The hour is `NOTIFICATION_NEW_PHOTOS_HOUR` (12), and
+  the push lives 9 hours, so after an outage it still goes out that evening.
+- **Who.** Members with a phone, once someone else added a photo after they joined. Until then the job asks again every
+  noon.
+- **Never on the day of a push about the event's schedule.** Not on the last day, the day before it, or the day people
+  hear that it closes in 7 days, so an event of up to 3 days never gets one. Someone who hears only on the second day
+  that the event opened gets it a day later. The two jobs may run at the same moment, so the new photos job also waits
+  when the opening push can still go out and isn't queued yet.
+- **Not for** an event that hasn't begun, ended early, closed, is under review or suspended, or opened longer ago than
+  notifications are kept (`NOTIFICATION_RETENTION_DAYS`): the row that says someone had theirs may be deleted by then.
+- **Cost.** One query for the events whose day it can be, then the same few for every 5,000 members of those, who are
+  loaded in groups because Postgres takes at most 32,767 values in one query. Only an event with someone to tell costs
+  more, once: the later passes of a noon leave out who had the push or has it coming.
+- **Photos that come after 12:00.** The first photo someone else adds is still told that noon, until 14:00. Not to
+  someone for whom others had added photos that they can't see (hidden, or by a person they blocked): the 12:00 pass
+  found nothing to tell them, so a photo that becomes visible to them later is told the next noon. After the last
+  allowed noon, day 5 of a 7-day event, it isn't told at all.
+- **Switch it off** with `NOTIFICATION_NEW_PHOTOS_ENABLED=false`. Pushes that wait already still go out, and the job
+  logs no heartbeat, so its "stopped" alert opens: take it off `all_jobs` in `infra/new-relic` too.
 
 The outbox row holds only the event. The sender counts right before it sends (`api/src/notifications/new-photos-push.ts`),
 so the push never says more than the gallery shows:
@@ -331,6 +354,7 @@ have.
 | Notification retention    | daily, 05:00 | always                                         | one at a time          |
 | Gallery closing reminder  | every 15 min | always                                         | one at a time          |
 | Gallery open notify       | every 15 min | always                                         | one at a time          |
+| New photos notify         | every 15 min | on unless `NOTIFICATION_NEW_PHOTOS_ENABLED=false` | one at a time       |
 
 The jobs share the quarter hours on purpose: a job that runs in between keeps a sleeping database awake. A new one
 runs on them too, or only touches the database when it has something to do.
@@ -339,12 +363,12 @@ Every replica schedules these jobs. Send runs everywhere, and the claims keep re
 Receipts and retention would repeat the same work on every replica (N replicas, N times the receipt calls to
 Expo), so each run first takes a Postgres advisory lock with `pg_try_advisory_xact_lock` (`runExclusively` in
 `api/src/prisma/advisory-lock.ts`); a replica that finds it held skips that run and logs its heartbeat with
-`ranElsewhere: true`. The two gallery jobs take the same kind of lock in their schedulers
+`ranElsewhere: true`. The gallery jobs and the new photos job take the same kind of lock in their schedulers
 ([alerting.md](../api/docs/alerting.md#scheduler-heartbeats)); their dedupe keys keep a person from being notified
 twice either way.
 
-In the two gallery jobs, one gallery whose push can't be queued is logged (`event.gallery_open_notify.failed`,
-`event.gallery_closing_reminder.failed`) and the run carries on with the others. The next run tries it again,
+In the gallery jobs and the new photos job, one event whose push can't be queued is logged
+(`event.gallery_open_notify.failed`, `event.gallery_closing_reminder.failed`, `event.new_photos_notify.failed`) and the run carries on with the others. The next run tries it again,
 while the gallery is still in the job's window.
 
 ## 5. Retention
