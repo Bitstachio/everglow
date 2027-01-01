@@ -471,6 +471,16 @@ describe("ReportsService", () => {
       expect(rolledBack).toBe(true);
     });
 
+    it("answers 409 when the winning report is resolved on every try", async () => {
+      prisma.photo.findUnique.mockResolvedValue(photoFor(AccessLevel.PARTICIPANT) as never);
+      prisma.report.createManyAndReturn.mockResolvedValue([]);
+
+      await expect(service.reportPhoto(photoId, callerId, dto)).rejects.toMatchObject({
+        response: { code: "REPORT_CHANGED_CONCURRENTLY" },
+      });
+      expect(prisma.report.createManyAndReturn).toHaveBeenCalledTimes(3);
+    });
+
     it("files it again when the insert was skipped and the winning report is already resolved", async () => {
       const created = buildReport();
       prisma.photo.findUnique.mockResolvedValue(photoFor(AccessLevel.PARTICIPANT) as never);
@@ -1236,6 +1246,8 @@ describe("ReportsService", () => {
 
     beforeEach(() => {
       targetIs(AccessLevel.PARTICIPANT);
+      // The membership, locked while the report is saved.
+      prisma.$queryRaw.mockResolvedValue([{}]);
     });
 
     const eventWithCallerAccess = (accessLevel: AccessLevel | null) => ({

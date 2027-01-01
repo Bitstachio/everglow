@@ -354,6 +354,8 @@ describe("Moderation (integration)", () => {
       } as never);
 
     beforeEach(() => {
+      // The membership, locked while the report is saved.
+      prisma.$queryRaw.mockResolvedValue([{}]);
       targetIs(AccessLevel.PARTICIPANT);
     });
 

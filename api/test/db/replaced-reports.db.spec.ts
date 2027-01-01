@@ -8,8 +8,9 @@
  * It creates its own users and events and deletes them afterwards. S3, push
  * notifications and the logger are stubs.
  */
-import { AccessLevel, Report, ReportReason, ReportTargetType } from "generated/prisma/client";
+import { AccessLevel, PrismaClient, Report, ReportReason, ReportTargetType } from "generated/prisma/client";
 import { AbilityFactory } from "src/casl/ability.factory";
+import { removeMemberInTransaction } from "src/events/event-membership";
 import { SafetyMetricsService } from "src/metrics/safety-metrics.service";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { assertNoOwnReportWaits, findOwnEventIds } from "src/moderation/own-case";
@@ -39,6 +40,22 @@ const HOUR_MS = 60 * 60 * 1000;
 
 const { SPAM, HARASSMENT, OTHER, NUDITY_OR_SEXUAL, CHILD_SAFETY, NON_CONSENSUAL_INTIMATE_IMAGE } = ReportReason;
 const { PHOTO, MEMBER, EVENT } = ReportTargetType;
+
+/** The client with `change` run once, right after its first transaction has ended. */
+const afterTransaction = (client: PrismaClient, change: () => Promise<unknown>): PrismaClient => {
+  let changed = false;
+  const run = async (...args: Parameters<PrismaClient["$transaction"]>) => {
+    const result: unknown = await client.$transaction(...args);
+    if (!changed) {
+      changed = true;
+      await change();
+    }
+    return result;
+  };
+  return new Proxy(client, {
+    get: (target, key) => (key === "$transaction" ? run : (Reflect.get(target, key) as unknown)),
+  });
+};
 
 describeDbSuite("replaced reports")("a second report for a graver reason", () => {
   const a = newClient();
@@ -399,6 +416,69 @@ describeDbSuite("replaced reports")("a second report for a graver reason", () =>
     expect(id).not.toBe(firstId);
     expect((await saved(id)).evidence).not.toBeNull();
     expect((await filed()).map(({ status }) => status)).toEqual(["DISMISSED", "OPEN"]);
+  });
+
+  describe("about a member who is removed at the same moment", () => {
+    const remove = (prisma: unknown = b) =>
+      (prisma as typeof b).$transaction(async (tx) => {
+        await lockEventReports(tx, eventId);
+        await removeMemberInTransaction(tx, {
+          eventId,
+          userId: memberId,
+          removedById: organizerId,
+          removedByRole: "ORGANIZER",
+          photos: "KEEP",
+        });
+      });
+
+    beforeEach(() => notifications.notifyReportToCheck.mockClear());
+
+    const expectNothingFiled = async (reports: number) => {
+      expect(await openReasons()).toEqual([]);
+      expect(await filed()).toHaveLength(reports);
+      expect(notifications.notifyReportToCheck).not.toHaveBeenCalled();
+    };
+
+    it("answers TARGET_NOT_A_MEMBER when the earlier report is decided by it before it is returned", async () => {
+      const { id } = await file(MEMBER, SPAM);
+      notifications.notifyReportToCheck.mockClear();
+      const midway = afterTransaction(a, () => reportsOn(b).resolveReport(id, organizerId, "REMOVE_MEMBER"));
+
+      expect(await outcomeOf(file(MEMBER, SPAM, midway))).toBe("TARGET_NOT_A_MEMBER");
+      await expectNothingFiled(1);
+    });
+
+    it.each([SPAM, CHILD_SAFETY])("answers TARGET_NOT_A_MEMBER to %s when they were just looked up", async (reason) => {
+      const midway = changedAfter(a, "EventAccess", "findUnique", () => remove());
+
+      expect(await outcomeOf(file(MEMBER, reason, midway))).toBe("TARGET_NOT_A_MEMBER");
+      await expectNothingFiled(0);
+    });
+
+    it("waits for a removal that is being saved", async () => {
+      let second: Promise<unknown> = Promise.resolve();
+      const removing = changedAfter(b, "EventAccess", "deleteMany", async () => {
+        second = outcomeOf(file(MEMBER, SPAM));
+        await untilOneWaits(b);
+      });
+
+      await remove(removing);
+
+      expect(await second).toBe("TARGET_NOT_A_MEMBER");
+      await expectNothingFiled(0);
+    });
+
+    it("is saved first when the removal comes while it is", async () => {
+      let removed: Promise<unknown> = Promise.resolve();
+      const midway = changedAfter(a, "Report", "createManyAndReturn", async () => {
+        removed = outcomeOf(remove());
+        await untilOneWaits(a);
+      });
+
+      expect(await outcomeOf(file(MEMBER, SPAM, midway))).toBe("succeeded");
+      expect(await removed).toBe("succeeded");
+      expect(await openReasons()).toEqual([SPAM]);
+    });
   });
 
   it("waits for a verdict in the event that is being saved", async () => {
