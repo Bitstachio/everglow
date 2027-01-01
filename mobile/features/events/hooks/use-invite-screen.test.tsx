@@ -125,7 +125,8 @@ test("05.3 shares the envelope's link through the share sheet", async () => {
   await act(() => result.current.onShare());
 
   expect(share).toHaveBeenCalledWith({
-    message: "Nadia turns 30 · join the event\nhttps://everglow.social/join/weekend",
+    message:
+      "Join Nadia turns 30 on Everglow. Everyone’s photos go in one place.\nhttps://everglow.social/join/weekend",
   });
 });
 

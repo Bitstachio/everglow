@@ -381,7 +381,8 @@ test("05.3 shares the link of the envelope on the table", async () => {
   await user.press(screen.getByRole("button", { name: "Share link" }));
 
   expect(share).toHaveBeenCalledWith({
-    message: "Nadia turns 30 · join the event\nhttps://everglow.social/join/weekend-viewer",
+    message:
+      "Join Nadia turns 30 on Everglow. Everyone’s photos go in one place.\nhttps://everglow.social/join/weekend-viewer",
   });
 });
 

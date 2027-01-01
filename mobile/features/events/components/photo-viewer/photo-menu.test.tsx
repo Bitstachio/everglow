@@ -29,7 +29,7 @@ test.each([
         onDelete={onDelete}
       />,
     );
-    expect(screen.queryByRole("button", { name: "Save to Photos" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Save to your phone" })).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Share" })).not.toBeOnTheScreen();
     if (action) {
       await userEvent.setup().press(screen.getByRole("button", { name: action }));

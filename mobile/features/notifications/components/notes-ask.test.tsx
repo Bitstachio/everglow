@@ -29,7 +29,7 @@ jest.mock("../lib/notification-permission", () => ({ requestNotificationPermissi
 const readPermission = jest.mocked(readPushPermission);
 const requestPermission = jest.mocked(requestNotificationPermission);
 const NOT_NOW = "file://documents/notes-not-now.json";
-const EDGE = "You’re in the event";
+const EDGE = "Welcome, you’re in";
 
 beforeEach(() => {
   mockFiles.clear();

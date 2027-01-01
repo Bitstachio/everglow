@@ -17,7 +17,7 @@ const INVITES: [string, string][] = [
   ["a link on the old domain without a scheme", `events.everglow.app/invite/${CODE}/`],
   ["a link on a test server", `http://localhost:3000/join?code=${CODE}`],
   ["the app's own scheme", `everglowmobile://join/${CODE}`],
-  ["the message the app shares", `Sam & Jo’s wedding · join the event\n${LINK}`],
+  ["the message the app shares", `Join Sam & Jo’s wedding on Everglow. Everyone’s photos go in one place.\n${LINK}`],
   ["a message with words after the link", `${LINK} see you Saturday`],
   ["a link that ends a sentence", `Join here: ${LINK}.`],
   ["a link in brackets", `Photos go here (${LINK})`],
@@ -47,7 +47,11 @@ describe("findInvite", () => {
   test.each([
     ["a link", `  ${LINK}  `, LINK],
     ["the code alone", CODE, CODE],
-    ["the message the app shares", `Sam & Jo’s wedding · join the event\n${LINK}`, LINK],
+    [
+      "the message the app shares",
+      `Join Sam & Jo’s wedding on Everglow. Everyone’s photos go in one place.\n${LINK}`,
+      LINK,
+    ],
   ])("offers %s without what is around it", (_, text, invite) => {
     expect(findInvite(text)).toBe(invite);
   });
