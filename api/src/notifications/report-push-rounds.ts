@@ -1,6 +1,13 @@
 import { ConfigService } from "@nestjs/config";
-import { NotificationStatus, NotificationType, Prisma, PrismaClient, Report } from "generated/prisma/client";
-import { severeReporters, summarizeOrganizerQueue, waitingForOrganizer } from "src/moderation/organizer-queue";
+import {
+  NotificationDeliveryStatus,
+  NotificationStatus,
+  NotificationType,
+  Prisma,
+  PrismaClient,
+  Report,
+} from "generated/prisma/client";
+import { severeReportsWaiting, summarizeOrganizerQueue } from "src/moderation/organizer-queue";
 import { lockForTransaction } from "src/prisma/advisory-lock";
 import { ClaimedNotification } from "./notification-claim";
 import {
@@ -38,6 +45,8 @@ export interface ReportPushRound {
   hiddenPhotos?: number;
   /** The 09:00 that ended the night it was sent in. Missing when it was sent during the day. */
   night?: string;
+  /** Sent at night: the ids of the severe reports that waited when it was prepared, which it told about. */
+  severe?: string[];
 }
 
 export interface ReportPushWaits {
@@ -175,48 +184,37 @@ const planReportPush = async (
 };
 
 /**
- * Whether a push about the reports filed since `since` goes out in the night
- * that ends at `morning`: when one of them is severe, and by someone whose
- * severe reports no push told this organizer about yet tonight.
+ * Whether a push about these severe reports goes out in the night that ends at
+ * `morning`: when one of them is by someone none of whose severe reports was
+ * in a push that reached this organizer tonight.
  */
 const soundsAtNight = async (
   tx: Prisma.TransactionClient,
   userId: string,
   eventId: string,
-  since: Date,
+  arrived: Pick<Report, "reporterId">[],
   morning: Date,
 ): Promise<boolean> => {
-  const arrived = await severeReporters(tx, userId, eventId, {
-    AND: [waitingForOrganizer(userId, eventId), { createdAt: { gte: since } }],
-  });
   if (arrived.length === 0) return false;
-
   const tonight = await tx.notification.findMany({
     where: {
       userId,
       type: { in: [...REPORT_PUSH_TYPES] },
       status: NotificationStatus.SENT,
+      deliveries: { some: { status: { not: NotificationDeliveryStatus.FAILED } } },
       AND: [
         { data: { path: ["eventId"], equals: eventId } },
         { data: { path: ["night"], equals: morning.toISOString() } },
       ],
     },
-    select: { data: true, sentAt: true },
+    select: { data: true },
   });
-  // Each told them about what had arrived by then and still waited.
-  const told = tonight.flatMap(({ data, sentAt }) =>
-    sentAt
-      ? [
-          {
-            createdAt: { gte: roundOf(data).since, lte: sentAt },
-            OR: [{ resolvedAt: null }, { resolvedAt: { gt: sentAt } }],
-          },
-        ]
-      : [],
-  );
-  if (told.length === 0) return true;
-  const heard = await severeReporters(tx, userId, eventId, { AND: [{ createdAt: { lt: since } }, { OR: told }] });
-  return arrived.some((reporterId) => reporterId === null || !heard.includes(reporterId));
+  const heardOf = await tx.report.findMany({
+    where: { id: { in: tonight.flatMap(({ data }) => (data as ReportPushRound).severe ?? []) } },
+    select: { reporterId: true },
+  });
+  const heard = new Set(heardOf.map(({ reporterId }) => reporterId));
+  return arrived.some(({ reporterId }) => reporterId === null || !heard.has(reporterId));
 };
 
 /** What became of a claimed report push. All but `send` are already written to its row. */
@@ -285,7 +283,9 @@ export const prepareReportPush = (
     const { waiting, arrived, hiddenPhotos } = await summarizeOrganizerQueue(tx, claim.userId, eventId, since);
     if (waiting === 0) return skip("nothing_waiting");
     if (arrived === 0) return skip("nothing_new");
-    if (morning && !(await soundsAtNight(tx, claim.userId, eventId, since, morning))) {
+    const severe = morning ? await severeReportsWaiting(tx, claim.userId, eventId) : [];
+    const severeArrived = severe.filter(({ createdAt }) => createdAt >= since);
+    if (morning && !(await soundsAtNight(tx, claim.userId, eventId, severeArrived, morning))) {
       // A report filed meanwhile brings it forward again, so a severe one does not wait for the morning.
       const round = { ...own.data, since: since.toISOString(), step };
       await write({ data: round, nextAttemptAt: morning, claimedUntil: null, attempts: 0 });
@@ -299,7 +299,7 @@ export const prepareReportPush = (
       sendingUntil: claim.claimedUntil.toISOString(),
       waiting,
       hiddenPhotos,
-      ...(morning && { night: morning.toISOString() }),
+      ...(morning && { night: morning.toISOString(), severe: severe.map(({ id }) => id) }),
     };
     await write({ data });
     return { kind: "send", data };

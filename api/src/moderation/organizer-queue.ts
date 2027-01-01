@@ -1,4 +1,4 @@
-import { Prisma, ReportQueue, ReportStatus } from "generated/prisma/client";
+import { Prisma, Report, ReportQueue, ReportStatus } from "generated/prisma/client";
 import { PLATFORM_ONLY_REPORT_REASONS, SEVERE_REPORT_REASONS, reportHideThreshold } from "./moderation.constants";
 import { organizerReviewable } from "./reports.abilities";
 
@@ -25,30 +25,19 @@ export interface OrganizerQueueSummary {
 }
 
 /**
- * Who filed the severe reports among the event's reports this organizer may
- * read, leaving out their own. Null is someone whose account is gone. Only for
- * deciding when a push goes out: it never says who filed what.
+ * The severe reports among those waiting for the organizer. Only for deciding
+ * when a push goes out: it never says who filed what. `reporterId` is null for
+ * someone whose account is gone.
  */
-export const severeReporters = async (
+export const severeReportsWaiting = (
   db: Prisma.TransactionClient,
   organizerId: string,
   eventId: string,
-  filed: Prisma.ReportWhereInput,
-): Promise<(string | null)[]> => {
-  const reports = await db.report.findMany({
-    where: {
-      AND: [
-        { eventId, reason: { in: [...SEVERE_REPORT_REASONS] } },
-        organizerReviewable(organizerId) as Prisma.ReportWhereInput,
-        { OR: [{ reporterId: null }, { reporterId: { not: organizerId } }] },
-        filed,
-      ],
-    },
-    distinct: ["reporterId"],
-    select: { reporterId: true },
+): Promise<Pick<Report, "id" | "reporterId" | "createdAt">[]> =>
+  db.report.findMany({
+    where: { AND: [waitingForOrganizer(organizerId, eventId), { reason: { in: [...SEVERE_REPORT_REASONS] } }] },
+    select: { id: true, reporterId: true, createdAt: true },
   });
-  return reports.map(({ reporterId }) => reporterId);
-};
 
 /** What a push to this organizer about the event's reports can say: counts only, never who or what. */
 export const summarizeOrganizerQueue = async (
