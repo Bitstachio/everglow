@@ -217,8 +217,8 @@ test("offers free names when it's taken, and tapping one fills it in", async () 
   );
   await renderStep("maya");
 
-  expect(screen.getByText("Taken")).toBeOnTheScreen();
-  expect(screen.getByText("Someone has @maya. These are free:")).toBeOnTheScreen();
+  expect(screen.getByText("Not available")).toBeOnTheScreen();
+  expect(screen.getByText("@maya isn’t available. These are free:")).toBeOnTheScreen();
   // Nothing is chosen yet, so nothing looks chosen.
   const suggestions = screen.getByRole("button", { name: "Use @maya.chen" }).parent!;
   expect(suggestions.children).toHaveLength(2);
@@ -299,7 +299,7 @@ test("a name taken just before Continue says so", async () => {
   await user.press(screen.getByRole("checkbox", { name: "I agree to the terms and the privacy policy" }));
   await user.press(screen.getByRole("button", { name: "Continue" }));
 
-  expect(await screen.findByText("Someone has @maya.chen. Try another.")).toBeOnTheScreen();
+  expect(await screen.findByText("@maya.chen isn’t available. Try another.")).toBeOnTheScreen();
   expect(mockAlert).not.toHaveBeenCalled();
   expect(mockReplace).not.toHaveBeenCalled();
 });
