@@ -50,9 +50,7 @@ export const photoActions = (frame: GalleryPhoto, rights: PhotoRights) => {
 export const photoOwnerName = (t: Translate, frame: GalleryPhoto | null) => {
   if (!frame || frame.namePending) return null;
   return (
-    frame.uploader?.name ??
-    frame.by ??
-    (frame.deleted ? t("event:photo.deletedAccount") : t("event:gallery.unknownUploader"))
+    frame.uploader?.name ?? frame.by ?? (frame.deleted ? t("event:photo.deletedAccount") : t("event:people.unknown"))
   );
 };
 

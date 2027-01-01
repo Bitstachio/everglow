@@ -207,7 +207,7 @@ describe("organizerName", () => {
 });
 
 describe("pickFirstShotNote", () => {
-  const notes = ["first shot’s yours", "someone has to go first", "who goes first?", "yours to start"] as const;
+  const notes = ["first photo’s yours", "yours to start"] as const;
 
   it("returns undefined when there are no notes", () => {
     expect(pickFirstShotNote([], "event-1")).toBeUndefined();
