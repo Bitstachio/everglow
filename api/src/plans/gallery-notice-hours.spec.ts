@@ -3,6 +3,7 @@ import {
   daysUntilLastGalleryDay,
   endOfLocalDay,
   isGalleryNoticeTime,
+  isNewPhotosDay,
   membersToNotify,
   nextNoticeMorning,
 } from "./gallery-notice-hours";
@@ -159,5 +160,53 @@ describe("daysUntilLastGalleryDay", () => {
 describe("endOfLocalDay", () => {
   it("is the last millisecond of the event's day, not of the UTC day", () => {
     expect(endOfLocalDay(TORONTO, new Date("2026-07-02T00:30:00.000Z"))).toEqual(new Date("2026-07-02T03:59:59.999Z"));
+  });
+});
+
+describe("isNewPhotosDay", () => {
+  const newPhotosDays = (date: string, days: number, timezone = TORONTO): number[] => {
+    const event = { timezone, galleryWindowDays: days, ...gallerySchedule(date, timezone, days, new Date(0)) };
+    const first = DateTime.fromISO(`${date}T12:00`, { zone: timezone });
+    // From the day before the event until the day after it, counted from 1.
+    return Array.from({ length: days + 2 }, (_, day) => day).filter((day) =>
+      isNewPhotosDay(event, first.plus({ days: day - 1 }).toJSDate()),
+    );
+  };
+
+  it.each([
+    [1, []],
+    [3, []],
+    [4, [2]],
+    [7, [2, 3, 4, 5]],
+    [13, [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]],
+    // Day 7 is when people hear that it closes in 7 days.
+    [14, [2, 3, 4, 5, 6, 8, 9, 10, 11, 12]],
+  ])("leaves out the first day, the last two and the day of the 7-day reminder: %i days", (days, expected) => {
+    expect(newPhotosDays("2026-07-01", days)).toEqual(expected);
+  });
+
+  it.each(["2026-03-07", "2026-10-31"])("counts days, not hours, when the clocks change: from %s", (date) => {
+    expect(newPhotosDays(date, 7)).toEqual([2, 3, 4, 5]);
+  });
+
+  it("takes the next day for the second of an event moved to today late in the evening", () => {
+    const schedule = gallerySchedule("2026-07-01", TORONTO, 7, at("2026-07-01T22:10", TORONTO));
+    const event = { timezone: TORONTO, galleryWindowDays: 7, ...schedule };
+
+    expect(isNewPhotosDay(event, at("2026-07-01T23:45", TORONTO))).toBe(false);
+    expect(isNewPhotosDay(event, at("2026-07-02T12:00", TORONTO))).toBe(true);
+  });
+
+  it("goes by the event's calendar, from midnight to midnight", () => {
+    const event = {
+      timezone: TORONTO,
+      galleryWindowDays: 7,
+      ...gallerySchedule("2026-07-01", TORONTO, 7, new Date(0)),
+    };
+
+    expect(isNewPhotosDay(event, at("2026-07-01T23:45", TORONTO))).toBe(false);
+    expect(isNewPhotosDay(event, at("2026-07-02T00:00", TORONTO))).toBe(true);
+    expect(isNewPhotosDay(event, at("2026-07-05T23:45", TORONTO))).toBe(true);
+    expect(isNewPhotosDay(event, at("2026-07-06T00:00", TORONTO))).toBe(false);
   });
 });
