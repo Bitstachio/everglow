@@ -107,7 +107,7 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
 | `PHOTO_REMOVED`   | `REMOVE_PHOTO`, counted per person and event ([below](#removed-photos)). Not to someone removed with the photo: they get only `MEMBER_REMOVED`. EV-33                                   | `/events/<id>`, or `/` when they are no longer in it | yes      | `account`      | none   |
 | `MEMBER_REMOVED`  | `REMOVE_MEMBER` on a report. EV-33                                                                 | `/events/<id>`, or `/` when they are no longer in it | yes      | `account`      | none   |
 | `GALLERY_OPENED`  | Once the gallery has opened, at 09:00 where the member is ([below](#when-the-gallery-pushes-go-out)); members who joined at or before `galleryOpensAt`. EV-141. | `/events/<id>`         | no       | `event_opens`  | 36 hours, or until the gallery closes |
-| `GALLERY_CLOSING` | Gallery with confirmed photos, at 09:00 where the member is the day before its last day, and 7 days before it when `galleryWindowDays` ≥ 14 ([below](#when-the-gallery-pushes-go-out)). EV-72. | `/events/<id>`         | no       | `event_closing` | until the day ends |
+| `GALLERY_CLOSING` | Gallery with confirmed photos, at 09:00 where the member is the day before its last day, and 7 days before it when `galleryWindowDays` ≥ 14; once more on the evening of its last day ([below](#when-the-gallery-pushes-go-out)). EV-72. | `/events/<id>`         | no       | `event_closing` | until the day ends |
 | `NEW_PHOTOS`      | Others added photos to an event ([below](#new-photos)). EV-142. | `/events/<id>`         | no       | `new_photos`   | 9 hours |
 
 ### Removed photos
@@ -240,18 +240,24 @@ the clock of the place they went to, and the dedupe key keeps it to one. Clock c
 
 | Length  | `GALLERY_OPENED` | "closes in 7 days" | "closes tomorrow" | "closes today"                     | Closes at the end of |
 | ------- | ---------------- | ------------------ | ----------------- | ---------------------------------- | -------------------- |
-| 1 day   | 1 July, 09:00    | no                 | no                | 1 July, 09:00, or once it has photos | 1 July               |
-| 3 days  | 1 July, 09:00    | no                 | 2 July, 09:00     | only to people missed on 2 July    | 3 July               |
-| 7 days  | 1 July, 09:00    | no                 | 6 July, 09:00     | only to people missed on 6 July    | 7 July               |
-| 14 days | 1 July, 09:00    | 7 July, 09:00      | 13 July, 09:00    | only to people missed on 13 July   | 14 July              |
+| 1 day   | 1 July, 09:00, unless it has photos by then | no | no             | 1 July, 09:00, or once it has photos | 1 July               |
+| 3 days  | 1 July, 09:00    | no                 | 2 July, 09:00     | 3 July, 18:00                      | 3 July               |
+| 7 days  | 1 July, 09:00    | no                 | 6 July, 09:00     | 7 July, 18:00                      | 7 July               |
+| 14 days | 1 July, 09:00    | 7 July, 09:00      | 13 July, 09:00    | 14 July, 18:00                     | 14 July              |
 | 30 days | 1 July, 09:00    | 23 July, 09:00     | 29 July, 09:00    | only to people missed on 29 July   | 30 July              |
 
+- **The last day.** Everyone hears once more that the event closes today: at 18:00 on their own clock, or six hours
+  before it closes when that is earlier, and never outside 09:00 to 21:00. Someone the day before's reminder never
+  reached hears it from 09:00 on instead. Nobody gets two closing reminders on one day of their own, so there is none in
+  the evening for people who first heard that morning, or who joined that day.
+- **One push in the morning.** An event with photos whose last day is today or tomorrow gets no `GALLERY_OPENED`: its
+  closing reminder says enough.
 - **An event moved to today.** Its gallery opens at once, and the push goes out with it
   (`GalleryOpenNotifyService.kick`). For people who are past 21:00 it waits for their next morning.
 - **An event an organizer ends early.** Its photos stay until the end of the next day, so everyone else in it hears
   "closes tomorrow" at once (`GalleryClosingReminderService.kick`), or after 21:00 "closes today" the next morning. The
-  organizer who ended it gets no closing reminder. When it was about to close anyway and they have had the reminder,
-  they get no second one.
+  organizer who ended it gets no closing reminder. When it was about to close anyway and they have had "closes
+  tomorrow", they don't get that again.
 - **An event under review.** Its gallery closes on time and members can save the photos until then, so the reminders go
   out as always. Their copy doesn't say that the photos are removed: they are kept, hidden, until the review is decided.
   A suspended event gets no reminders.
@@ -261,7 +267,7 @@ the clock of the place they went to, and the dedupe key keeps it to one. Clock c
   Nor does the organizer who moves an event to today: their row is written as `SKIPPED` (`own_change`).
 - **Late joiners and late photos.** Closing reminders run all day, so someone who joins after 09:00 the day before, or
   a gallery that gets its first photo then, is still reminded that day. After 21:00 that becomes "closes today" the
-  next morning. The two share a dedupe key (`gallery_closing:1d:…`), so nobody gets both.
+  next morning.
 - **Late phones and outages.** A closing reminder is only queued for someone with a phone registered, so whoever allows
   notifications after 09:00 gets it at the next pass. One that was given up, refused by every phone, or came up too late
   is queued again while there is still something to say, so an outage the day before ends in "closes today".
