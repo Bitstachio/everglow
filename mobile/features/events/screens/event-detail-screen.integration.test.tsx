@@ -701,9 +701,7 @@ describe("first visit after it opens", () => {
     mockVisits.set("event-visit.user-1.event-1", fromNow(-3 * DAY));
     await renderScreen();
 
-    expect(
-      await screen.findByText(/first photo’s yours|yours to start/),
-    ).toBeOnTheScreen();
+    expect(await screen.findByText(/first photo’s yours|yours to start/)).toBeOnTheScreen();
     expect(screen.queryByTestId("event-opened")).not.toBeOnTheScreen();
     expect(screen.queryByText(/is open\./)).not.toBeOnTheScreen();
     await waitFor(() =>
@@ -715,9 +713,7 @@ describe("first visit after it opens", () => {
 describe("open (07.4–07.8)", () => {
   test("an empty roll points at the shutter", async () => {
     await renderScreen();
-    expect(
-      await screen.findByText(/first photo’s yours|yours to start/),
-    ).toBeOnTheScreen();
+    expect(await screen.findByText(/first photo’s yours|yours to start/)).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Save all photos to your phone" })).toBeDisabled();
   });
 
