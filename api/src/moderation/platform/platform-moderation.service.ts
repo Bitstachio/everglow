@@ -30,6 +30,7 @@ import { lockEventReports } from "../report-closure";
 import { withReplacementOutcome } from "../replaced-reports";
 import { ListPlatformReportsQueryDto } from "./dto/list-platform-reports-query.dto";
 import { eventHasAnotherCover } from "./event-covers";
+import { memberHasAnotherPicture } from "./profile-pictures";
 import { eventLossAfter } from "./event-loss";
 import { lockEvent, ShownReview, whoEndedReview } from "./event-state";
 import { matchingAboutCaller, matchingReports, statusesOf } from "./platform-report-filters";
@@ -493,6 +494,11 @@ export class PlatformModerationService {
   /** Whether removing the reported cover leaves another one that nobody looked at (eventHasAnotherCover). */
   eventHasAnotherCover(report: ReportWithEvidence, moderatorId: string): Promise<boolean | null> {
     return eventHasAnotherCover(this.prisma, report, moderatorId);
+  }
+
+  /** Whether removing the reported profile picture leaves another one that nobody looked at (memberHasAnotherPicture). */
+  memberHasAnotherPicture(report: ReportWithEvidence, moderatorId: string): Promise<boolean | null> {
+    return memberHasAnotherPicture(this.prisma, report, moderatorId);
   }
 
   /**

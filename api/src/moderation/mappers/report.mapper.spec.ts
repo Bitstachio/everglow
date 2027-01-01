@@ -8,6 +8,7 @@ describe("ReportMapper", () => {
     id: "dddddddd-dddd-dddd-dddd-dddddddddddd",
     eventId: "66666666-6666-6666-6666-666666666666",
     eventTitle: "Ana & Ben",
+    pictureKey: "",
     reporterId: "11111111-1111-1111-1111-111111111111",
     targetType: "PHOTO",
     photoId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",

@@ -2,6 +2,7 @@ import { usePathname } from "expo-router";
 import { useEffect } from "react";
 import { useAuth } from "@/context/auth-context";
 import { useNotificationTaps } from "../hooks/use-notification-taps";
+import { useOpenEventReload } from "../hooks/use-open-event-reload";
 import { usePushRegistration } from "../hooks/use-push-registration";
 import { setOpenPath } from "../lib/foreground";
 import { setUpNotifications } from "../lib/set-up-notifications";
@@ -18,5 +19,6 @@ export const NotificationsProvider = () => {
   }, [userId]);
   usePushRegistration();
   useNotificationTaps();
+  useOpenEventReload();
   return null;
 };
