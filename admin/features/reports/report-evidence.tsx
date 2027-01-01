@@ -48,8 +48,15 @@ export const ReportEvidence = ({ report, now }: { report: Report; now: number })
         </Note>
       )}
       {report.memberHasAnotherPicture && isNews(report) && (
-        <Note tone="amber" title="Another Picture">
-          They have a profile picture now that isn’t the reported one. Nobody has decided about it yet.
+        <Note
+          tone="amber"
+          title="Another Picture"
+          action={
+            report.reportedUserId && <PageLink href={`/accounts/${report.reportedUserId}`}>View Account</PageLink>
+          }
+        >
+          They have a profile picture now that isn’t the reported one. If it has to go too, remove it on the account’s
+          page.
         </Note>
       )}
     </Card>
