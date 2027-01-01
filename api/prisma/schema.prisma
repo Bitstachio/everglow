@@ -597,6 +597,11 @@ model Report {
   // The reported member, or the uploader of the reported photo. Null once that
   // account is deleted, or when the photo had already lost its uploader.
   reportedUserId          String?             @db.Uuid
+  // The picture a MEMBER or EVENT report is about: the key of the profile
+  // picture or the cover there was when it was filed. Empty when there was none,
+  // and on PHOTO reports. Not null, since nulls never collide in the indexes
+  // below. The evidence has the key too, but an index can't reach it there.
+  pictureKey              String              @default("") @db.VarChar(255)
   reason                  ReportReason
   note                    String?             @db.VarChar(500)
   // Who handles it (docs/moderation.md §3): the event's organizers, or the
@@ -654,11 +659,13 @@ model Report {
   // photo index needs no targetType predicate (MEMBER reports have a null
   // photoId, and nulls never collide), which also lets it answer "which photos
   // has the caller an open report on?" in the photo read paths. The member
-  // index does: PHOTO reports carry the uploader in reportedUserId too.
+  // index does: PHOTO reports carry the uploader in reportedUserId too. A
+  // person or an event can have another picture later, which is a target of its
+  // own.
   @@unique([reporterId, photoId], where: { status: "OPEN" })
-  @@unique([reporterId, eventId, reportedUserId], where: { status: "OPEN", targetType: "MEMBER" })
-  // One OPEN report per member about the event itself.
-  @@unique([reporterId, eventId], where: { status: "OPEN", targetType: "EVENT" })
+  @@unique([reporterId, eventId, reportedUserId, pictureKey], where: { status: "OPEN", targetType: "MEMBER" })
+  // One OPEN report per member about the event itself, for each of its covers.
+  @@unique([reporterId, eventId, pictureKey], where: { status: "OPEN", targetType: "EVENT" })
   // Organizer queue (status filter, newest first) and the per-event lookup of
   // photos whose open reports reached the hide threshold.
   @@index([eventId, status, createdAt])
@@ -767,7 +774,8 @@ model ReportEvidence {
   id                 String    @id @default(uuid()) @db.Uuid
   reportId           String    @unique @db.Uuid
   // The reported object: the photo for a PHOTO report, the event's cover for
-  // an EVENT report. Null for a MEMBER report, or an event with no cover.
+  // an EVENT report, the profile picture for a MEMBER report. Null when the
+  // event had no cover, or the member no picture.
   objectS3Key        String?
   contentType        String?
   sizeBytes          Int?

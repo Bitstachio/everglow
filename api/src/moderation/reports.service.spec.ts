@@ -148,6 +148,7 @@ describe("ReportsService", () => {
     id: reportId,
     eventId,
     eventTitle: event.title,
+    pictureKey: "",
     reporterId: callerId,
     targetType: ReportTargetType.PHOTO,
     photoId,
@@ -287,6 +288,7 @@ describe("ReportsService", () => {
             {
               eventId,
               eventTitle: event.title,
+              pictureKey: "",
               targetType: "PHOTO",
               photoId,
               reportedUserId: uploaderId,
@@ -430,7 +432,7 @@ describe("ReportsService", () => {
       await expect(service.reportPhoto(photoId, callerId, dto)).resolves.toEqual(existing);
 
       expect(prisma.report.findFirst).toHaveBeenCalledWith({
-        where: { reporterId: callerId, status: "OPEN", eventId, targetType: "PHOTO", photoId },
+        where: { reporterId: callerId, status: "OPEN", pictureKey: "", eventId, targetType: "PHOTO", photoId },
       });
       expect(prisma.report.createManyAndReturn).not.toHaveBeenCalled();
       expect(logger.info).not.toHaveBeenCalled();
@@ -913,7 +915,7 @@ describe("ReportsService", () => {
 
     /** OPEN event reports as the under-review check selects them. */
     const openEventReports = (count: number, reason: ReportReason = ReportReason.SPAM) =>
-      Array.from({ length: count }, () => ({ reason })) as never;
+      Array.from({ length: count }, (_, i) => ({ id: `report-${i}`, reason, reporterId: `reporter-${i}` })) as never;
 
     beforeEach(() => {
       prisma.report.findMany.mockResolvedValue([]);
@@ -942,6 +944,7 @@ describe("ReportsService", () => {
           {
             eventId,
             eventTitle: event.title,
+            pictureKey: "",
             targetType: "EVENT",
             photoId: null,
             reportedUserId: null,
@@ -1002,7 +1005,7 @@ describe("ReportsService", () => {
 
         expect(prisma.report.findMany).toHaveBeenCalledWith({
           where: { eventId, targetType: ReportTargetType.EVENT, status: ReportStatus.OPEN },
-          select: { reason: true },
+          select: { id: true, reason: true, reporterId: true },
         });
         expect(prisma.event.updateMany).toHaveBeenCalledWith({
           where: { id: eventId, underReviewAt: null },
@@ -1118,7 +1121,14 @@ describe("ReportsService", () => {
 
       await expect(service.reportEvent(eventId, callerId, dto)).resolves.toEqual(existing);
       expect(prisma.report.findFirst).toHaveBeenCalledWith({
-        where: { reporterId: callerId, status: "OPEN", eventId, targetType: "EVENT", reportedUserId: null },
+        where: {
+          reporterId: callerId,
+          status: "OPEN",
+          pictureKey: "",
+          eventId,
+          targetType: "EVENT",
+          reportedUserId: null,
+        },
       });
     });
 
@@ -1217,6 +1227,17 @@ describe("ReportsService", () => {
   describe("reportMember", () => {
     const dto = { reason: ReportReason.HARASSMENT };
     const targetUserId = uploaderId;
+    const avatarS3Key = `avatars/${targetUserId}/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa`;
+
+    const targetIs = (accessLevel: AccessLevel, picture: string | null = null) =>
+      prisma.eventAccess.findUnique.mockResolvedValue({
+        ...access(targetUserId, accessLevel),
+        user: { details: { avatarS3Key: picture } },
+      } as never);
+
+    beforeEach(() => {
+      targetIs(AccessLevel.PARTICIPANT);
+    });
 
     const eventWithCallerAccess = (accessLevel: AccessLevel | null) => ({
       ...event,
@@ -1230,14 +1251,17 @@ describe("ReportsService", () => {
       const result = await service.reportMember(eventId, targetUserId, callerId, dto);
 
       expect(result.targetType).toBe("MEMBER");
-      expect(prisma.eventAccess.findUnique).toHaveBeenCalledWith({
-        where: { userId_eventId: { userId: targetUserId, eventId }, user: { deletionStartedAt: null } },
-      });
+      expect(prisma.eventAccess.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId_eventId: { userId: targetUserId, eventId }, user: { deletionStartedAt: null } },
+        }),
+      );
       expect(prisma.report.createManyAndReturn).toHaveBeenCalledWith({
         data: [
           {
             eventId,
             eventTitle: event.title,
+            pictureKey: "",
             targetType: "MEMBER",
             photoId: null,
             reportedUserId: targetUserId,
@@ -1313,7 +1337,14 @@ describe("ReportsService", () => {
       await expect(service.reportMember(eventId, targetUserId, callerId, dto)).resolves.toEqual(existing);
 
       expect(prisma.report.findFirst).toHaveBeenCalledWith({
-        where: { reporterId: callerId, status: "OPEN", eventId, targetType: "MEMBER", reportedUserId: targetUserId },
+        where: {
+          reporterId: callerId,
+          status: "OPEN",
+          pictureKey: "",
+          eventId,
+          targetType: "MEMBER",
+          reportedUserId: targetUserId,
+        },
       });
       expect(logger.info).not.toHaveBeenCalled();
     });
@@ -1338,7 +1369,7 @@ describe("ReportsService", () => {
 
     it("escalates a report of an organizer", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(AccessLevel.PARTICIPANT));
-      prisma.eventAccess.findUnique.mockResolvedValue(access(targetUserId, AccessLevel.ORGANIZER));
+      targetIs(AccessLevel.ORGANIZER);
       prisma.report.createManyAndReturn.mockResolvedValue([memberReport()]);
 
       await service.reportMember(eventId, targetUserId, callerId, dto);
@@ -1354,7 +1385,7 @@ describe("ReportsService", () => {
       );
     });
 
-    it("refuses the intimate-image reason on a member with 400: a member is not an image", async () => {
+    it("refuses the intimate-image reason with 400 on a member without a profile picture", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(AccessLevel.PARTICIPANT));
 
       await expect(
@@ -1363,9 +1394,50 @@ describe("ReportsService", () => {
       expect(prisma.report.createManyAndReturn).not.toHaveBeenCalled();
     });
 
+    it.each([avatarS3Key, null])("keeps the profile picture they have as evidence: %s", async (picture) => {
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(AccessLevel.PARTICIPANT));
+      targetIs(AccessLevel.PARTICIPANT, picture);
+      prisma.report.createManyAndReturn.mockResolvedValue([memberReport()]);
+
+      await service.reportMember(eventId, targetUserId, callerId, dto);
+
+      expect(evidenceService.writeSnapshot).toHaveBeenCalledWith(prisma, reportId, {
+        objectS3Key: picture,
+        subjectUserId: targetUserId,
+      });
+    });
+
+    it.each([
+      [ReportReason.NUDITY_OR_SEXUAL, avatarS3Key, "PLATFORM", ["SEVERE_REASON"]],
+      [ReportReason.NUDITY_OR_SEXUAL, null, "ORGANIZERS", ["SEVERE_REASON"]],
+      [ReportReason.VIOLENCE, avatarS3Key, "ORGANIZERS", ["SEVERE_REASON"]],
+      [ReportReason.HARASSMENT, avatarS3Key, "ORGANIZERS", []],
+      [ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE, avatarS3Key, "PLATFORM", ["SEVERE_REASON", "INTIMATE_IMAGE"]],
+    ])("files %s about a member with the picture %s with %s", async (reason, picture, queue, escalationReasons) => {
+      prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(AccessLevel.PARTICIPANT));
+      targetIs(AccessLevel.PARTICIPANT, picture);
+      prisma.report.createManyAndReturn.mockResolvedValue([memberReport({ reason })]);
+
+      await service.reportMember(eventId, targetUserId, callerId, { reason });
+
+      expect(prisma.report.createManyAndReturn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: [
+            expect.objectContaining({
+              queue,
+              escalatedAt: queue === "PLATFORM" ? (expect.any(Date) as unknown) : null,
+              escalationReasons,
+              removalDueAt:
+                reason === ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE ? (expect.any(Date) as unknown) : null,
+            }),
+          ],
+        }),
+      );
+    });
+
     it("files a report about an organizer straight into the platform's queue", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithCallerAccess(AccessLevel.PARTICIPANT));
-      prisma.eventAccess.findUnique.mockResolvedValue(access(targetUserId, AccessLevel.ORGANIZER));
+      targetIs(AccessLevel.ORGANIZER);
       prisma.eventAccess.count.mockResolvedValue(2);
       prisma.report.createManyAndReturn.mockResolvedValue([memberReport()]);
 
@@ -2484,7 +2556,7 @@ describe("ReportsService", () => {
         });
         expect(prisma.event.updateMany).toHaveBeenCalledWith({
           where: { id: eventId, coverS3Key: coverKey },
-          data: { coverS3Key: null, coverUpdatedById: null },
+          data: { coverS3Key: null, coverSha256: null, coverUpdatedById: null },
         });
         expect(s3Service.deleteObject).toHaveBeenCalledWith(coverKey);
       });
@@ -2551,14 +2623,15 @@ describe("ReportsService", () => {
       expect(prisma.$transaction).not.toHaveBeenCalled();
     });
 
-    it("refuses REMOVE_PHOTO on a member report with 400", async () => {
-      prisma.report.findUnique.mockResolvedValue(
-        loadedReport({ targetType: ReportTargetType.MEMBER, photoId: null }) as never,
-      );
+    it("refuses REMOVE_PHOTO on a member report that keeps no picture with 422", async () => {
+      prisma.report.findUnique.mockResolvedValue({
+        ...loadedReport({ targetType: ReportTargetType.MEMBER, photoId: null }),
+        evidence: null,
+      } as never);
 
-      await expect(service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO")).rejects.toThrow(
-        new BadRequestException('action "REMOVE_PHOTO" must be used on photo reports only'),
-      );
+      await expect(service.resolveAsPlatform(reportId, moderatorId, "REMOVE_PHOTO")).rejects.toMatchObject({
+        code: "REPORTED_PHOTO_GONE",
+      });
       expect(prisma.photo.findUnique).not.toHaveBeenCalled();
       expect(prisma.$transaction).not.toHaveBeenCalled();
     });

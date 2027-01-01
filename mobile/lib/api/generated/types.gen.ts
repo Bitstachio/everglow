@@ -1318,7 +1318,7 @@ export type PlatformReportResponseDto = {
    */
   lossIfDismissed: EventLossDto | null;
   /**
-   * When the newest of the reports that DISMISS would close was filed: this one, or another on the same photo or member. Send it back with a DISMISS. Null once closed, and on a report about the caller.
+   * When the newest of the reports that DISMISS would close was filed: this one, or another on the same photo or member, or on the member's same profile picture in another event. Send it back with a DISMISS. Null once closed, and on a report about the caller.
    */
   newestTargetReportAt: string | null;
   /**
@@ -1331,10 +1331,14 @@ export type PlatformReportResponseDto = {
    * Whether the event has a cover now other than the reported picture. It may have replaced that one, or be the first cover of an event that had none. Removing the reported picture leaves it, so it needs a look of its own. Null when the report isn't about the event itself, when the event is gone or what was reported is no longer known, and on a report about the caller.
    */
   eventHasAnotherCover: boolean | null;
+  /**
+   * Whether the reported member has a profile picture now other than the one the report keeps. Removing the reported picture leaves it, so it needs a look of its own. Null when the report isn't about a member or keeps no picture, when the account is gone, and on a report about the caller.
+   */
+  memberHasAnotherPicture: boolean | null;
 };
 
 /**
- * REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a report about a member or an event was right, and the account or event has been dealt with already; for child-safety reports and those about a moderator only, closes this report alone and removes nothing.
+ * REMOVE_PHOTO: delete the reported photo, or the profile picture that a report about a member keeps. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a report about a member or an event was right, and the account or event has been dealt with already; for child-safety reports and those about a moderator only, closes this report alone and removes nothing.
  */
 export type PlatformReportResolutionAction = "REMOVE_PHOTO" | "REMOVE_MEMBER" | "DISMISS" | "UPHOLD";
 
@@ -1355,7 +1359,7 @@ export type ResolvePlatformReportDto = {
    */
   photos?: MemberPhotos;
   /**
-   * REMOVE_PHOTO: delete the reported photo. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a report about a member or an event was right, and the account or event has been dealt with already; for child-safety reports and those about a moderator only, closes this report alone and removes nothing.
+   * REMOVE_PHOTO: delete the reported photo, or the profile picture that a report about a member keeps. REMOVE_MEMBER: remove the reported member from the event and ban them from rejoining through the invitation link, deleting the reported photo too when the report is about one. DISMISS: nothing was wrong; hidden content returns. UPHOLD: a report about a member or an event was right, and the account or event has been dealt with already; for child-safety reports and those about a moderator only, closes this report alone and removes nothing.
    */
   action: PlatformReportResolutionAction;
   /**

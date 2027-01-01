@@ -197,15 +197,6 @@ locals {
       threshold = 3
       window    = 600
     }
-    "notifications.given_up" = {
-      name      = "Notifications do not reach Expo"
-      what      = "5 or more notifications were given up within an hour, each after about 2 hours of trying."
-      means     = "Those notifications never arrive."
-      first     = "Look at reason in the log lines, and check the status page of Expo."
-      where     = "event = 'notification.given_up'"
-      threshold = 5
-      window    = 3600
-    }
     "cleanup.items_failing" = {
       name      = "The clean-up of unfinished uploads leaves some behind"
       what      = "The last two runs could not finish every upload. It runs every hour."
