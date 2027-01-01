@@ -68,7 +68,8 @@ this.notifications.kick();
 - **Once per occasion.** Each row has a unique `dedupeKey` built by the type
   (`gallery_closing:1d:<eventId>:<userId>`). Notifying again with the same key is a no-op, so a job that runs twice,
   or a retried request, does not notify twice. With `againIfNeverSent`, a row that never reached anyone goes back in
-  the outbox instead: it `FAILED`, or was `SKIPPED` for `no_devices` or `expired`. It keeps its id, so if Expo did send
+  the outbox instead: it `FAILED`, was `SENT` but refused in the receipts for every phone, or was `SKIPPED` for
+  `no_devices` or `expired`. It keeps its id, so if Expo did send
   one it never answered for, the phone still shows it once. Only the closing reminder asks for this.
 - **Preferences.** `notify` asks `NotificationPreferencesService` which recipients want the type, except for types
   marked `required` (safety and account notices). It lets everyone through until
@@ -246,8 +247,11 @@ cannot name a channel that does not exist.
 
 A new kind adds its channel id to `NOTIFICATION_CHANNELS` here **and** to the matching list the app creates its
 channels from, in the same release. That list arrives with the app's side of EV-73
-(`mobile/features/notifications/lib/push.ts`), which creates `account`. A push to a channel the phone never created
-falls back to Expo's default channel.
+(`mobile/features/notifications/lib/push.ts`), which creates `account`. A push to a channel the phone never
+created is not shown ([Expo's docs](https://docs.expo.dev/push-notifications/sending-notifications/#message-request-format)). Expo's own "Default"
+channel is only for a push that names none, and ours all do. An app from before the new channel would therefore miss
+every push of the new kind, so check which versions are still in use, or give the kind a channel those apps already
+have.
 
 ## 4. The sender
 
@@ -287,7 +291,9 @@ falls back to Expo's default channel.
 - **Broken credentials.** `InvalidCredentials` or `MismatchSenderId`, at send or in a receipt, means the APNs key
   or FCM credentials in EAS no longer work, so every push on that platform fails. Each Expo request or receipt
   page that sees one logs a single `notification.credentials_invalid` error, which alarms
-  ([alerting.md](../api/docs/alerting.md)).
+  ([alerting.md](../api/docs/alerting.md)). Expo can hide such a problem behind a code of its own (`ProviderError`), so
+  what Apple or Google answered, in `details.apns` or `details.fcm`, is searched for it too
+  (`api/src/sdk/expo/expo-push-refusal.ts`).
 - **Retries.** When Expo refuses or does not answer the whole request, its rows go back to `PENDING` with a backoff
   of 1 minute doubling up to an hour: 1, 2, 4, 8, 16, 32, then 60 minutes. After `NOTIFICATION_MAX_ATTEMPTS` (8)
   they are `FAILED` and logged as `notification.given_up` ([alerting.md](../api/docs/alerting.md)), so the last
@@ -297,7 +303,8 @@ falls back to Expo's default channel.
   fast) is retried the same way instead of `FAILED`.
 - **Receipts.** Every 15 minutes the receipts of tickets between 15 minutes and 24 hours old are checked:
   `DELIVERED` or `FAILED`. A phone Expo answers with `DeviceNotRegistered`, at send or in a receipt, is
-  unregistered. A receipt only unregisters a phone not registered again since its ticket: a reinstall that
+  unregistered. A refusal without a line of its own is logged once per page as `notification.receipt.refused`, with the error
+  Apple or Google gave. A receipt only unregisters a phone not registered again since its ticket: a reinstall that
   registers the same token keeps the row and moves `lastSeenAt` past the ticket, so the late receipt leaves it. A receipt that says `MessageRateExceeded` is marked `FAILED` and logged as
   `notification.receipt.rate_limited`, but not resent: the notification is already `SENT` and its other phones
   have it, and resending one phone's copy would need per-phone retries the outbox does not have. At our volume
@@ -311,6 +318,9 @@ falls back to Expo's default channel.
   push carries its notification's id, as `collapseId` on iOS and `tag` on Android: a second copy replaces the first on
   the phone instead of adding to it, though it may sound again. Report pushes carry their event's key instead (§3).
   `collapseId` is not sent to Android, where FCM keeps at most 4 such ids for a phone that is off and drops the rest.
+- **One that can't be handled.** An error while one notification is prepared (a type only a newer version knows, after a
+  rollback) is logged as `notification.prepare_failed`. It goes back like a refused request, with the same waits and
+  attempts, and the others of its batch go out.
 - **Slow sends.** No request to Expo starts in the last 30 seconds of a lease: what is left goes back to `PENDING`,
   or to the pass that has taken it over.
 
@@ -408,6 +418,36 @@ Pushes go through our Expo project: `everglow` in the organization `everglow-app
   Without `DB_TEST_DATABASE_URL` it is skipped with a message. CI runs it on every API change.
   `api/test/db/report-pushes.db.spec.ts` tests the grouped report pushes the same way, with a controlled clock.
 
+### "Why didn't I get it?"
+
+Find the account's id in the dashboard, and run this in the database's SQL console. It changes nothing:
+
+```sql
+SELECT n."createdAt", n.type, n.status, n."lastError", n.attempts, n."nextAttemptAt", n."sentAt",
+       d.status AS phone, d.error AS phone_error
+FROM "Notification" n
+LEFT JOIN "NotificationDelivery" d ON d."notificationId" = n.id
+WHERE n."userId" = '<account id>'
+ORDER BY n."createdAt" DESC, d."createdAt"
+LIMIT 50;
+```
+
+There is one line per notification and phone, for the last 90 days (§5):
+
+- **No line at all.** It was never queued: they were not among the people it is for. A closing reminder is only queued
+  for someone with a phone registered, so it can also mean that they had none.
+- **`PENDING`.** It waits until `nextAttemptAt`, for their morning (§3) or for another try. `lastError` says why the last
+  one failed.
+- **`SKIPPED`.** It was not sent on purpose, and `lastError` says why: `no_devices` (no phone of theirs is registered,
+  most often because notifications are off), `expired`, `not_a_member`, `not_an_organizer`, `account_suspended`,
+  and so on (§4).
+- **`FAILED`.** It did not go out to any phone, and `lastError` and `phone_error` say why. Most often Expo refused it or
+  did not answer. With `invalid_data` or `render_failed` Expo was never asked: the trouble is ours. With
+  `attempts_exhausted` the tries themselves broke off, so nobody knows whether Expo was asked.
+- **`SENT`.** Expo took it. `phone` says what came of it: `TICKETED`, nobody knows yet, or no answer came within
+  a day; `FAILED`, Apple or Google refused it; `DELIVERED`, Apple or Google took it. Whether the phone showed it, nobody
+  tells us: it can be off, in a Focus, or have that kind of notification switched off.
+
 ## 7. The app
 
 The mobile side lives in `mobile/features/notifications/`.
@@ -416,8 +456,9 @@ The mobile side lives in `mobile/features/notifications/`.
   its invite ("Want to know when your event needs you?"), and only while the system has not asked yet. Never at
   launch. After a join the slip carries the arrival note ("You’re in the event") on its edge, and the
   event hides its own strip meanwhile. Once the system has asked, the slip never shows again: the row on You is
-  the way then. Android 13+ reads the same before the prompt and after one refusal, so the app keeps its own
-  note that it has asked. "Not now" holds for 30 days, then the next event they join or create offers it again. The "Not now" time is kept in the app's documents, not
+  the way then. Android 13+ reads the same before the prompt and after one refusal, so there the app keeps
+  its own note that it has asked. On an iPhone it goes by what the phone says: a new one restored from a backup has the
+  note but was never asked. "Not now" holds for 30 days, then the next event they join or create offers it again. The "Not now" time is kept in the app's documents, not
   the Keychain, so a reinstall (which resets the permission) resets it too. The copy drops the drawing's "when
   people add a batch": no such notification is planned yet.
 - **Turning them on later.** You has a row, "Notifications", with On or Off for this phone
@@ -452,12 +493,17 @@ The mobile side lives in `mobile/features/notifications/`.
   `/events/<id>/invite` and `/events/<id>/uploads` open, without any query string or hash. A notification opens
   once, by its `notificationId`, whether it woke the app or reached it running. A tap the account had not opened
   yet is dropped when the account is cleared.
-- **In the foreground.** A notification shows as a banner, without sound, and stays in the list. No banner while
-  its roll is on screen.
+- **In the foreground.** An iPhone shows a notification as a banner, without sound. Android shows no banner for one
+  without sound. On both it stays in the list. No banner while its event is on screen: that page loads what is new
+  instead, without a spinner.
 - **Android.** One channel per kind of notification, matching the 14.9 toggles, created from
   `NOTIFICATION_CHANNELS` in `lib/push.ts`: `account` (account notices, `TEST`, required removals), `reports`
   (host reports to check), `event_opens` (an event just opened), and `event_closing` (the day before an event closes),
-  at high importance. A type's catalogue `channel` must be one of these ids. Android fixes a
+  at high importance, and `new_photos` (others added photos) at default importance: a sound, but nothing over the
+  screen. A type's catalogue `channel` must be one of these ids. Android fixes a
   channel's importance once the phone has created it, so changing one needs a new id. The old `default` channel is
   deleted. The small icon is the Everglow mark in white on transparent (`assets/images/notification-icon.png`),
   tinted with the stamp colour (`app.json`).
+- **Android repeats a tap.** When it has closed an app that a notification started, and someone opens that app from the
+  recent apps, the tap comes again. So the last 50 opened are kept on disk until the account is cleared, and none of
+  them opens twice (`lib/notification-taps.ts`).

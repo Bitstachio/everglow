@@ -25,18 +25,18 @@ export const reasonsReplacedBy = (reason: ReportReason): ReportReason[] => {
 };
 
 /**
- * Closes the OPEN report that one for `reason` takes the place of, and returns
- * it. Run it in the transaction that files the new one, just before the
+ * Closes the caller's OPEN report that one for `reason` takes the place of, and
+ * returns it. Run it in the transaction that files the new one, just before the
  * insert: only one of the two may be OPEN. It writes a report's row, so
  * lockEventReports comes before it.
  */
 export const closeReplacedReport = async (
   tx: Prisma.TransactionClient,
-  callersReports: Prisma.ReportWhereInput,
+  callersOpenReport: Prisma.ReportWhereInput,
   reason: ReportReason,
 ): Promise<Report | null> => {
   const [replaced] = await tx.report.updateManyAndReturn({
-    where: { ...callersReports, status: ReportStatus.OPEN, reason: { in: reasonsReplacedBy(reason) } },
+    where: { ...callersOpenReport, reason: { in: reasonsReplacedBy(reason) } },
     data: {
       status: ReportStatus.TARGET_GONE,
       closedReason: ReportClosedReason.REPLACED,

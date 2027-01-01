@@ -834,6 +834,30 @@ describe("Platform moderation (integration)", () => {
       const later = await request(httpServer).get(path).set(authHeader()).expect(200);
       expect(later.body).toMatchObject({ data: { status: "ACTIONED", eventHasAnotherCover: true } });
     });
+
+    it("removes the profile picture a member report keeps, and says that the person has another one", async () => {
+      asModerator(prisma);
+      const open = buildReportWithEvidence({ targetType: "MEMBER", photoId: null, reason: "NUDITY_OR_SEXUAL" });
+      const reported = { ...open, evidence: { ...open.evidence, objectS3Key: "avatars/reported" } };
+      const actioned = { ...reported, status: "ACTIONED" as const };
+      prisma.report.findUnique.mockResolvedValueOnce(reported as never).mockResolvedValue(actioned as never);
+      prisma.userDetails.findUnique.mockResolvedValue({ avatarS3Key: "avatars/newer" } as never);
+      prisma.report.updateManyAndReturn.mockResolvedValueOnce([actioned]).mockResolvedValue([]);
+      prisma.report.findMany.mockResolvedValue([]);
+      prisma.userDetails.updateMany.mockResolvedValue({ count: 0 });
+
+      const removed = await request(httpServer)
+        .patch(path)
+        .set(authHeader())
+        .send({ action: "REMOVE_PHOTO" })
+        .expect(200);
+
+      expect(removed.body).toMatchObject({ data: { status: "ACTIONED", memberHasAnotherPicture: true } });
+      expect(prisma.userDetails.updateMany).toHaveBeenCalledWith({
+        where: { userId: reported.reportedUserId, avatarS3Key: "avatars/reported" },
+        data: { avatarS3Key: null, avatarSha256: null },
+      });
+    });
   });
 
   describe("dismissing event reports", () => {

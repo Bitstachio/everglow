@@ -32,6 +32,8 @@ export const ALERT_EVENTS = {
   NOTIFICATION_GIVEN_UP: "notification.given_up",
   NOTIFICATION_SENDER_DISABLED: "notification.sender.disabled",
   NOTIFICATION_CREDENTIALS_INVALID: "notification.credentials_invalid",
+  NOTIFICATION_EXPO_REQUEST_FAILED: "notification.expo.request_failed",
+  NOTIFICATION_RECEIPT_REFUSED: "notification.receipt.refused",
 
   REPORT_ESCALATED: "report.escalated",
   REPORT_STALE: "report.stale",

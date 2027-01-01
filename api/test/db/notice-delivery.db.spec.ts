@@ -45,9 +45,12 @@ interface Message {
 describeDbSuite("notice delivery")("gallery notices on their way to a phone, against Postgres", () => {
   const client = newClient();
   const eventIds: string[] = [];
-  let received: { to: string; title: string; at: Date }[];
+  let received: { to: string; title: string; at: Date; ticket: string }[];
   /** What Expo does with a message; it accepts it when this returns nothing. */
   let expoAnswer: (message: Message) => { status: "error"; message: string; details: { error: string } } | undefined;
+  /** What Apple or Google does with one Expo accepted: takes it, refuses it, or hasn't answered. */
+  let receiptAnswer: (to: string) => "ok" | "refused" | "none";
+  let refused: { to: string; at: Date }[];
   let senderRuns: boolean;
 
   const expo = {
@@ -56,10 +59,24 @@ describeDbSuite("notice delivery")("gallery notices on their way to a phone, aga
         messages.map((message) => {
           const refusal = expoAnswer(message);
           if (refusal) return refusal;
-          received.push({ to: message.to, title: message.title, at: new Date() });
-          return { status: "ok", id: randomUUID() };
+          const ticket = randomUUID();
+          received.push({ to: message.to, title: message.title, at: new Date(), ticket });
+          return { status: "ok", id: ticket };
         }),
       ),
+    /** One that Apple or Google refused never reached the phone, so it is taken off `received`. */
+    getReceipts: (tickets: string[]) => {
+      const receipts: Record<string, object> = {};
+      for (const push of received.filter(({ ticket }) => tickets.includes(ticket))) {
+        const answer = receiptAnswer(push.to);
+        if (answer === "ok") receipts[push.ticket] = { status: "ok" };
+        if (answer !== "refused") continue;
+        receipts[push.ticket] = { status: "error", message: "bad key", details: { error: "InvalidCredentials" } };
+        refused.push(push);
+      }
+      received = received.filter((push) => !refused.includes(push));
+      return Promise.resolve(receipts);
+    },
   };
   const config = {
     get: (key: string) => ({ "notifications.senderEnabled": true, "notifications.maxAttempts": 8 })[key],
@@ -109,13 +126,17 @@ describeDbSuite("notice delivery")("gallery notices on their way to a phone, aga
     return userId;
   };
 
-  /** Runs the jobs on the quarter hours and the sender every 5 minutes, from `from` until `to` in Toronto. */
+  /**
+   * Runs the jobs and the check of receipts on the quarter hours and the sender every 5 minutes, from `from` until
+   * `to` in Toronto.
+   */
   const run = async (from: string, to: string): Promise<void> => {
     for (let time = at(from).getTime(); time < at(to).getTime(); time += 5 * MINUTE) {
       jest.setSystemTime(time);
       if (time % (15 * MINUTE) === 0) {
         await openings.notifyOpenedGalleries();
         await reminders.remindClosingGalleries();
+        if (senderRuns) await sender.checkReceipts();
       }
       if (senderRuns) await sender.sendPending();
     }
@@ -135,6 +156,8 @@ describeDbSuite("notice delivery")("gallery notices on their way to a phone, aga
     });
     received = [];
     expoAnswer = () => undefined;
+    receiptAnswer = () => "ok";
+    refused = [];
     senderRuns = true;
     sender = new NotificationSenderService(client as never, expo as never, config as never, quietLogger() as never);
   });
@@ -208,6 +231,73 @@ describeDbSuite("notice delivery")("gallery notices on their way to a phone, aga
       await run("2026-07-02T08:00", "2026-07-04T12:00");
 
       expect(receivedBy(userId)).toEqual(["02 09:00 An event closes tomorrow"]);
+    });
+
+    describe("that Expo took and Apple or Google refused, which only the receipts say", () => {
+      it("goes out again once they take it, on the day it is true", async () => {
+        const userId = await schedule("2026-06-28", 6);
+        await phoneIn(userId);
+        receiptAnswer = () => "refused";
+        await run("2026-07-02T08:00", "2026-07-02T11:00");
+        expect(receivedBy(userId)).toEqual([]);
+        expect(refused.length).toBeGreaterThan(0);
+
+        receiptAnswer = () => "ok";
+        await run("2026-07-02T11:00", "2026-07-04T12:00");
+
+        expect(receivedBy(userId)).toEqual([expect.stringMatching(/^02 11:\d\d An event closes tomorrow$/)]);
+      });
+
+      it("says closes today when they refused it all of the day before", async () => {
+        const userId = await schedule("2026-06-28", 6);
+        await phoneIn(userId);
+        receiptAnswer = () => "refused";
+        await run("2026-07-02T08:00", "2026-07-03T07:00");
+        receiptAnswer = () => "ok";
+
+        await run("2026-07-03T07:00", "2026-07-04T12:00");
+
+        expect(receivedBy(userId)).toEqual(["03 09:00 An event closes today"]);
+      });
+
+      it("is not sent at night, nor once the gallery has closed", async () => {
+        const userId = await schedule("2026-06-28", 6);
+        await phoneIn(userId);
+        receiptAnswer = () => "refused";
+
+        await run("2026-07-02T08:00", "2026-07-04T12:00");
+
+        expect(receivedBy(userId)).toEqual([]);
+        const hours = refused.map(({ at: when }) => DateTime.fromJSDate(when, { zone: TORONTO }));
+        expect(new Set(hours.map(({ day }) => day))).toEqual(new Set([2, 3]));
+        // After 21:00 only on the last evening, when no morning is left.
+        expect(hours.filter(({ day, hour }) => hour < 9 || (day === 2 && hour >= 21))).toEqual([]);
+      });
+
+      it.each(["refused", "none"] as const)(
+        "is not sent again when one phone got it and the other: %s",
+        async (answer) => {
+          const userId = await schedule("2026-06-28", 6);
+          await phoneIn(userId, TORONTO, "phone");
+          await phoneIn(userId, TORONTO, "tablet");
+          receiptAnswer = (to) => (to === phoneOf(userId, "tablet") ? answer : "ok");
+
+          await run("2026-07-02T08:00", "2026-07-04T12:00");
+
+          expect(receivedBy(userId)).toEqual(["02 09:00 An event closes tomorrow"]);
+          expect(refused).toHaveLength(answer === "refused" ? 1 : 0);
+        },
+      );
+
+      it("is not sent again while nobody knows whether they took it", async () => {
+        const userId = await schedule("2026-06-28", 6);
+        await phoneIn(userId);
+        receiptAnswer = () => "none";
+
+        await run("2026-07-02T08:00", "2026-07-04T12:00");
+
+        expect(receivedBy(userId)).toEqual(["02 09:00 An event closes tomorrow"]);
+      });
     });
   });
 
@@ -309,6 +399,23 @@ describeDbSuite("notice delivery")("gallery notices on their way to a phone, aga
       await run("2026-07-02T09:30", "2026-07-02T16:00");
 
       expect(receivedBy(userId, VANCOUVER)).toEqual(["02 09:00 An event is open"]);
+    });
+
+    it("goes by the clock of the phone used last, when someone has two", async () => {
+      const userId = await schedule("2026-07-01", 7);
+      const seen = async (timezone: string, label: string, lastSeenAt: Date) => {
+        const { id } = await phoneIn(userId, timezone, label);
+        await client.userDevice.update({ where: { id }, data: { lastSeenAt } });
+      };
+      await seen(TORONTO, "at home", at("2026-06-20T12:00"));
+      await seen(VANCOUVER, "in the pocket", at("2026-06-30T12:00"));
+      senderRuns = false;
+      await run("2026-07-01T08:00", "2026-07-02T09:30");
+      senderRuns = true;
+
+      await run("2026-07-02T09:30", "2026-07-02T16:00"); // 06:30 in Vancouver.
+
+      expect(receivedBy(userId, VANCOUVER, "in the pocket")).toEqual(["02 09:00 An event is open"]);
     });
 
     it("does not say closes tomorrow at 23:40, but closes today in the morning", async () => {
