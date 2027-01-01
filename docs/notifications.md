@@ -231,8 +231,11 @@ cannot name a channel that does not exist.
 
 A new kind adds its channel id to `NOTIFICATION_CHANNELS` here **and** to the matching list the app creates its
 channels from, in the same release. That list arrives with the app's side of EV-73
-(`mobile/features/notifications/lib/push.ts`), which creates `account`. A push to a channel the phone never created
-falls back to Expo's default channel.
+(`mobile/features/notifications/lib/push.ts`), which creates `account`. A push to a channel the phone never
+created is not shown ([Expo's docs](https://docs.expo.dev/push-notifications/sending-notifications/#message-request-format)). Expo's own "Default"
+channel is only for a push that names none, and ours all do. An app from before the new channel would therefore miss
+every push of the new kind, so check which versions are still in use, or give the kind a channel those apps already
+have.
 
 ## 4. The sender
 
@@ -397,6 +400,36 @@ Pushes go through our Expo project: `everglow` in the organization `everglow-app
   Without `DB_TEST_DATABASE_URL` it is skipped with a message. CI runs it on every API change.
   `api/test/db/report-pushes.db.spec.ts` tests the grouped report pushes the same way, with a controlled clock.
 
+### "Why didn't I get it?"
+
+Find the account's id in the dashboard, and run this in the database's SQL console. It changes nothing:
+
+```sql
+SELECT n."createdAt", n.type, n.status, n."lastError", n.attempts, n."nextAttemptAt", n."sentAt",
+       d.status AS phone, d.error AS phone_error
+FROM "Notification" n
+LEFT JOIN "NotificationDelivery" d ON d."notificationId" = n.id
+WHERE n."userId" = '<account id>'
+ORDER BY n."createdAt" DESC, d."createdAt"
+LIMIT 50;
+```
+
+There is one line per notification and phone, for the last 90 days (§5):
+
+- **No line at all.** It was never queued: they were not among the people it is for. A closing reminder is only queued
+  for someone with a phone registered, so it can also mean that they had none.
+- **`PENDING`.** It waits until `nextAttemptAt`, for their morning (§3) or for another try. `lastError` says why the last
+  one failed.
+- **`SKIPPED`.** It was not sent on purpose, and `lastError` says why: `no_devices` (no phone of theirs is registered,
+  most often because notifications are off), `expired`, `not_a_member`, `not_an_organizer`, `account_suspended`,
+  and so on (§4).
+- **`FAILED`.** It did not go out to any phone, and `lastError` and `phone_error` say why. Most often Expo refused it or
+  did not answer. With `invalid_data` or `render_failed` Expo was never asked: the trouble is ours. With
+  `attempts_exhausted` the tries themselves broke off, so nobody knows whether Expo was asked.
+- **`SENT`.** Expo took it. `phone` says what came of it: `TICKETED`, nobody knows yet, or no answer came within
+  a day; `FAILED`, Apple or Google refused it; `DELIVERED`, Apple or Google took it. Whether the phone showed it, nobody
+  tells us: it can be off, in a Focus, or have that kind of notification switched off.
+
 ## 7. The app
 
 The mobile side lives in `mobile/features/notifications/`.
@@ -451,3 +484,6 @@ The mobile side lives in `mobile/features/notifications/`.
   channel's importance once the phone has created it, so changing one needs a new id. The old `default` channel is
   deleted. The small icon is the Everglow mark in white on transparent (`assets/images/notification-icon.png`),
   tinted with the stamp colour (`app.json`).
+- **Android repeats a tap.** When it has closed an app that a notification started, and someone opens that app from the
+  recent apps, the tap comes again. So the last 50 opened are kept on disk until the account is cleared, and none of
+  them opens twice (`lib/notification-taps.ts`).
