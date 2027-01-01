@@ -57,6 +57,7 @@ export const useEventPeopleScreen = () => {
   const [sheet, setSheet] = useState<PeopleSheet | null>(null);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [draftAccess, setDraftAccess] = useState<AccessLevel | null>(null);
+  const [removePhotos, setRemovePhotos] = useState<MemberPhotos>("KEEP");
   const [blockError, setBlockError] = useState<string | null>(null);
   const afterSheetCloses = useRef<(() => void) | null>(null);
 
@@ -191,6 +192,7 @@ export const useEventPeopleScreen = () => {
     },
     onRemovePerson: () => {
       if (!person) return;
+      setRemovePhotos("KEEP");
       setSheet("remove");
     },
     onConfirmBlock: () => {
@@ -211,6 +213,8 @@ export const useEventPeopleScreen = () => {
       setBlockError(null);
       closeSheet();
     },
+    removePhotos,
+    onPickRemovePhotos: setRemovePhotos,
     onConfirmRemove: (photos: MemberPhotos) => {
       if (!person || !removing.start()) return;
       const name = person.name;

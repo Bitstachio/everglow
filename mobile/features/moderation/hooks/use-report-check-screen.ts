@@ -43,6 +43,7 @@ export const useReportCheckScreen = () => {
   const [error, setError] = useState<string | null>(null);
   /** A removal waits for its confirm: the frame (09.10's slip) or the person (11.4's). */
   const [confirming, setConfirming] = useState<"frame" | "person" | null>(null);
+  const [memberPhotos, setMemberPhotos] = useState<MemberPhotos>("KEEP");
   const resolve = useResolveReportMutation();
   const { start, finish } = useOneAtATime();
   const whenInFront = useWhenInFront();
@@ -211,7 +212,12 @@ export const useReportCheckScreen = () => {
     confirming,
     onReveal: () => setRevealed(true),
     onRemoveFrame: () => setConfirming("frame"),
-    onRemovePerson: () => setConfirming("person"),
+    onRemovePerson: () => {
+      setMemberPhotos("KEEP");
+      setConfirming("person");
+    },
+    memberPhotos,
+    onPickMemberPhotos: setMemberPhotos,
     onCancelConfirm: () => setConfirming(null),
     // The slip closes first; the leader on the screen shows the decision going through.
     onConfirmRemoveFrame: () => {

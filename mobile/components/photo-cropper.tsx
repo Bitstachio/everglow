@@ -20,9 +20,13 @@ type PhotoCropperProps = {
    * window, so a wide photo can be framed whole in a wide window.
    */
   fill?: "screen" | "window";
+  /** Where the photo sits at first, when it was moved before. Otherwise as small as it gets, in the middle. */
+  startAt?: CropTransform;
   /** Called on layout and after each gesture: the area the photo covers, centred on the window, and where the photo sits. */
   onChange: (area: Size, transform: CropTransform) => void;
 };
+
+const UNMOVED: CropTransform = { scale: 1, x: 0, y: 0 };
 
 // The window sits a little above the middle, as drawn (02.8).
 const WINDOW_CENTRE_Y = 0.44;
@@ -38,11 +42,19 @@ const coverArea = (screen: Size, window: Size, fill: "screen" | "window"): Size 
  * The photo full screen under a dark mask with a window. Pinch to scale,
  * drag to move; the photo always covers the window.
  */
-export const PhotoCropper = ({ uri, photo, window, round = false, fill = "screen", onChange }: PhotoCropperProps) => {
+export const PhotoCropper = ({
+  uri,
+  photo,
+  window,
+  round = false,
+  fill = "screen",
+  startAt = UNMOVED,
+  onChange,
+}: PhotoCropperProps) => {
   const [screen, setScreen] = useState<Size | null>(null);
-  const scale = useSharedValue(1);
-  const x = useSharedValue(0);
-  const y = useSharedValue(0);
+  const scale = useSharedValue(startAt.scale);
+  const x = useSharedValue(startAt.x);
+  const y = useSharedValue(startAt.y);
   // Each gesture remembers its own start. A pinch that begins in the middle of a drag must not move the drag's.
   const pinchStart = useSharedValue(1);
   const panStart = useSharedValue({ x: 0, y: 0 });
@@ -97,11 +109,12 @@ export const PhotoCropper = ({ uri, photo, window, round = false, fill = "screen
 
   return (
     <View
+      testID="photo-cropper"
       className="absolute inset-0 overflow-hidden bg-viewer"
       onLayout={(event) => {
         const { width, height } = event.nativeEvent.layout;
         setScreen({ width, height });
-        onChange(coverArea({ width, height }, window, fill), { scale: 1, x: 0, y: 0 });
+        onChange(coverArea({ width, height }, window, fill), { scale: scale.value, x: x.value, y: y.value });
       }}
     >
       {screen ? (

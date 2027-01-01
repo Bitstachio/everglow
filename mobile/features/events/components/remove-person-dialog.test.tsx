@@ -2,7 +2,15 @@ import { renderWithI18n } from "@/testing/render";
 import { renderInSheet } from "@/testing/render-in-sheet";
 import { screen, userEvent } from "@testing-library/react-native";
 import type { InviteState } from "../lib/invite-status";
-import { RemovePersonDialog } from "./remove-person-dialog";
+import { useState, type ComponentProps } from "react";
+import type { MemberPhotos } from "../types";
+import { RemovePersonDialog as Dialog } from "./remove-person-dialog";
+
+/** The screen keeps the choice. */
+const RemovePersonDialog = (props: Omit<ComponentProps<typeof Dialog>, "photos" | "onPickPhotos">) => {
+  const [photos, setPhotos] = useState<MemberPhotos>("KEEP");
+  return <Dialog {...props} photos={photos} onPickPhotos={setPhotos} />;
+};
 
 const open = (photoCount: number | null, reportedFrame = false, joining?: InviteState) =>
   renderWithI18n(

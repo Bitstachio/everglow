@@ -1,7 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { OptionRow } from "@/components/ui/option-row";
 import { DialogCard } from "@/components/ui/dialog-card";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import type { InviteState } from "../lib/invite-status";
@@ -26,6 +25,9 @@ type RemovePersonDialogProps = {
   /** It's too late to delete their photos, so nothing is asked about them (docs/moderation.md §6). */
   photosStay?: boolean;
   busy?: boolean;
+  /** The choice about their photos. Kept outside: the sheet mounts this again after another page was in front. */
+  photos: MemberPhotos;
+  onPickPhotos: (photos: MemberPhotos) => void;
   onConfirm: (photos: MemberPhotos) => void;
   onCancel: () => void;
 };
@@ -41,11 +43,12 @@ export const RemovePersonDialog = ({
   joining = "open",
   photosStay = false,
   busy = false,
+  photos,
+  onPickPhotos,
   onConfirm,
   onCancel,
 }: RemovePersonDialogProps) => {
   const { t } = useTranslation(["event", "common"]);
-  const [photos, setPhotos] = useState<MemberPhotos>("KEEP");
   const firstName = name.split(" ")[0];
   const body = bodyKeys(joining);
   const others = photoCount === null ? null : Math.max(photoCount - (reportedFrame ? 1 : 0), 0);
@@ -94,14 +97,14 @@ export const RemovePersonDialog = ({
               title={t("remove.keep", { count })}
               description={t("remove.keepBody", { count })}
               selected={photos === "KEEP"}
-              onPress={() => setPhotos("KEEP")}
+              onPress={() => onPickPhotos("KEEP")}
               disabled={busy}
             />
             <OptionRow
               title={t("remove.delete", { count })}
               description={others === null ? t("remove.deleteBodyNoCount") : t("remove.deleteBody", { count })}
               selected={photos === "DELETE"}
-              onPress={() => setPhotos("DELETE")}
+              onPress={() => onPickPhotos("DELETE")}
               disabled={busy}
             />
           </View>

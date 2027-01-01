@@ -4,7 +4,8 @@ import { colorTokens } from "@/theme/tokens";
 import { LinearGradient } from "expo-linear-gradient";
 import { NavigationBar } from "expo-navigation-bar";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from "react-native";
+import { PageModal } from "@/components/ui/page-modal";
+import { Animated, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SheetFooterContext } from "./sheet-footer";
 import { useBottomSheetMotion } from "./use-bottom-sheet";
@@ -123,10 +124,13 @@ export const BottomSheetShell = ({
   const dismiss = dismissible ? onClose : undefined;
   const dismissLabel = dismissAccessibilityLabel ?? i18n.t("actions.dismiss", { ns: "common" });
   return (
-    <Modal
+    <PageModal
       testID={testID}
       animationType="none"
       visible={presented}
+      leaving={!visible}
+      // Its content starts at the top again when it is back.
+      onSetAside={() => setScrolled(0)}
       transparent
       // Only while open. A closed Modal that keeps accessibilityViewIsModal still
       // hides the host screen from queries and assistive tech.
@@ -234,6 +238,6 @@ export const BottomSheetShell = ({
           </View>
         </Animated.View>
       </KeyboardAvoidingView>
-    </Modal>
+    </PageModal>
   );
 };

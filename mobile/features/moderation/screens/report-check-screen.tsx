@@ -234,6 +234,8 @@ const ReportCheckScreen = () => {
             reportedFrame={screen.kind === "frame"}
             joining={screen.joining}
             photosStay={screen.photosStay}
+            photos={screen.memberPhotos}
+            onPickPhotos={screen.onPickMemberPhotos}
             onConfirm={screen.onConfirmRemovePerson}
             onCancel={screen.onCancelConfirm}
           />

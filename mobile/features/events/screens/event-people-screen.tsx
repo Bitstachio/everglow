@@ -174,6 +174,8 @@ const EventPeopleScreen = () => {
               photoCount={screen.personPhotoCount}
               joining={screen.joining}
               busy={screen.isRemoving}
+              photos={screen.removePhotos}
+              onPickPhotos={screen.onPickRemovePhotos}
               onConfirm={screen.onConfirmRemove}
               onCancel={screen.onCancelRemove}
             />

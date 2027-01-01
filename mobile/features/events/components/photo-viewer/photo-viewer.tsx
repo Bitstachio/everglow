@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
-import { Modal, Text, View, FlatList, useWindowDimensions } from "react-native";
+import { PageModal } from "@/components/ui/page-modal";
+import { Text, View, FlatList, useWindowDimensions } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -118,7 +119,7 @@ export const PhotoViewer = (props: Props) => {
   ) : null;
   const unsaved = props.unsavedCount > 0 && !busy;
   return (
-    <Modal
+    <PageModal
       testID="photo-viewer-dialog"
       visible={!closing}
       animationType="fade"
@@ -294,6 +295,6 @@ export const PhotoViewer = (props: Props) => {
         ) : null}
       </BottomSheet>
       <BlockOwnerSheet blocking={props.blocking} onCancel={props.onCancelBlock} onConfirm={props.onConfirmBlock} />
-    </Modal>
+    </PageModal>
   );
 };

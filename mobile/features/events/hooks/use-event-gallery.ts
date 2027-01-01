@@ -11,6 +11,7 @@ import { messageForApiErrorCode } from "@/lib/api/error-messages";
 import { getErrorMessage, isConnectionError } from "@/lib/api/errors";
 import { lift, tick } from "@/lib/haptics";
 import { keepScreenOn } from "@/lib/keep-screen-on";
+import { overModals } from "@/lib/phone-sheet";
 import { readAllGalleryPhotos, type SignedPhoto } from "../api/gallery";
 import { eventsKeys } from "../api/keys";
 import { useRefreshEventAfterUpload } from "../api/mutations";
@@ -347,11 +348,9 @@ export const useEventGallery = ({
     }).finally(keepScreenOn());
     if (!task.active()) return;
     if (!files.length) return showNotice(t("result.gone", { count: gone }));
-    const { success } = await Share.open({
-      urls: files.map((file) => file.uri),
-      type: "image/*",
-      failOnCancel: false,
-    });
+    const { success } = await overModals(() =>
+      Share.open({ urls: files.map((file) => file.uri), type: "image/*", failOnCancel: false }),
+    );
     if (task.scopeGone()) return;
     // Closed without picking an app: the photos stay marked.
     if (success) unmark(ids);

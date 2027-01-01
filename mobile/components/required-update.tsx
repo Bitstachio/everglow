@@ -4,6 +4,7 @@ import { NavigationBar } from "expo-navigation-bar";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+// eslint-disable-next-line local/no-native-modal -- it has to stay over every page
 import { BackHandler, Keyboard, Linking, Modal, Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { FullWindowOverlay } from "react-native-screens";

@@ -203,6 +203,7 @@ Full patterns: [Exception handling](./exception-handling.md).
 | `local/kebab-case-filename` | Kebab-case filenames                                                                                                       |
 | `local/no-component-folder` | No `index` entries; no same-named folders that only wrap a component (+ tests). Not in `app/`, `lib/`, `i18n/`, `locales/` |
 | `local/no-stylesheet`       | No React Native `StyleSheet` (use NativeWind)                                                                              |
+| `local/no-native-modal`     | No React Native `Modal`: `PageModal` or `BottomSheet` ([why](./bottom-sheets.md#implementation))                           |
 
 Styling: prefer NativeWind `className` and theme tokens. Do not use `StyleSheet` — see [Theme](./theme.md#no-stylesheet). For conditional or composed class lists, use `cn` from `@/lib/cn` — see [Theme](./theme.md#conditional-classname). Do not add new array + `.filter(Boolean).join(" ")` className builders.
 
