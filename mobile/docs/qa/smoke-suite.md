@@ -25,7 +25,7 @@ Run in order; later steps reuse what earlier ones created. IDs in brackets point
 | SM-06 | Tap a photo: it opens full screen; Save puts it in Photos                                                                                       | [VIEW-01], [VIEW-07] | P1  |
 | SM-07 | Your own photo offers Delete; deleting it removes it from the gallery                                                                           | [VIEW-03], [VIEW-06] | P1  |
 | SM-08 | Event settings on an upcoming event lets you change the duration; on an open one When and Duration say "locked"                                 | [RUN-03], [RUN-05]   | P1  |
-| SM-09 | Second account opens the participant invite's link and joins; the event opens with "You’re in the event"                                        | [JOIN-01]            | P1  |
+| SM-09 | Second account opens the participant invite's link and joins; the event opens with "Welcome, you’re in"                                         | [JOIN-01]            | P1  |
 | SM-10 | An invalid invite link says "This invite doesn’t open."                                                                                         | [JOIN-03]            | P1  |
 | SM-11 | People lists everyone with roles; reporting a person sends ("Report sent")                                                                      | [PPL-01], [MOD-04]   | P1  |
 | SM-12 | End a test event, then delete it from settings; it leaves Home                                                                                  | [RUN-07], [RUN-08]   | P1  |
