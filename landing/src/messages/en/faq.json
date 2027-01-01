@@ -8,7 +8,7 @@
     },
     "join": {
       "q": "How do people get in?",
-      "a": "You send an invite link or show a QR code. They join on iOS or Android and the photos are there. Only people you invite can see the event, not the rest of the internet."
+      "a": "You send an invite link or show a QR code. They join on iOS or Android and the photos are there. Only people with the invite can get in, so send it to people you trust."
     },
     "others": {
       "q": "Aren't there other apps for this?",
