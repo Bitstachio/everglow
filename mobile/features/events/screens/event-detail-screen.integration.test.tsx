@@ -1340,7 +1340,7 @@ describe("closed (07.9)", () => {
       await user.press(await screen.findByTestId("event-menu-delete"));
 
       expect(await screen.findByText("Ended early · 3 people")).toBeOnTheScreen();
-      expect(screen.getByText("The event disappears for all 3 people.")).toBeOnTheScreen();
+      expect(screen.getByText("The event disappears for all 3 people. This can’t be undone.")).toBeOnTheScreen();
       await user.press(screen.getByTestId("delete-event-confirm"));
       await waitFor(() =>
         expect(mockRemoveEvent).toHaveBeenCalledWith(expect.objectContaining({ path: { eventId: "event-1" } })),
@@ -1404,7 +1404,7 @@ describe("closed (07.9)", () => {
     const user = userEvent.setup();
     await user.press(screen.getByRole("button", { name: "Event menu" }));
     await user.press(screen.getByRole("button", { name: "Delete the event" }));
-    expect(await screen.findByText("The event disappears for all 24 people.")).toBeOnTheScreen();
+    expect(await screen.findByText("The event disappears for all 24 people. This can’t be undone.")).toBeOnTheScreen();
   });
 
   test("a closed event says its photos are gone, but not while Everglow keeps them for a review", async () => {
@@ -1514,7 +1514,7 @@ describe("closed (07.9)", () => {
     await renderScreen({ event: { ...closedEvent(), status: "UNDER_REVIEW" }, participants: [organizer, participant] });
     await userEvent.setup().press(await screen.findByRole("button", { name: "Event menu" }));
 
-    expect(screen.getByRole("button", { name: "Delete the event, Under review" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Delete the event, On hold" })).toBeDisabled();
   });
 
   test("Delete from the menu opens the delete slip, deletes and goes Home once it has gone", async () => {
@@ -1548,17 +1548,17 @@ describe("closed (07.9)", () => {
     {
       when: "its photos are gone",
       usage: { members: 3, storageBytes: "0" },
-      says: "The event disappears for all 3 people. Its photos were already removed when it closed.",
+      says: "The event disappears for all 3 people. Its photos were already removed when it closed. This can’t be undone.",
     },
     {
       when: "it closed so recently that its photos are still there",
       usage: { members: 3, storageBytes: "1024" },
-      says: "The event disappears for all 3 people, and its photos are removed.",
+      says: "The event disappears for all 3 people, and its photos are removed. This can’t be undone.",
     },
     {
       when: "only you are in it",
       usage: { members: 1, storageBytes: "0" },
-      says: "The event disappears. Its photos were already removed when it closed.",
+      says: "The event disappears. Its photos were already removed when it closed. This can’t be undone.",
     },
   ])("the delete slip says what goes when $when", async ({ usage, says }) => {
     await renderScreen({ event: { ...closedEvent(), usage }, participants: [organizer] });
@@ -1664,9 +1664,10 @@ describe("held by Everglow (07.10, 07.11)", () => {
   test("under review: frames stay, the shutter says On hold, and pressing it says why", async () => {
     await renderScreen({ event: openEvent({ status: "UNDER_REVIEW" }), photos: oneFrame });
 
-    expect(await screen.findByText("Under review")).toBeOnTheScreen();
-    // The band and the shutter both say it.
-    expect(screen.getAllByText("On hold")).toHaveLength(2);
+    // The band, the note and the shutter all say it.
+    expect(await screen.findAllByText("On hold")).toHaveLength(3);
+    // The review doesn't stop the clock, so people have to save in time.
+    expect(screen.getByText(/It still closes on its date, and nobody can see the photos after that/)).toBeOnTheScreen();
     expect(await screen.findByLabelText("Photo 1, by You")).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Save all photos to Photos" })).toBeEnabled();
@@ -4878,7 +4879,7 @@ describe("holding a photo", () => {
       [
         "the event goes on hold",
         { accessLevel: "ORGANIZER" as const, status: "UNDER_REVIEW" as const },
-        "This event is on hold while Everglow reviews it. No one can join or add photos until then.",
+        "This event is on hold. That can't be done while Everglow reviews it.",
       ],
     ])("%s while Delete asks: it deletes nothing, and says why", async (_case, event, why) => {
       const { client } = await holdFirst();

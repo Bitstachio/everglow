@@ -14,7 +14,7 @@ test("an action that can't be undone is red, and gray while it has to wait", asy
   expect(screen.getByText("Delete the event")).toHaveProp("className", expect.stringContaining("text-pencil"));
 
   await screen.rerender(
-    <MenuAction danger reason="Under review" disabled label="Delete the event" icon={QrCode} onPress={jest.fn()} />,
+    <MenuAction danger reason="On hold" disabled label="Delete the event" icon={QrCode} onPress={jest.fn()} />,
   );
   expect(screen.getByText("Delete the event")).toHaveProp("className", expect.stringContaining("text-edge"));
 });

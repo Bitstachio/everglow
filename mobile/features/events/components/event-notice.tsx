@@ -3,7 +3,7 @@ import { EdgePrint } from "@/components/ui/edge-print";
 import { Text, View } from "react-native";
 
 type EventNoticeProps = {
-  /** "Ended early", "Under review" or "Suspended by Everglow". */
+  /** "Ended early", "On hold" or "Suspended by Everglow". */
   edge: string;
   body: string;
   /** Suspension is a safety matter, so its edge is in pencil (07.11). */

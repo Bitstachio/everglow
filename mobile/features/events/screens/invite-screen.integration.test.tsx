@@ -630,9 +630,7 @@ test("05.7 a roll under review is on hold", async () => {
   expect(await screen.findByText("On hold", { includeHiddenElements: true })).toBeOnTheScreen();
   expect(screen.getByText("In review", { includeHiddenElements: true })).toBeOnTheScreen();
   expect(
-    screen.getByText(
-      "Everglow is reviewing this event after reports. Until then the invite doesn’t let anyone new in. People already in can still look.",
-    ),
+    screen.getByText("No one new can join while Everglow reviews this event. People already in can still look."),
   ).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: /Reset/ })).not.toBeOnTheScreen();
   expect(screen.queryByLabelText(/QR code/)).not.toBeOnTheScreen();
@@ -641,9 +639,7 @@ test("05.7 a roll under review is on hold", async () => {
 test("a suspended roll says so plainly", async () => {
   await renderScreen(buildEvent({ status: "SUSPENDED" }));
 
-  expect(
-    await screen.findByText("This event was suspended for breaking our terms, so no one new can join."),
-  ).toBeOnTheScreen();
+  expect(await screen.findByText("Everglow suspended this event, so no one new can join.")).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Share link" })).not.toBeOnTheScreen();
 });
 

@@ -789,7 +789,7 @@ describe("a closed roll", () => {
 
   test("under review, Delete is off and says why", async () => {
     await renderScreen({ ...closed(), status: "UNDER_REVIEW" });
-    const row = await screen.findByLabelText("Delete the event, Under review");
+    const row = await screen.findByLabelText("Delete the event, On hold");
     expect(row).toBeDisabled();
     expect(screen.getByText("Delete the event")).toHaveProp("className", expect.stringContaining("text-edge"));
     expect(screen.queryByRole("button", { name: /^Delete the event/ })).toBeNull();
@@ -933,9 +933,9 @@ test.each<[string, Partial<EventResponseDto>, string]>([
     { timezone: "America/Toronto", galleryClosesAt: "2026-10-21T03:59:59.999Z" },
     "From Wed, 21 Oct",
   ],
-  ["waits for a review first", { status: "UNDER_REVIEW" }, "Under review"],
+  ["waits for a review first", { status: "UNDER_REVIEW" }, "On hold"],
   ["names no day while it is suspended", { status: "SUSPENDED" }, "After it closes"],
-  ["waits for a review without photos too", { ...NO_PHOTOS, status: "UNDER_REVIEW" }, "Under review"],
+  ["waits for a review without photos too", { ...NO_PHOTOS, status: "UNDER_REVIEW" }, "On hold"],
   ["is Everglow's while suspended without photos", { ...NO_PHOTOS, status: "SUSPENDED" }, "After it closes"],
 ])("Delete on an event that ended %s", async (_, overrides, value) => {
   await renderScreen(endedEvent(overrides));
@@ -949,7 +949,7 @@ test("an event that ended and has no photos left can be deleted right away", asy
   expect(screen.queryByText(/photos until/)).not.toBeOnTheScreen();
   await userEvent.setup().press(await screen.findByRole("button", { name: "Delete the event" }));
 
-  expect(await screen.findByText("The event disappears for all 3 people.")).toBeOnTheScreen();
+  expect(await screen.findByText("The event disappears for all 3 people. This can’t be undone.")).toBeOnTheScreen();
 });
 
 test("a film change refused because the roll opened says so and reloads the roll", async () => {

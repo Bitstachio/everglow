@@ -154,7 +154,7 @@ test.each([
   expect(screen.getByRole("header", { name: title })).toBeOnTheScreen();
   expect(
     screen.getByText(
-      "They aren’t told. In an event one of you organizes, the organizer still sees the other’s photos.",
+      "They aren’t told. You both stay in the event and in People. An organizer still sees every photo in their event.",
     ),
   ).toBeOnTheScreen();
 });
