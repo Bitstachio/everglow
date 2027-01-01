@@ -3,7 +3,12 @@ import { ReportMapper } from "../mappers/report.mapper";
 import { PlatformReportMapper, ReportWithEvidence } from "./platform-report.mapper";
 
 describe("PlatformReportMapper", () => {
-  const nowOfEvent = { lossIfDismissed: null, newestTargetReportAt: null, eventHasAnotherCover: false };
+  const nowOfEvent = {
+    lossIfDismissed: null,
+    newestTargetReportAt: null,
+    eventHasAnotherCover: false,
+    memberHasAnotherPicture: null,
+  };
   const now = new Date("2026-06-10T12:00:00.000Z");
   const reportId = "dddddddd-dddd-dddd-dddd-dddddddddddd";
   const uploaderId = "22222222-2222-2222-2222-222222222222";
@@ -30,6 +35,7 @@ describe("PlatformReportMapper", () => {
     id: reportId,
     eventId: "66666666-6666-6666-6666-666666666666",
     eventTitle: "Ana & Ben",
+    pictureKey: "",
     reporterId: "11111111-1111-1111-1111-111111111111",
     targetType: "PHOTO",
     photoId: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",

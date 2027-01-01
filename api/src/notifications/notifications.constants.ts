@@ -21,10 +21,11 @@ export const DEFAULT_NOTIFICATION_MAX_ATTEMPTS = 8;
 
 /**
  * Why a notification was skipped, when that means its occasion may still be
- * announced: the person had no phone registered, or it came up too late, as
- * after an outage. The sender writes these as `lastError`.
+ * announced: the person had no phone registered, it came up too late, as after
+ * an outage, or the photos it was about were gone by then and others may come.
+ * The sender writes these as `lastError`.
  */
-export const NEVER_SENT_REASONS = ["no_devices", "expired"] as const;
+export const NEVER_SENT_REASONS = ["no_devices", "expired", "nothing_to_see"] as const;
 
 /** Days a notification is kept, sent or not, before it and its deliveries are deleted. */
 export const DEFAULT_NOTIFICATION_RETENTION_DAYS = 90;

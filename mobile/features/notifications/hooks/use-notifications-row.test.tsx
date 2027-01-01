@@ -180,6 +180,8 @@ test("a question that fails opens the settings instead, and may be asked again",
 });
 
 test("works after Not now, and once it has asked the question after joining doesn't come any more", async () => {
+  // An iPhone says itself that it has asked.
+  jest.replaceProperty(Platform, "OS", "android");
   rememberNotNow(new Date("2020-01-01"));
   expect(mayOfferNotes()).toBe(true);
   const row = await renderRow();

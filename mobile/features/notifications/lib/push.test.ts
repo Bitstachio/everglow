@@ -112,12 +112,12 @@ describe("pushProjectIfAllowed", () => {
 });
 
 describe("Android channels", () => {
-  it("creates one channel per kind at high importance, and drops the old default one", async () => {
+  it("creates one channel per kind, and drops the old default one", async () => {
     setOS("android");
 
     await ensureAndroidChannels();
 
-    expect(setChannel).toHaveBeenCalledTimes(4);
+    expect(setChannel).toHaveBeenCalledTimes(5);
     expect(setChannel).toHaveBeenCalledWith("account", { name: "Account", importance: 4 });
     expect(setChannel).toHaveBeenCalledWith("reports", {
       name: "Reports to check (organizers)",
@@ -128,6 +128,8 @@ describe("Android channels", () => {
       name: "The day before it closes",
       importance: 4,
     });
+    // With a sound, but not over the screen.
+    expect(setChannel).toHaveBeenCalledWith("new_photos", { name: "New photos", importance: 3 });
     expect(deleteChannel).toHaveBeenCalledWith("default");
   });
 

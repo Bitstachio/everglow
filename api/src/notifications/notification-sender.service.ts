@@ -6,6 +6,7 @@ import {
   Event,
   NotificationDeliveryStatus,
   NotificationStatus,
+  NotificationType,
   Prisma,
 } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
@@ -21,8 +22,8 @@ import {
   ExpoPushRequestError,
   ExpoPushService,
 } from "src/sdk/expo/expo-push.service";
+import { PushRefusal, isCredentialError, refusalOf } from "src/sdk/expo/expo-push-refusal";
 import {
-  EXPO_CREDENTIAL_ERRORS,
   EXPO_DEVICE_NOT_REGISTERED,
   EXPO_MESSAGE_RATE_EXCEEDED,
   ExpoPushMessage,
@@ -36,6 +37,7 @@ import {
   resolveNotificationLocale,
 } from "./notification-catalogue";
 import { ClaimedNotification, claimDueNotifications } from "./notification-claim";
+import { countNewPhotos } from "./new-photos-push";
 import { REPORT_PUSH_TYPES, prepareReportPush, reportPushWaitsFrom } from "./report-push-rounds";
 import {
   DEFAULT_NOTIFICATION_DEVICE_STALE_DAYS,
@@ -140,10 +142,17 @@ const emptyReceiptResult = (): ReceiptRunResult => ({
   invalidatedDevices: 0,
   rateLimited: 0,
 });
-const MAX_ERROR_LENGTH = 64;
 
-const errorCode = (ticket: { message: string; details?: { error?: string } }): string =>
-  (ticket.details?.error ?? "Unknown").slice(0, MAX_ERROR_LENGTH);
+/** Different reasons one log line names; the rest are most likely the same problem. */
+const MAX_REASONS_PER_LINE = 5;
+
+/** Refusals of one request or receipt page, for a log line: how many, per code, and why. */
+const summarize = (refusals: PushRefusal[]) => {
+  const codes: Record<string, number> = {};
+  for (const { code } of refusals) codes[code] = (codes[code] ?? 0) + 1;
+  const reasons = [...new Set(refusals.map(({ reason }) => reason))].filter(Boolean).slice(0, MAX_REASONS_PER_LINE);
+  return { messages: refusals.length, codes, reasons };
+};
 
 /** Seconds to wait after a failed attempt: 1, 2, 4, 8, 16, 32 minutes, then an hour each. */
 export const retryDelaySeconds = (attempts: number): number =>
@@ -315,6 +324,7 @@ export class NotificationSenderService {
                 galleryClosesAt: true,
                 galleryClosedAt: true,
                 deactivatedAt: true,
+                underReviewAt: true,
               },
             },
           },
@@ -325,17 +335,19 @@ export class NotificationSenderService {
 
     const outgoing: Outgoing[] = [];
     const settled: Outcome[] = [];
-    for (const claim of claimed) {
+    const decide = async (claim: ClaimedNotification): Promise<void> => {
+      if (claim.attempts > maxAttempts) {
+        // Claimed again after passes that died mid-send: stop here rather than loop. Before anything that can throw.
+        settled.push({ claim, kind: "given_up", reason: "attempts_exhausted" });
+        return;
+      }
       const user = usersById.get(claim.userId);
       const eventId = eventIdOf(claim);
       const isForMembers = eventId !== null && isForMembersOnly(claim);
       const access = eventId === null ? undefined : user?.eventAccesses.find((row) => row.eventId === eventId);
       const waitsUntil = access ? this.waitsUntil(claim, user?.devices ?? [], access.event) : null;
       const over = access && notificationDefinitionOf(claim.type).needsLiveEvent ? whyOver(claim, access.event) : null;
-      if (claim.attempts > maxAttempts) {
-        // Claimed again after passes that died mid-send: stop here rather than loop.
-        settled.push({ claim, kind: "given_up", reason: "attempts_exhausted" });
-      } else if (ttlLeftSeconds(claim) === 0) {
+      if (ttlLeftSeconds(claim) === 0) {
         // Waited too long, as after the sender was off: "closes tomorrow" is no longer true.
         settled.push({ claim, kind: "skipped", reason: "expired" });
       } else if (!user || user.deletionStartedAt) {
@@ -365,10 +377,22 @@ export class NotificationSenderService {
         );
       } else {
         const ready = await this.prepare(claim, waitsUntil, result);
-        if (!ready) continue;
+        if (!ready) return;
         const rendered = this.render(ready, user.devices, access?.accessLevel ?? null);
         if (typeof rendered === "string") settled.push({ claim, kind: "failed", reason: rendered });
         else outgoing.push(rendered);
+      }
+    };
+    for (const claim of claimed) {
+      try {
+        await decide(claim);
+      } catch (error) {
+        // One this version can't handle, such as a type only a newer one knows, must not hold back the others.
+        this.logger.error(
+          { err: error as Error, event: "notification.prepare_failed", notificationId: claim.id, type: claim.type },
+          "A notification could not be prepared; it is tried again later, and the others in its batch go out",
+        );
+        settled.push(this.retryOrGiveUp(claim, "unexpected_error"));
       }
     }
     await this.settle(settled, result);
@@ -393,16 +417,27 @@ export class NotificationSenderService {
 
   /**
    * The claim as it can be sent now, or null when it is not sent in this
-   * pass. Only report pushes change here (report-push-rounds.ts): their count
-   * is taken, or they are put back or skipped, which is already written.
+   * pass. Two kinds change here. Report pushes (report-push-rounds.ts): their
+   * count is taken, or they are put back or skipped, which is already written.
+   * New photos (new-photos-push.ts): counted, or skipped when none are left.
    */
   private async prepare(
     claim: ClaimedNotification,
     morning: Date | null,
     result: SendRunResult,
   ): Promise<ClaimedNotification | null> {
-    if (!REPORT_PUSH_TYPES.includes(claim.type)) return claim;
+    const isAboutNewPhotos = claim.type === NotificationType.NEW_PHOTOS;
+    if (!isAboutNewPhotos && !REPORT_PUSH_TYPES.includes(claim.type)) return claim;
     if (!notificationDefinitionOf(claim.type).isData(claim.data)) return claim; // render fails it.
+
+    if (isAboutNewPhotos) {
+      const { userId } = claim;
+      const eventId = eventIdOf(claim)!;
+      const count = await countNewPhotos(this.prisma, { userId, eventId });
+      if (count) return { ...claim, data: { eventId, ...count } };
+      await this.settle([{ claim, kind: "skipped", reason: "nothing_to_see" }], result);
+      return null;
+    }
 
     const prepared = await prepareReportPush(this.prisma, claim, reportPushWaitsFrom(this.configService), morning);
     if (prepared.kind === "send") return { ...claim, data: prepared.data };
@@ -482,7 +517,7 @@ export class NotificationSenderService {
     const answers = await this.sendMessages(messages, leaseEnds - NOTIFICATION_LEASE_MARGIN_SECONDS * 1000);
 
     const outcomes: Outcome[] = [];
-    const credentialErrors: { code: string; platform: DevicePlatform | null }[] = [];
+    const credentialErrors: (PushRefusal & { platform: DevicePlatform | null })[] = [];
     let offset = 0;
     for (const { claim, devices } of chunk) {
       const own = answers.slice(offset, offset + devices.length);
@@ -511,9 +546,10 @@ export class NotificationSenderService {
             },
           ];
         }
-        const code = errorCode(ticket);
+        const refusal = refusalOf(ticket);
+        const { code } = refusal;
         if (code === EXPO_DEVICE_NOT_REGISTERED) invalidDeviceIds.push(device.id);
-        if (EXPO_CREDENTIAL_ERRORS.includes(code)) credentialErrors.push({ code, platform: device.platform });
+        if (isCredentialError(code)) credentialErrors.push({ ...refusal, platform: device.platform });
         return [
           {
             notificationId: claim.id,
@@ -587,7 +623,7 @@ export class NotificationSenderService {
       this.logger.warn(
         {
           err: error,
-          event: "notification.expo.request_failed",
+          event: ALERT_EVENTS.NOTIFICATION_EXPO_REQUEST_FAILED,
           status: error.status,
           messages: messages.length,
           ...(split ? { split: true } : {}),
@@ -626,19 +662,16 @@ export class NotificationSenderService {
    */
   private alertCredentials(
     source: "ticket" | "receipt",
-    errors: { code: string; platform: DevicePlatform | null }[],
+    errors: (PushRefusal & { platform: DevicePlatform | null })[],
   ): void {
     if (errors.length === 0) return;
-    const codes: Record<string, number> = {};
-    for (const { code } of errors) codes[code] = (codes[code] ?? 0) + 1;
     const platforms = [...new Set(errors.map(({ platform }) => platform).filter((platform) => platform !== null))];
     this.logger.error(
       {
         event: ALERT_EVENTS.NOTIFICATION_CREDENTIALS_INVALID,
         severity: ALERT_SEVERITY.TICKET,
         source,
-        messages: errors.length,
-        codes,
+        ...summarize(errors),
         ...(platforms.length > 0 ? { platforms } : {}),
       },
       "Apple or Google refused our push credentials: pushes to these phones fail until they are fixed in EAS",
@@ -790,7 +823,8 @@ export class NotificationSenderService {
       const delivered: string[] = [];
       const failedByCode = new Map<string, string[]>();
       const gone: { id: string; lastSeenAt: { lt: Date } }[] = [];
-      const credentialErrors: { code: string; platform: null }[] = [];
+      const credentialErrors: (PushRefusal & { platform: null })[] = [];
+      const refused: PushRefusal[] = [];
       for (const delivery of deliveries) {
         const receipt = receipts[delivery.ticketId as string];
         if (!receipt) continue;
@@ -799,16 +833,24 @@ export class NotificationSenderService {
           delivered.push(delivery.id);
           continue;
         }
-        const code = errorCode(receipt);
+        const refusal = refusalOf(receipt);
+        const { code } = refusal;
         failedByCode.set(code, [...(failedByCode.get(code) ?? []), delivery.id]);
         // The receipt is about the registration the ticket went to. A phone that registered the same token
         // again since (a reinstall bumps lastSeenAt on the same row) is a new registration, and stays.
         if (code === EXPO_DEVICE_NOT_REGISTERED) {
           gone.push({ id: delivery.deviceId, lastSeenAt: { lt: delivery.createdAt } });
         }
-        if (EXPO_CREDENTIAL_ERRORS.includes(code)) credentialErrors.push({ code, platform: null });
+        if (isCredentialError(code)) credentialErrors.push({ ...refusal, platform: null });
+        else if (code !== EXPO_DEVICE_NOT_REGISTERED && code !== EXPO_MESSAGE_RATE_EXCEEDED) refused.push(refusal);
       }
       this.alertCredentials("receipt", credentialErrors);
+      if (refused.length > 0) {
+        this.logger.warn(
+          { event: ALERT_EVENTS.NOTIFICATION_RECEIPT_REFUSED, ...summarize(refused) },
+          "Apple or Google did not take pushes that Expo had accepted; these phones miss them",
+        );
+      }
       // Not resent: the notification is SENT and its other phones have it, and
       // resending one phone's copy would need per-phone retries the outbox does
       // not have. Rare at our volume; the warning shows if that changes.
@@ -927,12 +969,21 @@ const isForOrganizers = (claim: ClaimedNotification): boolean =>
 /** Why an event is no longer live, as a skipped push's reason; null while it is. A closing time in the past counts. */
 const whyOver = (
   claim: ClaimedNotification,
-  event: Pick<Event, "suspendedAt" | "galleryOpensAt" | "galleryClosesAt" | "galleryClosedAt" | "deactivatedAt">,
-): "event_suspended" | "event_ended" | "gallery_closed" | null => {
+  event: Pick<
+    Event,
+    "suspendedAt" | "underReviewAt" | "galleryOpensAt" | "galleryClosesAt" | "galleryClosedAt" | "deactivatedAt"
+  >,
+): "event_suspended" | "event_ended" | "event_under_review" | "event_upcoming" | "gallery_closed" | null => {
   if (event.suspendedAt) return "event_suspended";
-  // It asks for photos, which an event an organizer ended no longer takes.
-  if (claim.type === "GALLERY_OPENED" && event.deactivatedAt) return "event_ended";
-  return galleryStateOf(event) === GALLERY_STATES.CLOSED ? "gallery_closed" : null;
+  const isAboutNewPhotos = claim.type === "NEW_PHOTOS";
+  // Both ask for photos, which an event an organizer ended no longer takes.
+  if ((claim.type === "GALLERY_OPENED" || isAboutNewPhotos) && event.deactivatedAt) return "event_ended";
+  // Nobody is sent to look at an event that is being looked into.
+  if (isAboutNewPhotos && event.underReviewAt) return "event_under_review";
+  const state = galleryStateOf(event);
+  // Its date was moved while the push waited.
+  if (isAboutNewPhotos && state === GALLERY_STATES.UPCOMING) return "event_upcoming";
+  return state === GALLERY_STATES.CLOSED ? "gallery_closed" : null;
 };
 
 /** The status write for an outcome. Every outcome releases the lease. */
