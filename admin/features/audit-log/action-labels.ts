@@ -20,4 +20,6 @@ export const actionLabels: Record<AdminAuditAction, string> = {
   ACCOUNT_SUSPENDED: "Suspended an account",
   ACCOUNT_UNSUSPENDED: "Ended an account’s suspension",
   ACCOUNT_DELETED: "Deleted an account",
+  ACCOUNT_PICTURE_VIEWED: "Viewed a profile picture",
+  ACCOUNT_PICTURE_REMOVED: "Removed a profile picture",
 };

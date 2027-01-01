@@ -496,7 +496,9 @@ export const zAdminAuditAction = z.enum([
     'EVENT_DELETED',
     'ACCOUNT_SUSPENDED',
     'ACCOUNT_UNSUSPENDED',
-    'ACCOUNT_DELETED'
+    'ACCOUNT_DELETED',
+    'ACCOUNT_PICTURE_VIEWED',
+    'ACCOUNT_PICTURE_REMOVED'
 ]);
 
 export const zAdminAuditAccountDto = z.object({

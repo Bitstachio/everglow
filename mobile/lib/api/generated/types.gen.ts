@@ -1518,7 +1518,9 @@ export type AdminAuditAction =
   | "EVENT_DELETED"
   | "ACCOUNT_SUSPENDED"
   | "ACCOUNT_UNSUSPENDED"
-  | "ACCOUNT_DELETED";
+  | "ACCOUNT_DELETED"
+  | "ACCOUNT_PICTURE_VIEWED"
+  | "ACCOUNT_PICTURE_REMOVED";
 
 export type AdminAuditAccountDto = {
   id: string;
