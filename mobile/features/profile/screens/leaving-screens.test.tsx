@@ -171,7 +171,7 @@ describe("14.11 Delete account", () => {
     await renderScreen(<DeleteAccountScreen />);
     expect(
       screen.getByText(
-        "Reports about you or by you, and copies of reported photos, are kept for up to a year for safety and legal reasons, then removed.",
+        "Reports by you or about you, and copies of reported photos, are kept for up to a year after the report is closed, or longer when the law or a safety investigation requires it.",
       ),
     ).toBeOnTheScreen();
   });
@@ -259,7 +259,7 @@ describe("14.13 Suspended account", () => {
     await renderScreen(<AccountSuspendedScreen />);
     expect(screen.getByRole("header", { name: "Your account is\nsuspended." })).toBeOnTheScreen();
     expect(
-      screen.getByText("You can’t join, add or change anything. You can still delete your account."),
+      screen.getByText("You can’t open your events or photos. You can still delete your account."),
     ).toBeOnTheScreen();
     expect(screen.getAllByText(/suspended/i)).toHaveLength(1);
     expect(screen.queryByText(/on hold|review/i)).not.toBeOnTheScreen();

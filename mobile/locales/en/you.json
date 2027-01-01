@@ -126,7 +126,7 @@
     "eventStays": "Stays. Someone else in it takes over.",
     "eventDeleted": "Deleted with its photos. No one else is in it.",
     "eventKept": "Kept while Everglow reviews it.",
-    "kept": "Reports about you or by you, and copies of reported photos, are kept for up to a year for safety and legal reasons, then removed.",
+    "kept": "Reports by you or about you, and copies of reported photos, are kept for up to a year after the report is closed, or longer when the law or a safety investigation requires it.",
     "confirm": "Delete my account",
     "note": "Can’t be undone · sign-in is removed too",
     "choose": "Choose what happens to your photos first",
@@ -167,7 +167,7 @@
   "suspended": {
     "title": "Your account is",
     "titleDim": "suspended.",
-    "body": "You can’t join, add or change anything. You can still delete your account.",
+    "body": "You can’t open your events or photos. You can still delete your account.",
     "contactBody": "If you think we got it wrong, write to us.",
     "contact": "Email",
     "signOut": "Sign out",
