@@ -159,8 +159,9 @@ export const useReportScreen = () => {
     })),
     dividerAfter: lastOrganizerReason(target),
     // A serious reason's "Goes straight to Everglow" divider already says where it goes.
-    footer:
-      serious || !destinationKnown
+    footer: serious
+      ? t("ticket.footer.serious")
+      : !destinationKnown
         ? undefined
         : target === "roll"
           ? t("ticket.footer.event")
