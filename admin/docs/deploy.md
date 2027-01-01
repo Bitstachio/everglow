@@ -148,7 +148,7 @@ The dashboard also runs without this. It then has no Work section, and you can c
    | Advanced → [Skew Protection](https://vercel.com/docs/skew-protection), on Pro only                                                                                                              | On, with a Maximum Age of 30 days                                                        | A page that is open during a deploy goes on with the version it came from. The 12 hours it starts with count from when a version was built, and ours are often older than that when the next one replaces them |
    | Security → Git Fork Protection                                                                                                                                                                  | On, as it is                                                                             | Anyone can open a pull request here                                                                                                                                                                            |
 
-   **Deployments are paused for now:** `"deploymentEnabled": false` in [`vercel.json`](../vercel.json) stops Vercel from starting one for any push, `main` too. What is online stays online. To turn them on again for `main` only, replace `false` with `{ "**": false, "main": true }`. The Ignored Build Step alone isn't enough: a build it cancels [still counts](https://vercel.com/docs/project-configuration/project-settings#ignored-build-step) towards [the daily limit](https://vercel.com/docs/limits), 100 on Hobby, and this repository can push more often than that in a day.
+   **Vercel's own deployments are off:** `"deploymentEnabled": false` in [`vercel.json`](../vercel.json) stops Vercel from starting one for any push, `main` too. What is online stays online. [A workflow deploys staging](#staging-deploys-by-itself) instead. To turn them on again for `main` only, replace `false` with `{ "**": false, "main": true }`. The Ignored Build Step alone isn't enough: a build it cancels [still counts](https://vercel.com/docs/project-configuration/project-settings#ignored-build-step) towards [the daily limit](https://vercel.com/docs/limits), 100 on Hobby, and this repository can push more often than that in a day.
 
    Leave Attack Mode and other bot challenges under Firewall off, unless you are under attack: an AI agent can't pass one.
 
@@ -221,9 +221,33 @@ When something doesn't work:
 
 ## 7. From then on
 
+### Staging deploys by itself
+
+A merge to `main` that changes `admin/`, other than its docs, starts [**Deploy: dashboard to staging**](../../.github/workflows/deploy-admin-staging.yml). It deploys to staging's own Vercel project, and then checks that the sign-in page shows. Other merges start nothing, so they don't count towards Vercel's daily limit.
+
+**Once, to set it up:** staging needs a Vercel project of its own, made as in part 4, with these differences:
+
+- **Auto-assign Custom Production Domains** stays on, so a new version goes online without a click.
+- **Disconnect the repository** under Settings → Git. The workflow doesn't need it, and a branch without `admin/vercel.json`, such as `pr-assets`, would still start deployments.
+
+Then add four secrets to the `admin-staging` environment of this repository (Settings → Environments). Only a job on `main` can read them:
+
+| Secret              | What it is                                                                                                                                                       |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VERCEL_TOKEN`      | A [Vercel token](https://vercel.com/docs/accounts/access-tokens) for this one project, with an expiry date. Put the date in your calendar: deploys fail after it |
+| `VERCEL_ORG_ID`     | The Team ID, in the team's Settings → General                                                                                                                    |
+| `VERCEL_PROJECT_ID` | The Project ID, in the project's Settings → General                                                                                                              |
+| `APP_BASE_URL`      | Staging's address, the same as in the project's own settings                                                                                                     |
+
+The settings of part 4, step 3 stay in Vercel.
+
+_It worked if_ a run started by hand is green: `gh workflow run deploy-admin-staging.yml`.
+
+**The workflow runs no migrations.** When `prisma/migrations/` has something new and staging has a tracker, run part 5 for staging's database before you merge.
+
 ### Every later deploy
 
-While deployments are paused (part 4, step 6), a merge builds nothing: turn them on for `main` first.
+This is for production. While Vercel's own deployments are off (part 4, step 6), a merge builds nothing there: turn them on for `main` first.
 
 A merge to `main` then builds a new version and leaves the old one online. So:
 

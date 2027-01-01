@@ -262,6 +262,10 @@ describe("Verdict side effects (integration)", () => {
 
     it("refuses the same reporter on the same member too", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildParticipantAccess()]) as never);
+      prisma.eventAccess.findUnique.mockResolvedValue({
+        ...buildTargetParticipantAccess(),
+        user: { details: { avatarS3Key: null } },
+      } as never);
       prisma.report.findFirst.mockResolvedValueOnce(dismissed({ targetType: ReportTargetType.MEMBER, photoId: null }));
 
       const response = await request(httpServer)
