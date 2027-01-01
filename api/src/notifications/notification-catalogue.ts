@@ -230,12 +230,9 @@ const GALLERY_CLOSING_COPY: Record<
   },
 };
 
-/** For an event an organizer ended: it closes the night after, or that same night. */
-const ENDED_EARLY_COPY: Record<NotificationLocale, (isToday: boolean) => Omit<RenderedNotification, "url">> = {
-  en: (isToday) => ({
-    title: "An event ended early",
-    body: `Save the photos you want by ${isToday ? "tonight" : "tomorrow night"}.`,
-  }),
+/** For an event an organizer ended. No "by tonight": it closes at 23:59 where the event is, 17:59 in Honolulu. */
+const ENDED_EARLY_COPY: Record<NotificationLocale, Omit<RenderedNotification, "url">> = {
+  en: { title: "An event ended early", body: "Save the photos you want now." },
 };
 
 /** Asks for photos only from people who can add them and haven't yet. */
@@ -359,7 +356,7 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
       hasStringFields(data, "eventId", "window") && isGalleryClosingWindow(data.window) && hasValidUntil(data),
     dedupeKey: (userId, { eventId, window }) => `gallery_closing:${window}:${eventId}:${userId}`,
     render: ({ eventId, window }, locale, { endedEarly }) => ({
-      ...(endedEarly ? ENDED_EARLY_COPY[locale](window === "today") : GALLERY_CLOSING_COPY[window][locale]),
+      ...(endedEarly ? ENDED_EARLY_COPY[locale] : GALLERY_CLOSING_COPY[window][locale]),
       url: `/events/${eventId}`,
     }),
   },

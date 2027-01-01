@@ -184,17 +184,26 @@ describe("NOTIFICATION_CATALOGUE", () => {
     });
   });
 
-  it.each([
-    ["1d", "Save the photos you want by tomorrow night."],
-    ["today", "Save the photos you want by tonight."],
-  ] as const)("says that an organizer ended the event instead, and until when: %s", (window, body) => {
+  it.each(["1d", "today"] as const)("says that an organizer ended the event instead: %s", (window) => {
     const { render } = NOTIFICATION_CATALOGUE.GALLERY_CLOSING;
 
     expect(render({ eventId: "e1", window }, "en", asSent({ access: AccessLevel.VIEWER, endedEarly: true }))).toEqual({
       title: "An event ended early",
-      body,
+      body: "Save the photos you want now.",
       url: "/events/e1",
     });
+  });
+
+  it.each(
+    GALLERY_CLOSING_WINDOWS.flatMap((window) => [false, true].map((endedEarly) => [window, endedEarly] as const)),
+  )("names no hour or part of the day, which differ with the time zone: %s, ended early: %s", (window, endedEarly) => {
+    const { title, body } = NOTIFICATION_CATALOGUE.GALLERY_CLOSING.render(
+      { eventId: "e1", window },
+      "en",
+      asSent({ access: AccessLevel.VIEWER, endedEarly }),
+    );
+
+    expect(`${title} ${body}`).not.toMatch(/night|evening|morning|noon|\bhours?\b|\d:\d/i);
   });
 
   it("names the day a gallery closes, with a key for each of its reminders", () => {

@@ -83,6 +83,6 @@ opens the event).
 | `GALLERY_CLOSING` | An event closes tomorrow       | You can't see the photos after that. Save the ones you want.                             |
 |                   | An event closes today          | You can't see the photos after that. Save the ones you want.                             |
 |                   | An event closes in 7 days      | You can't see the photos after that. Save the ones you want.                             |
-|                   | An event ended early           | Save the photos you want by tomorrow night. (On its last day: by tonight.)               |
+|                   | An event ended early           | Save the photos you want now.                                                            |
 | `NEW_PHOTOS`      | An event has 34 photos         | Add yours. (Added some already: See what others added. For a viewer: Have a look.)       |
 |                   | An event has 1 photo           | The same.                                                                                |
