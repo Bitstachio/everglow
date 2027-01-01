@@ -45,7 +45,7 @@
     "onHoldLabel": "Event on hold",
     "cut": "End now",
     "cutLabel": "End event now",
-    "firstShotNotes": ["first shot’s yours", "someone has to go first", "who goes first?", "yours to start"],
+    "firstShotNotes": ["first photo’s yours", "yours to start"],
     "full": "Full",
     "fullLabel": "Full, no space left for photos",
     "fullOrganizerLabel": "Full, no space left for photos. Free up space"
@@ -490,7 +490,6 @@
     "previous": "Previous photo",
     "next": "Next photo",
     "photoBy": "Photo by {{name}}",
-    "unknownUploader": "Someone who left",
     "shareFailed": "Couldn’t share. Try again.",
     "shareLeftOut_one": "{{count}} photo was deleted and left out.",
     "shareLeftOut_other": "{{count}} photos were deleted and left out.",

@@ -998,7 +998,7 @@ test("iOS close preserves the photo and attribution until the native fade finish
   expect(input.onClose).not.toHaveBeenCalled();
   expect(screen.getByTestId("photo-viewer-photo", { includeHiddenElements: true })).toBeOnTheScreen();
   expect(screen.getByRole("adjustable", { includeHiddenElements: true }).props.accessibilityLabel).toContain("Leila");
-  expect(screen.queryByText("Someone who left", { includeHiddenElements: true })).not.toBeOnTheScreen();
+  expect(screen.queryByText("Someone", { includeHiddenElements: true })).not.toBeOnTheScreen();
   await act(async () => closing.props.onDismiss());
   expect(input.onClose).toHaveBeenCalledTimes(1);
   await view.rerender(<PhotoViewer {...input} frame={null} />);
@@ -1057,8 +1057,8 @@ test("while the people list is missing it leaves the name out and keeps the time
   const frame = { ...input.frame!, by: null, number: 3 };
   const signed = (namePending: boolean) => ({ frame: { ...frame, namePending }, frames: [{ ...frame, namePending }] });
   const view = await render(<PhotoViewer {...input} {...signed(true)} />);
-  expect(screen.queryByText("Someone who left")).not.toBeOnTheScreen();
-  expect(screen.queryByLabelText(/Someone who left/)).not.toBeOnTheScreen();
+  expect(screen.queryByText("Someone")).not.toBeOnTheScreen();
+  expect(screen.queryByLabelText(/Someone/)).not.toBeOnTheScreen();
   const time = formatEventMoment({ timezone: input.timeZone }, frame.photo.createdAt);
   expect(screen.getByText(time)).toBeOnTheScreen();
   expect(screen.getByRole("adjustable").props.accessibilityLabel).toBe(time);
@@ -1066,9 +1066,9 @@ test("while the people list is missing it leaves the name out and keeps the time
   expect(screen.getAllByLabelText("Photo 3")).toHaveLength(2);
 
   await view.rerender(<PhotoViewer {...input} {...signed(false)} />);
-  expect(screen.getByText("Someone who left")).toBeOnTheScreen();
-  expect(screen.getByLabelText("Photo by Someone who left")).toBeOnTheScreen();
-  expect(screen.getByLabelText("Photo 3, by Someone who left")).toBeOnTheScreen();
+  expect(screen.getByText("Someone")).toBeOnTheScreen();
+  expect(screen.getByLabelText("Photo by Someone")).toBeOnTheScreen();
+  expect(screen.getByLabelText("Photo 3, by Someone")).toBeOnTheScreen();
 });
 
 test("a frame kept by a deleted account is signed as one, not as an unknown photographer", async () => {
@@ -1082,7 +1082,7 @@ test("a frame kept by a deleted account is signed as one, not as an unknown phot
   expect(screen.getByRole("adjustable").props.accessibilityLabel).toMatch(/^Deleted account · /);
   expect(screen.getByLabelText("Photo by Deleted account")).toBeOnTheScreen();
   expect(screen.getByTestId("deleted-avatar", { includeHiddenElements: true })).toBeOnTheScreen();
-  expect(screen.queryByText("Someone who left", { includeHiddenElements: true })).not.toBeOnTheScreen();
+  expect(screen.queryByText("Someone", { includeHiddenElements: true })).not.toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "More" }));
   expect(screen.getByRole("button", { name: "Delete this photo" })).toBeOnTheScreen();
   expect(screen.queryByText("Photo from a deleted account")).not.toBeOnTheScreen();

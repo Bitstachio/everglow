@@ -392,8 +392,8 @@ app's cache folder: a file for each event, read only when that event opens.
 - **What it keeps.** Whose it is, when the API last answered with it, when the
   event closes, and each photo's id, when and by whom (an id) it was added, its type and whether it has
   copies. No links, no names, nothing about reports. While the list of people is
-  missing, a photo shows its time without a name; "Someone who left" is for
-  someone that list doesn't have. A photo from the list has a
+  missing, a photo shows its time without a name; "Someone" is for a person that list
+  doesn't have: they left, or joined after it loaded. A photo from the list has a
   stand-in link (`lib/saved-link.ts`) that never leaves the phone. A picture that
   isn't cached shows as an empty tile and waits for the API's answer, without
   counting as a failed load.

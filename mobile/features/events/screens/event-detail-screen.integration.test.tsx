@@ -703,7 +703,7 @@ describe("first visit after it opens", () => {
     await renderScreen();
 
     expect(
-      await screen.findByText(/first shot’s yours|someone has to go first|who goes first\?|yours to start/),
+      await screen.findByText(/first photo’s yours|yours to start/),
     ).toBeOnTheScreen();
     expect(screen.queryByTestId("event-opened")).not.toBeOnTheScreen();
     expect(screen.queryByText(/is open\./)).not.toBeOnTheScreen();
@@ -717,7 +717,7 @@ describe("open (07.4–07.8)", () => {
   test("an empty roll points at the shutter", async () => {
     await renderScreen();
     expect(
-      await screen.findByText(/first shot’s yours|someone has to go first|who goes first\?|yours to start/),
+      await screen.findByText(/first photo’s yours|yours to start/),
     ).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Save all photos to your phone" })).toBeDisabled();
   });
@@ -4579,7 +4579,7 @@ describe("holding a photo", () => {
 
   test.each([
     { people: "is missing", label: "Photo 1" },
-    { people: "is there without them", label: "Photo by Someone who left" },
+    { people: "is there without them", label: "Photo by Someone" },
   ])("is called $label when the people list $people", async ({ people, label }) => {
     const client = await renderScreen({
       photos: [buildPhoto({ addedById: "user-9" })],

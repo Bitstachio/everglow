@@ -138,7 +138,7 @@ These are platform references, not claims about another app's internals.
   (`VIEWER_CANNOT_UPLOAD`), or it is gone (404 `NOT_FOUND`). Retry couldn't
   change any of these, so there's no row to act on: an alert from
   `UploadQueueProvider` says once how many photos weren't added and that
-  they're still in Photos, wherever the person is in the app. Leaving a roll
+  they're still on their phone, wherever the person is in the app. Leaving a roll
   yourself says nothing. A 404 without the API's code came from
   something in between and is a refusal with Retry, so it never drops a tray.
 - The room check uses the roll as last loaded, minus what the tray already
