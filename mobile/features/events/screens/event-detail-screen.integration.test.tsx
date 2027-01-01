@@ -2172,13 +2172,13 @@ describe("adding photos (08)", () => {
       event: openEvent({ usage: { members: 1, storageBytes: "3221225472" } }),
     });
 
-    expect(await screen.findByText("No space")).toBeOnTheScreen();
+    expect(await screen.findByText("Full")).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
     // The rest of the footer is the open one.
     expect(screen.getByRole("button", { name: "Save all photos to Photos" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Invite" })).toBeOnTheScreen();
     const user = userEvent.setup();
-    await user.press(screen.getByRole("button", { name: "No space left for photos. Free up space" }));
+    await user.press(screen.getByRole("button", { name: "Full, no space left for photos. Free up space" }));
     expect(mockLaunchLibrary).not.toHaveBeenCalled();
 
     expect(await screen.findByRole("header", { name: "Delete photos to free up space?" })).toBeOnTheScreen();
@@ -2197,7 +2197,7 @@ describe("adding photos (08)", () => {
       event: openEvent({ usage: { members: 1, storageBytes: "3221225472" } }),
     });
     const user = userEvent.setup();
-    await user.press(await screen.findByRole("button", { name: "No space left for photos. Free up space" }));
+    await user.press(await screen.findByRole("button", { name: "Full, no space left for photos. Free up space" }));
     await user.press(await screen.findByRole("button", { name: "Not now" }));
 
     await waitFor(() => expect(screen.queryByTestId("event-dialog", { includeHiddenElements: true })).toBeNull());
@@ -2213,7 +2213,7 @@ describe("adding photos (08)", () => {
     });
 
     const user = userEvent.setup();
-    await user.press(await screen.findByRole("button", { name: "No space left for photos" }));
+    await user.press(await screen.findByRole("button", { name: "Full, no space left for photos" }));
     expect(await screen.findByRole("header", { name: "No space left for photos" })).toBeOnTheScreen();
     expect(screen.getByText("You can delete your own, or ask Ada to delete some.")).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Select photos" })).not.toBeOnTheScreen();

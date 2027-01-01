@@ -106,7 +106,7 @@ export const EventPageFooter = ({
       default:
         // Nobody adds photos or joins once it was ended: what is left is saving them.
         if (role === "viewer" || hasEnded(event)) return { kind: "viewer", save };
-        // At the limit the shutter says "No space". Pressing it offers organizers a way to free up space, and tells
+        // At the limit the shutter says "Full". Pressing it offers organizers a way to free up space, and tells
         // everyone else who to ask. The rest of the footer stays as on any open event.
         if (isFull) {
           return {

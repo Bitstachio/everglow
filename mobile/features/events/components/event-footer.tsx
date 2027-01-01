@@ -13,7 +13,7 @@ import { View } from "react-native";
  * What sits at the foot of the event:
  * - shutter: Save all · add photos · optional Invite (07.4–07.8)
  * - locked: the add control locked before the event opens; the band says when
- * - stopped: the open footer, with a word ("No space", "On hold") in the shutter; pressing it says why
+ * - stopped: the open footer, with a word ("Full", "On hold") in the shutter; pressing it says why
  * - viewer: Save all only (People is on the band like every other role)
  * - text: a single text button on the right, such as "End early" (07.11)
  */
@@ -41,7 +41,7 @@ export type EventFooterProps =
     }
   | {
       kind: "stopped";
-      /** Shown in the shutter in place of the plus: "No space", "On hold". */
+      /** Shown in the shutter in place of the plus: "Full", "On hold". */
       word: string;
       accessibilityLabel: string;
       /** Opens the sheet that says why, and what to do about it. */

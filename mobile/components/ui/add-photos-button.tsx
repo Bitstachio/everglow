@@ -12,7 +12,7 @@ type AddPhotosButtonProps = Omit<PressableProps, "children"> & {
   /** Adding photos isn't open yet: a lock, dimmed, and no press. */
   locked?: boolean;
   /**
-   * Adding photos is stopped, such as "No space": the word sits in the shutter in place of the plus, and pressing
+   * Adding photos is stopped, such as "Full": the word sits in the shutter in place of the plus, and pressing
    * it says why. Name what pressing does in `accessibilityLabel`.
    */
   word?: string;

@@ -53,9 +53,9 @@
       "let’s kick it off",
       "let’s break the ice"
     ],
-    "full": "No space",
-    "fullLabel": "No space left for photos",
-    "fullOrganizerLabel": "No space left for photos. Free up space"
+    "full": "Full",
+    "fullLabel": "Full, no space left for photos",
+    "fullOrganizerLabel": "Full, no space left for photos. Free up space"
   },
   "fullNotice": {
     "title": "No space left for photos",
