@@ -53,16 +53,13 @@ export const deletionOf = (account: Account): string[] => [
 ];
 
 /** What the dialog says about removing the profile picture. */
-export const pictureRemovalOf = ({ username, reportsReceived }: Account) => ({
-  warnings:
-    reportsReceived.open > 0
-      ? [
-          {
-            title: "Check Their Reports",
-            text: "If this picture was reported for child safety or as an intimate image, decide that report instead. That also removes the same picture everywhere else.",
-          },
-        ]
-      : [],
+export const pictureRemovalOf = ({ username }: Account) => ({
+  warnings: [
+    {
+      title: "Check First",
+      text: "If it may show a child at risk or an intimate image, don’t remove it here. Decide the report about it. If there is none, suspend the account, which hides the picture, and tell the owner.",
+    },
+  ],
   consequences: [
     "The picture is deleted for everyone. The account stays as it is otherwise.",
     "A copy is kept as evidence only when the picture was reported. Open reports stay open.",

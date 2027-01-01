@@ -19,11 +19,13 @@ describe("describePerson", () => {
 });
 
 describe("pictureRemovalOf", () => {
-  it("points to the open reports first, since one can be about this picture", () => {
+  it("says which pictures not to remove here, whether or not a report is open", () => {
     const { reportsReceived } = sampleOpenAccount();
-    expect(pictureRemovalOf(sampleOpenAccount()).warnings).toHaveLength(1);
-    const none = sampleOpenAccount({ reportsReceived: { ...reportsReceived, open: 0 } });
-    expect(pictureRemovalOf(none).warnings).toEqual([]);
+    for (const open of [0, 1]) {
+      const { warnings } = pictureRemovalOf(sampleOpenAccount({ reportsReceived: { ...reportsReceived, open } }));
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]!.text).toMatch(/child at risk or an intimate image.*Decide the report.*suspend the account/);
+    }
   });
 
   it("asks for the username, or for the action without one", () => {
