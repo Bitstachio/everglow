@@ -87,7 +87,7 @@ const progressListeners = new Set<() => void>();
 const droppedListeners = new Set<(dropped: { eventId: string; count: number }) => void>();
 /** Told once when everything someone picked for an event is in it, and how many photos that was. */
 const arrivedListeners = new Set<(arrived: { eventId: string; count: number }) => void>();
-/** The photos of each event's picks that are in it, until all of them are. */
+/** The ids of the photos in the event from what someone is adding now, until all of it is there. */
 const arrived = new Map<string, Set<string>>();
 /** The local file of each photo this phone added, so its frame never blanks while the roll's copy loads. */
 const localFiles = new Map<string, string>();
@@ -174,6 +174,14 @@ const mapItems = (eventId: string, map: (item: UploadItem) => UploadItem | null,
 const wholePercent = (bytesSent: number, sizeBytes: number) =>
   sizeBytes > 0 ? Math.floor((Math.min(bytesSent, sizeBytes) / sizeBytes) * 100) : 0;
 
+const noteArrived = (eventId: string, photoId: string) =>
+  arrived.set(eventId, (arrived.get(eventId) ?? new Set()).add(photoId));
+
+/** A photo that was deleted is no longer one of those that arrived. */
+export const noteDeleted = (eventId: string, photoId: string) => {
+  arrived.get(eventId)?.delete(photoId);
+};
+
 const applyUpdate = (eventId: string, key: string, update: EventPhotoUpdate) => {
   if (getQueue(eventId).storageError) return;
   const previous = getQueue(eventId).items.find((item) => item.key === key);
@@ -207,9 +215,7 @@ const applyUpdate = (eventId: string, key: string, update: EventPhotoUpdate) => 
       },
     }));
   }
-  if (update.kind === "uploaded" || update.kind === "inEvent") {
-    arrived.set(eventId, (arrived.get(eventId) ?? new Set()).add(key));
-  }
+  if ((update.kind === "uploaded" || update.kind === "inEvent") && update.photoId) noteArrived(eventId, update.photoId);
   mapItems(
     eventId,
     (item) => {
@@ -629,7 +635,7 @@ export const reconcileQueuePhotos = (eventId: string, photos: Pick<PhotoResponse
     if (entry.status.kind === "uploaded" && queue.running)
       return { ...entry, status: { ...entry.status, listed: true } };
     // It counted as failed, but it arrived.
-    if (entry.status.kind === "failed") arrived.get(eventId)?.add(entry.key);
+    if (entry.status.kind === "failed") noteArrived(eventId, entry.minted.photoId);
     localFiles.set(entry.minted.photoId, entry.uri);
     const session = sessions.get(eventId);
     if (session) {

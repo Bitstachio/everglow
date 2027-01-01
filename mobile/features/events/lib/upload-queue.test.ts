@@ -17,6 +17,7 @@ import {
   getQueueSession,
   openQueueSession,
   localFileFor,
+  noteDeleted,
   removeFromQueue,
   retryQueue,
   useUnsentPhotoCount,
@@ -1099,19 +1100,49 @@ describe("when all the picked photos are in the event", () => {
     expect(arrived.mock.calls).toEqual([[{ eventId: "event-1", count: 2 }]]);
   });
 
-  test("counts one that seemed to fail but is in the event", async () => {
+  test("counts one that seemed to fail but is in the event, even before any other arrived", async () => {
     mockUpload.mockImplementationOnce(async (_eventId, _files, { onFile, onMinted }) => {
-      onMinted([{ index: 1, photoId: "b" }]);
-      onFile(0, { kind: "uploaded", photoId: "p" });
-      onFile(1, { kind: "failed", reason: "refused" });
-      onFile(2, { kind: "failed", reason: "refused" });
+      onMinted([{ index: 0, photoId: "a" }]);
+      onFile(0, { kind: "failed", reason: "refused" });
+      reconcileQueuePhotos("event-1", [{ id: "a" }]);
+      onFile(1, { kind: "uploaded", photoId: "b" });
+    });
+    addToQueue("event-1", [item("a"), item("b")], settle);
+    await flush();
+    expect(arrived.mock.calls).toEqual([[{ eventId: "event-1", count: 2 }]]);
+  });
+
+  test("doesn't count one that was deleted meanwhile", async () => {
+    mockUpload.mockImplementationOnce(async (_eventId, _files, { onFile }) => {
+      onFile(0, { kind: "uploaded", photoId: "a" });
+      onFile(1, { kind: "uploaded", photoId: "b" });
+      noteDeleted("event-1", "a");
+      onFile(2, { kind: "uploaded", photoId: "c" });
     });
     addToQueue("event-1", [item("a"), item("b"), item("c")], settle);
     await flush();
-    reconcileQueuePhotos("event-1", [{ id: "b" }]);
-    retryQueue("event-1");
+    expect(arrived.mock.calls).toEqual([[{ eventId: "event-1", count: 2 }]]);
+  });
+
+  test("counts a photo that was picked twice once", async () => {
+    mockUpload.mockImplementationOnce(async (_eventId, _files, { onFile }) => {
+      onFile(0, { kind: "uploaded", photoId: "a" });
+      onFile(1, { kind: "inEvent", photoId: "a" });
+    });
+    addToQueue("event-1", [item("a"), item("a-again")], settle);
     await flush();
-    expect(arrived.mock.calls).toEqual([[{ eventId: "event-1", count: 3 }]]);
+    expect(arrived.mock.calls).toEqual([[{ eventId: "event-1", count: 1 }]]);
+  });
+
+  test("starts from zero after it said so, for photos picked before the event was refreshed", async () => {
+    let refreshed = () => {};
+    settle.mockImplementationOnce(() => new Promise<void>((resolve) => (refreshed = resolve)));
+    addToQueue("event-1", [item("a"), item("b")], settle);
+    await flush();
+    addToQueue("event-1", [item("c")], settle);
+    refreshed();
+    await flush();
+    expect(arrived.mock.calls.map(([{ count }]) => count)).toEqual([2, 1]);
   });
 
   test("says nothing after Cancel the rest, and doesn't count those photos with the next ones", async () => {

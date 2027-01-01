@@ -15,6 +15,10 @@ jest.mock("@/lib/api/generated/client.gen", () => ({ client: { getConfig: () => 
 jest.mock("@/lib/api/generated", () => ({
   photosControllerRemove: ({ path }: { path: { photoId: string } }) => mockRemove(path.photoId),
 }));
+const mockNoteDeleted = jest.fn();
+jest.mock("../lib/upload-queue", () => ({
+  noteDeleted: (...args: unknown[]) => mockNoteDeleted(...args),
+}));
 
 const photos = Array.from({ length: 10 }, (_, index) => buildPhoto({ id: `photo-${index}`, addedById: "user-1" }));
 const galleryKey = eventsKeys.gallery("event-1");
@@ -22,6 +26,7 @@ let client: QueryClient;
 
 beforeEach(() => {
   mockRemove.mockReset().mockResolvedValue({});
+  mockNoteDeleted.mockReset();
   client = new QueryClient({
     defaultOptions: { queries: { gcTime: Infinity }, mutations: { retry: false, gcTime: Infinity } },
   });
@@ -174,4 +179,13 @@ test("signing out stops what hasn't been asked yet", async () => {
     await told();
   });
   expect(mockRemove).toHaveBeenCalledTimes(4);
+});
+
+test("an upload that is still going on no longer counts a photo that is gone, but does count a refused one", async () => {
+  mockRemove.mockResolvedValueOnce({}).mockRejectedValueOnce(createApiError("No", { status: 403 }));
+  const result = await renderDeletes();
+  await act(async () => {
+    await result.current.mutation.mutateAsync(photos.slice(0, 2));
+  });
+  expect(mockNoteDeleted.mock.calls).toEqual([["event-1", "photo-0"]]);
 });
