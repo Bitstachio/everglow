@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deletionOf, describePerson, suspensionOf } from "@/features/accounts/account-changes";
+import { deletionOf, describePerson, pictureRemovalOf, suspensionOf } from "@/features/accounts/account-changes";
 import { EMPTY_EVENT_GOES } from "@/features/events/empty-event";
 import { sampleOpenAccount } from "@/testing/sample-account";
 
@@ -15,6 +15,20 @@ describe("describePerson", () => {
     [{ name: null, username: null }, "An account that hasn’t finished signing up"],
   ])("names whoever it is as well as it can", (changes, expected) => {
     expect(describePerson(sampleOpenAccount(changes))).toBe(expected);
+  });
+});
+
+describe("pictureRemovalOf", () => {
+  it("points to the open reports first, since one can be about this picture", () => {
+    const { reportsReceived } = sampleOpenAccount();
+    expect(pictureRemovalOf(sampleOpenAccount()).warnings).toHaveLength(1);
+    const none = sampleOpenAccount({ reportsReceived: { ...reportsReceived, open: 0 } });
+    expect(pictureRemovalOf(none).warnings).toEqual([]);
+  });
+
+  it("asks for the username, or for the action without one", () => {
+    expect(pictureRemovalOf(sampleOpenAccount()).finalWord).toBe("petra.lund");
+    expect(pictureRemovalOf(sampleOpenAccount({ username: null })).finalWord).toBe("Remove Picture");
   });
 });
 

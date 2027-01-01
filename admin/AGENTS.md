@@ -46,7 +46,7 @@ Git, issues and pull requests follow the Everglow guides: [How to work on a task
 - No secret, real name, real photo, email address or production id in the repo, its tests or its screenshots.
 - A new environment variable goes in `lib/env.ts` and `.env.example` in the same change, without its value. Only variables that are safe to publish may start with `NEXT_PUBLIC_`.
 - Never log personal data, tokens or request bodies.
-- Never cache, prefetch or save the evidence on a report.
+- Never cache, prefetch or save the evidence on a report or a profile picture.
 - No analytics or tracking scripts.
 
 ## Before you push

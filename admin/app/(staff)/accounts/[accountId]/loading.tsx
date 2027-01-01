@@ -37,6 +37,9 @@ const AccountLoading = () => (
             <Card title="Account">
               <Skeleton className="h-66" />
             </Card>
+            <Card title="Profile Picture">
+              <Skeleton className="h-65" />
+            </Card>
           </div>
         </div>
       </div>

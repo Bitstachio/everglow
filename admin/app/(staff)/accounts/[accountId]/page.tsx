@@ -4,11 +4,19 @@ import { PageHeader } from "@/components/ui/page-header";
 import { DateTime } from "@/components/ui/time";
 import { AccountActions } from "@/features/accounts/account-actions";
 import { AccountBans } from "@/features/accounts/account-bans";
-import { deletionOf, describePerson, LIFTING, shortName, suspensionOf } from "@/features/accounts/account-changes";
+import {
+  deletionOf,
+  describePerson,
+  LIFTING,
+  pictureRemovalOf,
+  shortName,
+  suspensionOf,
+} from "@/features/accounts/account-changes";
 import { AccountEvents } from "@/features/accounts/account-events";
 import { AccountFacts } from "@/features/accounts/account-facts";
 import { AccountFigures } from "@/features/accounts/account-figures";
 import { AccountNotes } from "@/features/accounts/account-notes";
+import { AccountPicture } from "@/features/accounts/account-picture";
 import { AccountStatus } from "@/features/accounts/account-status";
 import { isOwn, nameOf, usernameOf } from "@/features/accounts/describe-account";
 import { getAccount } from "@/lib/api/accounts";
@@ -72,6 +80,14 @@ const AccountPage = async ({ params }: PageProps<"/accounts/[accountId]">) => {
         </div>
         <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-6">
           <AccountFacts account={account} />
+          <AccountPicture
+            key={account.id}
+            userId={account.id}
+            pictureVersion={account.pictureVersion}
+            person={describePerson(account)}
+            name={shortName(account)}
+            removal={isOwn(account) ? null : pictureRemovalOf(account)}
+          />
         </div>
       </div>
     </>

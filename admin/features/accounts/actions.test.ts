@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { refresh } from "next/cache";
-import { deleteAccount, liftSuspension, suspendAccount } from "@/features/accounts/actions";
+import { deleteAccount, liftSuspension, removePicture, suspendAccount } from "@/features/accounts/actions";
 import { ApiError } from "@/lib/api/api-error";
 import { apiSend } from "@/lib/api/client";
 
@@ -21,6 +21,19 @@ describe("changing an account", () => {
     await expect(change({ userId, ...shown } as never)).resolves.toBeNull();
     expect(apiSend).toHaveBeenCalledWith({ method: "POST", path: `/api/v2/admin/users/${userId}/${route}`, ...sent });
     await expect(change({ ...shown, userId: "../me" } as never)).resolves.toMatchObject({ next: "stop" });
+    expect(apiSend).toHaveBeenCalledTimes(1);
+  });
+
+  it("removes the picture that the page showed, and no other", async () => {
+    await expect(removePicture({ userId, pictureVersion: "3f1c+/=" })).resolves.toBeNull();
+    expect(apiSend).toHaveBeenCalledExactlyOnceWith({
+      method: "DELETE",
+      path: `/api/v2/admin/users/${userId}/picture?pictureVersion=3f1c%2B%2F%3D`,
+    });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    for (const input of [{ userId }, { userId, pictureVersion: "" }, { userId: "../me", pictureVersion: "3f1c" }]) {
+      await expect(removePicture(input as never)).resolves.toMatchObject({ next: "stop" });
+    }
     expect(apiSend).toHaveBeenCalledTimes(1);
   });
 
