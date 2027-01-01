@@ -65,7 +65,7 @@ test("says so when the phone can't hand the photo over", async () => {
   const { result } = await renderHook(() => useNewEventCover(), { wrapper: I18nProvider });
   await choose(result, "Choose from Photos");
   expect(alert).toHaveBeenLastCalledWith(
-    "The cover didn’t take",
+    "Couldn’t add the cover",
     expect.stringMatching(/^Couldn’t open what you picked\. If it’s only in iCloud/),
   );
 });

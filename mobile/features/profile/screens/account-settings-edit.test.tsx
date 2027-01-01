@@ -185,7 +185,7 @@ test("username edits on the card and submits only that change", async () => {
 });
 
 test.each([
-  ["taken meanwhile", { status: 409, code: "USERNAME_TAKEN" }, "Someone has @ada.l. Try another."],
+  ["taken meanwhile", { status: 409, code: "USERNAME_TAKEN" }, "@ada.l isn’t available. Try another."],
   ["the server failed", { status: 500 }, "Something went wrong. Try again."],
 ])("a refused username change says why at once: %s", async (_why, answer, says) => {
   mockSave.mockRejectedValue(createApiError("This username is taken", answer));
@@ -222,7 +222,7 @@ test("a taken username is named without the space a keyboard adds after a sugges
   await actor.type(screen.getByLabelText("Username"), ".l ");
   await actor.press(screen.getByRole("button", { name: "Change to @ada.l" }));
 
-  expect(await screen.findByText("Someone has @ada.l. Try another.")).toBeOnTheScreen();
+  expect(await screen.findByText("@ada.l isn’t available. Try another.")).toBeOnTheScreen();
 });
 
 test("your own username with a space after it is no change, so nothing is said about it", async () => {

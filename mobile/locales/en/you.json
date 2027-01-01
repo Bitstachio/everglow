@@ -10,6 +10,7 @@
     "email": "Email",
     "password": "Password",
     "passwordOpening": "Opening…",
+    "passwordFailed": "Couldn’t change your password",
     "passwordManaged": "Managed by {{provider}}",
     "usage": "Usage",
     "usageValue": "{{count}} / {{limit}} events",
@@ -67,7 +68,7 @@
     "namePlaceholder": "Your name",
     "nameRequired": "Your photos need a name",
     "nameTooLong": "255 characters at most",
-    "failed": "Couldn’t save your card. Try again."
+    "failed": "Couldn’t save your name. Try again."
   },
   "photo": {
     "menuTitle": "Profile photo",
@@ -79,7 +80,7 @@
     "updateUnconfirmed": "We couldn’t confirm your photo was changed",
     "removeUnconfirmed": "We couldn’t confirm your photo was removed",
     "unconfirmedBody": "Check your connection, then look at your photo again.",
-    "rateLimitedTitle": "Too many photo changes"
+    "rateLimitedTitle": "That was a lot at once"
   },
   "username": {
     "title": "Username",
@@ -121,12 +122,12 @@
     "keep": "Leave them",
     "keepBody": "They stay until each event closes, without your name",
     "remove": "Delete them",
-    "removeBody": "Removed for everyone now",
+    "removeBody": "Deleted for everyone now",
     "eventsEdge": "Events you organize alone",
     "eventStays": "Stays. Someone else in it takes over.",
     "eventDeleted": "Deleted with its photos. No one else is in it.",
     "eventKept": "Kept while Everglow reviews it.",
-    "kept": "Reports about you or by you, and copies of reported photos, are kept for up to a year for safety and legal reasons, then removed.",
+    "kept": "Reports by you or about you, and copies of reported photos, are kept for up to a year after the report is closed, or longer when the law or a safety investigation requires it.",
     "confirm": "Delete my account",
     "note": "Can’t be undone · sign-in is removed too",
     "choose": "Choose what happens to your photos first",
@@ -134,7 +135,7 @@
     "ask": {
       "title": "Delete your account?",
       "keep": "The photos you added stay in their events until each one closes, without your name.",
-      "remove": "Every photo you added is removed for everyone.",
+      "remove": "Every photo you added is deleted for everyone.",
       "event": "{{title}} is deleted with its photos.",
       "events_one": "{{count}} event is deleted with its photos.",
       "events_other": "{{count}} events are deleted with their photos.",
@@ -156,7 +157,7 @@
     "title": "Your account",
     "titleDim": "is deleted.",
     "kept": "Any photos you left in events stay until each event closes, without your name.",
-    "removed": "The photos you added were removed for everyone.",
+    "removed": "The photos you added were deleted for everyone.",
     "start": "Back to the start",
     "apple": "Signed in with Apple? In Settings, open your Apple ID, then Sign in with Apple, and remove Everglow if it’s still there."
   },
@@ -167,7 +168,7 @@
   "suspended": {
     "title": "Your account is",
     "titleDim": "suspended.",
-    "body": "You can’t join, add or change anything. You can still delete your account.",
+    "body": "You can’t open your events or photos. You can still delete your account.",
     "contactBody": "If you think we got it wrong, write to us.",
     "contact": "Email",
     "signOut": "Sign out",

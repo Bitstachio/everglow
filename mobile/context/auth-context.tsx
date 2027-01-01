@@ -560,7 +560,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       // The caller goes on to the rest of onboarding (the photo step).
       setUser(profile);
     } catch (err: any) {
-      const message = err?.message || i18n.t("auth.onboardingFailed", { ns: "common" });
+      const message = err?.message || i18n.t("error.generic", { ns: "common" });
       setError(message);
       // Keep the API error so the caller can read its code (USERNAME_TAKEN).
       throw err instanceof Error ? err : new Error(message);

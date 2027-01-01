@@ -24,6 +24,7 @@ import { takeLeftEvent } from "../lib/left-event";
 // eslint-disable-next-line no-restricted-imports -- what the app starts with the account
 import { watchCachedPhotos } from "../api/watch-cached-photos";
 import { savePhotoList } from "../lib/saved-photo-lists";
+import { NOTICE_MS } from "@/hooks/use-notice";
 import { savedLink } from "@/lib/saved-link";
 import {
   createApiError,
@@ -471,7 +472,7 @@ describe("a report that waits for the organizer", () => {
 
 /** Save all, through the slip that asks whether to include the caller's own frames. */
 const saveAll = async (user: ReturnType<typeof userEvent.setup>, { includeMine = true } = {}) => {
-  await user.press(await screen.findByRole("button", { name: "Save all photos to Photos" }));
+  await user.press(await screen.findByRole("button", { name: "Save all photos to your phone" }));
   const include = await screen.findByRole("checkbox", { name: /^Include \d+ you added$/ });
   if (includeMine) await user.press(include);
   const nativeDismiss = nativeDismissOf("save-event-dialog");
@@ -701,11 +702,7 @@ describe("first visit after it opens", () => {
     mockVisits.set("event-visit.user-1.event-1", fromNow(-3 * DAY));
     await renderScreen();
 
-    expect(
-      await screen.findByText(
-        /first shot’s yours|someone gotta start|first photo’s waiting|yours to start|let’s kick it off|let’s break the ice/,
-      ),
-    ).toBeOnTheScreen();
+    expect(await screen.findByText(/first photo’s yours|yours to start/)).toBeOnTheScreen();
     expect(screen.queryByTestId("event-opened")).not.toBeOnTheScreen();
     expect(screen.queryByText(/is open\./)).not.toBeOnTheScreen();
     await waitFor(() =>
@@ -717,12 +714,8 @@ describe("first visit after it opens", () => {
 describe("open (07.4–07.8)", () => {
   test("an empty roll points at the shutter", async () => {
     await renderScreen();
-    expect(
-      await screen.findByText(
-        /first shot’s yours|someone gotta start|first photo’s waiting|yours to start|let’s kick it off|let’s break the ice/,
-      ),
-    ).toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "Save all photos to Photos" })).toBeDisabled();
+    expect(await screen.findByText(/first photo’s yours|yours to start/)).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Save all photos to your phone" })).toBeDisabled();
   });
 
   test("an organizer hears who took each frame without frame numbers on the tiles, sees their room, and can Invite", async () => {
@@ -780,10 +773,10 @@ describe("open (07.4–07.8)", () => {
     Reflect.deleteProperty(fromOlderApi, "photoCount");
     await renderScreen({ event: fromOlderApi, photos: oneFrame });
 
-    expect(await screen.findByLabelText("Gallery, 1 photo")).toBeOnTheScreen();
+    expect(await screen.findByLabelText("1 photo")).toBeOnTheScreen();
     expect(screen.getByText("(1)")).toBeOnTheScreen();
     expect(screen.queryByText(/NaN/)).toBeNull();
-    expect(screen.getByRole("button", { name: "Save all photos to Photos" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Save all photos to your phone" })).toBeEnabled();
   });
 
   test("Filter narrows the gallery to one uploader and clears back to everyone", async () => {
@@ -832,12 +825,12 @@ describe("open (07.4–07.8)", () => {
     expect(screen.getByTestId("gallery-filter")).toBeSelected();
     // The header has no room for "Filter", but always says that one is on.
     expect(within(screen.getByTestId("gallery-filter")).getByText("On")).toBeOnTheScreen();
-    // Without a limit, the largest text sizes break "Gallery" inside the word.
+    // Without a limit, the largest text sizes break "Photos" inside the word.
     // The count beside it stops at the same size, or it would take the row from the buttons.
-    for (const words of ["Gallery", "(1)"]) {
+    for (const words of ["Photos", "(1)"]) {
       expect(screen.getByText(words)).toHaveProp("maxFontSizeMultiplier", MaxTextScale.titleRow);
     }
-    expect(screen.getByLabelText("Gallery, 1 photo")).toBeOnTheScreen();
+    expect(screen.getByLabelText("1 photo")).toBeOnTheScreen();
 
     await user.press(screen.getByTestId("gallery-filter"));
     await user.press(screen.getByRole("button", { name: "Reset" }));
@@ -887,7 +880,7 @@ describe("open (07.4–07.8)", () => {
     await waitFor(() => expect(screen.queryByLabelText(/by You/)).not.toBeOnTheScreen());
     expect(screen.getByRole("button", { name: "Select" })).toBeEnabled();
     expect(screen.getByLabelText("Photo 1, by Grace")).toBeOnTheScreen();
-    expect(screen.getByLabelText("Gallery, 1 photo")).toBeOnTheScreen();
+    expect(screen.getByLabelText("1 photo")).toBeOnTheScreen();
   });
 
   test("a filter applied offline says so instead of showing photos that may not match", async () => {
@@ -972,14 +965,14 @@ describe("open (07.4–07.8)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load the photos. Try again.");
     expect(screen.queryByText("No matching photos.")).not.toBeOnTheScreen();
     // How many there are isn't known, so no number is given.
-    expect(screen.getByLabelText("Gallery")).toBeOnTheScreen();
-    expect(screen.queryByLabelText(/^Gallery, \d/)).not.toBeOnTheScreen();
+    expect(screen.getByLabelText("Photos")).toBeOnTheScreen();
+    expect(screen.queryByLabelText(/^\d+ photos?$/)).not.toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Clear filters" })).toBeOnTheScreen();
     failFiltered = false;
     await user.press(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByLabelText(/by Grace/)).toBeOnTheScreen();
     expect(screen.queryByText("Couldn’t load the photos. Try again.")).not.toBeOnTheScreen();
-    expect(screen.getByLabelText("Gallery, 1 photo")).toBeOnTheScreen();
+    expect(screen.getByLabelText("1 photo")).toBeOnTheScreen();
   });
 
   test("Clear filters after a filter that failed brings every photo back", async () => {
@@ -1041,13 +1034,13 @@ describe("open (07.4–07.8)", () => {
       photos: oneFrame,
     });
 
-    expect(await screen.findByRole("button", { name: "Save all photos to Photos" })).toBeEnabled();
+    expect(await screen.findByRole("button", { name: "Save all photos to your phone" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "People in this event" })).not.toBeOnTheScreen();
     expect(screen.queryByText("Viewer")).not.toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "2 people in the event" })).toBeOnTheScreen();
     expect(screen.getByText(/0.*\/ 3 GB/)).toBeOnTheScreen();
-    expect(screen.getByLabelText("Gallery, 1 photo")).toBeOnTheScreen();
+    expect(screen.getByLabelText("1 photo")).toBeOnTheScreen();
   });
 
   test("a viewer's empty event says so, and who can let them add photos", async () => {
@@ -1109,7 +1102,7 @@ describe("arriving from an envelope (06.6, 06.7)", () => {
     mockUser = { id: "user-2" };
     mockParams = { id: "event-1", arrival: "joined" };
     await renderScreen({ participants: [organizer, participant], photos: oneFrame });
-    expect(await screen.findByText("You’re in the event")).toBeOnTheScreen();
+    expect(await screen.findByText("Welcome, you’re in")).toBeOnTheScreen();
   });
 
   test("asks about notes after joining, with the note on the slip's edge instead of under it", async () => {
@@ -1118,9 +1111,9 @@ describe("arriving from an envelope (06.6, 06.7)", () => {
     mockParams = { id: "event-1", arrival: "joined" };
     await renderScreen({ participants: [organizer, participant], photos: oneFrame });
 
-    expect(await screen.findByText("Want a reminder before photos are removed?")).toBeOnTheScreen();
+    expect(await screen.findByText("Want a reminder before photos are deleted?")).toBeOnTheScreen();
     // Once: on the sheet, not under it too.
-    expect(screen.getAllByText("You’re in the event")).toHaveLength(1);
+    expect(screen.getAllByText("Welcome, you’re in")).toHaveLength(1);
   });
 
   test("says you were already on it", async () => {
@@ -1241,7 +1234,7 @@ describe("closed (07.9)", () => {
       await goOnline(false);
       await pass(MINUTE);
       photosAreGone();
-      expect(screen.queryByText(/Photos are removed|photos were removed/i)).not.toBeOnTheScreen();
+      expect(screen.queryByText(/Photos are deleted|photos were deleted/i)).not.toBeOnTheScreen();
     });
   });
 
@@ -1257,7 +1250,7 @@ describe("closed (07.9)", () => {
     });
 
     expect(await screen.findByText("Closed Mon, 21 Sep")).toBeOnTheScreen();
-    expect(screen.queryByText(/^photos removed/)).toBeNull();
+    expect(screen.getByText("Photos are deleted when an event closes.")).toBeOnTheScreen();
     expect(screen.queryByLabelText(`${organizer.name}, Organizer`)).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
     expect(mockListPhotos).not.toHaveBeenCalled();
@@ -1293,7 +1286,7 @@ describe("closed (07.9)", () => {
 
     expect(await screen.findByText("Closed just now")).toBeOnTheScreen();
     expect(screen.getByText(/^Sun, 18 Oct.* – .+ · ended early$/)).toBeOnTheScreen();
-    expect(screen.queryByText(/^photos removed/)).toBeNull();
+    expect(screen.getByText("Photos are deleted when an event closes.")).toBeOnTheScreen();
     expect(screen.queryByText(/^Event ended early/)).toBeNull();
   });
 
@@ -1316,7 +1309,7 @@ describe("closed (07.9)", () => {
 
       expect(await screen.findByText("Ended early")).toBeOnTheScreen();
       expect(screen.getByText("Nobody can add photos or join anymore. Save the ones you want.")).toBeOnTheScreen();
-      expect(screen.getByRole("button", { name: "Save all photos to Photos" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Save all photos to your phone" })).toBeEnabled();
       expect(screen.queryByTestId("event-add-photos")).toBeNull();
       expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
     });
@@ -1340,7 +1333,7 @@ describe("closed (07.9)", () => {
       await user.press(await screen.findByTestId("event-menu-delete"));
 
       expect(await screen.findByText("Ended early · 3 people")).toBeOnTheScreen();
-      expect(screen.getByText("The event disappears for all 3 people.")).toBeOnTheScreen();
+      expect(screen.getByText("The event disappears for all 3 people. This can’t be undone.")).toBeOnTheScreen();
       await user.press(screen.getByTestId("delete-event-confirm"));
       await waitFor(() =>
         expect(mockRemoveEvent).toHaveBeenCalledWith(expect.objectContaining({ path: { eventId: "event-1" } })),
@@ -1384,7 +1377,7 @@ describe("closed (07.9)", () => {
 
     expect(await screen.findByText("Closed Tue, 3 Nov")).toBeOnTheScreen();
     expect(screen.getByText("Sun, 18 Oct – Tue, 3 Nov · ended early")).toBeOnTheScreen();
-    expect(screen.queryByText(/^photos removed/)).toBeNull();
+    expect(screen.getByText("Photos are deleted when an event closes.")).toBeOnTheScreen();
     expect(screen.queryByText(/^Event ended early/)).toBeNull();
   });
 
@@ -1397,18 +1390,18 @@ describe("closed (07.9)", () => {
 
     expect(await screen.findByText("Closed Thu, 24 Sep")).toBeOnTheScreen();
     expect(screen.getByText("Set for Sun, 18 Oct · never opened")).toBeOnTheScreen();
-    expect(screen.queryByText("Photos are removed when an event closes.")).toBeNull();
+    expect(screen.queryByText("Photos are deleted when an event closes.")).toBeNull();
     expect(screen.queryByText(/ended early/)).toBeNull();
     expect(screen.getByRole("button", { name: "People, 24" })).toBeOnTheScreen();
 
     const user = userEvent.setup();
     await user.press(screen.getByRole("button", { name: "Event menu" }));
     await user.press(screen.getByRole("button", { name: "Delete the event" }));
-    expect(await screen.findByText("The event disappears for all 24 people.")).toBeOnTheScreen();
+    expect(await screen.findByText("The event disappears for all 24 people. This can’t be undone.")).toBeOnTheScreen();
   });
 
   test("a closed event says its photos are gone, but not while Everglow keeps them for a review", async () => {
-    const gone = "Photos are removed when an event closes.";
+    const gone = "Photos are deleted when an event closes.";
     await renderScreen({ event: closedEvent(), participants: [organizer] });
     expect(await screen.findByText(gone)).toBeOnTheScreen();
     await screen.unmount();
@@ -1514,7 +1507,7 @@ describe("closed (07.9)", () => {
     await renderScreen({ event: { ...closedEvent(), status: "UNDER_REVIEW" }, participants: [organizer, participant] });
     await userEvent.setup().press(await screen.findByRole("button", { name: "Event menu" }));
 
-    expect(screen.getByRole("button", { name: "Delete the event, Under review" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Delete the event, On hold" })).toBeDisabled();
   });
 
   test("Delete from the menu opens the delete slip, deletes and goes Home once it has gone", async () => {
@@ -1548,17 +1541,17 @@ describe("closed (07.9)", () => {
     {
       when: "its photos are gone",
       usage: { members: 3, storageBytes: "0" },
-      says: "The event disappears for all 3 people. Its photos were already removed when it closed.",
+      says: "The event disappears for all 3 people. Its photos were already deleted when it closed. This can’t be undone.",
     },
     {
       when: "it closed so recently that its photos are still there",
       usage: { members: 3, storageBytes: "1024" },
-      says: "The event disappears for all 3 people, and its photos are removed.",
+      says: "The event disappears for all 3 people, and its photos are deleted. This can’t be undone.",
     },
     {
       when: "only you are in it",
       usage: { members: 1, storageBytes: "0" },
-      says: "The event disappears. Its photos were already removed when it closed.",
+      says: "The event disappears. Its photos were already deleted when it closed. This can’t be undone.",
     },
   ])("the delete slip says what goes when $when", async ({ usage, says }) => {
     await renderScreen({ event: { ...closedEvent(), usage }, participants: [organizer] });
@@ -1664,12 +1657,13 @@ describe("held by Everglow (07.10, 07.11)", () => {
   test("under review: frames stay, the shutter says On hold, and pressing it says why", async () => {
     await renderScreen({ event: openEvent({ status: "UNDER_REVIEW" }), photos: oneFrame });
 
-    expect(await screen.findByText("Under review")).toBeOnTheScreen();
-    // The band and the shutter both say it.
-    expect(screen.getAllByText("On hold")).toHaveLength(2);
+    // The band, the note and the shutter all say it.
+    expect(await screen.findAllByText("On hold")).toHaveLength(3);
+    // The review doesn't stop the clock, so people have to save in time.
+    expect(screen.getByText(/It still closes on its date, and nobody can see the photos after that/)).toBeOnTheScreen();
     expect(await screen.findByLabelText("Photo 1, by You")).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "Save all photos to Photos" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Save all photos to your phone" })).toBeEnabled();
 
     const user = userEvent.setup();
     await user.press(screen.getByRole("button", { name: "Event on hold" }));
@@ -1843,11 +1837,11 @@ describe("adding photos (08)", () => {
     const rest = deferred<unknown>();
     mockUploadAsync.mockResolvedValueOnce({ status: 200, body: "", headers: {} }).mockReturnValue(rest.promise);
     const client = await renderScreen({ photos: oneFrame });
-    await screen.findByLabelText("Gallery, 1 photo");
+    await screen.findByLabelText("1 photo");
     await userEvent.setup().press(screen.getByRole("button", { name: "Add photos" }));
 
     expect(await screen.findByText("Uploading 2 of 3")).toBeOnTheScreen();
-    expect(screen.getByLabelText("Gallery, 2 photos")).toBeOnTheScreen();
+    expect(screen.getByLabelText("2 photos")).toBeOnTheScreen();
 
     // Such as on coming back to the app: the photo comes with the event's own list now.
     mockDetailResponses({
@@ -1856,7 +1850,7 @@ describe("adding photos (08)", () => {
     });
     await act(async () => client.invalidateQueries());
     expect(await screen.findByLabelText("Photo 2, by You")).toBeOnTheScreen();
-    expect(screen.getByLabelText("Gallery, 2 photos")).toBeOnTheScreen();
+    expect(screen.getByLabelText("2 photos")).toBeOnTheScreen();
     expect(screen.getByText("Uploading 2 of 3")).toBeOnTheScreen();
     rest.resolve({ status: 200, body: "", headers: {} });
     await waitFor(() => expect(screen.queryByText(/^Uploading/)).not.toBeOnTheScreen());
@@ -1887,6 +1881,64 @@ describe("adding photos (08)", () => {
     expect(await screen.findByText("Uploaded")).toBeOnTheScreen();
   });
 
+  test("says so for a few seconds once all the photos are in the event, to screen readers too", async () => {
+    const said = jest.spyOn(AccessibilityInfo, "announceForAccessibilityWithOptions").mockImplementation(() => {});
+    jest.useFakeTimers({ advanceTimers: true });
+    try {
+      pickPhotos(2);
+      mockCreateUploadUrls.mockImplementation(mintSlotPerFile());
+      await renderScreen({ photos: oneFrame });
+      await screen.findByLabelText("Photo 1, by You");
+      await fireEvent.press(screen.getByRole("button", { name: "Add photos" }));
+
+      expect(await screen.findByText("Your 2 photos are in the event.")).toBeOnTheScreen();
+      expect(said).toHaveBeenCalledWith("Your 2 photos are in the event.", { queue: true });
+      await act(async () => jest.advanceTimersByTime(NOTICE_MS));
+      expect(screen.queryByText("Your 2 photos are in the event.")).not.toBeOnTheScreen();
+    } finally {
+      jest.useRealTimers();
+      said.mockRestore();
+    }
+  });
+
+  test.each([
+    ["one of them didn't upload", () => mockUploadAsync.mockResolvedValueOnce({ status: 500, body: "", headers: {} })],
+    ["another screen is in front", () => (mockInFront = false)],
+  ])("doesn't say that the photos are in the event when %s", async (_name, arrange) => {
+    pickPhotos(2);
+    mockCreateUploadUrls.mockImplementation(mintSlotPerFile());
+    await renderScreen({ photos: oneFrame });
+    await screen.findByLabelText("Photo 1, by You");
+    arrange();
+    await userEvent.setup().press(screen.getByRole("button", { name: "Add photos" }));
+
+    await waitFor(() => expect(mockConfirmUploads).toHaveBeenCalled());
+    await waitFor(() => expect(getQueue("event-1").running).toBe(false));
+    expect(screen.queryByText(/in the event\.$/)).not.toBeOnTheScreen();
+  });
+
+  test.each<[string, string, Partial<ReturnType<typeof openEvent>>, boolean]>([
+    ["this event", "event-1", {}, true],
+    ["another event", "event-2", {}, false],
+    ["this event once it takes no more photos", "event-1", { deactivatedAt: fromNow(-DAY) }, false],
+  ])("only speaks of photos for the event on the page: %s", async (_name, eventId, details, says) => {
+    mockCreateUploadUrls.mockImplementation(mintSlotPerFile());
+    await renderScreen({ event: { ...openEvent(), ...details }, photos: oneFrame });
+    await screen.findByLabelText("Photo 1, by You");
+    const picked = {
+      key: "a",
+      name: "IMG_1",
+      uri: "file://a.jpg",
+      contentType: "image/jpeg" as const,
+      sizeBytes: IMAGE_BYTES.length,
+    };
+    await act(async () => addToQueue(eventId, [{ ...picked, status: { kind: "waiting" } }], async () => undefined));
+
+    await waitFor(() => expect(mockConfirmUploads).toHaveBeenCalled());
+    await waitFor(() => expect(getQueue(eventId).running).toBe(false));
+    expect(screen.queryAllByText("Your photo is in the event.")).toHaveLength(says ? 1 : 0);
+  });
+
   test("offline, picks past what the phone may hold are refused with a note, and nothing is copied", async () => {
     const queued = Array.from({ length: OFFLINE_QUEUE_LIMIT.files }, (_, index) => ({
       key: `queued-${index}`,
@@ -1914,10 +1966,10 @@ describe("adding photos (08)", () => {
     const user = userEvent.setup();
     await user.press(screen.getByRole("button", { name: "Add photos" }));
 
-    expect(await screen.findByText("1 didn’t take")).toBeOnTheScreen();
-    expect(screen.getByLabelText("Photo 2, didn’t take")).toBeOnTheScreen();
+    expect(await screen.findByText("1 didn’t upload")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Photo 2, didn’t upload")).toBeOnTheScreen();
     expect(screen.getByTestId("uploads-need-attention", { includeHiddenElements: true })).toBeOnTheScreen();
-    await user.press(screen.getByText("1 didn’t take"));
+    await user.press(screen.getByText("1 didn’t upload"));
     expect(mockPush).toHaveBeenCalledWith("/events/event-1/uploads");
     await screen.rerender(
       <QueryClientProvider client={client}>
@@ -1929,7 +1981,7 @@ describe("adding photos (08)", () => {
     await user.press(await screen.findByRole("button", { name: "Retry" }));
     await waitFor(() => expect(mockConfirmUploads).toHaveBeenCalledTimes(2));
     expect(mockCreateUploadUrls).toHaveBeenCalledTimes(2);
-    await waitFor(() => expect(screen.queryByText(/didn’t take/)).not.toBeOnTheScreen());
+    await waitFor(() => expect(screen.queryByText(/didn’t upload/)).not.toBeOnTheScreen());
   });
 
   test("a photo already on the roll keeps its frame where it is, with nothing to retry", async () => {
@@ -1959,10 +2011,10 @@ describe("adding photos (08)", () => {
 
     // One new frame, and the copy never takes a number of its own.
     await waitFor(() => expect(screen.queryByText(/Uploading/)).not.toBeOnTheScreen());
-    expect(screen.queryByLabelText(/uploading|didn’t take/)).not.toBeOnTheScreen();
+    expect(screen.queryByLabelText(/uploading|didn’t upload/)).not.toBeOnTheScreen();
     expect(screen.getAllByLabelText(/^Photo \d+, by You$/)).toHaveLength(2);
     expect(screen.queryByLabelText("Photo 3, by You")).not.toBeOnTheScreen();
-    expect(screen.queryByText(/didn’t take|can’t be added/)).not.toBeOnTheScreen();
+    expect(screen.queryByText(/didn’t upload|can’t be added/)).not.toBeOnTheScreen();
     expect(screen.queryByTestId("uploads-need-attention", { includeHiddenElements: true })).not.toBeOnTheScreen();
   });
 
@@ -2004,7 +2056,7 @@ describe("adding photos (08)", () => {
     const client = await renderScreen();
     const user = userEvent.setup();
     await user.press(await screen.findByRole("button", { name: "Add photos" }));
-    await screen.findByText("2 didn’t take");
+    await screen.findByText("2 didn’t upload");
     await user.press(screen.getByRole("button", { name: "Open uploads, some photos need attention" }));
     await screen.rerender(
       <QueryClientProvider client={client}>
@@ -2046,7 +2098,7 @@ describe("adding photos (08)", () => {
         <UploadsScreen />
       </QueryClientProvider>,
     );
-    expect(await screen.findByLabelText("Unavailable, Didn’t take · file unavailable")).toBeOnTheScreen();
+    expect(await screen.findByLabelText("Unavailable, Didn’t upload · file unavailable")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Remove Unavailable from uploads" })).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Retry Unavailable" })).not.toBeOnTheScreen();
     expect(mockUploadAsync).toHaveBeenCalledWith("file://valid.jpg", expect.any(String));
@@ -2066,7 +2118,7 @@ describe("adding photos (08)", () => {
     await user.press(screen.getByRole("button", { name: "Open uploads, some photos need attention" }));
     expect(mockPush).toHaveBeenCalledWith("/events/event-1/uploads");
     await act(async () => pending.resolve({ status: 200, body: "", headers: {} }));
-    expect(await screen.findByText("1 didn’t take")).toBeOnTheScreen();
+    expect(await screen.findByText("1 didn’t upload")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Open uploads, some photos need attention" })).toBeOnTheScreen();
   });
 
@@ -2110,11 +2162,11 @@ describe("adding photos (08)", () => {
 
     expect(await screen.findByText("Only space for 2 of 3.")).toBeOnTheScreen();
     expect(
-      screen.getByText(/The event has 40 MB left. Send the 2 smallest now, or delete some photos first./),
+      screen.getByText(/The event has 40 MB left. Add the 2 smallest now, or delete some photos first./),
     ).toBeOnTheScreen();
     expect(mockCreateUploadUrls).not.toHaveBeenCalled();
 
-    await user.press(screen.getByRole("button", { name: "Send 2" }));
+    await user.press(screen.getByRole("button", { name: "Add 2" }));
     await waitFor(() =>
       expect(
         mockCreateUploadUrls.mock.calls[0][0].body.files.map((file: { sizeBytes: number }) => file.sizeBytes),
@@ -2174,10 +2226,10 @@ describe("adding photos (08)", () => {
     expect(await screen.findByText("Full")).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
     // The rest of the footer is the open one.
-    expect(screen.getByRole("button", { name: "Save all photos to Photos" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Save all photos to your phone" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Invite" })).toBeOnTheScreen();
     const user = userEvent.setup();
-    await user.press(screen.getByRole("button", { name: "Event full. Free up space" }));
+    await user.press(screen.getByRole("button", { name: "Full, no space left for photos. Free up space" }));
     expect(mockLaunchLibrary).not.toHaveBeenCalled();
 
     expect(await screen.findByRole("header", { name: "Delete photos to free up space?" })).toBeOnTheScreen();
@@ -2196,7 +2248,7 @@ describe("adding photos (08)", () => {
       event: openEvent({ usage: { members: 1, storageBytes: "3221225472" } }),
     });
     const user = userEvent.setup();
-    await user.press(await screen.findByRole("button", { name: "Event full. Free up space" }));
+    await user.press(await screen.findByRole("button", { name: "Full, no space left for photos. Free up space" }));
     await user.press(await screen.findByRole("button", { name: "Not now" }));
 
     await waitFor(() => expect(screen.queryByTestId("event-dialog", { includeHiddenElements: true })).toBeNull());
@@ -2212,9 +2264,9 @@ describe("adding photos (08)", () => {
     });
 
     const user = userEvent.setup();
-    await user.press(await screen.findByRole("button", { name: "Event full" }));
-    expect(await screen.findByRole("header", { name: "This event is full" })).toBeOnTheScreen();
-    expect(screen.getByText("Delete some of your photos, or ask Ada to delete some.")).toBeOnTheScreen();
+    await user.press(await screen.findByRole("button", { name: "Full, no space left for photos" }));
+    expect(await screen.findByRole("header", { name: "No space left for photos" })).toBeOnTheScreen();
+    expect(screen.getByText("You can delete your own, or ask Ada to delete some.")).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Select photos" })).not.toBeOnTheScreen();
     await user.press(screen.getByRole("button", { name: "Ok" }));
     await waitFor(() => expect(screen.queryByTestId("event-dialog", { includeHiddenElements: true })).toBeNull());
@@ -2231,14 +2283,14 @@ describe("adding photos (08)", () => {
     const user = userEvent.setup();
     await user.press(screen.getByRole("button", { name: "Add photos" }));
 
-    expect(await screen.findByText("5 photos didn’t make it.")).toBeOnTheScreen();
+    expect(await screen.findByText("5 photos didn’t upload.")).toBeOnTheScreen();
     expect(
-      screen.getByText("The event closed while they were sending. Photos are removed when an event closes."),
+      screen.getByText("The event closed while they were uploading. Photos are deleted when an event closes."),
     ).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Send them again" })).not.toBeOnTheScreen();
 
     await user.press(screen.getByRole("button", { name: "Ok" }));
-    await waitFor(() => expect(screen.queryByText("5 photos didn’t make it.")).not.toBeOnTheScreen());
+    await waitFor(() => expect(screen.queryByText("5 photos didn’t upload.")).not.toBeOnTheScreen());
   });
 
   test("uploads a HEIC photo as image/heic", async () => {
@@ -2387,7 +2439,7 @@ describe("saving and deleting photos", () => {
     const download = deferred<{ uri: string; delete: typeof mockDeleteDownload }>();
     mockDownloadFile.mockReturnValueOnce(download.promise);
     try {
-      await user.press(screen.getByRole("button", { name: "Save to Photos" }));
+      await user.press(screen.getByRole("button", { name: "Save to your phone" }));
       await waitFor(() => expect(mockListPhotos).toHaveBeenCalledTimes(2));
       await waitFor(() => expect(mockDownloadFile).toHaveBeenCalledTimes(1));
 
@@ -2395,7 +2447,7 @@ describe("saving and deleting photos", () => {
       expect(screen.getByTestId("photo-viewer-status")).toHaveStyle({ position: "absolute" });
       expect(screen.getByTestId("photo-viewer-photo").props.source[0]).toEqual(original);
       await act(async () => download.resolve({ uri: "file://temporary.jpg", delete: mockDeleteDownload }));
-      expect(await screen.findByText("Saved to Photos.")).toBeOnTheScreen();
+      expect(await screen.findByText("Saved to your phone.")).toBeOnTheScreen();
 
       // The same image, from the same request: nothing reloads, and the thumbnail is still underneath.
       expect(screen.getByTestId("photo-viewer-photo").props.source[0]).toEqual(original);
@@ -2421,8 +2473,8 @@ describe("saving and deleting photos", () => {
     await renderScreen({ photos: [buildPhoto({ contentType, url: "https://bucket/original-key-without-extension" })] });
     const user = userEvent.setup();
     await user.press(await screen.findByLabelText("Photo 1, by You"));
-    await user.press(screen.getByRole("button", { name: "Save to Photos" }));
-    expect(await screen.findByText("Saved to Photos.")).toBeOnTheScreen();
+    await user.press(screen.getByRole("button", { name: "Save to your phone" }));
+    expect(await screen.findByText("Saved to your phone.")).toBeOnTheScreen();
     expect(mockCreateAsset).toHaveBeenCalledWith(temporaryFile("photo-1", suffix));
     expect(mockDeleteDownload).toHaveBeenCalledTimes(1);
   });
@@ -2470,7 +2522,7 @@ describe("saving and deleting photos", () => {
       expect(mockListPhotos).toHaveBeenCalledTimes(listFetches);
       await fireEvent(screen.getByTestId("photo-viewer-photo"), "display");
       expect(screen.queryByLabelText("Loading photo")).not.toBeOnTheScreen();
-      await user.press(screen.getByRole("button", { name: "Save to Photos" }));
+      await user.press(screen.getByRole("button", { name: "Save to your phone" }));
       await waitFor(() =>
         expect(mockDownloadFile).toHaveBeenCalledWith(
           refreshed.url,
@@ -2507,7 +2559,7 @@ describe("saving and deleting photos", () => {
     }
   });
 
-  describe.each(["Save to Photos", "Share"])("%s without an answer", (name) => {
+  describe.each(["Save to your phone", "Share"])("%s without an answer", (name) => {
     const photos = [buildPhoto({ id: "second" }), buildPhoto({ id: "first" })];
     const failed = name === "Share" ? "Couldn’t share. Try again." : "Didn’t save. Try again.";
     /** The download breaks off, and then the request for a new link fails with this. */
@@ -2570,7 +2622,7 @@ describe("saving and deleting photos", () => {
     });
     await screen.findByLabelText("Photo 2, by You");
     await saveAll(userEvent.setup());
-    expect(await screen.findByText("2 photos saved to Photos.")).toBeOnTheScreen();
+    expect(await screen.findByText("2 photos saved to your phone.")).toBeOnTheScreen();
     expect(mockDownloadFile).toHaveBeenCalledWith(
       "https://cdn.example.com/2.jpg",
       expect.objectContaining({ uri: temporaryFile("photo-2") }),
@@ -2615,7 +2667,7 @@ describe("saving and deleting photos", () => {
     }));
     await saveAll(userEvent.setup());
 
-    expect(await screen.findByText("2 photos saved to Photos.")).toBeOnTheScreen();
+    expect(await screen.findByText("2 photos saved to your phone.")).toBeOnTheScreen();
     expect(mockFindPhoto).toHaveBeenCalledWith(expect.objectContaining({ path: { photoId: "photo-2" } }));
     expect(mockFindPhoto).toHaveBeenCalledWith(expect.objectContaining({ path: { photoId: "photo-1" } }));
     expect(mockCreateAsset).toHaveBeenCalledTimes(2);
@@ -2627,7 +2679,7 @@ describe("saving and deleting photos", () => {
     await renderScreen({ photos: [buildPhoto({ id: "photo-2" }), buildPhoto()] });
     await saveAll(userEvent.setup());
 
-    expect(await screen.findByText("2 photos saved to Photos.")).toBeOnTheScreen();
+    expect(await screen.findByText("2 photos saved to your phone.")).toBeOnTheScreen();
     expect(mockFindPhoto).not.toHaveBeenCalled();
   });
 
@@ -2647,7 +2699,7 @@ describe("saving and deleting photos", () => {
 
     mockDownloadFile.mockClear();
     await saveAll(user);
-    expect(await screen.findByText("Saved to Photos.")).toBeOnTheScreen();
+    expect(await screen.findByText("Saved to your phone.")).toBeOnTheScreen();
     expect(mockDownloadFile).toHaveBeenCalledTimes(1);
     expect(mockDownloadFile).toHaveBeenCalledWith(
       "https://cdn.example.com/3.jpg",
@@ -2657,7 +2709,7 @@ describe("saving and deleting photos", () => {
 
     mockDownloadFile.mockClear();
     await saveAll(user);
-    expect(await screen.findByText("3 photos saved to Photos.")).toBeOnTheScreen();
+    expect(await screen.findByText("3 photos saved to your phone.")).toBeOnTheScreen();
     expect(mockDownloadFile).toHaveBeenCalledTimes(3);
   });
 
@@ -2670,14 +2722,14 @@ describe("saving and deleting photos", () => {
     });
     const user = userEvent.setup();
     await saveAll(user);
-    expect(await screen.findByRole("button", { name: "Save all photos to Photos" })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Save all photos to your phone" })).toBeDisabled();
     expect(screen.getAllByText("Saving 0 of 2").length).toBeGreaterThan(0);
 
     await user.press(screen.getByLabelText("Photo 2, by You"));
-    expect(screen.getByRole("button", { name: "Save to Photos" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save to your phone" })).toBeDisabled();
 
     firstDownload.resolve();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Save to Photos" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save to your phone" })).toBeEnabled());
     expect(mockDownloadFile).toHaveBeenCalledTimes(2);
   });
 
@@ -2824,7 +2876,7 @@ describe("saving and deleting photos", () => {
       },
     ]);
 
-    await user.press(screen.getByRole("button", { name: "Save to Photos" }));
+    await user.press(screen.getByRole("button", { name: "Save to your phone" }));
     await waitFor(() => expect(mockCreateAsset).toHaveBeenCalledWith(temporaryFile("photo-1")));
 
     mockDetailResponses({ photos: [] });
@@ -2946,7 +2998,7 @@ describe("saving and deleting photos", () => {
     mockUser = { id: "user-2" };
     await renderScreen({ participants: [organizer, participant], photos: [buildPhoto({ addedById: "user-1" })] });
     await userEvent.setup().press(await screen.findByLabelText("Photo 1, by Ada"));
-    expect(screen.getByRole("button", { name: "Save to Photos" })).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Save to your phone" })).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Delete for everyone" })).not.toBeOnTheScreen();
   });
 
@@ -3145,7 +3197,7 @@ describe("people and the menu", () => {
     await user.press(await screen.findByRole("button", { name: "Event menu" }));
     await user.press(screen.getByRole("button", { name: "Leave the event" }));
     expect(screen.getByRole("header", { name: "What about your photo?" })).toBeOnTheScreen();
-    expect(screen.getByText("It’s removed for everyone. This can’t be undone.")).toBeOnTheScreen();
+    expect(screen.getByText("It’s deleted for everyone. This can’t be undone.")).toBeOnTheScreen();
     const slipClosed = leaveSlipCloser();
     await user.press(screen.getByRole("button", { name: "Leave the event" }));
     await user.press(screen.getByRole("button", { name: "Leave the event" }));
@@ -3565,7 +3617,7 @@ describe("opening an event Home already lists", () => {
     mockGetParticipants.mockReturnValue(deferred<unknown>().promise);
     await openFromHome(openEvent({ photoCount: 5, accessLevel: "VIEWER" }));
 
-    expect(screen.getByRole("button", { name: "Save all photos to Photos" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Save all photos to your phone" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Invite" })).not.toBeOnTheScreen();
   });
@@ -3946,7 +3998,7 @@ describe("a reload behind the photos, with nobody asking for it", () => {
     expect(screen.getByText("2 selected")).toBeOnTheScreen();
 
     await act(async () => first.resolve({ uri: "file://cache/first.jpg", delete: mockDeleteDownload }));
-    expect(await screen.findByText("2 photos saved to Photos.")).toBeOnTheScreen();
+    expect(await screen.findByText("2 photos saved to your phone.")).toBeOnTheScreen();
     expect(mockCreateAsset).toHaveBeenCalledTimes(2);
   });
 
@@ -3971,7 +4023,7 @@ describe("a reload behind the photos, with nobody asking for it", () => {
     const answer = deferred<unknown>();
     mockFindOne.mockReturnValue(answer.promise);
 
-    await userEvent.setup().press(screen.getByRole("button", { name: "Save all photos to Photos" }));
+    await userEvent.setup().press(screen.getByRole("button", { name: "Save all photos to your phone" }));
 
     await waitFor(() => expect(screen.queryByLabelText(/^Photo \d/)).not.toBeOnTheScreen());
     await act(async () => answer.reject(refusalOf(403)));
@@ -3989,7 +4041,7 @@ describe("a reload behind the photos, with nobody asking for it", () => {
     mockFindOne.mockImplementation(event);
     mockListPhotos.mockRejectedValueOnce(refusalOf(403));
 
-    await userEvent.setup().press(screen.getByRole("button", { name: "Save all photos to Photos" }));
+    await userEvent.setup().press(screen.getByRole("button", { name: "Save all photos to your phone" }));
 
     // The first time, for Save all, and once more.
     await waitFor(() => expect(mockListPhotos).toHaveBeenCalledTimes(3));
@@ -4016,7 +4068,7 @@ describe("a reload behind the photos, with nobody asking for it", () => {
     );
     mockListPhotos.mockReset().mockRejectedValueOnce(refusalOf(403)).mockRejectedValue(error);
 
-    await userEvent.setup().press(screen.getByRole("button", { name: "Save all photos to Photos" }));
+    await userEvent.setup().press(screen.getByRole("button", { name: "Save all photos to your phone" }));
 
     expect(await screen.findByText(words)).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Try again" })).toBeOnTheScreen();
@@ -4241,7 +4293,7 @@ test.each([
       <UploadsScreen />
     </QueryClientProvider>,
   );
-  expect(await screen.findByLabelText("Local, Didn’t take · interrupted")).toBeOnTheScreen();
+  expect(await screen.findByLabelText("Local, Didn’t upload · interrupted")).toBeOnTheScreen();
   expect(mockListPhotos).not.toHaveBeenCalled();
   expect(screen.queryAllByTestId("upload-row-photo", { includeHiddenElements: true })).toHaveLength(0);
 });
@@ -4496,7 +4548,7 @@ describe("what a photo offers", () => {
       photos: [buildPhoto({ addedById })],
     });
     const rows = allowed(row);
-    const everything = ["Save to Photos", "Share", "Select", ...rows];
+    const everything = ["Save to your phone", "Share", "Select", ...rows];
 
     const tile = await screen.findByLabelText(/^Photo 1/);
     await waitFor(() =>
@@ -4514,7 +4566,7 @@ describe("what a photo offers", () => {
     // The open photo has Save and Share on its bar, and the rest under More; Delete alone takes More's place.
     await fireEvent.press(screen.getByRole("imagebutton", { name: /^Photo by/ }));
     const viewer = within(screen.getByTestId("photo-viewer-dialog"));
-    expect(viewer.getByRole("button", { name: "Save to Photos" })).toBeOnTheScreen();
+    expect(viewer.getByRole("button", { name: "Save to your phone" })).toBeOnTheScreen();
     const more = viewer.queryByRole("button", { name: "More" });
     if (more) await fireEvent.press(more);
     const menu = screen.queryByTestId("photo-menu-dialog");
@@ -4545,7 +4597,7 @@ describe("holding a photo", () => {
 
   test.each([
     { people: "is missing", label: "Photo 1" },
-    { people: "is there without them", label: "Photo by Unknown photographer" },
+    { people: "is there without them", label: "Photo by Someone" },
   ])("is called $label when the people list $people", async ({ people, label }) => {
     const client = await renderScreen({
       photos: [buildPhoto({ addedById: "user-9" })],
@@ -4633,7 +4685,14 @@ describe("holding a photo", () => {
     await holdFirst();
     if (me === "user-1")
       expect(screen.getByLabelText(/1 report to check/, { includeHiddenElements: true })).toBeOnTheScreen();
-    expect(options()).toEqual(["Save to Photos", "Share", "Select", "Report this photo", "Block Grace", ...deletes]);
+    expect(options()).toEqual([
+      "Save to your phone",
+      "Share",
+      "Select",
+      "Report this photo",
+      "Block Grace",
+      ...deletes,
+    ]);
   });
 
   test("letting go keeps it open, and over an option chooses nothing", async () => {
@@ -4799,7 +4858,7 @@ describe("holding a photo", () => {
 
   test("Save saves the photo", async () => {
     const { user } = await holdFirst();
-    await user.press(option("Save to Photos"));
+    await user.press(option("Save to your phone"));
     await waitFor(() => expect(mockCreateAsset).toHaveBeenCalledTimes(1));
   });
 
@@ -4847,7 +4906,7 @@ describe("holding a photo", () => {
       expect(options()).toContain(DELETE);
       await change(client, event);
       await waitFor(() => expect(options()).not.toContain(DELETE));
-      expect(options()).toEqual(["Save to Photos", "Share", "Select", "Report this photo", "Block Grace"]);
+      expect(options()).toEqual(["Save to your phone", "Share", "Select", "Report this photo", "Block Grace"]);
     });
 
     test("the event closes: the preview goes, and nothing can be done with the photo", async () => {
@@ -4878,7 +4937,7 @@ describe("holding a photo", () => {
       [
         "the event goes on hold",
         { accessLevel: "ORGANIZER" as const, status: "UNDER_REVIEW" as const },
-        "This event is on hold while Everglow reviews it. No one can join or add photos until then.",
+        "This event is on hold. That can't be done while Everglow reviews it.",
       ],
     ])("%s while Delete asks: it deletes nothing, and says why", async (_case, event, why) => {
       const { client } = await holdFirst();
@@ -5236,7 +5295,7 @@ describe("chapter 09 gallery", () => {
     mockUser = { id: "user-2" };
     await renderScreen({ photos: mixedWithUrls, participants: [organizer, participant] });
     const user = userEvent.setup();
-    await user.press(await screen.findByRole("button", { name: "Save all photos to Photos" }));
+    await user.press(await screen.findByRole("button", { name: "Save all photos to your phone" }));
     expect(await screen.findByRole("checkbox", { name: "Include 1 you added" })).not.toBeChecked();
     expect(screen.getByText("Save this photo?")).toBeOnTheScreen();
     await user.press(screen.getByRole("checkbox", { name: "Include 1 you added" }));
@@ -5245,7 +5304,7 @@ describe("chapter 09 gallery", () => {
     await user.press(screen.getByRole("button", { name: "Save 2" }));
     await act(async () => nativeDismiss());
     await user.press(await screen.findByRole("button", { name: "Retry 1 unsaved" }));
-    expect(await screen.findByText("Saved to Photos.")).toBeOnTheScreen();
+    expect(await screen.findByText("Saved to your phone.")).toBeOnTheScreen();
     expect(mockCreateAsset).toHaveBeenCalledTimes(3);
     // Fresh links download as listed, and the retry downloads only the frame that didn't save.
     expect(mockDownloadFile.mock.calls.map(([url]) => url)).toEqual([
@@ -5271,8 +5330,8 @@ describe("chapter 09 gallery", () => {
     // Saved on its own: it leaves the list, and the other frame stays unsaved.
     mockDownloadFile.mockClear();
     await user.press(screen.getByLabelText("Photo 2, by You"));
-    await user.press(screen.getByRole("button", { name: "Save to Photos" }));
-    expect(await screen.findByText("Saved to Photos.")).toBeOnTheScreen();
+    await user.press(screen.getByRole("button", { name: "Save to your phone" }));
+    expect(await screen.findByText("Saved to your phone.")).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Retry 1 unsaved" })).toBeOnTheScreen();
     expect(mockDownloadFile.mock.calls.map(([url]) => url)).toEqual(["https://cdn.example.com/b.jpg"]);
 
@@ -5312,7 +5371,7 @@ describe("chapter 09 gallery", () => {
     // Nothing is remembered: Save all starts over.
     mockDownloadFile.mockClear();
     await saveAll(user);
-    expect(await screen.findByText("2 photos saved to Photos.")).toBeOnTheScreen();
+    expect(await screen.findByText("2 photos saved to your phone.")).toBeOnTheScreen();
     expect(mockDownloadFile).toHaveBeenCalledTimes(2);
   });
 
@@ -5321,7 +5380,7 @@ describe("chapter 09 gallery", () => {
     mockRequestMediaPermission.mockResolvedValue({ status: "denied", granted: false });
     const user = userEvent.setup();
     await user.press(await screen.findByLabelText("Photo 1, by You"));
-    await user.press(screen.getByRole("button", { name: "Save to Photos" }));
+    await user.press(screen.getByRole("button", { name: "Save to your phone" }));
     await waitFor(() =>
       expect(Alert.alert).toHaveBeenCalledWith(
         "No access to Photos",
@@ -5331,7 +5390,7 @@ describe("chapter 09 gallery", () => {
     );
     expect(mockDownloadFile).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: /unsaved/ })).not.toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "Save to Photos" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Save to your phone" })).toBeEnabled();
   });
 
   test("tapping the strip swaps frames and updates attribution without downloading", async () => {
@@ -5389,7 +5448,7 @@ describe("chapter 09 gallery", () => {
     mockDownloadFile.mockReturnValueOnce(download.promise);
     const user = userEvent.setup();
     await user.press(await screen.findByLabelText("Photo 1, by You"));
-    await user.press(screen.getByRole("button", { name: "Save to Photos" }));
+    await user.press(screen.getByRole("button", { name: "Save to your phone" }));
     await waitFor(() => expect(mockDownloadFile).toHaveBeenCalledTimes(1));
     await act(async () => client.setQueryData(eventsKeys.detail("event-1"), openEvent({ status: "SUSPENDED" })));
     await waitFor(() => expect(screen.queryByTestId("photo-viewer-photo")).not.toBeOnTheScreen());
@@ -5446,7 +5505,7 @@ describe("chapter 09 gallery", () => {
     mockDownloadFile.mockReturnValueOnce(download.promise);
     const user = userEvent.setup();
     await user.press(await screen.findByLabelText("Photo 1, by You"));
-    await user.press(screen.getByRole("button", { name: "Save to Photos" }));
+    await user.press(screen.getByRole("button", { name: "Save to your phone" }));
     await waitFor(() => expect(mockAwake.size).toBe(1));
     await act(async () => download.reject(new Error("offline")));
     await waitFor(() => expect(mockAwake.size).toBe(0));
@@ -5552,7 +5611,7 @@ describe("chapter 09 gallery", () => {
       }));
       await fireEvent(await screen.findByTestId("event-detail-refresh"), "refresh");
       expect(await screen.findByText(/40 MB/)).toBeOnTheScreen();
-      expect(screen.getByLabelText("Gallery, 4 photos")).toBeOnTheScreen();
+      expect(screen.getByLabelText("4 photos")).toBeOnTheScreen();
 
       const user = userEvent.setup();
       await holdAndSelect(user, screen.getByLabelText("Photo 4, by You"));
@@ -5564,12 +5623,12 @@ describe("chapter 09 gallery", () => {
       // No answer yet: the photos, their marks and their place in the count are gone.
       await waitFor(() => expect(screen.getAllByTestId("photo-tile-photo")).toHaveLength(1));
       expectMarkingOver();
-      expect(screen.getByLabelText("Gallery, 1 photo")).toBeOnTheScreen();
+      expect(screen.getByLabelText("1 photo")).toBeOnTheScreen();
 
       await act(async () => answers.resolve());
       expect(await screen.findByText("3 photos deleted.")).toBeOnTheScreen();
       expect(await screen.findByText(/10 MB/)).toBeOnTheScreen();
-      expect(screen.getByLabelText("Gallery, 1 photo")).toBeOnTheScreen();
+      expect(screen.getByLabelText("1 photo")).toBeOnTheScreen();
       expectMarkingOver();
     });
 
@@ -5577,7 +5636,7 @@ describe("chapter 09 gallery", () => {
       await renderScreen({ photos: three, participants: [organizer] });
       const user = await markAll();
       await user.press(screen.getByRole("button", { name: "Save 3" }));
-      expect(await screen.findByText("3 photos saved to Photos.")).toBeOnTheScreen();
+      expect(await screen.findByText("3 photos saved to your phone.")).toBeOnTheScreen();
       expectMarkingOver();
     });
 
@@ -5593,7 +5652,7 @@ describe("chapter 09 gallery", () => {
       expect(screen.queryByRole("button", { name: "Retry 1 unsaved" })).not.toBeOnTheScreen();
 
       await user.press(screen.getByRole("button", { name: "Save 1" }));
-      expect(await screen.findByText("Saved to Photos.")).toBeOnTheScreen();
+      expect(await screen.findByText("Saved to your phone.")).toBeOnTheScreen();
       expectMarkingOver();
       expect(mockCreateAsset).toHaveBeenCalledTimes(4);
     });
@@ -5682,7 +5741,7 @@ test("an expired session stops an in-flight save before the library write", asyn
   mockDownloadFile.mockReturnValueOnce(download.promise);
   const user = userEvent.setup();
   await user.press(await screen.findByLabelText("Photo 1, by You"));
-  await user.press(screen.getByRole("button", { name: "Save to Photos" }));
+  await user.press(screen.getByRole("button", { name: "Save to your phone" }));
   await waitFor(() => expect(mockDownloadFile).toHaveBeenCalledTimes(1));
   await act(async () => runAccountCleared("sessionExpired"));
   await act(async () => download.resolve({ uri: "file://temporary.jpg", delete: mockDeleteDownload }));

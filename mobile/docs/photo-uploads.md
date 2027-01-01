@@ -82,9 +82,16 @@ restored after a restart: it has no Retry or Remove, so nothing else would
 clear it. The sheet adds no frame for it, and the picked copy's local file is
 released at once. A DUPLICATE verdict is final even if it names no frame.
 
+Once every photo someone picked is in the event, the event page says so for a
+few seconds ("Your 3 photos are in the event."). The queue keeps the ids of
+those that are in until nothing is left to send or to retry, so photos added
+meanwhile and ones brought by Retry count too, one picked twice counts once, and
+one deleted meanwhile doesn't count. It says nothing when one failed or can't be added, after
+"Cancel the rest", over another screen, or when the event takes no more photos.
+
 Known gap: the API releases a duplicate's slot when it answers, so if that
 first confirm response is lost, the retry answers NOT_FOUND. The row then
-reads "Didn't take" with Retry, and Retry sends the file again only to be told
+reads "Didn't upload" with Retry, and Retry sends the file again only to be told
 DUPLICATE.
 
 Known gap ([EV-195](https://linear.app/mehrshadfb/issue/EV-195)): if iOS is
@@ -112,27 +119,27 @@ These are platform references, not claims about another app's internals.
   and the tray's rows "Waiting · offline". When the connection returns, every
   tray with waiting files runs through the same `run` and `uploadEventPhotos`
   path, earliest pick first (`pickedAt`), so photos land in the order they
-  were picked. Files that didn't take because the connection dropped go again
+  were picked. Files that didn't upload because the connection dropped go again
   with them.
 - A network the phone hasn't vouched for (`isInternetReachable` false) is
   still tried. That reading is often wrong on Wi-Fi the OS hasn't validated,
   and going by it would keep photos from being sent at all. When it turns
-  true, what didn't take goes again.
+  true, what didn't upload goes again.
 - Retry while offline puts files back in the queue instead of failing them
   again.
 - What may wait offline is capped across all rolls at
   `OFFLINE_QUEUE_LIMIT` (200 files or 2 GB of local copies). Past it, the
-  pick is refused with "The tray is full. Let what’s waiting go first." and
+  pick is refused with "The upload queue is full. Let what’s waiting go first." and
   nothing is copied. Online picks are bounded by the roll's room instead.
 - Once online, the usual refusals apply: a closed roll gives the closed-roll
-  message and doesn't retry; a full roll keeps its "didn't fit" rows. A roll
+  message and doesn't retry; a full roll keeps its "no space" rows. A roll
   that won't take the person's photos anymore drops its tray, as leaving it
   does: they were taken off it (mint and confirm answer the bare 403
   `FORBIDDEN` to someone with no access to the event), made a viewer
   (`VIEWER_CANNOT_UPLOAD`), or it is gone (404 `NOT_FOUND`). Retry couldn't
   change any of these, so there's no row to act on: an alert from
   `UploadQueueProvider` says once how many photos weren't added and that
-  they're still in Photos, wherever the person is in the app. Leaving a roll
+  they're still on their phone, wherever the person is in the app. Leaving a roll
   yourself says nothing. A 404 without the API's code came from
   something in between and is a refusal with Retry, so it never drops a tray.
 - The room check uses the roll as last loaded, minus what the tray already
@@ -156,7 +163,7 @@ answers, so there it also stays on while the picker is open.
   nothing while they upload, and nothing on a closed event, whose page has no
   uploads to open.
 - Each tray row shows a small square film thumbnail with Developed, Developing
-  or why it didn't take on the right (`docs/voice.md`). The tray is a
+  or why it didn't upload on the right (`docs/voice.md`). The tray is a
   `FlatList`, so only rows on screen mount; a local file is decoded at the
   row's size, and a completed row uses the roll's thumbnail through
   `RetryingPhoto` under the same `photo:<id>:thumbnail` cache key as the sheet. Retry/Remove sit beside the matching photo.

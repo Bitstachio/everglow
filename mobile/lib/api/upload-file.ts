@@ -56,7 +56,7 @@ const readFileBlob = async (uri: string): Promise<Blob> => {
 /** Step 2 of the shared upload protocol: PUT the bytes to the slot's presigned URL. */
 const putFile = async (blob: Blob, contentType: string, slot: UploadSlot): Promise<void> => {
   if (slot.expiresAt && Date.parse(slot.expiresAt) <= Date.now()) {
-    throw createApiError("The upload link expired before the upload started. Please try again.");
+    throw createApiError(i18n.t("IMAGE_UPLOAD_EXPIRED", { ns: "errors" }));
   }
 
   // Expo's fetch sends a Blob body with the blob's own type as Content-Type,

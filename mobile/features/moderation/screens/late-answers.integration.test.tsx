@@ -145,7 +145,7 @@ describe("a decision that is answered late", () => {
     await renderRoutes(routes, "/events/event-1");
     await openOver("/events/event-1/reports");
     await openOver("/events/event-1/report-check?key=frame:photo-1");
-    await userEvent.setup().press(await screen.findByRole("button", { name: "Keep it, it’s fine" }));
+    await userEvent.setup().press(await screen.findByRole("button", { name: "Keep the photo" }));
     await waitFor(() => expect(mockResolve).toHaveBeenCalledTimes(1));
     return answer;
   };

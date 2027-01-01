@@ -4,7 +4,7 @@ import { screen, userEvent, within } from "@testing-library/react-native";
 import { MaxTextScale } from "@/constants/text-scale";
 import { EventFooter } from "./event-footer";
 
-const save = { title: "Save all ↓", accessibilityLabel: "Save all photos to Photos", onPress: jest.fn() };
+const save = { title: "Save all ↓", accessibilityLabel: "Save all photos to your phone", onPress: jest.fn() };
 const invite = { title: "Invite ▸", accessibilityLabel: "Invite people", onPress: jest.fn() };
 
 test("stopped: the open footer with a word in the shutter, which says why when pressed", async () => {
@@ -14,7 +14,7 @@ test("stopped: the open footer with a word in the shutter, which says why when p
       bottomInset={0}
       kind="stopped"
       word="Full"
-      accessibilityLabel="Event full. Free up space"
+      accessibilityLabel="Full, no space left for photos. Free up space"
       onPress={onPress}
       save={save}
       right={invite}
@@ -22,10 +22,10 @@ test("stopped: the open footer with a word in the shutter, which says why when p
   );
 
   expect(screen.getByText("Full")).toBeOnTheScreen();
-  expect(screen.getByRole("button", { name: "Save all photos to Photos" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Save all photos to your phone" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Invite people" })).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
-  await userEvent.setup().press(screen.getByRole("button", { name: "Event full. Free up space" }));
+  await userEvent.setup().press(screen.getByRole("button", { name: "Full, no space left for photos. Free up space" }));
   expect(onPress).toHaveBeenCalledTimes(1);
 });
 
@@ -35,14 +35,14 @@ test("stopped without a right action keeps Save all and the word only", async ()
       bottomInset={0}
       kind="stopped"
       word="Full"
-      accessibilityLabel="Event full"
+      accessibilityLabel="Full, no space left for photos"
       onPress={jest.fn()}
       save={save}
     />,
   );
 
   expect(screen.getAllByRole("button")).toHaveLength(2);
-  expect(screen.getByRole("button", { name: "Event full" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Full, no space left for photos" })).toBeEnabled();
 });
 
 const shutter = { kind: "shutter", addPhotosLabel: "Add photos", busy: false, onAddPhotos: jest.fn() } as const;

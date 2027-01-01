@@ -68,8 +68,8 @@ beforeEach(() => {
 });
 
 test.each([
-  ["closed", false, "Didn’t take · event closed"],
-  ["ended", true, "Didn’t take · event ended"],
+  ["closed", false, "Didn’t upload · event closed"],
+  ["ended", true, "Didn’t upload · event ended"],
 ])("a photo that was too late says that the event %s", async (_, ended, text) => {
   mockEnded = ended;
   mockEntries = [entry("IMG_2231", { kind: "failed", reason: "closed" })];
@@ -164,7 +164,7 @@ test("offers Retry for files that didn't take, not Cancel", async () => {
   await renderScreen();
 
   expect(title()).toHaveTextContent("1 needs attention.");
-  expect(screen.getByLabelText("IMG_2231, Didn’t take")).toBeOnTheScreen();
+  expect(screen.getByLabelText("IMG_2231, Didn’t upload")).toBeOnTheScreen();
   expect(screen.queryByRole("progressbar")).not.toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Cancel the rest" })).not.toBeOnTheScreen();
   const retry = screen.getByRole("button", { name: "Retry" });
@@ -177,7 +177,7 @@ test("offers Retry for files that didn't take, not Cancel", async () => {
 test("an empty upload queue does not claim cancelled photos uploaded", async () => {
   mockEntries = [];
   await renderScreen();
-  expect(title()).toHaveTextContent("No uploads.\nNothing waiting here.");
+  expect(title()).toHaveTextContent("No uploads.\nPhotos you add show here while they upload.");
 });
 
 test("each recoverable failure can be retried or removed independently", async () => {
@@ -249,7 +249,7 @@ test("a file that got no answer says offline only while the phone is", async () 
   mockOffline = true;
   try {
     await renderScreen();
-    expect(screen.getByLabelText("IMG_2231, Didn’t take · offline")).toBeOnTheScreen();
+    expect(screen.getByLabelText("IMG_2231, Didn’t upload · offline")).toBeOnTheScreen();
   } finally {
     mockOffline = false;
   }

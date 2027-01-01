@@ -8,18 +8,23 @@ How Everglow talks. The app is drawn as a contact sheet, but the copy uses plain
 | ---------------------------- | ----------------------------- | -------------------------------------------------- |
 | event                        | event, or its name            | "Sam & Jo's wedding", "Start an event"             |
 | photo on the event           | photo                         | "148 photos", "Delete 2 photos?"                   |
-| photo in the phone's library | photo                         | "Add photos", "Saved to Photos"                    |
+| photo in the phone's library | photo                         | "Add photos", "Saved to your phone"                |
 | gallery open / closed        | the event is open / closed    | "This event has closed."                           |
 | gallery length               | duration: 3, 7, 14 or 30 days | "Duration"                                         |
 | organizer                    | organizer                     | "Only organizers can do that."                     |
 | participant                  | participant                   | "Join and add photos"                              |
-| viewer                       | viewer                        | "Join to look"                                     |
+| viewer                       | viewer                        | "Join and see photos"                              |
 | member, members              | in the event                  | "You're already in this event."                    |
 | invite link, QR code         | invite                        | "Reset which invite?"                              |
 | deactivate                   | end the event                 | "End the event now, or wait for it to close."      |
 | uploading                    | uploading                     | "2 of 5 uploaded"                                  |
-| upload failed                | didn't take                   | "Didn't take. Retry."                              |
+| upload failed                | didn't upload                 | "3 didn't upload"                                  |
+| put a photo in the event     | add; the app uploads          | "Add the 3 smallest now."                          |
+| photo taken out              | deleted                       | "Deleted for everyone."                            |
+| person taken out             | removed                       | "You were removed from this event."                |
 | storage                      | space, with the real numbers  | "Only space for 3 of 5. 0.1 GB left."              |
+| storage used up              | no space left                 | "No space left for photos"                         |
+| no place for more people     | full                          | "This event is full."                              |
 | profile                      | profile                       | "Finish setting up your profile"                   |
 | under review                 | on hold                       | "This event is on hold while Everglow reviews it." |
 
@@ -28,14 +33,19 @@ How Everglow talks. The app is drawn as a contact sheet, but the copy uses plain
 The app says event and photos; it never says album. The website's one-line pitch may say "a shared album for your event" (the hero's eyebrow and the page description), because that is the idea people already know. Everywhere else, on the site too, it is an event and its photos: "the event stays open", not "the album stays open".
 
 Avoid the old film words in new copy: roll, frame, film, envelope, developing, room (for storage) and lab card.
+"Full" is for people. The round button that adds photos says it too when the storage is used up: nothing longer fits in it.
+Avoid "gallery" too: people see photos, in an event.
+"Removed" for a photo is only for one that a person took down after a report, as in "A photo was removed". A cover and a
+profile picture are also removed: the event and the person stay.
 "Make room" for people, as in "Ask an organizer to make room", is plain English and stays.
 
 ## Plain words for the hard parts
 
 Plain words matter most for:
 
-- **Safety and the law:** reporting, blocking, suspension, child safety. "Report", "block", "suspended for breaking our terms".
-- **Deletion:** say exactly what goes and for whom. "They're removed for everyone. This can't be undone."
+- **Safety and the law:** reporting, blocking, suspension, child safety. "Report", "block", "suspended".
+  Say why only when it is true every time: an event is also suspended when its only organizer's account is.
+- **Deletion:** say exactly what goes and for whom. "They're deleted for everyone. This can't be undone."
 - **Accounts and sign-in:** username, email, password, delete account.
 
 If a word could leave someone unsure what will happen, pick a plainer one.

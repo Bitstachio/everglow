@@ -20,7 +20,7 @@ export const ViewerThumbnail = memo(
     onMove: (id: string) => void;
   }) => {
     const { t } = useTranslation("event");
-    const unsigned = frame.namePending ? null : t("gallery.unknownUploader");
+    const unsigned = frame.namePending ? null : t("people.unknown");
     const name = frame.by ?? (frame.deleted ? t("photo.deletedAccount") : unsigned);
     return (
       <Pressable

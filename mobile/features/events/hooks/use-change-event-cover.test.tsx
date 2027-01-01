@@ -113,10 +113,7 @@ test("explains a conflict with another change, without saying who made it", asyn
   await choose(result, "Choose from Photos");
   await useFrame(result);
 
-  expect(alert).toHaveBeenCalledWith(
-    "Couldn’t change the cover",
-    "The cover was changed at the same time. Please try again.",
-  );
+  expect(alert).toHaveBeenCalledWith("Couldn’t change the cover", "Something changed in the meantime. Try again.");
 });
 
 test("backs off for Retry-After after a 429", async () => {
@@ -127,12 +124,12 @@ test("backs off for Retry-After after a 429", async () => {
 
   await choose(result, "Choose from Photos");
   await useFrame(result);
-  expect(alert).toHaveBeenCalledWith("Too many cover changes", "Try again in 30 seconds.");
+  expect(alert).toHaveBeenCalledWith("That was a lot at once", "Try again in 30 seconds.");
 
   mockLaunchLibrary.mockClear();
   await choose(result, "Choose from Photos");
   expect(mockLaunchLibrary).not.toHaveBeenCalled();
-  expect(alert).toHaveBeenCalledWith("Too many cover changes", expect.stringMatching(/^Try again in \d+ seconds\.$/));
+  expect(alert).toHaveBeenCalledWith("That was a lot at once", expect.stringMatching(/^Try again in \d+ seconds\.$/));
 });
 
 describe("no answer: the change may have been made", () => {
@@ -190,7 +187,7 @@ describe("after settings were left", () => {
     [
       "there were too many requests",
       createApiError("slow down", { status: 429, code: "RATE_LIMIT_EXCEEDED" }),
-      "Too many requests. Try again later.",
+      "That was a lot at once. Try again in a minute.",
     ],
     [
       "photo storage refuses it",

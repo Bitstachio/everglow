@@ -11,7 +11,7 @@ test("opens on press and keeps the accessibility label without a visible frame n
 });
 
 test("marks a frame that didn't make it with the warning icon, hidden from screen readers", async () => {
-  await render(<PhotoTile number={150} crossed accessibilityLabel="Photo 150, didn't take" />);
+  await render(<PhotoTile number={150} crossed accessibilityLabel="Photo 150, didn't upload" />);
   expect(screen.queryByTestId("photo-upload-error")).toBeNull();
   expect(screen.getByTestId("photo-upload-error", { includeHiddenElements: true })).toBeOnTheScreen();
   expect(screen.queryByText("!", { includeHiddenElements: true })).toBeNull();

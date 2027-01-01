@@ -134,7 +134,7 @@ test("offers removal only when an avatar is set", async () => {
 
 test("explains a conflict with another device", async () => {
   mockSetAvatar.mockRejectedValue(
-    createApiError("Your photo was changed on another device. Please try again.", {
+    createApiError("Something changed in the meantime. Try again.", {
       status: 409,
       code: "AVATAR_CHANGED_CONCURRENTLY",
     }),
@@ -142,7 +142,7 @@ test("explains a conflict with another device", async () => {
   const { result } = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
   await choose(result, "Choose from Photos");
   await use(result);
-  expect(alert).toHaveBeenCalledWith("Couldn’t change your photo", expect.stringContaining("another device"));
+  expect(alert).toHaveBeenCalledWith("Couldn’t change your photo", "Something changed in the meantime. Try again.");
 });
 
 test("a failure with no reason of its own says to try again", async () => {
@@ -160,13 +160,13 @@ test("waits out Retry-After before asking the API again", async () => {
   const { result } = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
   await choose(result, "Choose from Photos");
   await use(result);
-  expect(alert).toHaveBeenCalledWith("Too many photo changes", "Try again in 30 seconds.");
+  expect(alert).toHaveBeenCalledWith("That was a lot at once", "Try again in 30 seconds.");
 
   // While limited, the picker doesn't even open.
   await choose(result, "Choose from Photos");
   expect(mockLaunchLibrary).toHaveBeenCalledTimes(1);
   expect(mockSetAvatar).toHaveBeenCalledTimes(1);
-  expect(alert).toHaveBeenCalledWith("Too many photo changes", expect.stringMatching(/^Try again in \d+ seconds\.$/));
+  expect(alert).toHaveBeenCalledWith("That was a lot at once", expect.stringMatching(/^Try again in \d+ seconds\.$/));
 });
 
 test("a long wait is given in minutes, in the app's words", async () => {
@@ -176,7 +176,7 @@ test("a long wait is given in minutes, in the app's words", async () => {
   const { result } = await renderHook(() => useChangeAvatar(), { wrapper: I18nProvider });
   await choose(result, "Choose from Photos");
   await use(result);
-  expect(alert).toHaveBeenCalledWith("Too many photo changes", "Try again in 2 minutes.");
+  expect(alert).toHaveBeenCalledWith("That was a lot at once", "Try again in 2 minutes.");
 });
 
 test("the menu reads in sentence case", async () => {

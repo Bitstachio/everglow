@@ -118,7 +118,7 @@ test("lists the rolls, groups the closed ones, and opens a roll", async () => {
   expect(screen.getByRole("button", { name: "Filter" })).toBeOnTheScreen();
   expect(screen.getByText("Friday at Sully’s")).toBeOnTheScreen();
   expect(screen.getByText("Lake weekend")).toBeOnTheScreen();
-  expect(screen.getByText("Photos removed")).toBeOnTheScreen();
+  expect(screen.getByText("Photos deleted")).toBeOnTheScreen();
   // The grain is drawn before the cards, so it stays behind them.
   const layers = screen.getAllByTestId(/^(film-grain|event-card)$/, { includeHiddenElements: true });
   expect(layers.map((layer) => layer.props.testID).lastIndexOf("film-grain")).toBe(0);
@@ -190,7 +190,7 @@ test("says photos were removed only when a closed event had opened", async () =>
 
   expect(await screen.findByText("Autumn dinner")).toBeOnTheScreen();
   expect(screen.getByText("Closed · 1")).toBeOnTheScreen();
-  expect(screen.queryByText("Photos removed")).toBeNull();
+  expect(screen.queryByText("Photos deleted")).toBeNull();
 });
 
 test("doesn't say photos were removed when the only closed event is under review", async () => {
@@ -200,7 +200,7 @@ test("doesn't say photos were removed when the only closed event is under review
   await renderScreen();
 
   expect(await screen.findByText("Closed · 1")).toBeOnTheScreen();
-  expect(screen.queryByText("Photos removed")).toBeNull();
+  expect(screen.queryByText("Photos deleted")).toBeNull();
 });
 
 test("hides the closed separator when the filtered list is closed-only", async () => {
@@ -214,7 +214,7 @@ test("hides the closed separator when the filtered list is closed-only", async (
   });
   await renderScreen();
   await screen.findByText("Sam & Jo’s wedding");
-  expect(screen.getByText("Photos removed")).toBeOnTheScreen();
+  expect(screen.getByText("Photos deleted")).toBeOnTheScreen();
 
   const user = userEvent.setup();
   await user.press(screen.getByRole("button", { name: "Filter" }));
@@ -224,7 +224,7 @@ test("hides the closed separator when the filtered list is closed-only", async (
 
   expect(await screen.findByText("Lake weekend")).toBeOnTheScreen();
   expect(screen.queryByText("Sam & Jo’s wedding")).not.toBeOnTheScreen();
-  expect(screen.queryByText("Photos removed")).not.toBeOnTheScreen();
+  expect(screen.queryByText("Photos deleted")).not.toBeOnTheScreen();
 });
 
 test("lists open events without loading their photos", async () => {
@@ -311,7 +311,7 @@ test("keeps the saved events on screen when Everglow stops answering, and says t
   expect(await screen.findByText("Showing what’s saved")).toBeOnTheScreen();
   expect(screen.getByText("Can’t reach Everglow")).toBeOnTheScreen();
   expect(screen.queryByText("No connection")).not.toBeOnTheScreen();
-  expect(screen.queryByText("Back online to start an event")).not.toBeOnTheScreen();
+  expect(screen.queryByText("Connect to start an event")).not.toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "New event" })).toBeEnabled();
   expect(screen.getByText("Nadia turns 30")).toBeOnTheScreen();
   // Each event says when it was loaded, in place of its timing.
@@ -346,7 +346,7 @@ describe("opened offline from the rolls saved on the phone", () => {
     expect(screen.getByText("Showing what’s saved")).toBeOnTheScreen();
     expect(screen.getByText(`as of ${formatSavedAt(savedAt)}`)).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "New event" })).toBeDisabled();
-    expect(screen.getByText("Back online to start an event")).toBeOnTheScreen();
+    expect(screen.getByText("Connect to start an event")).toBeOnTheScreen();
     expect(mockFindAll).not.toHaveBeenCalled();
     expect(mockListPhotos).not.toHaveBeenCalled();
   });

@@ -330,7 +330,7 @@ describe("the question before it", () => {
 
   test.each([
     ["KEEP", "The photos you added stay in their events until each one closes, without your name."],
-    ["DELETE", "Every photo you added is removed for everyone."],
+    ["DELETE", "Every photo you added is deleted for everyone."],
   ] as const)("says what happens to the photos with %s", async (choice, photos) => {
     mockPreview = { isError: false, data: { events: [preview("e1", "Nadia turns 30", "HANDED_OVER")] } };
     expect((await ask(choice)).current.ask.body).toBe(`${photos} This can’t be undone.`);
@@ -429,7 +429,7 @@ describe("once a deletion may have started", () => {
       "Can’t delete your account right now",
       "Deleting accounts isn't working right now. Nothing was deleted. Try again later.",
     ],
-    [429, "RATE_LIMIT_EXCEEDED", "Couldn’t delete your account", "Too many requests. Try again later."],
+    [429, "RATE_LIMIT_EXCEEDED", "Couldn’t delete your account", "That was a lot at once. Try again in a minute."],
   ])("not when the API refused before starting (%s): the choice stays open", async (status, code, title, body) => {
     const { result } = await failWith(toApiError({ response: { status, data: { code } } }));
     expect(alert).toHaveBeenCalledWith(title, body);

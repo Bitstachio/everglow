@@ -37,7 +37,6 @@ const clientSafeError = (): string => i18n.t("error.generic", { ns: "common" });
 /** No answer: "you're offline" only when the phone has no network, else Everglow can't be reached. */
 const connectionError = (): string =>
   i18n.t(onlineManager.isOnline() ? "error.unreachable" : "error.offline", { ns: "common" });
-const unexpectedError = (): string => i18n.t("error.unexpected", { ns: "common" });
 
 const messageForHttpFailure = (status: number, code: string | undefined): string =>
   status >= 500 ? clientSafeError() : (messageForApiErrorCode(code) ?? clientSafeError());
@@ -143,7 +142,7 @@ export const toApiError = (error: unknown): ApiError => {
     return createApiError(error.message, { cause: error });
   }
 
-  return createApiError(err.message || unexpectedError(), { cause: error });
+  return createApiError(err.message || clientSafeError(), { cause: error });
 };
 
 /**
@@ -153,7 +152,7 @@ export const toApiError = (error: unknown): ApiError => {
  * even when the body includes a catalog code.
  */
 export const getErrorMessage = (error: unknown, fallback?: string): string => {
-  const resolvedFallback = fallback ?? unexpectedError();
+  const resolvedFallback = fallback ?? clientSafeError();
   if (!isApiError(error)) return resolvedFallback;
   if (isUnreachableError(error)) return connectionError();
   if (error.status != null && error.status >= 500) return clientSafeError();

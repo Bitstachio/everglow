@@ -50,7 +50,7 @@ test("Delete is red once it can be used, and gray while it has to wait", async (
   expect(screen.getByText("Delete the event")).toHaveProp("className", expect.stringContaining("text-pencil"));
 
   for (const waits of [
-    { reason: "Under review", opensReports: false, needsYou: false },
+    { reason: "On hold", opensReports: false, needsYou: false },
     { reason: "1 report to check", opensReports: true, needsYou: true },
   ]) {
     await renderWithI18n(menu(waits));

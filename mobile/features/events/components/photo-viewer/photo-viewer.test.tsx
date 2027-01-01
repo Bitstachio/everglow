@@ -309,8 +309,8 @@ test("save progress and results sit over the photo and keep it on screen", async
   await view.rerender(<PhotoViewer {...input} busy progressLabel="Saving 1 of 1" />);
   expect(screen.getByTestId("photo-viewer-status")).toHaveStyle({ position: "absolute", bottom: 0 });
   expect(within(screen.getByTestId("photo-viewer-status")).getByText("Saving 1 of 1")).toBeOnTheScreen();
-  await view.rerender(<PhotoViewer {...input} notice="Saved to Photos." />);
-  expect(within(screen.getByTestId("photo-viewer-status")).getByText("Saved to Photos.")).toBeOnTheScreen();
+  await view.rerender(<PhotoViewer {...input} notice="Saved to your phone." />);
+  expect(within(screen.getByTestId("photo-viewer-status")).getByText("Saved to your phone.")).toBeOnTheScreen();
   await view.rerender(<PhotoViewer {...input} unsavedCount={1} />);
   expect(
     within(screen.getByTestId("photo-viewer-status")).getByRole("button", { name: "Retry 1 unsaved" }),
@@ -982,7 +982,7 @@ test("the compact attribution retains accessible next/previous navigation", asyn
     });
     expect(input.onMove).toHaveBeenCalledWith("photo-1");
     expect(screen.queryByRole("button", { name: "Next photo" })).not.toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "Save to Photos" })).toHaveTextContent("Save");
+    expect(screen.getByRole("button", { name: "Save to your phone" })).toHaveTextContent("Save");
   } finally {
     await view.unmount();
   }
@@ -998,7 +998,7 @@ test("iOS close preserves the photo and attribution until the native fade finish
   expect(input.onClose).not.toHaveBeenCalled();
   expect(screen.getByTestId("photo-viewer-photo", { includeHiddenElements: true })).toBeOnTheScreen();
   expect(screen.getByRole("adjustable", { includeHiddenElements: true }).props.accessibilityLabel).toContain("Leila");
-  expect(screen.queryByText("Unknown photographer", { includeHiddenElements: true })).not.toBeOnTheScreen();
+  expect(screen.queryByText("Someone", { includeHiddenElements: true })).not.toBeOnTheScreen();
   await act(async () => closing.props.onDismiss());
   expect(input.onClose).toHaveBeenCalledTimes(1);
   await view.rerender(<PhotoViewer {...input} frame={null} />);
@@ -1057,8 +1057,8 @@ test("while the people list is missing it leaves the name out and keeps the time
   const frame = { ...input.frame!, by: null, number: 3 };
   const signed = (namePending: boolean) => ({ frame: { ...frame, namePending }, frames: [{ ...frame, namePending }] });
   const view = await render(<PhotoViewer {...input} {...signed(true)} />);
-  expect(screen.queryByText("Unknown photographer")).not.toBeOnTheScreen();
-  expect(screen.queryByLabelText(/Unknown photographer/)).not.toBeOnTheScreen();
+  expect(screen.queryByText("Someone")).not.toBeOnTheScreen();
+  expect(screen.queryByLabelText(/Someone/)).not.toBeOnTheScreen();
   const time = formatEventMoment({ timezone: input.timeZone }, frame.photo.createdAt);
   expect(screen.getByText(time)).toBeOnTheScreen();
   expect(screen.getByRole("adjustable").props.accessibilityLabel).toBe(time);
@@ -1066,9 +1066,9 @@ test("while the people list is missing it leaves the name out and keeps the time
   expect(screen.getAllByLabelText("Photo 3")).toHaveLength(2);
 
   await view.rerender(<PhotoViewer {...input} {...signed(false)} />);
-  expect(screen.getByText("Unknown photographer")).toBeOnTheScreen();
-  expect(screen.getByLabelText("Photo by Unknown photographer")).toBeOnTheScreen();
-  expect(screen.getByLabelText("Photo 3, by Unknown photographer")).toBeOnTheScreen();
+  expect(screen.getByText("Someone")).toBeOnTheScreen();
+  expect(screen.getByLabelText("Photo by Someone")).toBeOnTheScreen();
+  expect(screen.getByLabelText("Photo 3, by Someone")).toBeOnTheScreen();
 });
 
 test("a frame kept by a deleted account is signed as one, not as an unknown photographer", async () => {
@@ -1082,7 +1082,7 @@ test("a frame kept by a deleted account is signed as one, not as an unknown phot
   expect(screen.getByRole("adjustable").props.accessibilityLabel).toMatch(/^Deleted account · /);
   expect(screen.getByLabelText("Photo by Deleted account")).toBeOnTheScreen();
   expect(screen.getByTestId("deleted-avatar", { includeHiddenElements: true })).toBeOnTheScreen();
-  expect(screen.queryByText("Unknown photographer", { includeHiddenElements: true })).not.toBeOnTheScreen();
+  expect(screen.queryByText("Someone", { includeHiddenElements: true })).not.toBeOnTheScreen();
   await userEvent.setup().press(screen.getByRole("button", { name: "More" }));
   expect(screen.getByRole("button", { name: "Delete this photo" })).toBeOnTheScreen();
   expect(screen.queryByText("Photo from a deleted account")).not.toBeOnTheScreen();
@@ -1119,7 +1119,7 @@ test("hides More when the sheet would have no actions", async () => {
   input.canDelete = false;
   input.isOwn = true;
   await render(<PhotoViewer {...input} />);
-  expect(screen.getByRole("button", { name: "Save to Photos" })).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Save to your phone" })).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "Share" })).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "More" })).not.toBeOnTheScreen();
 });

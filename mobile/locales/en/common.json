@@ -3,8 +3,7 @@
     "generic": "Something went wrong. Try again.",
     "offline": "You’re offline. Check your Wi-Fi or mobile data, then try again.",
     "unreachable": "Can’t reach Everglow. Try again in a moment.",
-    "signInCheck": "Everglow can’t check your sign-in right now. Try again in a moment.",
-    "unexpected": "An unexpected error occurred"
+    "signInCheck": "Everglow can’t check your sign-in right now. Try again in a moment."
   },
   "actions": {
     "back": "Back",
@@ -39,7 +38,6 @@
     "characterCount": "{{count}} of {{max}} characters"
   },
   "auth": {
-    "onboardingFailed": "Could not complete onboarding.",
     "notConfigured": "Auth0 is not configured. Set EXPO_PUBLIC_AUTH0_DOMAIN, EXPO_PUBLIC_AUTH0_CLIENT_ID and EXPO_PUBLIC_AUTH0_AUDIENCE."
   },
   "notes": {
@@ -47,7 +45,7 @@
       "account": "Account",
       "reports": "Reports to check (organizers)",
       "event_opens": "An event opens",
-      "event_closing": "The day before it closes"
+      "event_closing": "Before an event closes"
     }
   },
   "roles": {

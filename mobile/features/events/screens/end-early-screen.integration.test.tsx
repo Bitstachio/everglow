@@ -80,7 +80,7 @@ describe("what it says", () => {
   // Fri, 3 Jul in the afternoon at the event.
   beforeEach(() => jest.useFakeTimers({ now: new Date("2026-07-03T15:00:00.000Z"), advanceTimers: true }));
   afterEach(() => jest.useRealTimers());
-  const stays = (day: string) => `The photos stay until ${day} so everyone can save them, then they’re removed.`;
+  const stays = (day: string) => `The photos stay until ${day} so everyone can save them, then they’re deleted.`;
 
   test("nobody can add or join from now, the photos stay until tomorrow, and the others are told", async () => {
     await renderScreen({ event: openEvent({ galleryClosesAt: "2026-07-14T23:59:59.999Z" }) });
@@ -267,9 +267,7 @@ test("an upcoming roll has no photos to remove or save", async () => {
   await renderScreen({ event: openEvent({ galleryState: "UPCOMING", photoCount: 0 }) });
 
   expect(
-    await screen.findByText(
-      "Ending closes the gallery now. Nobody can add photos or join. The event and its 24 people stay.",
-    ),
+    await screen.findByText("The event closes now. Nobody can add photos or join. The event and its 24 people stay."),
   ).toBeOnTheScreen();
   expect(screen.queryByText(/photos stay until|We tell everyone/)).toBeNull();
   expect(screen.getByText("Can’t be undone.")).toBeOnTheScreen();
@@ -281,7 +279,7 @@ test("a suspended roll's photos stay hidden, and none is said to go", async () =
 
   expect(
     await screen.findByText(
-      "Ending closes the gallery now. Nobody can add photos or join. Its photos stay hidden. The event and its 24 people stay.",
+      "The event closes now. Nobody can add photos or join. Its photos stay hidden. The event and its 24 people stay.",
     ),
   ).toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "End now" })).toBeOnTheScreen();

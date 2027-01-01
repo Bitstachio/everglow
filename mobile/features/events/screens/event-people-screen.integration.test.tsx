@@ -154,7 +154,7 @@ test.each([
   expect(screen.getByRole("header", { name: title })).toBeOnTheScreen();
   expect(
     screen.getByText(
-      "They aren’t told. In an event one of you organizes, the organizer still sees the other’s photos.",
+      "They aren’t told. You both stay in the event and in People. An organizer still sees every photo in their event.",
     ),
   ).toBeOnTheScreen();
 });
@@ -678,7 +678,7 @@ describe("letting removed people back in", () => {
     );
     await renderScreen();
     await userEvent.setup().press(await screen.findByRole("button", button(luca)));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Too many at once. Try again in 40 seconds.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("That was a lot at once. Try again in 40 seconds.");
   });
 
   test("without an answer the list is loaded again: gone from it, it worked", async () => {

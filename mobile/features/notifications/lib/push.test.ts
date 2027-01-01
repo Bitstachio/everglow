@@ -127,7 +127,7 @@ describe("Android channels", () => {
     });
     expect(setChannel).toHaveBeenCalledWith("event_opens", { name: "An event opens", importance: 4 });
     expect(setChannel).toHaveBeenCalledWith("event_closing", {
-      name: "The day before it closes",
+      name: "Before an event closes",
       importance: 4,
     });
     expect(deleteChannel).toHaveBeenCalledWith("default");

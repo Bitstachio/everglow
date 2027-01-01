@@ -53,7 +53,7 @@ describe("what the checks say", () => {
     ["still short", { kind: "hint", message: "At least 3 characters" }, "At least 3 characters"],
     ["checking", { kind: "checking" }, "Checking…"],
     ["free", { kind: "available" }, "Available"],
-    ["taken", { kind: "taken", suggestions: [] }, "Someone has @ada.l. Try another."],
+    ["taken", { kind: "taken", suggestions: [] }, "@ada.l isn’t available. Try another."],
     ["a wrong character", { kind: "notAllowed", message: "No spaces" }, "No spaces"],
   ];
 

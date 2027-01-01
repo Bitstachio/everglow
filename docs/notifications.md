@@ -218,7 +218,7 @@ the clock of the place they went to, and the dedupe key keeps it to one. Clock c
 
 Each kind of notification posts to its own Android channel (Expo's `channelId`), because Android fixes a
 channel's importance once the phone has created it, and each kind gets its own switch in the phone's settings and
-in the app's notification settings ("A roll opens", "New photos, in batches", "The day before it closes", "Someone
+in the app's notification settings ("A roll opens", "New photos, in batches", "Before an event closes", "Someone
 joins your roll", "Reports to check"). The ids are `NOTIFICATION_CHANNELS` in the catalogue, typed, so an entry
 cannot name a channel that does not exist.
 
@@ -434,9 +434,9 @@ There is one line per notification and phone, for the last 90 days (§5):
 
 The mobile side lives in `mobile/features/notifications/`.
 
-- **Asking.** When someone joins an event ("Want a reminder before photos are removed?"), or has just created one, over
+- **Asking.** When someone joins an event ("Want a reminder before photos are deleted?"), or has just created one, over
   its invite ("Want to know when your event needs you?"), and only while the system has not asked yet. Never at
-  launch. After a join the slip carries the arrival note ("You’re in the event") on its edge, and the
+  launch. After a join the slip carries the arrival note ("Welcome, you’re in") on its edge, and the
   event hides its own strip meanwhile. Once the system has asked, the slip never shows again: the row on You is
   the way then. Android 13+ reads the same before the prompt and after one refusal, so the app keeps its own
   note that it has asked. "Not now" holds for 30 days, then the next event they join or create offers it again. The "Not now" time is kept in the app's documents, not

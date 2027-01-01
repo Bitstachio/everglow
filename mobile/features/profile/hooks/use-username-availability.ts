@@ -143,7 +143,7 @@ export const useUsernameAvailability = (
       status: "paused",
       username: normalized,
       reason: null,
-      message: "Too many checks. Try again in a moment.",
+      message: "That was a lot at once. Try again in a minute.",
       canSubmit: false,
       suggestions: [],
     };
@@ -174,7 +174,7 @@ export const useUsernameAvailability = (
       status: "unavailable",
       username: remote.username,
       reason: null,
-      message: "Could not check availability. Please try again.",
+      message: "Could not check availability. Try again.",
       canSubmit: false,
       suggestions: [],
       retry: () => {

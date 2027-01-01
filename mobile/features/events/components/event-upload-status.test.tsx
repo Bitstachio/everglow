@@ -14,9 +14,9 @@ const lost: UploadItem = {
 };
 
 test.each([
-  [true, "1 didn’t take · offline"],
+  [true, "1 didn’t upload · offline"],
   // Everglow or the login didn't answer: the network isn't to blame.
-  [false, "1 didn’t take"],
+  [false, "1 didn’t upload"],
 ])("a photo that got no answer, with the phone offline: %s", async (offline, text) => {
   const queue = summarizeQueue({ items: [lost], running: false, closed: null });
   await renderWithI18n(
@@ -26,8 +26,8 @@ test.each([
 });
 
 test.each([
-  [false, "1 didn’t make it · event closed"],
-  [true, "1 didn’t make it · event ended"],
+  [false, "1 didn’t upload · event closed"],
+  [true, "1 didn’t upload · event ended"],
 ])("a photo that was too late, with the event ended early: %s", async (ended, text) => {
   const late: UploadItem = { ...lost, status: { kind: "failed", reason: "closed" } };
   const queue = summarizeQueue({ items: [late], running: false, closed: null });

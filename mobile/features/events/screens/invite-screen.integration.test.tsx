@@ -381,7 +381,8 @@ test("05.3 shares the link of the envelope on the table", async () => {
   await user.press(screen.getByRole("button", { name: "Share link" }));
 
   expect(share).toHaveBeenCalledWith({
-    message: "Nadia turns 30 · join the event\nhttps://everglow.social/join/weekend-viewer",
+    message:
+      "Join Nadia turns 30 on Everglow. Everyone’s photos go in one place.\nhttps://everglow.social/join/weekend-viewer",
   });
 });
 
@@ -616,7 +617,7 @@ test("05.6 a closed roll says no one new can join, with nothing to share", async
   expect(screen.getByText("No one new", { includeHiddenElements: true })).toBeOnTheScreen();
   expect(screen.getAllByText("Mon, 21 Sep").length).toBeGreaterThanOrEqual(1);
   expect(screen.getByText(/The event closed on/)).toHaveTextContent(
-    "The event closed on Mon, 21 Sep and its photos were removed, so no one new can join.",
+    "The event closed on Mon, 21 Sep and its photos were deleted, so no one new can join.",
   );
   expect(screen.queryByRole("radio")).not.toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Share link" })).not.toBeOnTheScreen();
@@ -630,9 +631,7 @@ test("05.7 a roll under review is on hold", async () => {
   expect(await screen.findByText("On hold", { includeHiddenElements: true })).toBeOnTheScreen();
   expect(screen.getByText("In review", { includeHiddenElements: true })).toBeOnTheScreen();
   expect(
-    screen.getByText(
-      "Everglow is reviewing this event after reports. Until then the invite doesn’t let anyone new in. People already in can still look.",
-    ),
+    screen.getByText("No one new can join while Everglow reviews this event. People already in can still look."),
   ).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: /Reset/ })).not.toBeOnTheScreen();
   expect(screen.queryByLabelText(/QR code/)).not.toBeOnTheScreen();
@@ -641,9 +640,7 @@ test("05.7 a roll under review is on hold", async () => {
 test("a suspended roll says so plainly", async () => {
   await renderScreen(buildEvent({ status: "SUSPENDED" }));
 
-  expect(
-    await screen.findByText("This event was suspended for breaking our terms, so no one new can join."),
-  ).toBeOnTheScreen();
+  expect(await screen.findByText("Everglow suspended this event, so no one new can join.")).toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Share link" })).not.toBeOnTheScreen();
 });
 

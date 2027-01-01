@@ -243,7 +243,7 @@ Guests can delete only their own selected photos; hosts can delete any.
 Under-review rolls cannot delete. The photo behind a delete question is always the
 one it deletes: opening another photo ends the question. If deleting isn't allowed any
 more when it is answered, nothing is deleted and a notice says why. Confirmation
-names the number that will actually be removed for everyone. The photos leave
+names the number that will actually be deleted for everyone. The photos leave
 the page, its counts and the selection at the tap. The server is then asked
 for each of them through the existing endpoint, four at a time, and the event
 is read again once at the end. A photo the server refuses comes back in its
@@ -392,8 +392,8 @@ app's cache folder: a file for each event, read only when that event opens.
 - **What it keeps.** Whose it is, when the API last answered with it, when the
   event closes, and each photo's id, when and by whom (an id) it was added, its type and whether it has
   copies. No links, no names, nothing about reports. While the list of people is
-  missing, a photo shows its time without a name; "Unknown photographer" is for
-  someone that list doesn't have. A photo from the list has a
+  missing, a photo shows its time without a name; "Someone" is for a person that list
+  doesn't have: they left, or joined after it loaded. A photo from the list has a
   stand-in link (`lib/saved-link.ts`) that never leaves the phone. A picture that
   isn't cached shows as an empty tile and waits for the API's answer, without
   counting as a failed load.

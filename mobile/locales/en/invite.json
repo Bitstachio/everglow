@@ -16,7 +16,7 @@
   },
   "share": {
     "cta": "Share link",
-    "message": "{{title}} · join the event\n{{url}}",
+    "message": "Join {{title}} on Everglow. Everyone’s photos go in one place.\n{{url}}",
     "failedTitle": "Couldn’t share the link"
   },
   "reset": {
@@ -48,19 +48,19 @@
   "closed": {
     "stamp": "Closed",
     "stampLine": "No one new",
-    "body": "The event closed on <value>{{date}}</value> and its photos were removed, so no one new can join.",
+    "body": "The event closed on <value>{{date}}</value> and its photos were deleted, so no one new can join.",
     "bodyPhotosKept": "The event closed on <value>{{date}}</value>, so no one new can join.",
     "bodyNeverOpened": "The event ended on <value>{{date}}</value>, before it opened, so no one new can join."
   },
   "onHold": {
     "stamp": "On hold",
     "stampLine": "In review",
-    "body": "Everglow is reviewing this event after reports. Until then the invite doesn’t let anyone new in. People already in can still look."
+    "body": "No one new can join while Everglow reviews this event. People already in can still look."
   },
   "suspended": {
     "stamp": "Suspended",
     "stampLine": "No one new",
-    "body": "This event was suspended for breaking our terms, so no one new can join."
+    "body": "Everglow suspended this event, so no one new can join."
   },
   "full_one": "The event is full, with {{count}} person. No one new can join until someone leaves or is removed.",
   "full_other": "The event is full, with {{count}} people. No one new can join until someone leaves or is removed.",

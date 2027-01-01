@@ -4,7 +4,7 @@ import { DeleteEventDialog } from "./delete-event-dialog";
 
 const props = {
   edge: "Closed 24 May · 4 people",
-  body: "The event disappears for all 4 people. Its photos were already removed when it closed.",
+  body: "The event disappears for all 4 people. Its photos were already deleted when it closed. This can’t be undone.",
   error: null,
   isDeleting: false,
   onConfirm: jest.fn(),

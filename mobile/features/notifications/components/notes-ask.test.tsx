@@ -29,7 +29,7 @@ jest.mock("../lib/notification-permission", () => ({ requestNotificationPermissi
 const readPermission = jest.mocked(readPushPermission);
 const requestPermission = jest.mocked(requestNotificationPermission);
 const NOT_NOW = "file://documents/notes-not-now.json";
-const EDGE = "You’re in the event";
+const EDGE = "Welcome, you’re in";
 
 beforeEach(() => {
   mockFiles.clear();
@@ -41,7 +41,7 @@ beforeEach(() => {
 const renderAsk = (props: Partial<React.ComponentProps<typeof NotesAsk>> = {}) =>
   renderWithI18n(<NotesAsk after="joined" edge={EDGE} {...props} />);
 
-const question = () => screen.queryByText("Want a reminder before photos are removed?");
+const question = () => screen.queryByText("Want a reminder before photos are deleted?");
 
 /** Let the permission check settle before looking for nothing. */
 const settle = async () => {
@@ -64,7 +64,7 @@ describe("NotesAsk (06.6)", () => {
     await renderAsk({ after: "created", edge: undefined });
 
     await waitFor(() => expect(screen.getByText("Want to know when your event needs you?")).toBeTruthy());
-    expect(screen.getByText("We tell you when something is reported, and before photos are removed.")).toBeTruthy();
+    expect(screen.getByText("We tell you when something is reported, and before photos are deleted.")).toBeTruthy();
     expect(question()).toBeNull();
     expect(screen.queryByText(EDGE)).toBeNull();
 

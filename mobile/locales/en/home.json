@@ -25,7 +25,7 @@
   "failedTitle": "Couldn’t load your events",
   "firstRun": {
     "title": "No events yet.",
-    "body": "Start one for your next night out, or join one someone sends you.",
+    "body": "Start one for a wedding, a trip or a birthday, or join with an invite.",
     "startEvent": "Start an event",
     "joinInvite": "Join with an invite"
   },
@@ -56,13 +56,13 @@
   },
   "closed": {
     "heading": "Closed · {{count}}",
-    "note": "Photos removed"
+    "note": "Photos deleted"
   },
   "offline": {
     "edge": "No connection",
     "unreachableEdge": "Can’t reach Everglow",
     "note": "Showing what’s saved",
     "asOf": "as of {{time}}",
-    "waiting": "Back online to start an event"
+    "waiting": "Connect to start an event"
   }
 }
