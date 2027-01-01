@@ -7,6 +7,8 @@ const routes = [
   "GET /api/v2/admin/users",
   "GET /api/v2/admin/users/{userId}",
   "GET /api/v2/admin/users/{userId}/events",
+  "GET /api/v2/admin/users/{userId}/picture",
+  "DELETE /api/v2/admin/users/{userId}/picture",
   "GET /api/v2/admin/events",
   "GET /api/v2/admin/events/{eventId}",
   "GET /api/v2/admin/events/{eventId}/members",

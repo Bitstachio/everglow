@@ -1894,6 +1894,94 @@ export type AccountLookupControllerListEventsResponses = {
 
 export type AccountLookupControllerListEventsResponse = AccountLookupControllerListEventsResponses[keyof AccountLookupControllerListEventsResponses];
 
+export type AccountPictureControllerRemoveData = {
+    body?: never;
+    path: {
+        userId: string;
+    };
+    query: {
+        /**
+         * `pictureVersion` of the account as the page showed it.
+         */
+        pictureVersion: string;
+    };
+    url: '/api/v2/admin/users/{userId}/picture';
+};
+
+export type AccountPictureControllerRemoveErrors = {
+    /**
+     * Missing or invalid access token
+     */
+    401: unknown;
+    /**
+     * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+     */
+    403: unknown;
+    /**
+     * No account with this id, or it has been deleted
+     */
+    404: unknown;
+    /**
+     * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+     */
+    429: ApiErrorDto;
+};
+
+export type AccountPictureControllerRemoveError = AccountPictureControllerRemoveErrors[keyof AccountPictureControllerRemoveErrors];
+
+export type AccountPictureControllerRemoveResponses = {
+    /**
+     * Picture removed (empty data envelope at runtime)
+     */
+    204: void;
+};
+
+export type AccountPictureControllerRemoveResponse = AccountPictureControllerRemoveResponses[keyof AccountPictureControllerRemoveResponses];
+
+export type AccountPictureControllerViewData = {
+    body?: never;
+    path: {
+        userId: string;
+    };
+    query: {
+        /**
+         * `pictureVersion` of the account as the page showed it.
+         */
+        pictureVersion: string;
+    };
+    url: '/api/v2/admin/users/{userId}/picture';
+};
+
+export type AccountPictureControllerViewErrors = {
+    /**
+     * Missing or invalid access token
+     */
+    401: unknown;
+    /**
+     * PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+     */
+    403: unknown;
+    /**
+     * No account with this id, or the picture's file is gone
+     */
+    404: unknown;
+    /**
+     * Rate limit exceeded; retry after the number of seconds in the Retry-After header
+     */
+    429: ApiErrorDto;
+};
+
+export type AccountPictureControllerViewError = AccountPictureControllerViewErrors[keyof AccountPictureControllerViewErrors];
+
+export type AccountPictureControllerViewResponses = {
+    /**
+     * The profile picture
+     */
+    200: Blob | File;
+};
+
+export type AccountPictureControllerViewResponse = AccountPictureControllerViewResponses[keyof AccountPictureControllerViewResponses];
+
 export type EventLookupControllerSearchData = {
     body?: never;
     path?: never;
