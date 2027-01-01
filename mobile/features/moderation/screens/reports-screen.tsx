@@ -37,7 +37,9 @@ const ReportsScreen = () => {
       <ScrollView
         className="flex-1"
         contentContainerClassName="px-5 pb-8 pt-4"
-        refreshControl={<RefreshControl refreshing={screen.refreshing} onRefresh={screen.onRefresh} />}
+        refreshControl={
+          <RefreshControl testID="reports-refresh" refreshing={screen.refreshing} onRefresh={screen.onRefresh} />
+        }
       >
         {screen.isLoading ? (
           <Spinner label={t("common:actions.loading")} />
@@ -48,7 +50,7 @@ const ReportsScreen = () => {
             message={screen.loadFailure.message}
             offline={screen.loadFailure.offline}
             onRetry={screen.loadFailure.refused ? undefined : screen.onRefresh}
-            retrying={screen.refreshing}
+            retrying={screen.retryingLoad}
           />
         ) : (
           <>
