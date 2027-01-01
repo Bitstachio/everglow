@@ -471,13 +471,12 @@ describe("ReportsService", () => {
       expect(rolledBack).toBe(true);
     });
 
-    it("answers 409 when the insert was skipped and the winning report is already resolved", async () => {
+    it("files it again when the insert was skipped and the winning report is already resolved", async () => {
+      const created = buildReport();
       prisma.photo.findUnique.mockResolvedValue(photoFor(AccessLevel.PARTICIPANT) as never);
-      prisma.report.createManyAndReturn.mockResolvedValue([]);
+      prisma.report.createManyAndReturn.mockResolvedValueOnce([]).mockResolvedValueOnce([created]);
 
-      await expect(service.reportPhoto(photoId, callerId, dto)).rejects.toMatchObject({
-        response: { code: "REPORT_CHANGED_CONCURRENTLY" },
-      });
+      await expect(service.reportPhoto(photoId, callerId, dto)).resolves.toMatchObject({ id: created.id });
     });
 
     describe("after a dismissal", () => {

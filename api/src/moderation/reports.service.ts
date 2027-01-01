@@ -240,8 +240,11 @@ export class ReportsService {
     // and it gets the report back, unless the new one takes its place.
     if (!(await this.photoVisibilityService.isVisibleTo(photoId, callerId, photo.event))) {
       const existing = await this.findOpenReport(callerId, target);
-      if (!existing) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Photo", "ID", photoId));
-      if (!reasonsReplacedBy(dto.reason).includes(existing.reason)) return existing;
+      if (existing && !reasonsReplacedBy(dto.reason).includes(existing.reason)) return existing;
+      // None left: theirs may have been decided between the two reads, which shows the photo again.
+      if (!existing && !(await this.photoVisibilityService.isVisibleTo(photoId, callerId, photo.event))) {
+        throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Photo", "ID", photoId));
+      }
     }
 
     const uploaderAccess = photo.addedById
@@ -1558,9 +1561,8 @@ export class ReportsService {
     });
     if (!saved) {
       const existing = await this.findOpenReport(callerId, target);
-      // Only when that report was resolved between the insert and this lookup.
-      if (!existing) throw new ApiException("REPORT_CHANGED_CONCURRENTLY");
-      return existing;
+      // None when that report was decided between the insert and this lookup: file this one as if it came after.
+      return existing ?? this.saveReport(callerId, target, dto, context, snapshot);
     }
 
     const { created, consequences, replaced, queued } = saved;

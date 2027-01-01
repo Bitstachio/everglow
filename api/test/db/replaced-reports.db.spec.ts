@@ -369,6 +369,38 @@ describeDbSuite("replaced reports")("a second report for a graver reason", () =>
     });
   });
 
+  it.each([
+    [CHILD_SAFETY, "succeeded"],
+    [NON_CONSENSUAL_INTIMATE_IMAGE, "succeeded"],
+    [SPAM, "REPORT_RECENTLY_DISMISSED"],
+  ])("for %s, finds the photo when the first one is dismissed while it is being looked up", async (reason, answer) => {
+    const { id } = await file(PHOTO, SPAM);
+    // The first one hid the photo from the reporter in the read before this.
+    const midway = changedAfter(a, "Photo", "count", () => reportsOn(b).resolveReport(id, organizerId, "DISMISS"));
+
+    expect(await outcomeOf(file(PHOTO, reason, midway))).toBe(answer);
+
+    expect((await saved(id)).status).toBe("DISMISSED");
+    expect(await openReasons()).toEqual(answer === "succeeded" ? [reason] : []);
+  });
+
+  it.each([
+    [MEMBER, CHILD_SAFETY],
+    [MEMBER, NON_CONSENSUAL_INTIMATE_IMAGE],
+    [EVENT, CHILD_SAFETY],
+    [EVENT, NON_CONSENSUAL_INTIMATE_IMAGE],
+  ])("about a %s, is filed again when the same one (%s) is decided before it is returned", async (target, reason) => {
+    await a.userDetails.update({ where: { userId: memberId }, data: { avatarS3Key: `avatars/${memberId}` } });
+    const { id: firstId } = await file(target, reason);
+    const midway = changedAfter(a, "Report", "createManyAndReturn", () => dismiss(firstId));
+
+    const { id } = await file(target, reason, midway);
+
+    expect(id).not.toBe(firstId);
+    expect((await saved(id)).evidence).not.toBeNull();
+    expect((await filed()).map(({ status }) => status)).toEqual(["DISMISSED", "OPEN"]);
+  });
+
   it("waits for a verdict in the event that is being saved", async () => {
     await file(PHOTO, SPAM);
     let second: Promise<unknown> = Promise.resolve();
