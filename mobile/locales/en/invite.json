@@ -16,7 +16,7 @@
   },
   "share": {
     "cta": "Share link",
-    "message": "{{title}} · join the event\n{{url}}",
+    "message": "Join {{title}} on Everglow. Everyone’s photos go in one place.\n{{url}}",
     "failedTitle": "Couldn’t share the link"
   },
   "reset": {
