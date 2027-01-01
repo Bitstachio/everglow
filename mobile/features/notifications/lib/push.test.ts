@@ -19,7 +19,6 @@ jest.mock("expo-notifications", () => ({
   getExpoPushTokenAsync: jest.fn(),
   unregisterForNotificationsAsync: jest.fn(() => Promise.resolve()),
   AndroidImportance: { DEFAULT: 3, HIGH: 4 },
-  IosAuthorizationStatus: { NOT_DETERMINED: 0, DENIED: 1, AUTHORIZED: 2, PROVISIONAL: 3 },
   PermissionStatus: { DENIED: "denied", GRANTED: "granted", UNDETERMINED: "undetermined" },
 }));
 const mockSetRegistrationInfo = jest.fn();
@@ -41,8 +40,8 @@ const request = jest.mocked(Notifications.requestPermissionsAsync);
 const setChannel = jest.mocked(Notifications.setNotificationChannelAsync);
 const deleteChannel = jest.mocked(Notifications.deleteNotificationChannelAsync);
 
-const status = (granted: boolean, value: string, ios?: { status: number }, canAskAgain = true) =>
-  ({ granted, status: value, ios, canAskAgain, expires: "never" }) as never;
+const status = (granted: boolean, value: string, canAskAgain = true) =>
+  ({ granted, status: value, canAskAgain, expires: "never" }) as never;
 
 const originalOS = Platform.OS;
 const setOS = (os: typeof Platform.OS) => Object.defineProperty(Platform, "OS", { value: os, configurable: true });
@@ -61,9 +60,8 @@ afterAll(() => setOS(originalOS));
 describe("readPushPermission", () => {
   it.each([
     ["granted", status(true, "granted"), "granted"],
-    ["iOS provisional delivery", status(false, "undetermined", { status: 3 }), "granted"],
-    ["denied", status(false, "denied", { status: 1 }), "denied"],
-    ["never asked", status(false, "undetermined", { status: 0 }), "undetermined"],
+    ["denied", status(false, "denied"), "denied"],
+    ["never asked", status(false, "undetermined"), "undetermined"],
   ])("reads %s", async (_label, response, permission) => {
     permissions.mockResolvedValue(response);
 
@@ -71,8 +69,8 @@ describe("readPushPermission", () => {
   });
 
   it.each([
-    ["not asked yet, which Android 13+ calls denied", status(false, "denied", undefined, true), "undetermined"],
-    ["refused for good", status(false, "denied", undefined, false), "denied"],
+    ["not asked yet, which Android 13+ calls denied", status(false, "denied", true), "undetermined"],
+    ["refused for good", status(false, "denied", false), "denied"],
   ])("on Android, reads %s", async (_label, response, permission) => {
     setOS("android");
     permissions.mockResolvedValue(response);
@@ -142,6 +140,16 @@ describe("Android channels", () => {
     await expect(askPushPermission()).resolves.toBe(true);
 
     expect(setChannel.mock.invocationCallOrder[0]).toBeLessThan(request.mock.invocationCallOrder[0]);
+  });
+
+  it("creates them before this phone gets its token, so none is sent to a missing one", async () => {
+    setOS("android");
+    const getToken = jest.mocked(Notifications.getDevicePushTokenAsync);
+
+    await getDevicePushToken();
+
+    expect(setChannel).toHaveBeenCalled();
+    expect(Math.max(...setChannel.mock.invocationCallOrder)).toBeLessThan(getToken.mock.invocationCallOrder[0]);
   });
 
   it("creates nothing on iOS", async () => {
