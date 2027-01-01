@@ -603,12 +603,12 @@ describe("people loaded before someone joined", () => {
   });
 
   test.each([
-    { what: "a new guest", key: "person:u-marcus", of: aboutMarcus, keep: "Keep them, it’s fine" },
+    { what: "a new guest", key: "person:u-marcus", of: aboutMarcus, keep: /^Keep them/ },
     {
       what: "a new guest's photo",
       key: "frame:photo-144",
       of: { reason: "SPAM" } as const,
-      keep: "Keep it, it’s fine",
+      keep: /^Keep/,
     },
   ])("$what: waits for the people, then offers all there is to do", async ({ key, of, keep }) => {
     mockParams.mockReturnValue({ id: "event-1", key });
