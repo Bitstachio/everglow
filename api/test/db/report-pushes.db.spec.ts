@@ -248,7 +248,16 @@ describeDbSuite("report pushes")("report pushes against Postgres", () => {
     expect(pushes()).toEqual([[0, "A report to check"]]);
   });
 
-  it("starts over when the queue was emptied, also while a grouped push waits", async () => {
+  it("keeps its waits while every report is settled before the next one is filed", async () => {
+    await tickUntil(0, 80, async () => {
+      await settle();
+      await report();
+    });
+
+    expect(pushes()).toEqual([0, 5, 15, 35, 75].map((when) => [when, "A report to check"]));
+  });
+
+  it("keeps its waits when the queue was emptied while a grouped push waits", async () => {
     await tickUntil(0, 6, () => report());
     expect(pushes().map(([when]) => when)).toEqual([0, 5]);
     // The report of minute 6 waits for minute 15; then the organizer settles everything.
@@ -260,10 +269,16 @@ describeDbSuite("report pushes")("report pushes against Postgres", () => {
     await report();
     await tickUntil(9, 30);
 
-    expect(pushes().slice(2)).toEqual([
-      [8, "A report to check"],
-      [13, "2 reports to check"],
-    ]);
+    expect(pushes().slice(2)).toEqual([[15, "2 reports to check"]]);
+  });
+
+  it("starts over after the maximum wait without a push, when the queue was empty too", async () => {
+    await tickUntil(0, 5, () => report());
+    await settle();
+    await tickUntil(6, 64);
+    await tickUntil(65, 70, () => report());
+
+    expect(pushes().map(([when]) => when)).toEqual([0, 5, 65, 70]);
   });
 
   it("starts over after the maximum wait without a push, though reports still wait", async () => {
@@ -541,8 +556,7 @@ describeDbSuite("report pushes")("report pushes against Postgres", () => {
     // Member's report is resolved; only the organizer's own report remains open.
     await settle([first.id]);
 
-    // 10 minutes later a new member report arrives: with no actionable reports waiting,
-    // a fresh round starts immediately instead of deferring to the next backoff slot.
+    // 10 minutes later a new member report arrives: the wait after the first push is over, so it pushes at once.
     at(10);
     await report(one, ReportReason.OTHER, reporterId);
     await one.send();
