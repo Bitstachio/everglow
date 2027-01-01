@@ -117,8 +117,9 @@ One member can report many photos, so report pushes are grouped, per organizer a
 - **The first report pushes at once.** The next push comes at least 5 minutes later, and each one after it doubles
   the wait: 5, 10, 20, 40, then every 60 minutes. A steady stream pushes after 0, 5, 15, 35 and 75 minutes, then
   once an hour. The sender checks once a minute whether one is due, so a push can be up to a minute later.
-- **It starts over** (the next report pushes at once, then 5 minutes) when nothing else waits for that organizer, or
-  when the last push was 60 minutes ago or more and none is due.
+- **It starts over** (the next report pushes at once, then 5 minutes) when the last push was 60 minutes ago or more and
+  none is due. Settling the reports doesn't start it over: with a host who settles each one in minutes, the others
+  would get a push for every report.
 - **Only for something new.** A push goes out only if a report filed since the last one still waits. Otherwise it is
   `SKIPPED`, as `nothing_waiting` or `nothing_new`; one whose reports another push counts is `superseded`.
 - **One notification on the phone.** Each push replaces the event's earlier one ("20 reports to check"), through the
