@@ -9,7 +9,7 @@
     "fieldA11y": "Username",
     "checking": "Checking…",
     "available": "Available",
-    "taken": "Not available",
+    "taken": "Taken",
     "ruleSentence": "Use a–z, 0–9, dots and underscores, 3 to 30",
     "changeLimit": "You can change it twice every 14 days",
     "notAllowed": "No {{list}}",
