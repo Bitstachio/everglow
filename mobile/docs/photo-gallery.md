@@ -240,7 +240,7 @@ photo draws the same ring each time it's selected or scrolled back into view.
 The shared ring generator fits the entire stroke inside its bounds, including
 wide text rings. Geometry tests exercise 10,000 variants across eight sizes.
 Guests can delete only their own selected photos; hosts can delete any.
-Under-review rolls cannot delete. The photo behind a delete question is always the
+In an event under review a host, too, can delete only their own. The photo behind a delete question is always the
 one it deletes: opening another photo ends the question. If deleting isn't allowed any
 more when it is answered, nothing is deleted and a notice says why. Confirmation
 names the number that will actually be removed for everyone. The photos leave

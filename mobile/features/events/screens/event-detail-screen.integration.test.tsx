@@ -2903,7 +2903,7 @@ describe("saving and deleting photos", () => {
       beside: "More",
       rows: ["Report this photo", "Block Ada"],
     },
-    { who: "an organizer", me: "user-1", by: "user-1", event: "on hold", beside: null, rows: [] },
+    { who: "an organizer", me: "user-1", by: "user-1", event: "on hold", beside: "Delete for everyone", rows: [] },
     {
       who: "an organizer",
       me: "user-1",
@@ -4471,7 +4471,7 @@ describe("what a photo offers", () => {
     const rows: string[] = [];
     if (!mine) rows.push("Report this photo");
     if (owner && whose !== "someone's I blocked") rows.push(`Block ${owner.name.split(" ")[0]}`);
-    if (event === "open" && (mine || role === "organizer"))
+    if (mine || (event === "open" && role === "organizer"))
       rows.push(mine ? "Delete for everyone" : owner ? `Delete ${owner.name}’s photo` : "Delete this photo");
     return rows;
   };
@@ -4971,7 +4971,8 @@ describe("chapter 09 gallery", () => {
     { who: "an organizer", me: "user-1", canDelete: 2 },
     { who: "a participant", me: "user-2", canDelete: 1 },
     { who: "a viewer", me: "user-3", canDelete: 0 },
-    { who: "an organizer", me: "user-1", canDelete: 0, event: { status: "UNDER_REVIEW" as const } },
+    { who: "an organizer", me: "user-1", canDelete: 1, event: { status: "UNDER_REVIEW" as const } },
+    { who: "a viewer", me: "user-3", canDelete: 0, event: { status: "UNDER_REVIEW" as const } },
   ])("$who ($me) starts selecting with Select, and can delete $canDelete of two", async ({ me, canDelete, event }) => {
     mockUser = { id: me };
     await renderScreen({ event: openEvent(event), photos: mixed, participants: [organizer, participant, viewer] });
@@ -5028,6 +5029,24 @@ describe("chapter 09 gallery", () => {
     await waitFor(() => expect(mockRemovePhoto).toHaveBeenCalledTimes(1));
     expect(mockRemovePhoto).toHaveBeenCalledWith(expect.objectContaining({ path: { photoId: "mine" } }));
     expect(await screen.findByText("1 selected")).toBeOnTheScreen();
+  });
+
+  test("an organizer's selection in an event on hold deletes only their own", async () => {
+    mockUser = { id: "user-1" };
+    await renderScreen({
+      event: openEvent({ status: "UNDER_REVIEW" }),
+      photos: mixed,
+      participants: [organizer, participant],
+    });
+    const user = userEvent.setup();
+    await user.press(await screen.findByRole("button", { name: "Select" }));
+    await user.press(screen.getByLabelText("Photo 1, by You"));
+    await user.press(screen.getByLabelText("Photo 2, by Grace"));
+    await user.press(screen.getByRole("button", { name: "Delete 1" }));
+    expect(screen.getByText(/You can only delete your own\. The other one stays\.$/)).toBeOnTheScreen();
+    await user.press(screen.getByRole("button", { name: "Delete it" }));
+    await waitFor(() => expect(mockRemovePhoto).toHaveBeenCalledTimes(1));
+    expect(mockRemovePhoto).toHaveBeenCalledWith(expect.objectContaining({ path: { photoId: "theirs" } }));
   });
 
   test("deleting one more photo during a selection says nothing about the selected ones", async () => {
