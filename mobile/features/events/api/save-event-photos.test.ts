@@ -1,5 +1,6 @@
 import { buildPhoto } from "../testing/fixtures";
 import { createApiError } from "@/lib/api/errors";
+import { Platform } from "react-native";
 import {
   LINK_FRESH_MS,
   isGonePhotoError,
@@ -53,6 +54,34 @@ test("asks for add-only access to Photos", async () => {
 
   mockRequestPermissions.mockResolvedValue({ status: "denied" });
   await expect(requestLibraryAddAccess()).resolves.toBe(false);
+});
+
+const onAndroid = (version: number) => {
+  jest.replaceProperty(Platform, "OS", "android");
+  jest.spyOn(Platform, "Version", "get").mockReturnValue(version);
+};
+const phone = { OS: Platform.OS, Version: Platform.Version as number };
+afterEach(() => {
+  jest.replaceProperty(Platform, "OS", phone.OS);
+  jest.spyOn(Platform, "Version", "get").mockReturnValue(phone.Version);
+});
+
+test("saving asks for nothing from Android 11 on, even after an old refusal", async () => {
+  mockRequestPermissions.mockResolvedValue({ status: "denied" });
+
+  for (const version of [30, 31, 32, 33]) {
+    onAndroid(version);
+    await expect(requestLibraryAddAccess()).resolves.toBe(true);
+  }
+  expect(mockRequestPermissions).not.toHaveBeenCalled();
+});
+
+test("saving asks for storage on Android 10, which can't save without it", async () => {
+  onAndroid(29);
+  mockRequestPermissions.mockResolvedValue({ status: "denied" });
+
+  await expect(requestLibraryAddAccess()).resolves.toBe(false);
+  expect(mockRequestPermissions).toHaveBeenCalledWith(true, ["photo"]);
 });
 
 test("saves the original, not the screen-sized copy the viewer shows", async () => {

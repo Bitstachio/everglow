@@ -51,8 +51,35 @@ describe("ReportEvidence", () => {
     expect(button("View Photo")).not.toBeNull();
   });
 
-  it("has no place for a member report", () => {
-    expect(show({ targetType: "MEMBER" }).container.innerHTML).toBe("");
+  it("has no place for a member report that keeps no picture", () => {
+    expect(show({ targetType: "MEMBER", reason: "HARASSMENT" }).container.innerHTML).toBe("");
+  });
+
+  it("offers the profile picture a member report keeps, also once the account is gone", () => {
+    const member = { targetType: "MEMBER", reason: "HARASSMENT" } as const;
+    const copied = { ...sampleReport().evidence!, quarantined: true };
+    const fingerprint = { ...sampleReport().evidence!, sha256: "ab12" };
+    for (const kept of [
+      { memberHasAnotherPicture: false },
+      { reportedUserId: null, evidence: copied },
+      { reportedUserId: null, evidence: fingerprint },
+    ]) {
+      show({ ...member, ...kept });
+      expect(screen.getByRole("heading", { name: "Reported Picture" })).toBeDefined();
+      expect(button("View Picture")).not.toBeNull();
+      cleanup();
+    }
+  });
+
+  it("says when the person has a picture that nobody decided about", () => {
+    const member = { targetType: "MEMBER", memberHasAnotherPicture: true } as const;
+    show(member);
+    expect(screen.getByText(/Nobody has decided about it yet/)).toBeDefined();
+    // The account's page neither shows nor removes a picture.
+    expect(screen.queryByRole("link")).toBeNull();
+    cleanup();
+    show({ ...member, status: "DISMISSED", closedReason: "DISMISSED" });
+    expect(screen.queryByText(/Nobody has decided about it yet/)).toBeNull();
   });
 
   it("says before the click that a HEIC photo needs Safari", () => {
