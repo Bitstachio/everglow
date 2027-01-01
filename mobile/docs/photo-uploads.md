@@ -112,17 +112,17 @@ These are platform references, not claims about another app's internals.
   and the tray's rows "Waiting · offline". When the connection returns, every
   tray with waiting files runs through the same `run` and `uploadEventPhotos`
   path, earliest pick first (`pickedAt`), so photos land in the order they
-  were picked. Files that didn't take because the connection dropped go again
+  were picked. Files that didn't upload because the connection dropped go again
   with them.
 - A network the phone hasn't vouched for (`isInternetReachable` false) is
   still tried. That reading is often wrong on Wi-Fi the OS hasn't validated,
   and going by it would keep photos from being sent at all. When it turns
-  true, what didn't take goes again.
+  true, what didn't upload goes again.
 - Retry while offline puts files back in the queue instead of failing them
   again.
 - What may wait offline is capped across all rolls at
   `OFFLINE_QUEUE_LIMIT` (200 files or 2 GB of local copies). Past it, the
-  pick is refused with "The tray is full. Let what’s waiting go first." and
+  pick is refused with "The upload queue is full. Let what’s waiting go first." and
   nothing is copied. Online picks are bounded by the roll's room instead.
 - Once online, the usual refusals apply: a closed roll gives the closed-roll
   message and doesn't retry; a full roll keeps its "no space" rows. A roll
@@ -156,7 +156,7 @@ answers, so there it also stays on while the picker is open.
   nothing while they upload, and nothing on a closed event, whose page has no
   uploads to open.
 - Each tray row shows a small square film thumbnail with Developed, Developing
-  or why it didn't take on the right (`docs/voice.md`). The tray is a
+  or why it didn't upload on the right (`docs/voice.md`). The tray is a
   `FlatList`, so only rows on screen mount; a local file is decoded at the
   row's size, and a completed row uses the roll's thumbnail through
   `RetryingPhoto` under the same `photo:<id>:thumbnail` cache key as the sheet. Retry/Remove sit beside the matching photo.
