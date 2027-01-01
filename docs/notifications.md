@@ -481,7 +481,8 @@ The mobile side lives in `mobile/features/notifications/`.
 - **Android.** One channel per kind of notification, matching the 14.9 toggles, created from
   `NOTIFICATION_CHANNELS` in `lib/push.ts`: `account` (account notices, `TEST`, required removals), `reports`
   (host reports to check), `event_opens` (an event just opened), and `event_closing` (the day before an event closes),
-  at high importance. A type's catalogue `channel` must be one of these ids. Android fixes a
+  at high importance, and `new_photos` (others added photos) at default importance: a sound, but nothing over the
+  screen. A type's catalogue `channel` must be one of these ids. Android fixes a
   channel's importance once the phone has created it, so changing one needs a new id. The old `default` channel is
   deleted. The small icon is the Everglow mark in white on transparent (`assets/images/notification-icon.png`),
   tinted with the stamp colour (`app.json`).

@@ -20,6 +20,8 @@ export const NOTIFICATION_CHANNELS = [
   { id: "event_opens", name: "notes.channels.event_opens", importance: Notifications.AndroidImportance.HIGH },
   // The day before an event closes (and 7 days before for longer events).
   { id: "event_closing", name: "notes.channels.event_closing", importance: Notifications.AndroidImportance.HIGH },
+  // Others added photos to an event. It can wait: a sound, but nothing over what the person is doing.
+  { id: "new_photos", name: "notes.channels.new_photos", importance: Notifications.AndroidImportance.DEFAULT },
 ] as const;
 
 /** Channels earlier builds created. Deleting a missing one is harmless. */
