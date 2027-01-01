@@ -365,6 +365,7 @@ describeDbSuite("new photos")("the new photos message, against Postgres", () => 
         "01 09:00 An event is open",
         "02 12:00 An event has 34 photos",
         "06 09:00 An event closes tomorrow",
+        "07 18:00 An event closes today",
       ]);
       expect(newsFor(other)).toEqual([]);
     });
