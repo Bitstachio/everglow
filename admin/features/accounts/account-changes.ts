@@ -33,7 +33,7 @@ const eventsOf = (account: Account): string[] => {
 export const suspensionOf = (account: Account): string[] => [
   "They can only see or delete their own account from now on. The app tells them that they are suspended, but not why.",
   ...eventsOf(account),
-  "Open reports about them as a member close as upheld, except those for child safety. Reports on their photos stay open.",
+  "Open reports about them as a member close as upheld, except those for child safety or of their profile picture as an intimate image. Reports on their photos stay open.",
   EMPTY_EVENT_GOES,
   "You can lift the suspension here. Events suspended with it are restored separately, one by one.",
 ];
