@@ -242,7 +242,6 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
   });
 
   describe("reporting something whose image changes at the same moment", () => {
-    const reason = ReportReason.NUDITY_OR_SEXUAL;
     const keyOf = (name: string) => `dbtest/${eventId}/${name}`;
     let photoId: string;
 
@@ -252,7 +251,7 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       await a.userDetails.update({ where: { userId: memberId }, data: { avatarS3Key: keyOf("old picture") } });
     });
 
-    const file = (target: string, prisma: unknown = a) => {
+    const file = (target: string, prisma: unknown = a, reason: ReportReason = ReportReason.NUDITY_OR_SEXUAL) => {
       if (target === "photo") return reportsOn(prisma).reportPhoto(photoId, reporterId, { reason });
       if (target === "member") return reportsOn(prisma).reportMember(eventId, memberId, reporterId, { reason });
       return reportsOn(prisma).reportEvent(eventId, reporterId, { reason });
@@ -311,6 +310,28 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
         expect(reportsSeen).toBe(1);
       },
     );
+
+    it.each(["photo", "member"])("sent twice, waits for Everglow removing the image of a %s", async (target) => {
+      let removed: Promise<unknown> = Promise.resolve();
+      // Both were sent at once: this one has read what it needs before the other is saved.
+      const late = changedAfter(a, "EventAccess", "findUnique", async () => {
+        const { id } = await file(target, b, ReportReason.SPAM);
+        await new Promise<void>((resolve) => {
+          const removing = changedAfter(b, "Report", "updateManyAndReturn", () => {
+            resolve();
+            return untilOneWaits(b);
+          });
+          removed = outcomeOf(reportsOn(removing).resolveAsPlatform(id, moderatorId, "REMOVE_PHOTO")).finally(resolve);
+        });
+      });
+
+      const answer = await outcomeOf(file(target, late, ReportReason.SPAM));
+
+      expect(await removed).toBe("succeeded");
+      // The photo is gone. A person can be reported again, without the picture.
+      if (target === "photo") expect(answer).toBeInstanceOf(NotFoundException);
+      else expect(answer).toBe("succeeded");
+    });
 
     it.each(["before", "while"])("follows a kept photo that moves %s the report is saved", async (when) => {
       const from = `photos/${memberId}/${eventId}/${photoId}`;
