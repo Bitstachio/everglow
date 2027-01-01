@@ -59,6 +59,7 @@ describe("env in a release build", () => {
     "EXPO_PUBLIC_AUTH0_CLIENT_ID",
     "EXPO_PUBLIC_AUTH0_AUDIENCE",
     "EXPO_PUBLIC_AUTH0_PASSWORD_CHANGE_RESULT_URL",
+    "EXPO_PUBLIC_SMOKE_TEST",
   ];
   const original = { ...process.env };
 

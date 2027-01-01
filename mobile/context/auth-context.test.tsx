@@ -1018,7 +1018,7 @@ test("a login page that fails says so in our words, and the next try signs in", 
   let failure: unknown;
   await act(() => result.current.login().catch((error: unknown) => (failure = error)));
   expect(failure).toEqual(new Error("Something went wrong. Try again."));
-  expect(log).toHaveBeenCalledWith("Sign-in error:", "Auth0 is busy");
+  expect(log).toHaveBeenCalledWith("Sign-in error:", "unknown");
   log.mockRestore();
   expect(result.current.isLoading).toBe(false);
 

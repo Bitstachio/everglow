@@ -20,6 +20,8 @@ const envSchema = z.object({
     emptyToUndefined,
     z.url().default(DEFAULT_PASSWORD_CHANGE_RESULT_URL),
   ),
+  /** "1" only in the app that the phone tests on GitHub build. */
+  EXPO_PUBLIC_SMOKE_TEST: z.string().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -31,6 +33,7 @@ export const parseEnv = (raw: Record<string, string | undefined>): Env => {
     EXPO_PUBLIC_AUTH0_CLIENT_ID: raw.EXPO_PUBLIC_AUTH0_CLIENT_ID,
     EXPO_PUBLIC_AUTH0_AUDIENCE: raw.EXPO_PUBLIC_AUTH0_AUDIENCE,
     EXPO_PUBLIC_AUTH0_PASSWORD_CHANGE_RESULT_URL: raw.EXPO_PUBLIC_AUTH0_PASSWORD_CHANGE_RESULT_URL,
+    EXPO_PUBLIC_SMOKE_TEST: raw.EXPO_PUBLIC_SMOKE_TEST,
   });
 
   if (!result.success) {
@@ -51,4 +54,5 @@ export const env = parseEnv({
   EXPO_PUBLIC_AUTH0_CLIENT_ID: process.env.EXPO_PUBLIC_AUTH0_CLIENT_ID,
   EXPO_PUBLIC_AUTH0_AUDIENCE: process.env.EXPO_PUBLIC_AUTH0_AUDIENCE,
   EXPO_PUBLIC_AUTH0_PASSWORD_CHANGE_RESULT_URL: process.env.EXPO_PUBLIC_AUTH0_PASSWORD_CHANGE_RESULT_URL,
+  EXPO_PUBLIC_SMOKE_TEST: process.env.EXPO_PUBLIC_SMOKE_TEST,
 });
