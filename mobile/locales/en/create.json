@@ -50,7 +50,7 @@
     "nameTooLong": "100 characters at most",
     "lineTooLong": "255 characters at most"
   },
-  "failed": "The event didn’t open. Try again.",
+  "failed": "Couldn’t create the event. Try again.",
   "leave": {
     "edge": "Not created yet",
     "title": "Throw this event away?",

@@ -63,6 +63,6 @@
     "unreachableEdge": "Can’t reach Everglow",
     "note": "Showing what’s saved",
     "asOf": "as of {{time}}",
-    "waiting": "Back online to start an event"
+    "waiting": "Connect to start an event"
   }
 }
