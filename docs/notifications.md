@@ -255,7 +255,9 @@ the clock of the place they went to, and the dedupe key keeps it to one. Clock c
 - **An event moved to today.** Its gallery opens at once, and the push goes out with it
   (`GalleryOpenNotifyService.kick`). For people who are past 21:00 it waits for their next morning.
 - **An event an organizer ends early.** Its photos stay until the end of the next day, so everyone else in it hears
-  "closes tomorrow" at once (`GalleryClosingReminderService.kick`), or after 21:00 "closes today" the next morning. The
+  at once that it ended early and until when they can save photos (`GalleryClosingReminderService.kick`), or after 21:00
+  the next morning. These are the "closes tomorrow" and "closes today" reminders with words of their own: the sender
+  reads from the event, as it sends, that it was ended. A waiting "closes in 7 days" is skipped (`event_ended`). The
   organizer who ended it gets no closing reminder. When it was about to close anyway and they have had "closes
   tomorrow", they don't get that again.
 - **An event under review.** Its gallery closes on time and members can save the photos until then, so the reminders go
