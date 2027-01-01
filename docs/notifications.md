@@ -68,7 +68,8 @@ this.notifications.kick();
 - **Once per occasion.** Each row has a unique `dedupeKey` built by the type
   (`gallery_closing:1d:<eventId>:<userId>`). Notifying again with the same key is a no-op, so a job that runs twice,
   or a retried request, does not notify twice. With `againIfNeverSent`, a row that never reached anyone goes back in
-  the outbox instead: it `FAILED`, or was `SKIPPED` for `no_devices` or `expired`. It keeps its id, so if Expo did send
+  the outbox instead: it `FAILED`, was `SENT` but refused in the receipts for every phone, or was `SKIPPED` for
+  `no_devices` or `expired`. It keeps its id, so if Expo did send
   one it never answered for, the phone still shows it once. Only the closing reminder asks for this.
 - **Preferences.** `notify` asks `NotificationPreferencesService` which recipients want the type, except for types
   marked `required` (safety and account notices). It lets everyone through until
@@ -269,7 +270,9 @@ falls back to Expo's default channel.
 - **Broken credentials.** `InvalidCredentials` or `MismatchSenderId`, at send or in a receipt, means the APNs key
   or FCM credentials in EAS no longer work, so every push on that platform fails. Each Expo request or receipt
   page that sees one logs a single `notification.credentials_invalid` error, which alarms
-  ([alerting.md](../api/docs/alerting.md)).
+  ([alerting.md](../api/docs/alerting.md)). Expo can hide such a problem behind a code of its own (`ProviderError`), so
+  what Apple or Google answered, in `details.apns` or `details.fcm`, is searched for it too
+  (`api/src/sdk/expo/expo-push-refusal.ts`).
 - **Retries.** When Expo refuses or does not answer the whole request, its rows go back to `PENDING` with a backoff
   of 1 minute doubling up to an hour: 1, 2, 4, 8, 16, 32, then 60 minutes. After `NOTIFICATION_MAX_ATTEMPTS` (8)
   they are `FAILED` and logged as `notification.given_up` ([alerting.md](../api/docs/alerting.md)), so the last
@@ -279,7 +282,8 @@ falls back to Expo's default channel.
   fast) is retried the same way instead of `FAILED`.
 - **Receipts.** Every 15 minutes the receipts of tickets between 15 minutes and 24 hours old are checked:
   `DELIVERED` or `FAILED`. A phone Expo answers with `DeviceNotRegistered`, at send or in a receipt, is
-  unregistered. A receipt only unregisters a phone not registered again since its ticket: a reinstall that
+  unregistered. A refusal without a line of its own is logged once per page as `notification.receipt.refused`, with the error
+  Apple or Google gave. A receipt only unregisters a phone not registered again since its ticket: a reinstall that
   registers the same token keeps the row and moves `lastSeenAt` past the ticket, so the late receipt leaves it. A receipt that says `MessageRateExceeded` is marked `FAILED` and logged as
   `notification.receipt.rate_limited`, but not resent: the notification is already `SENT` and its other phones
   have it, and resending one phone's copy would need per-phone retries the outbox does not have. At our volume
@@ -293,6 +297,9 @@ falls back to Expo's default channel.
   push carries its notification's id, as `collapseId` on iOS and `tag` on Android: a second copy replaces the first on
   the phone instead of adding to it, though it may sound again. Report pushes carry their event's key instead (§3).
   `collapseId` is not sent to Android, where FCM keeps at most 4 such ids for a phone that is off and drops the rest.
+- **One that can't be handled.** An error while one notification is prepared (a type only a newer version knows, after a
+  rollback) is logged as `notification.prepare_failed`. It goes back like a refused request, with the same waits and
+  attempts, and the others of its batch go out.
 - **Slow sends.** No request to Expo starts in the last 30 seconds of a lease: what is left goes back to `PENDING`,
   or to the pass that has taken it over.
 
