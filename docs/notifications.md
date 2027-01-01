@@ -68,7 +68,8 @@ this.notifications.kick();
 - **Once per occasion.** Each row has a unique `dedupeKey` built by the type
   (`gallery_closing:1d:<eventId>:<userId>`). Notifying again with the same key is a no-op, so a job that runs twice,
   or a retried request, does not notify twice. With `againIfNeverSent`, a row that never reached anyone goes back in
-  the outbox instead: it `FAILED`, or was `SKIPPED` for `no_devices` or `expired`. It keeps its id, so if Expo did send
+  the outbox instead: it `FAILED`, was `SENT` but refused in the receipts for every phone, or was `SKIPPED` for
+  `no_devices` or `expired`. It keeps its id, so if Expo did send
   one it never answered for, the phone still shows it once. Only the closing reminder asks for this.
 - **Preferences.** `notify` asks `NotificationPreferencesService` which recipients want the type, except for types
   marked `required` (safety and account notices). It lets everyone through until
@@ -293,6 +294,9 @@ falls back to Expo's default channel.
   push carries its notification's id, as `collapseId` on iOS and `tag` on Android: a second copy replaces the first on
   the phone instead of adding to it, though it may sound again. Report pushes carry their event's key instead (§3).
   `collapseId` is not sent to Android, where FCM keeps at most 4 such ids for a phone that is off and drops the rest.
+- **One that can't be handled.** An error while one notification is prepared (a type only a newer version knows, after a
+  rollback) is logged as `notification.prepare_failed`. It goes back like a refused request, with the same waits and
+  attempts, and the others of its batch go out.
 - **Slow sends.** No request to Expo starts in the last 30 seconds of a lease: what is left goes back to `PENDING`,
   or to the pass that has taken it over.
 
