@@ -124,8 +124,11 @@ describe("signing in", () => {
     );
   });
 
-  test("closing the page saves nothing", async () => {
-    mockAuthorize.mockRejectedValue(Object.assign(new Error("Closed"), { code: "USER_CANCELLED" }));
+  test.each([
+    ["an iPhone", "USER_CANCELLED"],
+    ["Android", "a0.session.user_cancelled"],
+  ])("closing the page on %s saves nothing, and is no failure", async (_phone, code) => {
+    mockAuthorize.mockRejectedValue(Object.assign(new Error("Closed"), { code }));
 
     const error = await loginWithUniversalLogin().catch((caught: unknown) => caught);
 

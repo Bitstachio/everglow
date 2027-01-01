@@ -1008,20 +1008,37 @@ test("a deliberate sign-out clears the account for good", async () => {
   }
 });
 
-test("a login page that fails says so, and the next try signs in", async () => {
+test("a login page that fails says so in our words, and the next try signs in", async () => {
   mockHasValidSession.mockResolvedValue(false);
   mockGetUserProfile.mockResolvedValue(profile);
   mockLogin.mockRejectedValueOnce(new Error("Auth0 is busy"));
+  const log = jest.spyOn(console, "error").mockImplementation(() => undefined);
   const { result } = await renderAuth();
 
   let failure: unknown;
   await act(() => result.current.login().catch((error: unknown) => (failure = error)));
-  expect(failure).toEqual(new Error("Auth0 is busy"));
+  expect(failure).toEqual(new Error("Something went wrong. Try again."));
+  expect(log).toHaveBeenCalledWith("Sign-in error:", "Auth0 is busy");
+  log.mockRestore();
   expect(result.current.isLoading).toBe(false);
 
   await act(() => result.current.login());
   expect(result.current.identity).toEqual(ben);
   expect(mockReplace).toHaveBeenLastCalledWith("/events");
+});
+
+test("closing the login page says nothing, without a network too", async () => {
+  mockHasValidSession.mockResolvedValue(false);
+  const log = jest.spyOn(console, "error").mockImplementation(() => undefined);
+  const { result } = await renderAuth();
+  for (const online of [true, false]) {
+    onlineManager.setOnline(online);
+    mockLogin.mockRejectedValueOnce(new Error("Cancelled"));
+    await act(() => result.current.login());
+    expect(result.current.error).toBeNull();
+  }
+  expect(log).not.toHaveBeenCalled();
+  log.mockRestore();
 });
 
 test("a login that can't be used right after signing in offers to try again, and goes on", async () => {
@@ -1148,7 +1165,7 @@ test("signing in says so when Everglow refuses", async () => {
   let failure: unknown;
   await act(() => result.current.login().catch((error: unknown) => (failure = error)));
 
-  expect(failure).toEqual(new Error("Authentication failed. Please try again."));
+  expect(failure).toEqual(new Error("Something went wrong. Try again."));
   expect(result.current.isAuthenticated).toBe(false);
 });
 
