@@ -158,6 +158,3 @@ export const CONFIRM_PHOTO_STATUSES = {
 } as const;
 
 export type ConfirmPhotoStatus = (typeof CONFIRM_PHOTO_STATUSES)[keyof typeof CONFIRM_PHOTO_STATUSES];
-
-/** How long deleting a photo may keep it and its event's reports locked: long enough for S3 to delete the object. */
-export const PHOTO_DELETE_LOCK_TIMEOUT_MS = 30_000;
