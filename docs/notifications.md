@@ -489,8 +489,8 @@ The mobile side lives in `mobile/features/notifications/`.
   Auth0 sign-out. After a sign-out, a deleted account or "Use another account", its messages leave the phone's list too. After an expired
   session they stay for the same person to come back to, and go when someone else signs in.
 - **Tapping.** Opens the notification's `url` once an account is signed in and onboarded and the app is past the
-  launch redirect, sign-in and onboarding, so the screen opens on top of Home. Only `/events/<id>`,
-  `/events/<id>/invite` and `/events/<id>/uploads` open, without any query string or hash. A notification opens
+  launch redirect, sign-in and onboarding, so the screen opens on top of Home. Only `/events/<id>` and
+  `/events/<id>/reports` open, without any query string or hash. A notification opens
   once, by its `notificationId`, whether it woke the app or reached it running. A tap the account had not opened
   yet is dropped when the account is cleared.
 - **In the foreground.** An iPhone shows a notification as a banner, without sound. Android shows no banner for one
