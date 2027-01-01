@@ -5,6 +5,9 @@ import { PhotoPurgeResult, PhotoPurgeService } from "./photo-purge.service";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { buildEvidenceServiceMock, EvidenceServiceMock } from "src/moderation/evidence/testing/evidence-service.mock";
 
+// The pauses before a refused key is tried again.
+jest.mock("node:timers/promises", () => ({ setTimeout: jest.fn(() => Promise.resolve()) }));
+
 /** What the log line carries: the counts, never the keys. */
 const counts = (result: PhotoPurgeResult) => ({
   requested: result.requested,
@@ -78,6 +81,25 @@ describe("PhotoPurgeService", () => {
     });
     expect(logger.error).toHaveBeenCalledWith({ ...context, ...counts(result), audit: true }, expect.any(String));
     expect(logger.info).not.toHaveBeenCalled();
+  });
+
+  it("asks S3 again for what it refused, and only for that", async () => {
+    s3Service.deleteObjects
+      .mockResolvedValueOnce({ deleted: [], failed: [{ key: keys[2], code: "SlowDown" }] })
+      .mockResolvedValueOnce({ deleted: [keys[2]], failed: [] });
+
+    const result = await service.purgeObjects(keys, context);
+
+    expect(s3Service.deleteObjects.mock.calls).toEqual([[batchFor(keys)], [[keys[2]]]]);
+    expect(result).toMatchObject({ deleted: 3, failed: 0, failedKeys: [] });
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it("gives up after the second time it asks again", async () => {
+    s3Service.deleteObjects.mockResolvedValue({ deleted: [], failed: [{ key: keys[2], code: "AccessDenied" }] });
+
+    await expect(service.purgeObjects(keys, context)).resolves.toMatchObject({ failed: 1, failedKeys: [keys[2]] });
+    expect(s3Service.deleteObjects).toHaveBeenCalledTimes(3);
   });
 
   it("counts every key as failed when the S3 call itself fails, without throwing", async () => {
