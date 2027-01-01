@@ -1257,7 +1257,7 @@ describe("closed (07.9)", () => {
     });
 
     expect(await screen.findByText("Closed Mon, 21 Sep")).toBeOnTheScreen();
-    expect(screen.queryByText(/^photos deleted/)).toBeNull();
+    expect(screen.getByText("Photos are deleted when an event closes.")).toBeOnTheScreen();
     expect(screen.queryByLabelText(`${organizer.name}, Organizer`)).not.toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Add photos" })).not.toBeOnTheScreen();
     expect(mockListPhotos).not.toHaveBeenCalled();
@@ -1293,7 +1293,7 @@ describe("closed (07.9)", () => {
 
     expect(await screen.findByText("Closed just now")).toBeOnTheScreen();
     expect(screen.getByText(/^Sun, 18 Oct.* – .+ · ended early$/)).toBeOnTheScreen();
-    expect(screen.queryByText(/^photos deleted/)).toBeNull();
+    expect(screen.getByText("Photos are deleted when an event closes.")).toBeOnTheScreen();
     expect(screen.queryByText(/^Event ended early/)).toBeNull();
   });
 
@@ -1384,7 +1384,7 @@ describe("closed (07.9)", () => {
 
     expect(await screen.findByText("Closed Tue, 3 Nov")).toBeOnTheScreen();
     expect(screen.getByText("Sun, 18 Oct – Tue, 3 Nov · ended early")).toBeOnTheScreen();
-    expect(screen.queryByText(/^photos deleted/)).toBeNull();
+    expect(screen.getByText("Photos are deleted when an event closes.")).toBeOnTheScreen();
     expect(screen.queryByText(/^Event ended early/)).toBeNull();
   });
 
