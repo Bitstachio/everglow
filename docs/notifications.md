@@ -11,8 +11,9 @@ own issues: the gallery opening ([EV-141](https://linear.app/mehrshadfb/issue/EV
 
 ## 1. Rules
 
-- **Push carries no user content.** No photo, no caption, no free text anyone typed. Copy is written per type in
-  the API, in the film voice ([voice.md](./voice.md)). A reporter is never named.
+- **Push carries no user content but the event's name.** No photo, no caption, no other text anyone typed, and the name
+  only in some pushes ([§3](#the-events-name)). Copy is written per type in the API ([voice.md](./voice.md)). A
+  reporter is never named.
 - **A push token is a secret.** Whoever holds it can address the phone. It is never logged, never returned by the
   API, and travels in request bodies, not paths, so it stays out of access logs.
 - **Nothing reaches an account once its deletion has started.**
@@ -109,6 +110,19 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
 | `GALLERY_OPENED`  | Once the gallery has opened, at 09:00 where the member is ([below](#when-the-gallery-pushes-go-out)); members who joined at or before `galleryOpensAt`. EV-141. | `/events/<id>`         | no       | `event_opens`  | 36 hours, or until the gallery closes |
 | `GALLERY_CLOSING` | Gallery with confirmed photos, at 09:00 where the member is the day before its last day, and 7 days before it when `galleryWindowDays` ≥ 14; once more on the evening of its last day ([below](#when-the-gallery-pushes-go-out)). EV-72. | `/events/<id>`         | no       | `event_closing` | until the day ends |
 | `NEW_PHOTOS`      | Others added photos to an event ([below](#new-photos)). EV-142. | `/events/<id>`         | no       | `new_photos`   | 9 hours |
+
+### The event's name
+
+`GALLERY_OPENED`, `GALLERY_CLOSING` and `NEW_PHOTOS` say which event they are about, as the start of their second line:
+"Maya's 30th. Save the photos you want." Pushes used to carry no typed text at all. The name is allowed because only
+members of the event get these, who see it in the app anyway, and because the privacy page already names Apple, Google
+and Expo as the services that deliver pushes.
+
+- **Read as it is sent**, from the event, so a changed name is the new one. It is never in the outbox row, a log line
+  or an alert.
+- **Not for** an event that is under review or suspended, and never in the pushes about reports and removals.
+- **Cleaned and cut** (`api/src/notifications/event-name.ts`): one line, without characters that can't be seen or that
+  turn the text around, and at most 30 characters with "…", never cut inside an emoji or an accented letter.
 
 ### Removed photos
 
@@ -262,7 +276,7 @@ the clock of the place they went to, and the dedupe key keeps it to one. Clock c
   organizer who ended it gets no closing reminder. When it was about to close anyway and they have had "closes
   tomorrow", they don't get that again.
 - **An event under review.** Its gallery closes on time and members can save the photos until then, so the reminders go
-  out as always. Their copy doesn't say that the photos are removed: they are kept, hidden, until the review is decided.
+  out as always, without the event's name.
   A suspended event gets no reminders.
 - **No next morning.** A push that would wait until after the gallery closes goes out in the evening instead, but
   never between midnight and 09:00: at 23:00 on a Vancouver event's last day, a guest in Halifax is left to sleep.
