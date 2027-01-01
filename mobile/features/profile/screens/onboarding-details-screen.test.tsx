@@ -217,7 +217,7 @@ test("offers free names when it's taken, and tapping one fills it in", async () 
   );
   await renderStep("maya");
 
-  expect(screen.getByText("Not available")).toBeOnTheScreen();
+  expect(screen.getByText("Taken")).toBeOnTheScreen();
   expect(screen.getByText("@maya isn’t available. These are free:")).toBeOnTheScreen();
   // Nothing is chosen yet, so nothing looks chosen.
   const suggestions = screen.getByRole("button", { name: "Use @maya.chen" }).parent!;

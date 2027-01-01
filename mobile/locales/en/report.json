@@ -17,7 +17,7 @@
     "footer": {
       "organizers": "The organizers see what was reported, never who reported it.",
       "everglow": "This report goes to Everglow. {{name}} won’t see it, and the organizers never see who reported it.",
-      "serious": "No one in the event is told about this report or who sent it.",
+      "serious": "The organizers don’t see this report or who sent it.",
       "photoHidden": "You won’t see this photo while the report is open.",
       "event": "Reports about an event go to Everglow. The organizers are not told who reported it."
     },
