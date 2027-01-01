@@ -124,6 +124,15 @@ export class AccountDetailResponseDto extends AccountSummaryDto {
   termsAcceptedAt: Date | null;
 
   @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      "Changes when the profile picture does, and null without one. It says nothing of the image, nor whether others " +
+      "see it. Send it back to look at the picture or to remove it.",
+  })
+  pictureVersion: string | null;
+
+  @ApiProperty({
     type: ReportCountsDto,
     description:
       "Reports about the account, its photos or an event cover it set, in either queue, without those about the " +
