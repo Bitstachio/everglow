@@ -1,6 +1,6 @@
 import { ConfigService } from "@nestjs/config";
 import { NotificationStatus, NotificationType, Prisma, PrismaClient, Report } from "generated/prisma/client";
-import { hasSevereArrival, summarizeOrganizerQueue } from "src/moderation/organizer-queue";
+import { severeReporters, summarizeOrganizerQueue, waitingForOrganizer } from "src/moderation/organizer-queue";
 import { lockForTransaction } from "src/prisma/advisory-lock";
 import { ClaimedNotification } from "./notification-claim";
 import {
@@ -36,6 +36,8 @@ export interface ReportPushRound {
   /** Reports waiting, and photos hidden by them, when it was prepared. */
   waiting?: number;
   hiddenPhotos?: number;
+  /** The 09:00 that ended the night it was sent in. Missing when it was sent during the day. */
+  night?: string;
 }
 
 export interface ReportPushWaits {
@@ -172,6 +174,51 @@ const planReportPush = async (
   return { joined: false, step: last.step + 1, sendAt: nextSlot > now ? nextSlot : now };
 };
 
+/**
+ * Whether a push about the reports filed since `since` goes out in the night
+ * that ends at `morning`: when one of them is severe, and by someone whose
+ * severe reports no push told this organizer about yet tonight.
+ */
+const soundsAtNight = async (
+  tx: Prisma.TransactionClient,
+  userId: string,
+  eventId: string,
+  since: Date,
+  morning: Date,
+): Promise<boolean> => {
+  const arrived = await severeReporters(tx, userId, eventId, {
+    AND: [waitingForOrganizer(userId, eventId), { createdAt: { gte: since } }],
+  });
+  if (arrived.length === 0) return false;
+
+  const tonight = await tx.notification.findMany({
+    where: {
+      userId,
+      type: { in: [...REPORT_PUSH_TYPES] },
+      status: NotificationStatus.SENT,
+      AND: [
+        { data: { path: ["eventId"], equals: eventId } },
+        { data: { path: ["night"], equals: morning.toISOString() } },
+      ],
+    },
+    select: { data: true, sentAt: true },
+  });
+  // Each told them about what had arrived by then and still waited.
+  const told = tonight.flatMap(({ data, sentAt }) =>
+    sentAt
+      ? [
+          {
+            createdAt: { gte: roundOf(data).since, lte: sentAt },
+            OR: [{ resolvedAt: null }, { resolvedAt: { gt: sentAt } }],
+          },
+        ]
+      : [],
+  );
+  if (told.length === 0) return true;
+  const heard = await severeReporters(tx, userId, eventId, { AND: [{ createdAt: { lt: since } }, { OR: told }] });
+  return arrived.some((reporterId) => reporterId === null || !heard.includes(reporterId));
+};
+
 /** What became of a claimed report push. All but `send` are already written to its row. */
 export type PreparedReportPush = { kind: "send"; data: Prisma.JsonObject } | { kind: "deferred" | "skipped" | "lost" };
 
@@ -183,7 +230,7 @@ export type PreparedReportPush = { kind: "send"; data: Prisma.JsonObject } | { k
  * never joins a push that is about to be skipped.
  *
  * `morning` is the organizer's next 09:00 when it is night where they are.
- * The push then waits for it, unless a severe report is among the new ones.
+ * The push then waits for it, unless `soundsAtNight`.
  */
 export const prepareReportPush = (
   prisma: Pick<PrismaClient, "$transaction">,
@@ -238,7 +285,7 @@ export const prepareReportPush = (
     const { waiting, arrived, hiddenPhotos } = await summarizeOrganizerQueue(tx, claim.userId, eventId, since);
     if (waiting === 0) return skip("nothing_waiting");
     if (arrived === 0) return skip("nothing_new");
-    if (morning && !(await hasSevereArrival(tx, claim.userId, eventId, since))) {
+    if (morning && !(await soundsAtNight(tx, claim.userId, eventId, since, morning))) {
       // A report filed meanwhile brings it forward again, so a severe one does not wait for the morning.
       const round = { ...own.data, since: since.toISOString(), step };
       await write({ data: round, nextAttemptAt: morning, claimedUntil: null, attempts: 0 });
@@ -252,6 +299,7 @@ export const prepareReportPush = (
       sendingUntil: claim.claimedUntil.toISOString(),
       waiting,
       hiddenPhotos,
+      ...(morning && { night: morning.toISOString() }),
     };
     await write({ data });
     return { kind: "send", data };
