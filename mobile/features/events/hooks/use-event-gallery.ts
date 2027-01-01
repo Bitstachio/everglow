@@ -35,8 +35,9 @@ type Props = {
   userId?: string;
   /** Whether actions may run. Frames stay visible without it, for example while leaving. */
   enabled: boolean;
-  canDeleteOthers: boolean;
-  canDelete: boolean;
+  isOrganizer: boolean;
+  /** Everglow reviews the event: until then everyone can only delete their own photos. */
+  onHold: boolean;
   frames: GalleryPhoto[];
   /** The contact sheet's frames by id, with when their links were signed. */
   listed: Map<string, SignedPhoto>;
@@ -59,8 +60,8 @@ export const useEventGallery = ({
   eventId,
   userId,
   enabled,
-  canDeleteOthers,
-  canDelete,
+  isOrganizer,
+  onHold,
   frames,
   listed,
   filters,
@@ -154,10 +155,8 @@ export const useEventGallery = ({
   const selectedPhotos = enabled && marked ? marked.filter((photo) => !deleted.has(photo.id)) : [];
   const selectedIds = new Set(selectedPhotos.map((photo) => photo.id));
   // The same object until one of them changes: every tile is given it.
-  const rights = useMemo<PhotoRights>(
-    () => ({ userId, canDelete, canDeleteOthers }),
-    [userId, canDelete, canDeleteOthers],
-  );
+  const canDeleteOthers = isOrganizer && !onHold;
+  const rights = useMemo<PhotoRights>(() => ({ userId, canDeleteOthers }), [userId, canDeleteOthers]);
   const deletable = (photo: PhotoResponseDto) => canDeletePhoto(photo, rights);
   const selectedDeletable = selectedPhotos.filter(deletable);
   // One that is still marked can be saved again from there.
@@ -405,7 +404,7 @@ export const useEventGallery = ({
     setDeleteTargets(null);
     if (!targets.length) {
       // Allowed when it was asked, and not any more: someone changed their role, or the event went on hold.
-      const why = messageForApiErrorCode(canDelete ? "ORGANIZER_ONLY" : "EVENT_UNDER_REVIEW");
+      const why = messageForApiErrorCode(onHold ? "EVENT_UNDER_REVIEW" : "ORGANIZER_ONLY");
       if (deleteTargets?.length && why) showNotice(why);
       return;
     }

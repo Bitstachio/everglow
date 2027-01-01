@@ -8,9 +8,7 @@ import { firstName, type GalleryPhoto } from "./event-page";
 /** Who is looking, and what the event lets them delete. */
 export type PhotoRights = {
   userId?: string;
-  /** Nobody can delete while the event is on hold. */
-  canDelete: boolean;
-  /** Organizers. */
+  /** Organizers, unless the event is on hold. Everyone can always delete their own. */
   canDeleteOthers: boolean;
 };
 
@@ -30,7 +28,7 @@ const isOwnPhoto = (photo: Pick<PhotoResponseDto, "addedById">, userId?: string)
   !!userId && photo.addedById === userId;
 
 export const canDeletePhoto = (photo: Pick<PhotoResponseDto, "addedById">, rights: PhotoRights) =>
-  rights.canDelete && (rights.canDeleteOthers || isOwnPhoto(photo, rights.userId));
+  rights.canDeleteOthers || isOwnPhoto(photo, rights.userId);
 
 /** What someone may do with a photo besides saving and sharing it. */
 export const photoActions = (frame: GalleryPhoto, rights: PhotoRights) => {
