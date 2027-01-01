@@ -199,12 +199,12 @@ Composite index supports the paginated list query (`WHERE eventId = ? AND status
 `DELETE /photos/:photoId`
 
 1. Verify caller can delete the photo (CASL: organizer any, uploader own, whether or not the uploader is still a member; see §9). In an event under review or suspended, only the uploader may: an organizer gets 403 `EVENT_UNDER_REVIEW` or `EVENT_SUSPENDED` ([moderation.md](./moderation.md) §7). Someone else's photo that the caller can't open (hidden from them, not confirmed yet, or in a closed or suspended event) is the same 404 as from `GET /photos/:photoId`.
-2. Delete the S3 object, with its thumbnail and display copy in the same `DeleteObjects` batch (§2, [derivative generation](#derivative-generation-ev-5)). A reported photo goes through the evidence check first; a retained original keeps its copies. For someone else's photo, the event is checked again here with its row locked until the object is gone, so a suspension, a review or the close comes either before the delete or after it.
-3. Delete DB row.
+2. In one short transaction that locks the event's reports and the photo's row: settle the photo's open reports and delete the row. For someone else's photo, the event is checked again here with its row locked, so a suspension, a review or the close comes either before the delete or after it. A report being saved goes first; one that comes later finds no photo (404).
+3. After the commit: `PhotoPurgeService.purgeObjects()`, as for leaving, removing a member and closing a gallery. A reported photo is copied to evidence before its file is deleted ([moderation.md](./moderation.md) §7). Then the S3 object goes, with its thumbnail and display copy in the same `DeleteObjects` batch (§2, [derivative generation](#derivative-generation-ev-5)).
 
-Steps 2 and 3 are one transaction that locks the event's reports and the photo's row. A report filed meanwhile waits, and then finds no photo (404). One saved after the evidence check is seen once the photo is locked, and the check runs again before anything is deleted, so no reported photo goes without its copy.
+The row goes first, so no lock and no database connection waits for S3: deletes, reports and decisions in the event go on while storage is slow. What S3 refuses is asked for twice more, then logged as `event.photos.purged` at `error` and left to the orphan reconciler (§11). The caller gets a 204 either way: the photo is gone from the app and its quota is released. The reconciler therefore has to be on in production.
 
-Order matters: if step 2 fails for the original, row stays — operation is retry-safe. A refused derived key does not keep the row; the backstops take it. If step 3 fails after step 2 succeeds, we have a row pointing at nothing — list still works (presigned URL would 404 on read, edge case to handle later).
+A reported photo's file stays until its copy exists. If the copy fails, the daily evidence job tries again, and the reconciler leaves the file and its derived copies alone while a report still needs them (`EvidenceService.findKeysAwaitingQuarantine`). If the API stops between steps 2 and 3, the file itself stays for as long as the report does.
 
 `PENDING` rows can be deleted too. The uploader holds the `photoId` from `upload-urls`, and deleting it cancels the slot and releases its quota. Like any of the uploader's own photos, this works even after they have left or been removed from the event (§9). S3 `DeleteObject` on a key that was never written is a no-op.
 
@@ -215,7 +215,7 @@ Order matters: if step 2 fails for the original, row stays — operation is retr
 1. In one transaction: read the `s3Key` of every `Photo` row of the event, then delete the event (`onDelete: Cascade` removes the rows). The deleted row carries the cover key, which joins the list.
 2. After the commit: `PhotoPurgeService.purgeObjects()` deletes the objects with S3 `DeleteObjects`, 1000 keys per request (`S3Service.deleteObjects`). Each photo original takes its `thumb.webp` and `large.jpg` keys into the same batch; the cover does not have any. Its counts are about the originals; derived keys that fail are logged as `derivativesFailed`.
 
-The order is the reverse of the single-photo delete, on purpose. A manual delete is retried by the user, so it keeps the row when S3 fails. An event delete cannot be retried once the event is gone, and with the rows removed first no member can ever see a photo whose object is missing, and every uploader's quota is released immediately. What is at stake after the commit is only storage cost: a purge that fails, in part or as a whole, is logged at `error` with the counts and leaves orphans, which is exactly what the daily reconciler (§11) reclaims. The purge never fails the request. The same holds for a slot minted between the key read and the commit: its row is cascaded, its object (if the upload still lands) is an orphan.
+The order is that of the single-photo delete. With the rows removed first no member can ever see a photo whose object is missing, and every uploader's quota is released immediately. What is at stake after the commit is only storage cost: a purge that fails, in part or as a whole, is logged at `error` with the counts and leaves orphans, which is exactly what the daily reconciler (§11) reclaims. The purge never fails the request. The same holds for a slot minted between the key read and the commit: its row is cascaded, its object (if the upload still lands) is an orphan.
 
 ---
 
@@ -286,7 +286,7 @@ In order of implementation:
 - [x] **`POST /events/:eventId/photos/confirm`** — batch HeadObject verify, flip to READY, return per-photoId result (`READY` / `MISSING` / `MISMATCHED` / `NOT_FOUND` / `DUPLICATE`).
 - [x] **`GET /events/:eventId/photos`** — cursor-paginated list of READY photos with presigned GET URLs.
 - [x] **`GET /photos/:photoId`** — single photo with presigned GET URL. Non-READY photos 404, matching list invisibility.
-- [x] **`DELETE /photos/:photoId`** — S3 delete then row delete.
+- [x] **`DELETE /photos/:photoId`** — row delete then S3 delete.
 - [x] ~~**Per-user storage quota**~~ — replaced by gallery storage per event (§9).
 - [x] **Race-safe quota reservation** — usage check + PENDING insert in one transaction, one after the other per gallery.
 - [x] **Pending photo cleanup** — hourly sweeper deletes stale `PENDING` rows and S3 objects (default age: 24h).
@@ -424,7 +424,7 @@ Every deletion logs `storage.orphan_reconcile.deleted` with `audit: true` and th
 
 ### Why "no row" is enough to delete
 
-A `Photo` row is inserted before its upload URL is minted (§1), so an object can only exist after its row did. When the lookup finds no row, the row was deleted afterwards, which is exactly the orphan case. The minimum age is belt and braces for clock skew and for an upload that finished moments before the scan. The manual delete path (§5) removes the object before the row, so it rarely produces orphans on its own.
+A `Photo` row is inserted before its upload URL is minted (§1), so an object can only exist after its row did. When the lookup finds no row, the row was deleted afterwards, which is exactly the orphan case. The minimum age is belt and braces for clock skew and for an upload that finished moments before the scan. Every delete path (§5) removes the object right after the row, so an orphan is one S3 refused, or one left when the API stopped in between.
 
 ### Not the stale-PENDING cleanup
 
