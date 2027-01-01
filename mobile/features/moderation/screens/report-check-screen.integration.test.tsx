@@ -494,21 +494,23 @@ test("10.10 a frame with Everglow tells organizers no more than that", async () 
   expect(mockRouter.back).toHaveBeenCalled();
 });
 
-test("10.8 counts only what organizers can decide, lists the rest last, and names someone who left", async () => {
+test("10.8 counts only what organizers can decide, lists the rest last, and has a word for an unknown name", async () => {
   mockParams.mockReturnValue({ id: "event-1" });
   mockListReports.mockImplementation(() =>
     listed([
       report({ queue: "PLATFORM" }),
       report({ targetType: "MEMBER", photoId: null, reportedUserId: "u-gone", reason: "SPAM" }),
+      report({ photoId: "photo-gone", reportedUserId: "u-gone", reason: "SPAM" }),
     ]),
   );
   await renderWithClient(<ReportsScreen />);
 
-  expect(await screen.findByRole("header", { name: "1 to check in your event." })).toBeOnTheScreen();
+  expect(await screen.findByRole("header", { name: "2 to check in your event." })).toBeOnTheScreen();
   // Everglow's come last, under their own heading, whichever is newest.
   expect(screen.getByRole("header", { name: "With Everglow" })).toBeOnTheScreen();
   expect(screen.getAllByRole("button", { name: /report ·/ }).map((row) => row.props.accessibilityLabel)).toEqual([
-    "Someone who left, 1 report · spam",
+    "Someone, 1 report · spam",
+    "A photo by someone, 1 report · spam",
     "Photo 2 · by Marcus, 1 report · nudity",
   ]);
 });
@@ -568,7 +570,7 @@ test("someone who left has no empty picture, and their reports can only be close
   await renderWithClient(<ReportCheckScreen />);
 
   expect(await screen.findByRole("button", { name: "Close the reports" })).toBeOnTheScreen();
-  expect(screen.getByText("Someone who left")).toBeOnTheScreen();
+  expect(screen.getByText("Someone")).toBeOnTheScreen();
   expect(screen.queryByTestId("report-check-picture")).not.toBeOnTheScreen();
 });
 
