@@ -30,6 +30,7 @@ import {
   ExpoPushTicket,
 } from "src/sdk/expo/expo-push.types";
 import {
+  EventAsSent,
   NotificationChannel,
   NotificationLocale,
   RenderedNotification,
@@ -390,7 +391,10 @@ export class NotificationSenderService {
       } else {
         const ready = await this.prepare(claim, waitsUntil, result);
         if (!ready) return;
-        const rendered = this.render(ready, user.devices, access?.accessLevel ?? null);
+        const rendered = this.render(ready, user.devices, {
+          access: access?.accessLevel ?? null,
+          endedEarly: Boolean(access?.event.deactivatedAt),
+        });
         if (typeof rendered === "string") settled.push({ claim, kind: "failed", reason: rendered });
         else outgoing.push(rendered);
       }
@@ -492,7 +496,7 @@ export class NotificationSenderService {
   private render(
     claim: ClaimedNotification,
     devices: Device[],
-    access: AccessLevel | null,
+    event: EventAsSent,
   ): Outgoing | "invalid_data" | "render_failed" {
     const definition = notificationDefinitionOf(claim.type);
     const { data } = claim;
@@ -508,7 +512,7 @@ export class NotificationSenderService {
       const copyFor = (locale: NotificationLocale): RenderedNotification => {
         const cached = byLocale.get(locale);
         if (cached) return cached;
-        const rendered = definition.render(data, locale, access);
+        const rendered = definition.render(data, locale, event);
         byLocale.set(locale, rendered);
         return rendered;
       };
@@ -1008,6 +1012,9 @@ const eventIdOf = (claim: ClaimedNotification): string | null => {
 const isForOrganizers = (claim: ClaimedNotification): boolean =>
   notificationDefinitionOf(claim.type).channel === "reports";
 
+const isSevenDayReminder = ({ type, data }: ClaimedNotification): boolean =>
+  type === NotificationType.GALLERY_CLOSING && (data as { window?: string } | null)?.window === "7d";
+
 /** Why an event is no longer live, as a skipped push's reason; null while it is. A closing time in the past counts. */
 const whyOver = (
   claim: ClaimedNotification,
@@ -1020,6 +1027,8 @@ const whyOver = (
   const isAboutNewPhotos = claim.type === "NEW_PHOTOS";
   // Both ask for photos, which an event an organizer ended no longer takes.
   if ((claim.type === "GALLERY_OPENED" || isAboutNewPhotos) && event.deactivatedAt) return "event_ended";
+  // It no longer closes in 7 days; the reminder queued when it was ended says when.
+  if (isSevenDayReminder(claim) && event.deactivatedAt) return "event_ended";
   // Nobody is sent to look at an event that is being looked into.
   if (isAboutNewPhotos && event.underReviewAt) return "event_under_review";
   const state = galleryStateOf(event);
