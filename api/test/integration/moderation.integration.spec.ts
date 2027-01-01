@@ -56,6 +56,7 @@ type BlockedUserBody = { userId: string; name: string | null; username: string |
 describe("Moderation (integration)", () => {
   let app: INestApplication;
   let prisma: DeepMockProxy<PrismaClient>;
+  let evidence: Awaited<ReturnType<typeof createTestApp>>["evidence"];
   let httpServer: Server;
   const s3Service = { deleteObject: jest.fn(), deleteObjects: jest.fn() };
 
@@ -82,6 +83,7 @@ describe("Moderation (integration)", () => {
     const context = await createTestApp((builder) => builder.overrideProvider(S3Service).useValue(s3Service));
     app = context.app;
     prisma = context.prisma;
+    evidence = context.evidence;
     httpServer = app.getHttpServer() as Server;
   });
 
@@ -341,6 +343,16 @@ describe("Moderation (integration)", () => {
   describe("POST /events/:eventId/participants/:targetUserId/reports", () => {
     const payload = { reason: ReportReason.HARASSMENT };
 
+    const targetIs = (accessLevel: AccessLevel, avatarS3Key: string | null = null) =>
+      prisma.eventAccess.findUnique.mockResolvedValue({
+        ...buildTargetParticipantAccess({ accessLevel }),
+        user: { details: { avatarS3Key } },
+      } as never);
+
+    beforeEach(() => {
+      targetIs(AccessLevel.PARTICIPANT);
+    });
+
     it("returns 201 with the report for a member reporting another member", async () => {
       const report = buildMemberReport(payload);
       prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildParticipantAccess()]));
@@ -356,9 +368,7 @@ describe("Moderation (integration)", () => {
     it("returns the receipt without the queue for a report about an organizer, which goes to the platform", async () => {
       const report = buildMemberReport({ ...payload, queue: "PLATFORM", escalationReasons: ["TARGET_IS_ORGANIZER"] });
       prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildParticipantAccess()]));
-      prisma.eventAccess.findUnique.mockResolvedValue(
-        buildTargetParticipantAccess({ accessLevel: AccessLevel.ORGANIZER }),
-      );
+      targetIs(AccessLevel.ORGANIZER);
       prisma.eventAccess.count.mockResolvedValue(2);
       prisma.report.createManyAndReturn.mockResolvedValue([report]);
 
@@ -415,7 +425,30 @@ describe("Moderation (integration)", () => {
       expectApiError(body, NOT_FOUND_CODE);
     });
 
-    it("returns 400 for the intimate-image reason on a member, creating nothing", async () => {
+    it("returns 201 for the intimate-image reason on a member with a profile picture, and keeps the picture", async () => {
+      const reason = ReportReason.NON_CONSENSUAL_INTIMATE_IMAGE;
+      const avatarS3Key = `avatars/${TEST_TARGET_USER_ID}/aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa`;
+      const report = buildMemberReport({ reason, queue: "PLATFORM" });
+      prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildParticipantAccess()]));
+      targetIs(AccessLevel.PARTICIPANT, avatarS3Key);
+      prisma.report.updateManyAndReturn.mockResolvedValue([]);
+      prisma.report.createManyAndReturn.mockResolvedValue([report]);
+
+      const response = await request(httpServer)
+        .post(memberReportsPath())
+        .set(authHeader())
+        .send({ reason })
+        .expect(201);
+
+      // The answer doesn't say that a picture was kept.
+      expect((response.body as WrappedResponse<ReceiptBody>).data).toEqual(expectedReportReceipt(report));
+      expect(evidence.writeSnapshot).toHaveBeenCalledWith(prisma, report.id, {
+        objectS3Key: avatarS3Key,
+        subjectUserId: TEST_TARGET_USER_ID,
+      });
+    });
+
+    it("returns 400 for the intimate-image reason on a member without a profile picture, creating nothing", async () => {
       prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildParticipantAccess()]));
 
       const response = await request(httpServer)

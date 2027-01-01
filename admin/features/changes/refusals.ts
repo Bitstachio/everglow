@@ -33,7 +33,7 @@ const refusals = {
     next: "reload",
   },
   REPORTED_PHOTO_GONE: {
-    message: "There is no photo left to remove. Reload to see what is left to decide.",
+    message: "There is no photo or picture left to remove. Reload to see what is left to decide.",
     next: "reload",
   },
   REPORTED_MEMBER_STILL_ACTIVE: {
