@@ -7,7 +7,7 @@ import {
   PrismaClient,
   Report,
 } from "generated/prisma/client";
-import { severeReportsWaiting, summarizeOrganizerQueue } from "src/moderation/organizer-queue";
+import { severeReportsArrived, summarizeOrganizerQueue } from "src/moderation/organizer-queue";
 import { lockForTransaction } from "src/prisma/advisory-lock";
 import { ClaimedNotification } from "./notification-claim";
 import {
@@ -45,7 +45,7 @@ export interface ReportPushRound {
   hiddenPhotos?: number;
   /** The 09:00 that ended the night it was sent in. Missing when it was sent during the day. */
   night?: string;
-  /** Sent at night: the ids of the severe reports that waited when it was prepared, which it told about. */
+  /** Sent at night: the ids of the severe reports that were new in it. Not of those an earlier push told about. */
   severe?: string[];
 }
 
@@ -283,9 +283,8 @@ export const prepareReportPush = (
     const { waiting, arrived, hiddenPhotos } = await summarizeOrganizerQueue(tx, claim.userId, eventId, since);
     if (waiting === 0) return skip("nothing_waiting");
     if (arrived === 0) return skip("nothing_new");
-    const severe = morning ? await severeReportsWaiting(tx, claim.userId, eventId) : [];
-    const severeArrived = severe.filter(({ createdAt }) => createdAt >= since);
-    if (morning && !(await soundsAtNight(tx, claim.userId, eventId, severeArrived, morning))) {
+    const severe = morning ? await severeReportsArrived(tx, claim.userId, eventId, since) : [];
+    if (morning && !(await soundsAtNight(tx, claim.userId, eventId, severe, morning))) {
       // A report filed meanwhile brings it forward again, so a severe one does not wait for the morning.
       const round = { ...own.data, since: since.toISOString(), step };
       await write({ data: round, nextAttemptAt: morning, claimedUntil: null, attempts: 0 });

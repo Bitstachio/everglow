@@ -25,18 +25,24 @@ export interface OrganizerQueueSummary {
 }
 
 /**
- * The severe reports among those waiting for the organizer. Only for deciding
- * when a push goes out: it never says who filed what. `reporterId` is null for
- * someone whose account is gone.
+ * The severe reports waiting for the organizer that were filed at or after
+ * `since`. Only for deciding when a push goes out: it never says who filed
+ * what. `reporterId` is null for someone whose account is gone.
  */
-export const severeReportsWaiting = (
+export const severeReportsArrived = (
   db: Prisma.TransactionClient,
   organizerId: string,
   eventId: string,
-): Promise<Pick<Report, "id" | "reporterId" | "createdAt">[]> =>
+  since: Date,
+): Promise<Pick<Report, "id" | "reporterId">[]> =>
   db.report.findMany({
-    where: { AND: [waitingForOrganizer(organizerId, eventId), { reason: { in: [...SEVERE_REPORT_REASONS] } }] },
-    select: { id: true, reporterId: true, createdAt: true },
+    where: {
+      AND: [
+        waitingForOrganizer(organizerId, eventId),
+        { reason: { in: [...SEVERE_REPORT_REASONS] }, createdAt: { gte: since } },
+      ],
+    },
+    select: { id: true, reporterId: true },
   });
 
 /** What a push to this organizer about the event's reports can say: counts only, never who or what. */

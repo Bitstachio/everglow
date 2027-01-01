@@ -172,10 +172,10 @@ One member can report many photos, so report pushes are grouped, per organizer a
   go to the platform only.
 - **No table.** The outbox rows are the state: when the first report a push is for was filed (`since`), how many
   pushes came before it in the round (`step`), the lease it is being sent under (`sendingUntil`), and for one sent at
-  night, which night (`night`) and the ids of the severe reports it told about (`severe`). A report that finds an unsent
-  push joins it. Filing a report and preparing a push take turns on an advisory lock per event, so two instances never
-  send two, and a report filed while a push is on its way gets a later one. A push put back because it is too early
-  keeps its attempts.
+  night, which night (`night`) and the ids of the severe reports that were new in it (`severe`). A report that finds an
+  unsent push joins it. Filing a report and preparing a push take turns on an advisory lock per event, so two instances
+  never send two, and a report filed while a push is on its way gets a later one. A push put back because it is too
+  early keeps its attempts.
 
 The waits are `NOTIFICATION_REPORT_FIRST_WAIT_MINUTES` (5) and `NOTIFICATION_REPORT_MAX_WAIT_MINUTES` (60). A value
 that is not a whole number of at least 1 falls back to the default; a first wait above the maximum stops the API from

@@ -596,6 +596,27 @@ describeDbSuite("report pushes")("report pushes against Postgres", () => {
       ]);
     });
 
+    it("sends one person's severe reports at night once, also when one from the day still waits", async () => {
+      start = new Date(morning.getTime() + 10.5 * 60 * MINUTE); // 20:30
+      const someoneElse = await createPerson();
+      // 20:30, then 21:10 by someone else, then 22:10, 23:10 and 00:10.
+      const filed = { 0: reporterId, 40: someoneElse, 100: reporterId, 160: reporterId, 220: someoneElse } as Record<
+        number,
+        string
+      >;
+
+      await tickUntil(0, 12.5 * 60 + 4, async (now) =>
+        filed[now] ? report(one, ReportReason.VIOLENCE, filed[now]) : undefined,
+      );
+
+      expect(pushes()).toEqual([
+        [0, "A report to check"],
+        [40, "2 reports to check"],
+        [100, "3 reports to check"],
+        [12.5 * 60, "5 reports to check"],
+      ]);
+    });
+
     it("takes two people whose accounts are gone for two people", async () => {
       for (const when of [0, 10]) {
         at(when);
