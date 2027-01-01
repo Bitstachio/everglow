@@ -8,9 +8,10 @@
  * It creates its own users and events and deletes them afterwards. S3, push
  * notifications and the logger are stubs.
  */
-import { AccessLevel, PrismaClient, Report, ReportReason, ReportTargetType } from "generated/prisma/client";
+import { AccessLevel, Prisma, PrismaClient, Report, ReportReason, ReportTargetType } from "generated/prisma/client";
 import { AbilityFactory } from "src/casl/ability.factory";
 import { removeMemberInTransaction } from "src/events/event-membership";
+import { EventsService } from "src/events/events.service";
 import { SafetyMetricsService } from "src/metrics/safety-metrics.service";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { assertNoOwnReportWaits, findOwnEventIds } from "src/moderation/own-case";
@@ -20,7 +21,9 @@ import { PlatformModerationService } from "src/moderation/platform/platform-mode
 import { PlatformReportMapper } from "src/moderation/platform/platform-report.mapper";
 import { lockEventReports } from "src/moderation/report-closure";
 import { ReportsService } from "src/moderation/reports.service";
+import { EventPlanService } from "src/plans/event-plan.service";
 import {
+  accountDeletionOn,
   addMember,
   changedAfter,
   cleanUp,
@@ -468,6 +471,27 @@ describeDbSuite("replaced reports")("a second report for a graver reason", () =>
       await expectNothingFiled(0);
     });
 
+    it.each<[string, (client: unknown, id: string) => Promise<unknown>]>([
+      ["an organizer's", (client, id) => reportsOn(client).resolveReport(id, organizerId, "REMOVE_MEMBER")],
+      [
+        "Everglow's",
+        async (client, id) => reportsOn(client).resolveAsPlatform(id, await createUser(a, SUB_PREFIX), "REMOVE_MEMBER"),
+      ],
+    ])("waits for %s decision to remove them, which closes the earlier report", async (_whose, decide) => {
+      const { id } = await file(MEMBER, SPAM);
+      notifications.notifyReportToCheck.mockClear();
+      let second: Promise<unknown> = Promise.resolve();
+      const deciding = changedAfter(b, "Report", "updateManyAndReturn", async () => {
+        second = outcomeOf(file(MEMBER, SPAM));
+        await untilOneWaits(b);
+      });
+
+      expect(await outcomeOf(decide(deciding, id))).toBe("succeeded");
+
+      expect(await second).toBe("TARGET_NOT_A_MEMBER");
+      await expectNothingFiled(1);
+    });
+
     it("is saved first when the removal comes while it is", async () => {
       let removed: Promise<unknown> = Promise.resolve();
       const midway = changedAfter(a, "Report", "createManyAndReturn", async () => {
@@ -478,6 +502,82 @@ describeDbSuite("replaced reports")("a second report for a graver reason", () =>
       expect(await outcomeOf(file(MEMBER, SPAM, midway))).toBe("succeeded");
       expect(await removed).toBe("succeeded");
       expect(await openReasons()).toEqual([SPAM]);
+    });
+  });
+
+  describe("sent again while the event's members change", () => {
+    const eventsOn = (client: unknown) =>
+      new EventsService(
+        client as never,
+        new AbilityFactory(client as never),
+        { purgeObjects: jest.fn().mockResolvedValue(undefined) } as never,
+        {} as never,
+        new EventPlanService(client as never),
+        {} as never,
+        { kick: jest.fn() } as never,
+        { kick: jest.fn() } as never,
+        quietLogger() as never,
+      );
+    const join = async (client: unknown) => {
+      const id = await createUser(a, SUB_PREFIX);
+      await a.user.update({ where: { id }, data: { termsAcceptedAt: new Date() } });
+      return eventsOn(client).joinByInvitationUrl(id, `dbtest-${eventId}`);
+    };
+    const leave = (client: unknown) => eventsOn(client).leaveEvent(eventId, memberId, "DELETE");
+    const deleteAccount = (client: unknown) => accountDeletionOn(client).users.remove(memberId, "DELETE");
+    /** Right after the repeat has read the member: from then on it is not turned away early. */
+    const onceRead = (change: () => Promise<unknown>) => changedAfter(a, "EventAccess", "findUnique", change);
+
+    beforeEach(async () => {
+      await a.eventInvite.create({ data: { eventId, token: `dbtest-${eventId}`, accessLevel: "PARTICIPANT" } });
+      await file(MEMBER, SPAM);
+    });
+
+    // Both end without an error; which answer the repeat gets depends on what it finds afterwards.
+    const ANSWERS = ["succeeded", "TARGET_NOT_A_MEMBER"];
+
+    it.each<[string, Prisma.ModelName, string, (client: unknown) => Promise<unknown>]>([
+      ["the member leaving with their photos", "Photo", "deleteMany", leave],
+      ["the deletion of their account", "UserDetails", "findUnique", deleteAccount],
+    ])("waits for %s", async (_what, model, operation, change) => {
+      let changed: Promise<unknown> = Promise.resolve();
+      const late = onceRead(
+        () =>
+          new Promise<void>((resolve) => {
+            const changing = changedAfter(b, model, operation, () => {
+              resolve();
+              return untilOneWaits(b);
+            });
+            changed = outcomeOf(change(changing)).finally(resolve);
+          }),
+      );
+
+      expect(ANSWERS).toContain(await outcomeOf(file(MEMBER, SPAM, late)));
+      expect(await changed).toBe("succeeded");
+    });
+
+    it.each<[string, (client: unknown) => Promise<unknown>]>([
+      ["the member leaving with their photos", leave],
+      ["the deletion of their account", deleteAccount],
+    ])("makes %s wait until it is answered", async (_what, change) => {
+      let changed: Promise<unknown> = Promise.resolve();
+      const midway = changedAfter(a, "Report", "createManyAndReturn", async () => {
+        changed = outcomeOf(change(b));
+        await untilOneWaits(a);
+      });
+
+      expect(ANSWERS).toContain(await outcomeOf(file(MEMBER, SPAM, midway)));
+      expect(await changed).toBe("succeeded");
+    });
+
+    it("lets someone join without waiting for it", async () => {
+      let joined: unknown;
+      const midway = changedAfter(a, "Report", "createManyAndReturn", async () => {
+        joined = await outcomeOf(join(b));
+      });
+
+      expect(await outcomeOf(file(MEMBER, SPAM, midway))).toBe("succeeded");
+      expect(joined).toBe("succeeded");
     });
   });
 

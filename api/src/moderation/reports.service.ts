@@ -1534,10 +1534,11 @@ export class ReportsService {
     const saved = await this.prisma.$transaction(async (tx) => {
       // A report about the event takes turns with its organizers leaving it:
       // each of them has either left before it is filed, or is kept with it.
-      // One that may close the caller's first report takes turns with the verdicts too.
+      // Every one takes turns with the verdicts and removals in the event, before the first row it
+      // locks: a repeat waits for the caller's first report, whose row one of those may be writing.
       await lockEvents(tx, {
         organizers: context.targetIsEvent ? [target.eventId] : [],
-        reports: mayReplace ? [target.eventId] : [],
+        reports: [target.eventId],
       });
       if (isLimited) await lockForTransaction(tx, `report-limit:${target.eventId}:${callerId}`);
       await lockForTransaction(tx, reportTargetLockKey(target));

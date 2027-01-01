@@ -898,10 +898,11 @@ describe("ReportsService", () => {
       it("takes the target's lock before the insert, so reports on one photo count one after the other", async () => {
         await service.reportPhoto(photoId, callerId, dto);
 
-        // The caller's own turn for the daily limit comes first, always in this order.
-        expect(prisma.$executeRaw.mock.calls[0]).toContain(`report-limit:${eventId}:${callerId}`);
-        expect(prisma.$executeRaw.mock.calls[1]).toContain(`report-target:PHOTO:${eventId}:${photoId}`);
-        expect(prisma.$executeRaw.mock.invocationCallOrder[1]).toBeLessThan(
+        // The event's turn and then the caller's own for the daily limit come first, always in this order.
+        expect(prisma.$executeRaw.mock.calls[0]).toContainEqual([`event-reports:${eventId}`]);
+        expect(prisma.$executeRaw.mock.calls[1]).toContain(`report-limit:${eventId}:${callerId}`);
+        expect(prisma.$executeRaw.mock.calls[2]).toContain(`report-target:PHOTO:${eventId}:${photoId}`);
+        expect(prisma.$executeRaw.mock.invocationCallOrder[2]).toBeLessThan(
           prisma.report.createManyAndReturn.mock.invocationCallOrder[0],
         );
       });
@@ -937,7 +938,10 @@ describe("ReportsService", () => {
 
       await service.reportEvent(eventId, callerId, dto);
 
-      expect(prisma.$executeRaw.mock.calls[0]).toContainEqual([`event-organizers:${eventId}`]);
+      expect(prisma.$executeRaw.mock.calls[0]).toContainEqual([
+        `event-organizers:${eventId}`,
+        `event-reports:${eventId}`,
+      ]);
       expect(prisma.$executeRaw.mock.calls[1]).toContain(`report-limit:${eventId}:${callerId}`);
     });
 
