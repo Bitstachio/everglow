@@ -84,7 +84,7 @@ released at once. A DUPLICATE verdict is final even if it names no frame.
 
 Known gap: the API releases a duplicate's slot when it answers, so if that
 first confirm response is lost, the retry answers NOT_FOUND. The row then
-reads "Didn't take" with Retry, and Retry sends the file again only to be told
+reads "Didn't upload" with Retry, and Retry sends the file again only to be told
 DUPLICATE.
 
 Known gap ([EV-195](https://linear.app/mehrshadfb/issue/EV-195)): if iOS is
@@ -125,7 +125,7 @@ These are platform references, not claims about another app's internals.
   pick is refused with "The tray is full. Let what’s waiting go first." and
   nothing is copied. Online picks are bounded by the roll's room instead.
 - Once online, the usual refusals apply: a closed roll gives the closed-roll
-  message and doesn't retry; a full roll keeps its "didn't fit" rows. A roll
+  message and doesn't retry; a full roll keeps its "no space" rows. A roll
   that won't take the person's photos anymore drops its tray, as leaving it
   does: they were taken off it (mint and confirm answer the bare 403
   `FORBIDDEN` to someone with no access to the event), made a viewer
