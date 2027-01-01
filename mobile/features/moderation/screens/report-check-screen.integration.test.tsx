@@ -6,8 +6,12 @@ import { renderWithI18n } from "@/testing/render";
 import { createApiError, createConnectionError } from "@/lib/api/errors";
 import { act, fireEvent, screen, userEvent, waitFor, within } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { eventsKeys } from "@/features/events/api/keys";
 import { readRemembering } from "@/features/events/api/refusals";
 import { buildEvent, buildParticipant, buildPhoto } from "@/features/events/testing/fixtures";
+// Put the reports in the cache, for a page without a network.
+// eslint-disable-next-line no-restricted-imports
+import { moderationKeys } from "../api/keys";
 import type { ReportResponseDto } from "../types";
 import ReportCheckScreen from "./report-check-screen";
 import ReportsScreen from "./reports-screen";
@@ -23,6 +27,8 @@ const mockParticipants = [
 ];
 /** The people list fails to load from now on. */
 let mockPeopleFail = false;
+/** The people list answers once this is done. */
+let mockPeopleWait = Promise.resolve();
 /** Answers with one photo and newly signed links. */
 const mockFindPhoto = jest.fn();
 // Newest first: photo-144 is the roll's 2nd frame.
@@ -36,9 +42,10 @@ jest.mock("@/lib/api/generated", () => ({
   photosControllerFindOne: (options: unknown) => mockFindPhoto(options),
   eventsControllerFindOne: () => Promise.resolve({ data: { data: mockEvent, meta: {} } }),
   eventsControllerGetParticipants: () =>
-    mockPeopleFail
-      ? Promise.reject(new Error("offline"))
-      : Promise.resolve({ data: { data: mockParticipants, meta: {} } }),
+    mockPeopleWait.then(() => {
+      if (mockPeopleFail) throw new Error("offline");
+      return { data: { data: mockParticipants, meta: {} } };
+    }),
   photosControllerListPhotos: () =>
     Promise.resolve({ data: { data: { items: mockPhotos, nextCursor: null }, meta: {} } }),
   // The API filters by `status`; the mock does the same with whatever the test listed.
@@ -570,6 +577,104 @@ test("someone who left has no empty picture, and their reports can only be close
   expect(await screen.findByRole("button", { name: "Close the reports" })).toBeOnTheScreen();
   expect(screen.getByText("Someone who left")).toBeOnTheScreen();
   expect(screen.queryByTestId("report-check-picture")).not.toBeOnTheScreen();
+});
+
+describe("people loaded before someone joined", () => {
+  /** The app's own client: a list loaded a moment ago isn't loaded again just because a page opens. */
+  const clientFromBefore = () => {
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false, staleTime: 60_000, gcTime: Infinity },
+        mutations: { retry: false, gcTime: 0 },
+      },
+    });
+    client.setQueryData(eventsKeys.participants("event-1"), [mockParticipants[0]]);
+    return client;
+  };
+  const aboutMarcus = { targetType: "MEMBER", photoId: null, reason: "SPAM" } as const;
+  let answer: () => void;
+
+  beforeEach(() => {
+    mockPeopleWait = new Promise((resolve) => (answer = resolve));
+  });
+  afterEach(() => {
+    mockPeopleFail = false;
+    mockPeopleWait = Promise.resolve();
+  });
+
+  test.each([
+    { what: "a new guest", key: "person:u-marcus", of: aboutMarcus, keep: "Keep them, it’s fine" },
+    {
+      what: "a new guest's photo",
+      key: "frame:photo-144",
+      of: { reason: "SPAM" } as const,
+      keep: "Keep it, it’s fine",
+    },
+  ])("$what: waits for the people, then offers all there is to do", async ({ key, of, keep }) => {
+    mockParams.mockReturnValue({ id: "event-1", key });
+    mockListReports.mockImplementation(() => listed([report(of)]));
+    const client = clientFromBefore();
+    await renderWithClient(<ReportCheckScreen />, client);
+    // All but the people are there.
+    await waitFor(() => expect(client.isFetching()).toBe(1));
+
+    expect(screen.getByLabelText("Loading")).toBeOnTheScreen();
+    expect(screen.getAllByRole("button")).toHaveLength(1); // Back
+
+    await act(async () => answer());
+    expect(await screen.findByRole("button", { name: "Remove Marcus from the event" })).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: keep })).toBeOnTheScreen();
+    expect(screen.getByText("Marcus Bell")).toBeOnTheScreen();
+  });
+
+  test("a failed try says so and tries again, and doesn't take them for gone", async () => {
+    mockParams.mockReturnValue({ id: "event-1", key: "person:u-marcus" });
+    mockListReports.mockImplementation(() => listed([report(aboutMarcus)]));
+    mockPeopleFail = true;
+    answer();
+    await renderWithClient(<ReportCheckScreen />, clientFromBefore());
+
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.queryByRole("button", { name: "Close the report" })).not.toBeOnTheScreen();
+
+    mockPeopleFail = false;
+    await userEvent.setup().press(retry);
+    expect(await screen.findByRole("button", { name: "Remove Marcus from the event" })).toBeOnTheScreen();
+  });
+
+  test("without a network it says so, and doesn't take them for gone", async () => {
+    mockParams.mockReturnValue({ id: "event-1", key: "person:u-marcus" });
+    const client = clientFromBefore();
+    client.setQueryData(moderationKeys.reports("event-1", "OPEN"), [report(aboutMarcus)]);
+    client.setQueryData(eventsKeys.detail("event-1"), mockEvent);
+    onlineManager.setOnline(false);
+    try {
+      await renderWithClient(<ReportCheckScreen />, client);
+
+      expect(await screen.findByRole("button", { name: "Try again" })).toBeOnTheScreen();
+      expect(screen.queryByRole("button", { name: "Close the report" })).not.toBeOnTheScreen();
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  test("someone who isn't there after that either has left", async () => {
+    mockParams.mockReturnValue({ id: "event-1", key: "person:u-gone" });
+    mockListReports.mockImplementation(() => listed([report({ ...aboutMarcus, reportedUserId: "u-gone" })]));
+    answer();
+    await renderWithClient(<ReportCheckScreen />, clientFromBefore());
+
+    expect(await screen.findByRole("button", { name: "Close the report" })).toBeOnTheScreen();
+  });
+
+  test("the list names them", async () => {
+    mockParams.mockReturnValue({ id: "event-1" });
+    mockListReports.mockImplementation(() => listed([report(aboutMarcus)]));
+    answer();
+    await renderWithClient(<ReportsScreen />, clientFromBefore());
+
+    expect(await screen.findByText("Marcus Bell")).toBeOnTheScreen();
+  });
 });
 
 test("a serious report still goes to Everglow when the photo or the person is gone", async () => {
