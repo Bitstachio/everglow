@@ -845,6 +845,8 @@ enum AdminAuditAction {
   ACCOUNT_SUSPENDED
   ACCOUNT_UNSUSPENDED
   ACCOUNT_DELETED
+  ACCOUNT_PICTURE_VIEWED
+  ACCOUNT_PICTURE_REMOVED
 }
 
 // The permanent record of those actions. No foreign keys, on purpose: an entry
