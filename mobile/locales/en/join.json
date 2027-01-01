@@ -42,12 +42,12 @@
   },
   "notes": {
     "joined": {
-      "title": "Want a reminder before photos are removed?",
+      "title": "Want a reminder before photos are deleted?",
       "body": "We also tell you when an event opens."
     },
     "created": {
       "title": "Want to know when your event needs you?",
-      "body": "We tell you when something is reported, and before photos are removed."
+      "body": "We tell you when something is reported, and before photos are deleted."
     },
     "turnOn": "Turn on notifications"
   },
@@ -70,7 +70,7 @@
     },
     "closed": {
       "stamp": "Closed",
-      "body": "This event closed on {{date}} and its photos were removed.",
+      "body": "This event closed on {{date}} and its photos were deleted.",
       "bodyNeverOpened": "This event ended on {{date}}, before it opened.",
       "bodyNoDate": "This event has closed."
     },
@@ -92,7 +92,7 @@
   "sealed": {
     "title": "You’ve been invited",
     "dim": "to an event.",
-    "what": "Everyone’s photos from the event go in one gallery. Join to see them.",
+    "what": "Everyone puts their photos in one place. Join to see them.",
     "body": "Create an account or sign in to join.",
     "createAccount": "Create an account",
     "signIn": "Sign in",
