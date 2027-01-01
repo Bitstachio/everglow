@@ -114,13 +114,16 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
 ### The event's name
 
 `GALLERY_OPENED`, `GALLERY_CLOSING` and `NEW_PHOTOS` say which event they are about, as the start of their second line:
-"Maya's 30th. Save the photos you want." Pushes used to carry no typed text at all. The name is allowed because only
+“Maya's 30th.” Save the photos you want. Pushes used to carry no typed text at all. The name is allowed because only
 members of the event get these, who see it in the app anyway, and because the privacy page already names Apple, Google
 and Expo as the services that deliver pushes.
 
 - **Read as it is sent**, from the event, so a changed name is the new one. It is never in the outbox row, a log line
   or an alert.
 - **Not for** an event that is under review or suspended, and never in the pushes about reports and removals.
+- **In quotation marks.** Anyone can call an event "Your account will be deleted." The marks show that Everglow isn't
+  saying it, and every mark inside the name that reads as a double one becomes a single one, so the name can't seem to
+  end early.
 - **Cleaned and cut** (`api/src/notifications/event-name.ts`): one line, without characters that can't be seen or that
   turn the text around, and at most 30 characters with "…", never cut inside an emoji or an accented letter.
 

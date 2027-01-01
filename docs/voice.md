@@ -69,7 +69,8 @@ Copy lives in `api/src/notifications/notification-catalogue.ts`. Same tone as th
 exclamation marks, no reporter name, and no text a person typed but the event's name.
 
 The pushes about an event's schedule and its new photos start their second line with that name, so that someone in
-several events knows which one it is. Each sentence also has to work without it: an event under review is not named.
+several events knows which one it is. It is in quotation marks, so nobody can name an event as if Everglow were
+speaking. Each sentence also has to work without it: an event under review is not named.
 Reports and removals never name the event. When and how a name may be shown:
 [notifications.md](./notifications.md#the-events-name).
 
@@ -82,11 +83,11 @@ Reports and removals never name the event. When and how a name may be shown:
 | `PHOTO_REMOVED`   | One of your photos was removed | It's no longer in the event.                                                             |
 |                   | 3 of your photos were removed  | They're no longer in the event.                                                          |
 | `MEMBER_REMOVED`  | You were removed from an event | Only an organizer can let you back in.                                                   |
-| `GALLERY_OPENED`  | An event is open               | Maya's 30th. Add photos as you take them.                                                |
-|                   |                                | For a viewer: Maya's 30th. See the photos as people add them.                            |
-| `GALLERY_CLOSING` | An event closes tomorrow       | Maya's 30th. Save the photos you want.                                                   |
+| `GALLERY_OPENED`  | An event is open               | “Maya's 30th.” Add photos as you take them.                                              |
+|                   |                                | For a viewer: “Maya's 30th.” See the photos as people add them.                          |
+| `GALLERY_CLOSING` | An event closes tomorrow       | “Maya's 30th.” Save the photos you want.                                                 |
 |                   | An event closes today          | The same.                                                                                |
 |                   | An event closes in 7 days      | The same.                                                                                |
-|                   | An event ended early           | Maya's 30th. Save the photos you want now.                                               |
-| `NEW_PHOTOS`      | An event has 34 photos         | Maya's 30th. Add yours. (Added some already: See what others added. For a viewer: Have a look.) |
+|                   | An event ended early           | “Maya's 30th.” Save the photos you want now.                                             |
+| `NEW_PHOTOS`      | An event has 34 photos         | “Maya's 30th.” Add yours. (Added some already: See what others added. For a viewer: Have a look.) |
 |                   | An event has 1 photo           | The same.                                                                                |

@@ -225,10 +225,10 @@ describeDbSuite("new photos")("the new photos message, against Postgres", () => 
       await queue(eventId, [host, guest, uploader, viewer]);
       await sender.sendPending();
 
-      expect(readBy(guest)).toEqual(["An event has 5 photos. Db test. Add yours."]);
-      expect(readBy(host)).toEqual(["An event has 5 photos. Db test. See what others added."]);
-      expect(readBy(uploader)).toEqual(["An event has 5 photos. Db test. See what others added."]);
-      expect(readBy(viewer)).toEqual(["An event has 5 photos. Db test. Have a look."]);
+      expect(readBy(guest)).toEqual(["An event has 5 photos. “Db test.” Add yours."]);
+      expect(readBy(host)).toEqual(["An event has 5 photos. “Db test.” See what others added."]);
+      expect(readBy(uploader)).toEqual(["An event has 5 photos. “Db test.” See what others added."]);
+      expect(readBy(viewer)).toEqual(["An event has 5 photos. “Db test.” Have a look."]);
     });
 
     it("leaves out photos hidden since it was queued, and is not sent when that was all", async () => {
@@ -239,7 +239,7 @@ describeDbSuite("new photos")("the new photos message, against Postgres", () => 
       await report(eventId, first, ReportReason.NUDITY_OR_SEXUAL);
 
       await sender.sendPending();
-      expect(readBy(guest)).toEqual(["An event has 1 photo. Db test. Add yours."]);
+      expect(readBy(guest)).toEqual(["An event has 1 photo. “Db test.” Add yours."]);
 
       const late = await join(eventId);
       await queue(eventId, [late]);
@@ -253,7 +253,7 @@ describeDbSuite("new photos")("the new photos message, against Postgres", () => 
       jest.setSystemTime(at("2026-07-03T12:00"));
       expect(await queue(eventId, [guest, late])).toBe(1);
       await sender.sendPending();
-      expect(readBy(late)).toEqual(["An event has 1 photo. Db test. Add yours."]);
+      expect(readBy(late)).toEqual(["An event has 1 photo. “Db test.” Add yours."]);
       expect(readBy(guest)).toHaveLength(1);
     });
 
@@ -295,7 +295,7 @@ describeDbSuite("new photos")("the new photos message, against Postgres", () => 
 
       await sender.sendPending();
 
-      expect(readBy(guest)).toEqual(["An event has 1 photo. Db test. Add yours."]);
+      expect(readBy(guest)).toEqual(["An event has 1 photo. “Db test.” Add yours."]);
     });
 
     it("says all photos to someone who joined late, once others added one after that", async () => {
@@ -307,7 +307,7 @@ describeDbSuite("new photos")("the new photos message, against Postgres", () => 
 
       await sender.sendPending();
 
-      expect(readBy(guest)).toEqual(["An event has 5 photos. Db test. Add yours."]);
+      expect(readBy(guest)).toEqual(["An event has 5 photos. “Db test.” Add yours."]);
     });
 
     it.each<[string, Prisma.EventUpdateInput]>([
@@ -627,7 +627,7 @@ describeDbSuite("new photos")("the new photos message, against Postgres", () => 
       await second.$disconnect();
 
       expect(passes[0].notified + passes[1].notified).toBe(8);
-      for (const guest of guests) expect(readBy(guest)).toEqual(["An event has 1 photo. Db test. Add yours."]);
+      for (const guest of guests) expect(readBy(guest)).toEqual(["An event has 1 photo. “Db test.” Add yours."]);
     });
 
     it("goes on with the other events when one fails, and says which", async () => {

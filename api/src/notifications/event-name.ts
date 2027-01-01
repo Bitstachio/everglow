@@ -3,14 +3,21 @@ const MAX_CHARACTERS = 30;
 
 /**
  * Drawn as nothing, or changing the direction of the text around them: format
- * characters, blank letters and broken emoji halves. Not the two joiners:
- * emoji and Persian words are written with them.
+ * characters, blank letters and broken emoji halves. Not the two joiners and
+ * the two that pick a symbol's look: emoji and Persian words are written with them.
  */
-const UNSEEN = /(?![\u200c\u200d])\p{Cf}|[\p{Cs}\p{Co}\u034f\u115f\u1160\u2800\u3164\uffa0]/gu;
+const UNSEEN = /(?!\u200c|\u200d|\ufe0e|\ufe0f)[\p{Default_Ignorable_Code_Point}\p{Cf}\p{Cs}\p{Co}\u2800]/gu;
 /** A joiner with nothing to join. */
 const LOOSE_JOINER = /(?<![\p{L}\p{M}\p{Emoji}])[\u200c\u200d]|[\u200c\u200d](?![\p{L}\p{M}\p{Emoji}])/gu;
+/** One that picks the look of nothing. */
+const LOOSE_SELECTOR = /(?<!\p{Emoji})[\ufe0e\ufe0f]/gu;
+/**
+ * Everything that reads as a double quotation mark, two single ones in a row
+ * included: the name stands between “ and ”, and may not seem to end before it does.
+ */
+const QUOTATION_MARKS = /["“”„‟«»″‶〝〞〟＂❝❞˝ʺ״⹂]|['‘’‚‛′‵＇`´]{2,}/gu;
 const LINE_BREAKS_AND_SPACES = /[\p{Cc}\p{Z}]+/gu;
-const SOMETHING_TO_SEE = /[^\p{M}\p{Cf}\s]/u;
+const SOMETHING_TO_SEE = /[^\p{M}\p{Cf}\s']/u;
 
 const LOOSE_END = /[\s,;:·–—-]+$/u;
 const LOOSE_END_OF_CUT = /[\s.,;:!?·–—-]+$/u;
@@ -29,7 +36,9 @@ export const eventNameForPush = (title: string): string | null => {
   const name = title
     .replace(UNSEEN, "")
     .replace(LOOSE_JOINER, "")
+    .replace(LOOSE_SELECTOR, "")
     .replace(LINE_BREAKS_AND_SPACES, " ")
+    .replace(QUOTATION_MARKS, "'")
     .trim()
     .replace(LOOSE_END, "");
   if (!SOMETHING_TO_SEE.test(name)) return null;
@@ -40,13 +49,15 @@ export const eventNameForPush = (title: string): string | null => {
 };
 
 /**
- * The name as a sentence of its own in front of `sentence`, or `sentence`
- * alone when there is no name to show. A right-to-left name keeps its
- * direction to itself, so the English after it stays in order.
+ * The name in front of `sentence`, or `sentence` alone when there is no name
+ * to show. It is in quotation marks, because anyone can call an event "Your
+ * account will be deleted": people have to see that Everglow isn't saying it.
+ * A right-to-left name keeps its direction to itself, so the English after it
+ * stays in order.
  */
 export const afterEventName = (name: string | null, sentence: string): string => {
   if (name === null) return sentence;
   const end = ENDS_SENTENCE.test(name) ? "" : ".";
   const shown = RIGHT_TO_LEFT.test(name) ? `\u2068${name}\u2069` : name;
-  return `${shown}${end} ${sentence}`;
+  return `“${shown}${end}” ${sentence}`;
 };

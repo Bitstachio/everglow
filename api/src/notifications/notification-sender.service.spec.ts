@@ -935,9 +935,9 @@ describe("NotificationSenderService", () => {
       };
 
       it.each([
-        [AccessLevel.ORGANIZER, "Maya's 30th. Add photos as you take them."],
-        [AccessLevel.PARTICIPANT, "Maya's 30th. Add photos as you take them."],
-        [AccessLevel.VIEWER, "Maya's 30th. See the photos as people add them."],
+        [AccessLevel.ORGANIZER, "“Maya's 30th.” Add photos as you take them."],
+        [AccessLevel.PARTICIPANT, "“Maya's 30th.” Add photos as you take them."],
+        [AccessLevel.VIEWER, "“Maya's 30th.” See the photos as people add them."],
       ])("tells a %s that an event opened: %s", async (role, body) => {
         expect((await sentMessage(NotificationType.GALLERY_OPENED, role)).body).toBe(body);
       });

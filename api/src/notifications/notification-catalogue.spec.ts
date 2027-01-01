@@ -154,9 +154,9 @@ describe("NOTIFICATION_CATALOGUE", () => {
   });
 
   it.each([
-    [AccessLevel.ORGANIZER, "Maya's 30th. Add photos as you take them."],
-    [AccessLevel.PARTICIPANT, "Maya's 30th. Add photos as you take them."],
-    [AccessLevel.VIEWER, "Maya's 30th. See the photos as people add them."],
+    [AccessLevel.ORGANIZER, "“Maya's 30th.” Add photos as you take them."],
+    [AccessLevel.PARTICIPANT, "“Maya's 30th.” Add photos as you take them."],
+    [AccessLevel.VIEWER, "“Maya's 30th.” See the photos as people add them."],
   ])("asks for photos when an event opens only from people who can add them: %s", (access, body) => {
     const { render } = NOTIFICATION_CATALOGUE.GALLERY_OPENED;
 
@@ -206,7 +206,7 @@ describe("NOTIFICATION_CATALOGUE", () => {
 
     expect(render({ eventId: "e1", window }, "en", asSent({ access: AccessLevel.VIEWER, endedEarly: true }))).toEqual({
       title: "An event ended early",
-      body: "Maya's 30th. Save the photos you want now.",
+      body: "“Maya's 30th.” Save the photos you want now.",
       url: "/events/e1",
     });
   });
@@ -235,7 +235,7 @@ describe("NOTIFICATION_CATALOGUE", () => {
     // True under review too: the photos are kept then, but nobody sees them any more.
     for (const window of GALLERY_CLOSING_WINDOWS) {
       expect(render({ eventId, window }, "en", asSent({ access: AccessLevel.VIEWER })).body).toBe(
-        "Maya's 30th. Save the photos you want.",
+        "“Maya's 30th.” Save the photos you want.",
       );
     }
     // The keys already stored for "1d" and "7d" keep working.
@@ -247,13 +247,13 @@ describe("NOTIFICATION_CATALOGUE", () => {
   });
 
   it.each([
-    [1, false, AccessLevel.PARTICIPANT, "An event has 1 photo", "Maya's 30th. Add yours."],
-    [34, false, AccessLevel.PARTICIPANT, "An event has 34 photos", "Maya's 30th. Add yours."],
-    [34, false, AccessLevel.ORGANIZER, "An event has 34 photos", "Maya's 30th. Add yours."],
-    [34, true, AccessLevel.PARTICIPANT, "An event has 34 photos", "Maya's 30th. See what others added."],
-    [34, false, AccessLevel.VIEWER, "An event has 34 photos", "Maya's 30th. Have a look."],
+    [1, false, AccessLevel.PARTICIPANT, "An event has 1 photo", "“Maya's 30th.” Add yours."],
+    [34, false, AccessLevel.PARTICIPANT, "An event has 34 photos", "“Maya's 30th.” Add yours."],
+    [34, false, AccessLevel.ORGANIZER, "An event has 34 photos", "“Maya's 30th.” Add yours."],
+    [34, true, AccessLevel.PARTICIPANT, "An event has 34 photos", "“Maya's 30th.” See what others added."],
+    [34, false, AccessLevel.VIEWER, "An event has 34 photos", "“Maya's 30th.” Have a look."],
     // Added some, then may only look.
-    [34, true, AccessLevel.VIEWER, "An event has 34 photos", "Maya's 30th. Have a look."],
+    [34, true, AccessLevel.VIEWER, "An event has 34 photos", "“Maya's 30th.” Have a look."],
   ])("says %p photos, own among them: %p, to %s", (photos, addedOwn, access, title, body) => {
     const { render } = NOTIFICATION_CATALOGUE.NEW_PHOTOS;
 
