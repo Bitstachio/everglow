@@ -94,6 +94,7 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       evidenceOn(prisma) as never,
       {
         notify: jest.fn().mockResolvedValue(0),
+        notifyPhotoRemoved: jest.fn().mockResolvedValue(0),
         notifyReportToCheck: jest.fn().mockResolvedValue(0),
         kick: jest.fn(),
       } as never,

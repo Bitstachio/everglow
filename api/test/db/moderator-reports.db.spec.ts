@@ -90,7 +90,11 @@ describeDbSuite("moderator reports")("a report about a moderator next to other d
   const prisma = newClient();
   const logger = quietLogger();
   const config = { getOrThrow: () => 365 };
-  const notifications = { notify: jest.fn().mockResolvedValue(1), kick: jest.fn() };
+  const notifications = {
+    notify: jest.fn().mockResolvedValue(1),
+    notifyPhotoRemoved: jest.fn().mockResolvedValue(1),
+    kick: jest.fn(),
+  };
   const eventIds: string[] = [];
   let s3: ReturnType<typeof fakeS3>;
   let eventId: string;
@@ -742,7 +746,10 @@ describeDbSuite("moderator reports")("a report about a moderator next to other d
     await setRole(subjectId, null);
     const queue = ReportQueue.ORGANIZERS;
     const [member, photo] = [await newReport({ queue }), await onPhoto(await newPhoto(), { queue })];
-    const told = () => notifications.notify.mock.calls.map((call: unknown[]) => call[1]);
+    const told = () => [
+      ...notifications.notify.mock.calls.map((call: unknown[]) => call[1]),
+      ...notifications.notifyPhotoRemoved.mock.calls.map(() => NotificationType.PHOTO_REMOVED),
+    ];
     await services.reports.resolveReport(member, hostId, "REMOVE_MEMBER");
     expect(told()).toEqual([NotificationType.MEMBER_REMOVED]);
 
