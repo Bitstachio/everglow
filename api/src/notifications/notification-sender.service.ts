@@ -29,6 +29,7 @@ import {
   ExpoPushMessage,
   ExpoPushTicket,
 } from "src/sdk/expo/expo-push.types";
+import { eventNameForPush } from "./event-name";
 import {
   EventAsSent,
   NotificationChannel,
@@ -320,6 +321,7 @@ export class NotificationSenderService {
             accessLevel: true,
             event: {
               select: {
+                title: true,
                 timezone: true,
                 suspendedAt: true,
                 galleryOpensAt: true,
@@ -394,6 +396,7 @@ export class NotificationSenderService {
         const rendered = this.render(ready, user.devices, {
           access: access?.accessLevel ?? null,
           endedEarly: Boolean(access?.event.deactivatedAt),
+          name: access ? nameToShow(access.event) : null,
         });
         if (typeof rendered === "string") settled.push({ claim, kind: "failed", reason: rendered });
         else outgoing.push(rendered);
@@ -1011,6 +1014,10 @@ const eventIdOf = (claim: ClaimedNotification): string | null => {
 /** Whether only an organizer of the event may get it: the `reports` channel is about the event's report queue. */
 const isForOrganizers = (claim: ClaimedNotification): boolean =>
   notificationDefinitionOf(claim.type).channel === "reports";
+
+/** An event being looked into, or taken down, is not named. */
+const nameToShow = ({ title, underReviewAt, suspendedAt }: Pick<Event, "title" | "underReviewAt" | "suspendedAt">) =>
+  underReviewAt || suspendedAt ? null : eventNameForPush(title);
 
 const isSevenDayReminder = ({ type, data }: ClaimedNotification): boolean =>
   type === NotificationType.GALLERY_CLOSING && (data as { window?: string } | null)?.window === "7d";

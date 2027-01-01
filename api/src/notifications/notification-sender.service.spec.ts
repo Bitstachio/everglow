@@ -9,6 +9,7 @@ import {
 } from "generated/prisma/client";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
 import { DateTime } from "luxon";
+import { inspect } from "util";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
 import { backgroundWorkDone } from "src/common/shutdown/background-work";
@@ -57,12 +58,14 @@ describe("NotificationSenderService", () => {
 
   /** An event whose gallery opened an hour ago and closes in an hour, where it is noon. */
   const liveEvent = {
+    title: "Maya's 30th",
     timezone: zoneAt(12),
     suspendedAt: null as Date | null,
     galleryOpensAt: new Date(Date.now() - 3_600_000),
     galleryClosesAt: new Date(Date.now() + 3_600_000) as Date | null,
     galleryClosedAt: null as Date | null,
     deactivatedAt: null as Date | null,
+    underReviewAt: null as Date | null,
   };
 
   /** One person with one phone, in these events, which are all live unless `event` says otherwise. */
@@ -389,7 +392,11 @@ describe("NotificationSenderService", () => {
       await service.sendPending();
 
       expect(render).toHaveBeenCalledTimes(1);
-      expect(render).toHaveBeenCalledWith({ nonce: "n1" }, "en", { access: null, endedEarly: false });
+      expect(render).toHaveBeenCalledWith({ nonce: "n1" }, "en", {
+        access: null,
+        endedEarly: false,
+        name: null,
+      });
       const [messages] = expo.send.mock.calls[0] as [{ body: string }[]];
       expect(messages[0].body).toBe(messages[1].body);
     });
@@ -928,9 +935,9 @@ describe("NotificationSenderService", () => {
       };
 
       it.each([
-        [AccessLevel.ORGANIZER, "Add your photos."],
-        [AccessLevel.PARTICIPANT, "Add your photos."],
-        [AccessLevel.VIEWER, "See the photos as people add them."],
+        [AccessLevel.ORGANIZER, "Maya's 30th. Add photos as you take them."],
+        [AccessLevel.PARTICIPANT, "Maya's 30th. Add photos as you take them."],
+        [AccessLevel.VIEWER, "Maya's 30th. See the photos as people add them."],
       ])("tells a %s that an event opened: %s", async (role, body) => {
         expect((await sentMessage(NotificationType.GALLERY_OPENED, role)).body).toBe(body);
       });
@@ -942,6 +949,39 @@ describe("NotificationSenderService", () => {
       ])("opens from %s for role %s: %s", async (type, role, url) => {
         expect((await sentMessage(type, role)).data.url).toBe(url);
       });
+    });
+
+    it("doesn't name an event that is under review", async () => {
+      const eventId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+      claimOnce(claim({ type: NotificationType.GALLERY_CLOSING, data: { eventId, window: "1d" } }));
+      withMember([{ eventId, accessLevel: AccessLevel.PARTICIPANT }], { ...liveEvent, underReviewAt: new Date() });
+      expo.send.mockResolvedValue([{ status: "ok", id: "ticket-a" }]);
+
+      await service.sendPending();
+
+      expect(expo.send).toHaveBeenCalledWith([expect.objectContaining({ body: "Save the photos you want." })]);
+    });
+
+    it.each([
+      ["sent", () => expo.send.mockResolvedValue([{ status: "ok", id: "ticket-a" }])],
+      ["refused", () => expo.send.mockResolvedValue([{ status: "error", message: "Maya", details: { error: "X" } }])],
+      ["not answered", () => expo.send.mockRejectedValue(new ExpoPushRequestError("timeout", null))],
+    ])("keeps the event's name out of the outbox and the logs: %s", async (_, answer) => {
+      const eventId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+      claimOnce(claim({ type: NotificationType.GALLERY_OPENED, data: { eventId }, attempts: 3 }));
+      withMember([{ eventId, accessLevel: AccessLevel.PARTICIPANT }]);
+      answer();
+
+      await service.sendPending();
+
+      expect(JSON.stringify(expo.send.mock.calls)).toContain("Maya");
+      const written = [
+        ...prisma.notification.updateMany.mock.calls,
+        ...prisma.notificationDelivery.createMany.mock.calls,
+        ...[logger.info, logger.warn, logger.error].flatMap((log) => log.mock.calls as unknown[]),
+      ];
+      expect(written.length).toBeGreaterThan(1);
+      expect(inspect(written, { depth: null })).not.toContain("Maya");
     });
 
     const suspended = { ...liveEvent, suspendedAt: new Date("2026-11-05T11:00:00.000Z") };
