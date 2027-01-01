@@ -113,6 +113,11 @@ test("does not retry the app's sign-in error alert", () => {
   expect(classifyMaestroFailure('Assertion is false: "Couldn.t sign in" is not visible')).toBe("clear");
 });
 
+test.each(["ios", "android"])("the app built for the %s phone tests names the kind of a failed sign-in", (phone) => {
+  const workflow = readFileSync(join(__dirname, `../../.github/workflows/${phone}-smoke.yml`), "utf8");
+  expect(workflow).toContain('echo "EXPO_PUBLIC_SMOKE_TEST=1"');
+});
+
 test("does not retry a Keychain error from an unsigned or misconfigured build", () => {
   const alert = "Unable to retrieve the private key representation from the Keychain. OSStatus: -34018";
   expect(classifyMaestroFailure(alert)).toBe("clear");
