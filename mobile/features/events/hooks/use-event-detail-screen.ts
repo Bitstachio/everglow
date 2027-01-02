@@ -430,8 +430,8 @@ export const useEventDetailScreen = () => {
     // Nor on the last filter's photos while the next one's load. A refresh that fails behind them takes
     // nothing away: only an event or photos the server refuses do.
     enabled: hasPhotos && !leavingEventPreview && !eventRevoked && !photosRevoked && !photosQuery.isPlaceholderData,
-    canDeleteOthers: role === "organizer",
-    canDelete: stage !== "underReview",
+    isOrganizer: role === "organizer",
+    onHold: stage === "underReview",
     frames,
     listed,
     filters: appliedFilters,
