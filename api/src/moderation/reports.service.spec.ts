@@ -479,13 +479,22 @@ describe("ReportsService", () => {
       expect(rolledBack).toBe(true);
     });
 
-    it("answers 409 when the insert was skipped and the winning report is already resolved", async () => {
+    it("answers 409 when the winning report is resolved on every try", async () => {
       prisma.photo.findUnique.mockResolvedValue(photoFor(AccessLevel.PARTICIPANT) as never);
       prisma.report.createManyAndReturn.mockResolvedValue([]);
 
       await expect(service.reportPhoto(photoId, callerId, dto)).rejects.toMatchObject({
         response: { code: "REPORT_CHANGED_CONCURRENTLY" },
       });
+      expect(prisma.report.createManyAndReturn).toHaveBeenCalledTimes(3);
+    });
+
+    it("files it again when the insert was skipped and the winning report is already resolved", async () => {
+      const created = buildReport();
+      prisma.photo.findUnique.mockResolvedValue(photoFor(AccessLevel.PARTICIPANT) as never);
+      prisma.report.createManyAndReturn.mockResolvedValueOnce([]).mockResolvedValueOnce([created]);
+
+      await expect(service.reportPhoto(photoId, callerId, dto)).resolves.toMatchObject({ id: created.id });
     });
 
     describe("after a dismissal", () => {
@@ -897,10 +906,11 @@ describe("ReportsService", () => {
       it("takes the target's lock before the insert, so reports on one photo count one after the other", async () => {
         await service.reportPhoto(photoId, callerId, dto);
 
-        // The caller's own turn for the daily limit comes first, always in this order.
-        expect(prisma.$executeRaw.mock.calls[0]).toContain(`report-limit:${eventId}:${callerId}`);
-        expect(prisma.$executeRaw.mock.calls[1]).toContain(`report-target:PHOTO:${eventId}:${photoId}`);
-        expect(prisma.$executeRaw.mock.invocationCallOrder[1]).toBeLessThan(
+        // The event's turn and then the caller's own for the daily limit come first, always in this order.
+        expect(prisma.$executeRaw.mock.calls[0]).toContainEqual([`event-reports:${eventId}`]);
+        expect(prisma.$executeRaw.mock.calls[1]).toContain(`report-limit:${eventId}:${callerId}`);
+        expect(prisma.$executeRaw.mock.calls[2]).toContain(`report-target:PHOTO:${eventId}:${photoId}`);
+        expect(prisma.$executeRaw.mock.invocationCallOrder[2]).toBeLessThan(
           prisma.report.createManyAndReturn.mock.invocationCallOrder[0],
         );
       });
@@ -936,7 +946,10 @@ describe("ReportsService", () => {
 
       await service.reportEvent(eventId, callerId, dto);
 
-      expect(prisma.$executeRaw.mock.calls[0]).toContainEqual([`event-organizers:${eventId}`]);
+      expect(prisma.$executeRaw.mock.calls[0]).toContainEqual([
+        `event-organizers:${eventId}`,
+        `event-reports:${eventId}`,
+      ]);
       expect(prisma.$executeRaw.mock.calls[1]).toContain(`report-limit:${eventId}:${callerId}`);
     });
 
@@ -1237,14 +1250,18 @@ describe("ReportsService", () => {
     const targetUserId = uploaderId;
     const avatarS3Key = `avatars/${targetUserId}/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa`;
 
-    const targetIs = (accessLevel: AccessLevel, picture: string | null = null) =>
+    const targetIs = (accessLevel: AccessLevel, picture: string | null = null) => {
       prisma.eventAccess.findUnique.mockResolvedValue({
         ...access(targetUserId, accessLevel),
         user: { details: { avatarS3Key: picture } },
       } as never);
+      prisma.userDetails.findUnique.mockResolvedValue({ avatarS3Key: picture } as never);
+    };
 
     beforeEach(() => {
       targetIs(AccessLevel.PARTICIPANT);
+      // The membership, locked while the report is saved.
+      prisma.$queryRaw.mockResolvedValue([{}]);
     });
 
     const eventWithCallerAccess = (accessLevel: AccessLevel | null) => ({

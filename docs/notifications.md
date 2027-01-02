@@ -169,8 +169,9 @@ One member can report many photos, so report pushes are grouped, per organizer a
 - **The first report pushes at once.** The next push comes at least 5 minutes later, and each one after it doubles
   the wait: 5, 10, 20, 40, then every 60 minutes. A steady stream pushes after 0, 5, 15, 35 and 75 minutes, then
   once an hour. The sender checks once a minute whether one is due, so a push can be up to a minute later.
-- **It starts over** (the next report pushes at once, then 5 minutes) when nothing else waits for that organizer, or
-  when the last push was 60 minutes ago or more and none is due.
+- **It starts over** (the next report pushes at once, then 5 minutes) when the last push was 60 minutes ago or more and
+  none is due. Settling the reports doesn't start it over: with a host who settles each one in minutes, the others
+  would get a push for every report.
 - **Only for something new.** A push goes out only if a report filed since the last one still waits. Otherwise it is
   `SKIPPED`, as `nothing_waiting` or `nothing_new`; one whose reports another push counts is `superseded`.
 - **One notification on the phone.** Each push replaces the event's earlier one ("20 reports to check"), through the
@@ -180,13 +181,15 @@ One member can report many photos, so report pushes are grouped, per organizer a
   the same push, not in one of its own. A report that goes to the platform sends the organizers nothing.
 - **At night only when severe.** Between 21:00 and 09:00 where the organizer is, a push waits for their morning and then
   counts everything that came in overnight. One that has a severe report (`SEVERE_REPORT_REASONS`) among the new ones
-  goes out at any hour, after the usual waits. Of those, organizers get nudity and violence; child safety and intimate
-  images go to the platform only.
+  goes out at any hour, after the usual waits. For fewer sounds at night, later ones by the same person wait for the
+  morning; one by someone else doesn't. Of those, organizers get nudity and violence; child safety and intimate images
+  go to the platform only.
 - **No table.** The outbox rows are the state: when the first report a push is for was filed (`since`), how many
-  pushes came before it in the round (`step`), and the lease it is being sent under (`sendingUntil`). A report that
-  finds an unsent push joins it. Filing a report and preparing a push take turns on an advisory lock per event, so two
-  instances never send two, and a report filed while a push is on its way gets a later one. A push put back because
-  it is too early keeps its attempts.
+  pushes came before it in the round (`step`), the lease it is being sent under (`sendingUntil`), and for one sent at
+  night, which night (`night`) and the ids of the severe reports that were new in it (`severe`). A report that finds an
+  unsent push joins it. Filing a report and preparing a push take turns on an advisory lock per event, so two instances
+  never send two, and a report filed while a push is on its way gets a later one. A push put back because it is too
+  early keeps its attempts.
 
 The waits are `NOTIFICATION_REPORT_FIRST_WAIT_MINUTES` (5) and `NOTIFICATION_REPORT_MAX_WAIT_MINUTES` (60). A value
 that is not a whole number of at least 1 falls back to the default; a first wait above the maximum stops the API from

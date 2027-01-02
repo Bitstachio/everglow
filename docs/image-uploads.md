@@ -67,7 +67,7 @@ Photos insert a `PENDING` row before minting a URL, because they reserve quota. 
 
 ### Replace and remove: object first, row second
 
-The same order, for the same reason, as a manual photo delete ([photos-architecture.md §5](./photos-architecture.md#5-delete)): the request is user-driven, so it can be retried, and the order is chosen so that **every failure leaves a state the same request repairs**.
+The reverse of a photo delete, whose row goes first ([photos-architecture.md §5](./photos-architecture.md#5-delete)). The request is user-driven, so it can be retried, and the order is chosen so that **every failure leaves a state the same request repairs**.
 
 | Failure                                   | State left behind                                   | Repair                                                                     |
 | ----------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------- |
