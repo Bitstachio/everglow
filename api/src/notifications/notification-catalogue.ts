@@ -342,9 +342,7 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
     validUntil,
     isData: (data): data is NotificationDataByType["GALLERY_CLOSING"] =>
       hasStringFields(data, "eventId", "window") && isGalleryClosingWindow(data.window) && hasValidUntil(data),
-    // The last day's reminder is for people the day before's did not reach, so the two share a key.
-    dedupeKey: (userId, { eventId, window }) =>
-      `gallery_closing:${window === "today" ? "1d" : window}:${eventId}:${userId}`,
+    dedupeKey: (userId, { eventId, window }) => `gallery_closing:${window}:${eventId}:${userId}`,
     render: ({ eventId, window }, locale) => ({
       ...GALLERY_CLOSING_COPY[window][locale],
       url: `/events/${eventId}`,

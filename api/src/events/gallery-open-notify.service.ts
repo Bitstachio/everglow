@@ -1,9 +1,14 @@
 import { Injectable } from "@nestjs/common";
-import { Event, NotificationType, Prisma } from "generated/prisma/client";
+import { Event, NotificationType, PhotoStatus, Prisma } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
 import { trackBackgroundWork } from "src/common/shutdown/background-work";
 import { NotificationsService } from "src/notifications/notifications.service";
-import { membersToNotify, noticeMemberSelect, openedSince } from "src/plans/gallery-notice-hours";
+import {
+  daysUntilLastGalleryDay,
+  membersToNotify,
+  noticeMemberSelect,
+  openedSince,
+} from "src/plans/gallery-notice-hours";
 import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
 import { PrismaService } from "src/prisma/prisma.service";
 
@@ -11,11 +16,25 @@ import { PrismaService } from "src/prisma/prisma.service";
 export interface GalleryOpenNotifyResult {
   /** New `GALLERY_OPENED` outbox rows. */
   notified: number;
-  /** Galleries still open whose open time fell in the lookback window. */
+  /** Galleries still open whose open time fell in the lookback window, without those whose closing reminder is due. */
   events: number;
 }
 
 type OpenedGallery = Pick<Event, "id" | "timezone" | "galleryOpensAt" | "galleryClosesAt">;
+
+/**
+ * Whether its members hear today, or heard yesterday, that it closes (GalleryClosingReminderService):
+ * that says it is open too, and one push a morning is enough.
+ */
+const hasClosingReminder = (
+  event: Pick<Event, "timezone" | "galleryClosesAt"> & { photos: unknown[] },
+  now: Date,
+): boolean => {
+  const { timezone, galleryClosesAt, photos } = event;
+  return (
+    galleryClosesAt !== null && photos.length > 0 && daysUntilLastGalleryDay({ timezone, galleryClosesAt }, now) <= 1
+  );
+};
 
 /**
  * Queues the gallery-opened push from EV-141 / design 07.3: one notice per
@@ -65,11 +84,20 @@ export class GalleryOpenNotifyService {
         suspendedAt: null,
         underReviewAt: null,
       },
-      select: { id: true, timezone: true, galleryOpensAt: true, galleryClosesAt: true, galleryClosedAt: true },
+      select: {
+        id: true,
+        timezone: true,
+        galleryOpensAt: true,
+        galleryClosesAt: true,
+        galleryClosedAt: true,
+        photos: { where: { status: PhotoStatus.READY }, take: 1, select: { id: true } },
+      },
     });
     // A gallery past its close time is closed even before the close job sets
     // galleryClosedAt, so it gets no "gallery opened" push.
-    const open = events.filter((event) => galleryStateOf(event, now) === GALLERY_STATES.OPEN);
+    const open = events.filter(
+      (event) => galleryStateOf(event, now) === GALLERY_STATES.OPEN && !hasClosingReminder(event, now),
+    );
 
     let notified = 0;
     for (const event of open) {

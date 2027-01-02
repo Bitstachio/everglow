@@ -103,6 +103,7 @@ describe("GalleryClosingReminderService", () => {
   let prisma: {
     event: { findMany: jest.Mock };
     eventAccess: { findMany: jest.Mock };
+    notification: { findMany: jest.Mock };
     $transaction: jest.Mock;
   };
   let notifications: { notify: jest.Mock; kick: jest.Mock };
@@ -113,6 +114,8 @@ describe("GalleryClosingReminderService", () => {
     prisma = {
       event: { findMany: jest.fn() },
       eventAccess: { findMany: jest.fn().mockResolvedValue([member("u1"), member("u2")]) },
+      // No reminder reached anyone the day before.
+      notification: { findMany: jest.fn().mockResolvedValue([]) },
       $transaction: jest.fn(async (fn: (tx: unknown) => Promise<number>) => fn({})),
     };
     notifications = {

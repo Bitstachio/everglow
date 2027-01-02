@@ -1,12 +1,21 @@
 import { Injectable } from "@nestjs/common";
-import { Event, NotificationType, PhotoStatus, Prisma } from "generated/prisma/client";
+import { DateTime } from "luxon";
+import {
+  Event,
+  NotificationDeliveryStatus,
+  NotificationStatus,
+  NotificationType,
+  PhotoStatus,
+  Prisma,
+} from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
 import { trackBackgroundWork } from "src/common/shutdown/background-work";
-import { GalleryClosingWindow } from "src/notifications/notification-catalogue";
+import { GalleryClosingWindow, NOTIFICATION_CATALOGUE } from "src/notifications/notification-catalogue";
 import { NotificationsService } from "src/notifications/notifications.service";
 import {
   daysUntilLastGalleryDay,
   endOfLocalDay,
+  isLastDayReminderTime,
   isSevenDayReminderDay,
   membersToNotify,
   noticeMemberSelect,
@@ -28,6 +37,9 @@ export interface GalleryClosingReminderResult {
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_HOURS = 24;
 
+const memberSelect = { ...noticeMemberSelect, createdAt: true } satisfies Prisma.EventAccessSelect;
+type Member = Prisma.EventAccessGetPayload<{ select: typeof memberSelect }>;
+
 type ClosingGallery = Pick<Event, "id" | "timezone" | "galleryWindowDays" | "deactivatedById"> & {
   galleryClosesAt: Date;
 };
@@ -40,9 +52,10 @@ type ClosingGallery = Pick<Event, "id" | "timezone" | "galleryWindowDays" | "dea
  * counted on the event's calendar, not in hours.
  *
  * Later passes that day reach people who joined since, and galleries that had
- * no photos at 09:00. Whoever was still missed, and everyone in a one-day
- * gallery, hears on the last day itself that it "closes today". The two share
- * a dedupe key, so nobody gets both, and reruns are safe. Only people with a
+ * no photos at 09:00. On the last day itself everyone hears once that it
+ * "closes today": in the evening, or from 09:00 on when it is the first they
+ * hear of it, as in a one-day gallery. Nobody gets two of them in one day, and
+ * the dedupe keys make reruns safe. Only people with a
  * phone to send to are counted, and one whose reminder never went out gets it
  * again, so someone who allows notifications late, or an outage at 09:00,
  * costs nobody the warning. An event an organizer ended closes the day after,
@@ -156,9 +169,10 @@ export class GalleryClosingReminderService {
         // Whoever ended the event knows.
         ...(deactivatedById && { userId: { not: deactivatedById } }),
       },
-      select: noticeMemberSelect,
+      select: memberSelect,
     });
-    const userIds = membersToNotify(members, gallery, now, now);
+    const awake = membersToNotify(members, gallery, now, now);
+    const userIds = window === "today" ? await this.dueOnLastDay(gallery, members, awake, now) : awake;
     if (userIds.length === 0) return 0;
 
     // "Tomorrow" is no longer true once the day ends, and nothing is once the gallery has closed.
@@ -172,5 +186,36 @@ export class GalleryClosingReminderService {
         { againIfNeverSent: true },
       ),
     );
+  }
+  /**
+   * Who of those awake hears now that it closes today. Whoever the day
+   * before's reminder didn't reach does at once. The others are reminded in
+   * the evening, but not on a day they joined again.
+   */
+  private async dueOnLastDay(
+    gallery: ClosingGallery,
+    members: Member[],
+    awake: string[],
+    now: Date,
+  ): Promise<string[]> {
+    const { dedupeKey } = NOTIFICATION_CATALOGUE[NotificationType.GALLERY_CLOSING];
+    const reached = await this.prisma.notification.findMany({
+      where: {
+        dedupeKey: { in: awake.map((userId) => dedupeKey(userId, { eventId: gallery.id, window: "1d" })) },
+        status: NotificationStatus.SENT,
+        deliveries: { some: { status: { not: NotificationDeliveryStatus.FAILED } } },
+      },
+      select: { userId: true },
+    });
+    const knew = new Set(reached.map(({ userId }) => userId));
+    const isTimeToRemind = ({ user, createdAt }: Member): boolean => {
+      const zone = user.devices[0]?.timezone ?? gallery.timezone;
+      const joinedToday = DateTime.fromJSDate(createdAt, { zone }).hasSame(DateTime.fromJSDate(now, { zone }), "day");
+      return !joinedToday && isLastDayReminderTime(gallery, zone, now);
+    };
+    const inNoticeHours = new Set(awake);
+    return members
+      .filter((member) => inNoticeHours.has(member.userId) && (!knew.has(member.userId) || isTimeToRemind(member)))
+      .map(({ userId }) => userId);
   }
 }
