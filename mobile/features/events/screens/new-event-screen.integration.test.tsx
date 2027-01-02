@@ -329,7 +329,7 @@ test("loads the roll even when its first frame didn't take", async () => {
     "The cover didn’t take",
     "The event is ready. Add the cover from its settings.",
   );
-  expect(screen.queryByText("The event didn’t open. Try again.")).not.toBeOnTheScreen();
+  expect(screen.queryByText("Couldn’t create the event. Try again.")).not.toBeOnTheScreen();
 });
 
 test.each([
@@ -497,7 +497,7 @@ test("keeps the roll and says so when it didn't load", async () => {
   expect(screen.getByLabelText("Event name").props.editable).not.toBe(false);
   pending.reject(new Error("Network unavailable"));
 
-  expect(await screen.findByText("The event didn’t open. Try again.")).toBeOnTheScreen();
+  expect(await screen.findByText("Couldn’t create the event. Try again.")).toBeOnTheScreen();
   expect(screen.getByLabelText("Event name")).toHaveDisplayValue("Nadia turns 30");
   expect(mockReplace).not.toHaveBeenCalled();
 });

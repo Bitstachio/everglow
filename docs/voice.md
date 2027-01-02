@@ -34,7 +34,8 @@ Avoid the old film words in new copy: roll, frame, film, envelope, developing, r
 
 Plain words matter most for:
 
-- **Safety and the law:** reporting, blocking, suspension, child safety. "Report", "block", "suspended for breaking our terms".
+- **Safety and the law:** reporting, blocking, suspension, child safety. "Report", "block", "suspended".
+  Say why only when it is true every time: an event is also suspended when its only organizer's account is.
 - **Deletion:** say exactly what goes and for whom. "They're removed for everyone. This can't be undone."
 - **Accounts and sign-in:** username, email, password, delete account.
 

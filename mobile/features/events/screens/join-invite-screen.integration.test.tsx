@@ -535,9 +535,7 @@ describe("Refusals", () => {
     mockPreview.mockImplementation(() => previewed({ state: "EVENT_SUSPENDED", title: null, host: null }));
     await renderScreen();
 
-    expect(
-      await screen.findByText("Everglow suspended this event for breaking our terms, so no one can join it."),
-    ).toBeOnTheScreen();
+    expect(await screen.findByText("Everglow suspended this event, so no one can join it.")).toBeOnTheScreen();
     expect(stampText("Suspended")).toBeOnTheScreen();
     expect(screen.getByRole("header", { name: "Invite" })).toBeOnTheScreen();
     expect(screen.getByLabelText("Invite")).toBeOnTheScreen();
@@ -567,9 +565,7 @@ describe("Refusals", () => {
     mockPreview.mockImplementation(() => previewed({ state: "EVENT_SUSPENDED", title: null, host: null }));
     await press("Join and add photos");
 
-    expect(
-      await screen.findByText("Everglow suspended this event for breaking our terms, so no one can join it."),
-    ).toBeOnTheScreen();
+    expect(await screen.findByText("Everglow suspended this event, so no one can join it.")).toBeOnTheScreen();
     expect(screen.queryByText("Sam & Jo’s wedding")).not.toBeOnTheScreen();
   });
 

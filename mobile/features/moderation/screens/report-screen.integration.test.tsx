@@ -107,7 +107,7 @@ describe("a frame (10.1–10.4)", () => {
     ]);
   });
 
-  test("a serious reason goes only to Everglow, and the ticket has no footer line", async () => {
+  test("a serious reason goes only to Everglow, and the ticket says that the organizers don't see it", async () => {
     await renderScreen();
     expect(await screen.findByText(/The organizers see what was reported/)).toBeOnTheScreen();
     await user().press(screen.getByRole("checkbox", { name: "A child is at risk" }));
@@ -115,7 +115,7 @@ describe("a frame (10.1–10.4)", () => {
     // The "Goes straight to Everglow" divider already says where it goes.
     expect(screen.getByText("Goes straight to Everglow")).toBeOnTheScreen();
     expect(screen.queryByText(/The organizers see what was reported/)).not.toBeOnTheScreen();
-    expect(screen.queryByText(/safety team/)).not.toBeOnTheScreen();
+    expect(screen.getByText("The organizers don’t see this report or who sent it.")).toBeOnTheScreen();
     // The app can't name the right emergency number for every country.
     expect(screen.queryByText(/emergency|in danger|911/i)).not.toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Send to Everglow" })).toBeEnabled();
@@ -169,7 +169,7 @@ describe("a frame (10.1–10.4)", () => {
     await renderScreen();
 
     expect(await screen.findByText("The organizers see what was reported, never who reported it.")).toBeOnTheScreen();
-    expect(screen.queryByText(/You stop seeing this photo/)).not.toBeOnTheScreen();
+    expect(screen.queryByText(/You won’t see this photo/)).not.toBeOnTheScreen();
   });
 
   test("an organizer's photo goes to Everglow, and the ticket says they won't see the report", async () => {
@@ -179,7 +179,7 @@ describe("a frame (10.1–10.4)", () => {
 
     expect(
       await screen.findByText(
-        "This report goes to Everglow. Sam won’t see it, and the organizers never see who reported it. You stop seeing this photo right away.",
+        "This report goes to Everglow. Sam won’t see it, and the organizers never see who reported it. You won’t see this photo while the report is open.",
       ),
     ).toBeOnTheScreen();
     expect(screen.queryByText(/The organizers see what was reported/)).not.toBeOnTheScreen();

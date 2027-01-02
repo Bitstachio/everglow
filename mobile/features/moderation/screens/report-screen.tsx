@@ -68,7 +68,7 @@ const ReportScreen = () => {
                 ? t("ticket.person", { name: screen.firstName })
                 : t(`ticket.${REPORT_TARGET_COPY_KEY[target]}`)
             }
-            number={t("ticket.anonymous")}
+            number={t("ticket.private")}
             options={screen.reasons.map((option) => ({
               key: option.reason,
               label: option.label,

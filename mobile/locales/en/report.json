@@ -12,12 +12,13 @@
     "photo": "What’s wrong with it",
     "person": "What did {{name}} do",
     "event": "What’s wrong with it",
-    "anonymous": "Anonymous",
+    "private": "Private",
     "everglow": "Goes straight to Everglow",
     "footer": {
       "organizers": "The organizers see what was reported, never who reported it.",
       "everglow": "This report goes to Everglow. {{name}} won’t see it, and the organizers never see who reported it.",
-      "photoHidden": "You stop seeing this photo right away.",
+      "serious": "The organizers don’t see this report or who sent it.",
+      "photoHidden": "You won’t see this photo while the report is open.",
       "event": "Reports about an event go to Everglow. The organizers are not told who reported it."
     },
     "notePlaceholder": "What happened",
@@ -78,7 +79,7 @@
     "titleYouOrganize": "They won’t see your photos.",
     "titleTheyOrganize": "You won’t see their photos.",
     "titleBothOrganize": "You’ll still see each other’s photos here.",
-    "body": "They aren’t told. In an event one of you organizes, the organizer still sees the other’s photos.",
+    "body": "They aren’t told. You both stay in the event and in People. An organizer still sees every photo in their event.",
     "confirm": "Block {{name}}",
     "done": "{{name}} is blocked",
     "failed": "Didn’t block. Try again."

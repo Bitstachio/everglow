@@ -80,7 +80,7 @@
     },
     "suspended": {
       "stamp": "Suspended",
-      "body": "Everglow suspended this event for breaking our terms, so no one can join it."
+      "body": "Everglow suspended this event, so no one can join it."
     },
     "blocked": {
       "stamp": "Blocked",

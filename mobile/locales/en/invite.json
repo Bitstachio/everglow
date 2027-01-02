@@ -55,12 +55,12 @@
   "onHold": {
     "stamp": "On hold",
     "stampLine": "In review",
-    "body": "Everglow is reviewing this event after reports. Until then the invite doesn’t let anyone new in. People already in can still look."
+    "body": "No one new can join while Everglow reviews this event. People already in can still look."
   },
   "suspended": {
     "stamp": "Suspended",
     "stampLine": "No one new",
-    "body": "This event was suspended for breaking our terms, so no one new can join."
+    "body": "Everglow suspended this event, so no one new can join."
   },
   "full_one": "The event is full, with {{count}} person. No one new can join until someone leaves or is removed.",
   "full_other": "The event is full, with {{count}} people. No one new can join until someone leaves or is removed.",

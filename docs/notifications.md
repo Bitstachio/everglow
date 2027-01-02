@@ -257,7 +257,7 @@ the clock of the place they went to, and the dedupe key keeps it to one. Clock c
 
 Each kind of notification posts to its own Android channel (Expo's `channelId`), because Android fixes a
 channel's importance once the phone has created it, and each kind gets its own switch in the phone's settings and
-in the app's notification settings ("A roll opens", "New photos, in batches", "The day before it closes", "Someone
+in the app's notification settings ("A roll opens", "New photos, in batches", "Before an event closes", "Someone
 joins your roll", "Reports to check"). The ids are `NOTIFICATION_CHANNELS` in the catalogue, typed, so an entry
 cannot name a channel that does not exist.
 

@@ -25,7 +25,7 @@ test.each([
   expect(screen.getByText("Keep their photo")).toBeOnTheScreen();
   expect(screen.getByText("Everyone keeps it until the event closes")).toBeOnTheScreen();
   expect(screen.getByText("Delete it too")).toBeOnTheScreen();
-  expect(screen.getByText("It’s removed for everyone")).toBeOnTheScreen();
+  expect(screen.getByText("It’s removed for everyone. This can’t be undone.")).toBeOnTheScreen();
 });
 
 test("the choices speak of several photos as them", async () => {
@@ -34,7 +34,7 @@ test("the choices speak of several photos as them", async () => {
   expect(screen.getByText("Keep their photos")).toBeOnTheScreen();
   expect(screen.getByText("Everyone keeps them until the event closes")).toBeOnTheScreen();
   expect(screen.getByText("Delete them too")).toBeOnTheScreen();
-  expect(screen.getByText("All 12 are removed for everyone")).toBeOnTheScreen();
+  expect(screen.getByText("All 12 are removed for everyone. This can’t be undone.")).toBeOnTheScreen();
 });
 
 test.each([
@@ -112,7 +112,9 @@ test.each([
 
   expect(screen.getByRole("header", { name: title })).toBeOnTheScreen();
   expect(screen.getByRole("radio", { name: /^Keep their photos/ })).toBeOnTheScreen();
-  expect(screen.getByRole("radio", { name: "Delete them too. They’re removed for everyone" })).toBeOnTheScreen();
+  expect(
+    screen.getByRole("radio", { name: "Delete them too. They’re removed for everyone. This can’t be undone." }),
+  ).toBeOnTheScreen();
 });
 
 test.each([

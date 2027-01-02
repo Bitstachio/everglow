@@ -311,7 +311,7 @@ test("keeps the saved events on screen when Everglow stops answering, and says t
   expect(await screen.findByText("Showing what’s saved")).toBeOnTheScreen();
   expect(screen.getByText("Can’t reach Everglow")).toBeOnTheScreen();
   expect(screen.queryByText("No connection")).not.toBeOnTheScreen();
-  expect(screen.queryByText("Back online to start an event")).not.toBeOnTheScreen();
+  expect(screen.queryByText("Connect to start an event")).not.toBeOnTheScreen();
   expect(screen.getByRole("button", { name: "New event" })).toBeEnabled();
   expect(screen.getByText("Nadia turns 30")).toBeOnTheScreen();
   // Each event says when it was loaded, in place of its timing.
@@ -346,7 +346,7 @@ describe("opened offline from the rolls saved on the phone", () => {
     expect(screen.getByText("Showing what’s saved")).toBeOnTheScreen();
     expect(screen.getByText(`as of ${formatSavedAt(savedAt)}`)).toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "New event" })).toBeDisabled();
-    expect(screen.getByText("Back online to start an event")).toBeOnTheScreen();
+    expect(screen.getByText("Connect to start an event")).toBeOnTheScreen();
     expect(mockFindAll).not.toHaveBeenCalled();
     expect(mockListPhotos).not.toHaveBeenCalled();
   });
