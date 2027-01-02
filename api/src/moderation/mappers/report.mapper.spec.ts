@@ -23,6 +23,7 @@ describe("ReportMapper", () => {
     closedReason: "DISMISSED",
     closedByRole: "ORGANIZER",
     resolvedById: "33333333-3333-3333-3333-333333333333",
+    resolvedByStaffId: null,
     resolvedAt: now,
     holdUntil: null,
     holdReason: null,

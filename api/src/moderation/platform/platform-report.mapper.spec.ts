@@ -50,6 +50,7 @@ describe("PlatformReportMapper", () => {
     closedReason: null,
     closedByRole: null,
     resolvedById: null,
+    resolvedByStaffId: null,
     resolvedAt: null,
     holdUntil: null,
     holdReason: null,

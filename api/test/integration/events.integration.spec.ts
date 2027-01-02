@@ -742,6 +742,7 @@ describe("EventsController (integration)", () => {
         eventId: TEST_EVENT_ID,
         userId: TEST_OTHER_USER_ID,
         bannedById: TEST_USER_ID,
+        bannedByStaffId: null,
         createdAt: new Date(),
       });
 
@@ -1069,6 +1070,7 @@ describe("EventsController (integration)", () => {
             eventId: TEST_EVENT_ID,
             userId: TEST_OTHER_USER_ID,
             bannedById: TEST_USER_ID,
+            bannedByStaffId: null,
             createdAt: new Date(),
           });
         },
@@ -1900,6 +1902,7 @@ describe("EventsController (integration)", () => {
           eventId: TEST_EVENT_ID,
           userId: TEST_TARGET_USER_ID,
           bannedById: TEST_USER_ID,
+          bannedByStaffId: null,
           createdAt: new Date("2026-06-10T12:00:00.000Z"),
           user: { details: { name: "Sam", username: "sam" } },
         },
