@@ -1,5 +1,6 @@
 import { useEventParticipantsQuery, useEventPhotosQuery, useEventQuery } from "@/features/events/api/queries";
 import { useMayShowPhotos } from "@/features/events/api/refusals";
+import { useReloadForNewPeople } from "@/features/events/hooks/use-reload-for-new-people";
 import { useLoadFailure } from "@/hooks/use-load-failure";
 import { usePullRefresh } from "@/hooks/use-pull-refresh";
 import { router, useLocalSearchParams } from "expo-router";
@@ -30,6 +31,11 @@ export const useReportsScreen = () => {
   const mayShowPhotos = useMayShowPhotos(eventId, eventQuery.data);
   const photos = new Map(mayShowPhotos ? (photosQuery.data ?? []).map((photo) => [photo.id, photo]) : []);
   const people = new Map((participantsQuery.data ?? []).map((person) => [person.userId, person]));
+
+  useReloadForNewPeople(
+    participantsQuery,
+    groups.map((group) => group.userId),
+  );
 
   const rows = groups.map((group) => {
     const person = group.userId ? people.get(group.userId) : undefined;

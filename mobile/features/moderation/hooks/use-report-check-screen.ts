@@ -5,6 +5,7 @@ import {
   useEventQuery,
 } from "@/features/events/api/queries";
 import { useMayShowPhotos } from "@/features/events/api/refusals";
+import { useReloadForNewPeople } from "@/features/events/hooks/use-reload-for-new-people";
 import { formatEventMoment } from "@/features/events/lib/event-clock";
 import { inviteState } from "@/features/events/lib/invite-status";
 import { knownPhotoCount } from "@/features/events/lib/leave-event";
@@ -70,17 +71,27 @@ export const useReportCheckScreen = () => {
   const count = group?.reports.length ?? 0;
   const withEverglow = group?.withEverglow ?? false;
 
+  // Not in the list: gone, or joined after it was loaded. Until it is loaded again nobody can say which, so the page
+  // can't say what there is to do. With Everglow there is nothing to do either way.
+  const isUnknown = !!group?.userId && !subject && !withEverglow;
+  useReloadForNewPeople(participantsQuery, [group?.userId]);
+  const isAnswered = participantsQuery.isFetchedAfterMount;
+  const isLookingUp = isUnknown && !isAnswered && participantsQuery.fetchStatus !== "paused";
+
   const isLoading =
+    isLookingUp ||
     reportsQuery.isLoading ||
     eventQuery.isLoading ||
     participantsQuery.isLoading ||
     (kind === "frame" && photosQuery.isLoading);
   // A list that loaded once stays on screen through a failed refresh.
-  const loadFailure = useLoadFailure(reportsQuery, !!reportsQuery.data);
+  const reportsFailure = useLoadFailure(reportsQuery, !!reportsQuery.data);
+  const peopleFailure = useLoadFailure({ ...participantsQuery, isPending: !isAnswered }, !isUnknown);
+  const loadFailure = reportsFailure ?? peopleFailure;
   const isGone = !isLoading && !loadFailure && !group;
 
   const title =
-    !group || isLoading
+    !group || isLoading || loadFailure
       ? t("check.top")
       : withEverglow
         ? kind === "frame"
@@ -165,7 +176,7 @@ export const useReportCheckScreen = () => {
     title,
     isLoading,
     loadFailure,
-    retryingLoad: reportsQuery.isFetching,
+    retryingLoad: reportsQuery.isFetching || participantsQuery.isFetching,
     /** Decided elsewhere, or never there: nothing left to do here. */
     isGone,
     withEverglow,
@@ -223,7 +234,7 @@ export const useReportCheckScreen = () => {
       void decide("REMOVE_MEMBER", photos);
     },
     onKeep: () => void decide("DISMISS"),
-    onRetry: () => void reportsQuery.refetch(),
+    onRetry: () => void Promise.all([reportsQuery.refetch(), participantsQuery.refetch()]),
     onBack,
   };
 };
