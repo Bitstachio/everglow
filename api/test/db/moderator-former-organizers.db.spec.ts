@@ -36,6 +36,7 @@ import {
   newClient,
   outcomeOf,
   quietLogger,
+  setRole,
 } from "./helpers";
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
@@ -103,7 +104,7 @@ describeDbSuite("moderator former organizers")("a moderator who stopped organizi
   );
   const moderation = new PlatformModerationService(a as never, s3 as never, evidence, logger as never);
 
-  const promote = (id: string) => a.user.update({ where: { id }, data: { platformRole: PlatformRole.MODERATOR } });
+  const promote = (id: string) => setRole(a, id, PlatformRole.MODERATOR);
   const newReport = async (data: Partial<Prisma.ReportUncheckedCreateInput> = {}) => {
     const { id } = await a.report.create({
       data: {
@@ -126,7 +127,7 @@ describeDbSuite("moderator former organizers")("a moderator who stopped organizi
   beforeAll(async () => {
     await cleanUp(a, [], SUB_PREFIX);
     // Another suite's leftover would count as a moderator who can act.
-    expect(await a.user.count({ where: { platformRole: { not: null } } })).toBe(0);
+    expect(await a.staff.count({ where: { disabledAt: null } })).toBe(0);
   });
 
   beforeEach(async () => {
@@ -246,7 +247,7 @@ describeDbSuite("moderator former organizers")("a moderator who stopped organizi
   });
 
   it("counts an organizer who becomes a moderator after they left", async () => {
-    await a.user.update({ where: { id: moderatorId }, data: { platformRole: null } });
+    await setRole(a, moderatorId, null);
     const reportId = await newReport();
     await leave();
     await promote(moderatorId);

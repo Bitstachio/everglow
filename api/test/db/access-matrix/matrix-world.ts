@@ -11,18 +11,18 @@ const DAY_MS = 24 * 60 * 60_000;
 
 /** Callers signed in to the admin dashboard. Everyone else who signs in uses the phone app. */
 export const DASHBOARD_CALLERS = [
-  /** A platform moderator, as they should come. */
+  /** A platform moderator who uses the app as well. */
   "dashboardModerator",
-  /** A platform admin: a moderator in every answer of the tables. */
+  /** A platform admin who never opened the app: a moderator in every answer of the tables. */
   "dashboardAdmin",
-  /** An onboarded account with no role on the platform. */
-  "dashboardNoRole",
-  /** Someone who never opened the app: Auth0 knows them, we have no row for them. */
+  /** A moderator whose own account in the app is suspended and being deleted, which changes nothing here. */
+  "dashboardLeavingApp",
+  /** An onboarded account of someone who isn't staff. */
+  "dashboardNotStaff",
+  /** Someone who never opened the app and isn't staff: Auth0 knows them, we have no row for them. */
   "dashboardNoAccount",
-  /** A moderator the platform suspended. */
-  "dashboardSuspended",
-  /** A moderator whose account deletion has started. */
-  "dashboardDeleting",
+  /** A moderator who was disabled. */
+  "dashboardDisabled",
 ] as const;
 export type DashboardCaller = (typeof DASHBOARD_CALLERS)[number];
 
@@ -81,10 +81,16 @@ type Extra = "host" | "target";
 type Person = Exclude<Caller, "signedOut"> | Extra;
 
 /** Who has a `User` row. The others only have an id their sign-in id is made of. */
-const hasAccount = (person: Person): boolean => person !== "dashboardNoAccount";
-const MODERATORS: Person[] = ["moderator", "dashboardModerator", "dashboardSuspended", "dashboardDeleting"];
-const SUSPENDED: Person[] = ["suspended", "dashboardSuspended"];
-const DELETING: Person[] = ["deleting", "dashboardDeleting"];
+const hasAccount = (person: Person): boolean => person !== "dashboardNoAccount" && person !== "dashboardAdmin";
+const STAFF: Person[] = [
+  "moderator",
+  "dashboardModerator",
+  "dashboardAdmin",
+  "dashboardLeavingApp",
+  "dashboardDisabled",
+];
+const SUSPENDED: Person[] = ["suspended", "dashboardLeavingApp"];
+const DELETING: Person[] = ["deleting", "dashboardLeavingApp"];
 
 const MEMBERS: Partial<Record<Person, AccessLevel>> = {
   host: ORGANIZER,
@@ -171,7 +177,15 @@ export const createWorld = async (
       termsAcceptedAt: person === "noTerms" || person === "notOnboarded" ? null : now,
       suspendedAt: SUSPENDED.includes(person) ? now : null,
       deletionStartedAt: DELETING.includes(person) ? now : null,
-      platformRole: person === "dashboardAdmin" ? "ADMIN" : MODERATORS.includes(person) ? "MODERATOR" : null,
+    })),
+  });
+  // Their staff ids are their own: only the sign-in is the same as their account's.
+  await client.staff.createMany({
+    data: STAFF.map((person) => ({
+      providerSub: `${SUB_PREFIX}${ids[person]}`,
+      name: `Matrix ${person}`,
+      role: person === "dashboardAdmin" ? "ADMIN" : "MODERATOR",
+      disabledAt: person === "dashboardDisabled" ? now : null,
     })),
   });
   await client.userDetails.createMany({
@@ -348,6 +362,7 @@ export const fingerprint = async (client: PrismaClient, world: World): Promise<s
       UNION ALL SELECT k::text FROM "UserBlock" k WHERE k."blockerId" = ANY(${people}::uuid[])
       UNION ALL SELECT d::text FROM "UserDevice" d WHERE d."userId" = ANY(${people}::uuid[])
       UNION ALL SELECT u::text FROM "User" u WHERE u.id = ANY(${people}::uuid[]) OR u."providerSub" = ANY(${subs})
+      UNION ALL SELECT s::text FROM "Staff" s WHERE s."providerSub" = ANY(${subs})
       UNION ALL SELECT t::text FROM "UserDetails" t WHERE t."userId" = ANY(${people}::uuid[])
     ) rows`;
   return row.hash;

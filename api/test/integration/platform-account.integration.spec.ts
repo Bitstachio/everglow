@@ -4,10 +4,11 @@ import { Server } from "http";
 import { DeepMockProxy, mockReset } from "jest-mock-extended";
 import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
 import request from "supertest";
-import { TEST_DELETING_ACCESS_TOKEN, TEST_SUSPENDED_ACCESS_TOKEN, authHeader } from "./helpers/auth.fixtures";
+import { authHeader } from "./helpers/auth.fixtures";
 import { createTestApp } from "./helpers/create-test-app";
 import { expectApiError } from "./helpers/expect-api-error";
-import { TEST_USER_ID, buildUserWithDetails } from "./helpers/users.fixtures";
+import { TEST_USER_ID } from "./helpers/users.fixtures";
+import { signInAsStaff } from "./helpers/moderation.fixtures";
 
 const PATH = `/${API_GLOBAL_PREFIX}/admin/me`;
 
@@ -33,54 +34,34 @@ describe("GET /admin/me (integration)", () => {
   it.each([PlatformRole.MODERATOR, PlatformRole.ADMIN])(
     "answers a platform %s with exactly the contract",
     async (role) => {
-      const user = buildUserWithDetails();
-      prisma.user.findUnique.mockResolvedValue({ ...user, platformRole: role } as never);
+      signInAsStaff(prisma, role);
 
       const response = await request(httpServer).get(PATH).set(authHeader()).expect(200);
 
-      // Nothing else of the account: no sign-in id, no dates.
+      // Nothing else of theirs: no sign-in id, no dates.
       expect((response.body as { data: unknown }).data).toEqual({
         id: TEST_USER_ID,
-        name: user.details?.name,
-        username: user.details?.username,
+        name: "Test Staff",
+        username: null,
         role,
       });
+      // Whether they use the app doesn't matter, so it isn't asked.
+      expect(prisma.user.findUnique).not.toHaveBeenCalled();
     },
   );
 
-  it("answers null for the name and username of an account that isn't onboarded", async () => {
-    prisma.user.findUnique.mockResolvedValue({
-      ...buildUserWithDetails(),
-      details: null,
-      platformRole: PlatformRole.MODERATOR,
-    } as never);
-
-    const response = await request(httpServer).get(PATH).set(authHeader()).expect(200);
-
-    expect((response.body as { data: unknown }).data).toEqual({
-      id: TEST_USER_ID,
-      name: null,
-      username: null,
-      role: "MODERATOR",
-    });
-  });
-
-  it("answers 403 PLATFORM_MODERATOR_ONLY to an account with no role", async () => {
-    prisma.user.findUnique.mockResolvedValue(buildUserWithDetails() as never);
+  it("answers 403 PLATFORM_MODERATOR_ONLY to anyone who isn't staff", async () => {
+    prisma.staff.findFirst.mockResolvedValue(null);
 
     const response = await request(httpServer).get(PATH).set(authHeader()).expect(403);
 
     expectApiError(response.body, "PLATFORM_MODERATOR_ONLY");
   });
 
-  it.each([
-    ["no token", 401, "UNAUTHORIZED", {}],
-    ["a suspended account", 403, "ACCOUNT_SUSPENDED", authHeader(TEST_SUSPENDED_ACCESS_TOKEN)],
-    ["an account being deleted", 401, "ACCOUNT_DELETION_IN_PROGRESS", authHeader(TEST_DELETING_ACCESS_TOKEN)],
-  ] as const)("refuses %s with %i %s before reading the role", async (_who, status, code, headers) => {
-    const response = await request(httpServer).get(PATH).set(headers).expect(status);
+  it("refuses a request with no token before looking for staff", async () => {
+    const response = await request(httpServer).get(PATH).expect(401);
 
-    expectApiError(response.body, code);
-    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+    expectApiError(response.body, "UNAUTHORIZED");
+    expect(prisma.staff.findFirst).not.toHaveBeenCalled();
   });
 });

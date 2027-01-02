@@ -6,6 +6,8 @@ import { PinoLogger } from "nestjs-pino";
 import { ExtractJwt, Strategy } from "passport-jwt";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { ApiException } from "src/common/errors/api.exception";
+import { findWorkingModerator } from "src/moderation/platform-team";
+import { PrismaService } from "src/prisma/prisma.service";
 import { UsersService } from "src/users/users.service";
 import { AuthenticatedUser, RequestToAuthenticate } from "./auth.types";
 import { JwtPayloadDto } from "./jwt-payload.dto";
@@ -39,6 +41,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) implements OnApplica
   constructor(
     configService: ConfigService,
     private usersService: UsersService,
+    private readonly prisma: PrismaService,
     signingKeys: SigningKeySet,
     private readonly logger: PinoLogger,
   ) {
@@ -96,23 +99,28 @@ export class JwtStrategy extends PassportStrategy(Strategy) implements OnApplica
 
   async validate(request: RequestToAuthenticate, payload: JwtPayloadDto): Promise<AuthenticatedUser> {
     // Both refusals come before anyone is looked up, so neither can create a User row.
-    const client = this.clientOf(payload);
-    this.assertOpenTo(client, request);
+    this.assertOpenTo(this.clientOf(payload), request);
+
+    if (request.dashboardOnly === true) return this.findStaff(payload.sub);
 
     // The issue time lets a tombstoned identity tell an old token from a new sign-in.
-    const user =
-      client === "dashboard"
-        ? await this.usersService.findByProviderSub(payload.sub, payload.iat)
-        : await this.usersService.resolveByProviderSub(payload.sub, payload.iat);
-    // Signed in to the dashboard with no Everglow account: told the same as an account with no role.
-    if (!user) throw new ApiException("PLATFORM_MODERATOR_ONLY");
-
+    const user = await this.usersService.resolveByProviderSub(payload.sub, payload.iat);
     return {
       id: user.id,
       sub: payload.sub,
       suspended: user.suspendedAt != null,
       deletionInProgress: user.deletionStartedAt != null,
     };
+  }
+
+  /**
+   * Who a dashboard route is for: staff, whether or not they use the app. What
+   * happened to an account of theirs there, such as a suspension, doesn't count.
+   */
+  private async findStaff(sub: string): Promise<AuthenticatedUser> {
+    const staff = await findWorkingModerator(this.prisma, { providerSub: sub });
+    if (!staff) throw new ApiException("PLATFORM_MODERATOR_ONLY");
+    return { id: staff.id, sub };
   }
 
   /**

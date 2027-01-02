@@ -9,6 +9,11 @@ import { Readable } from "node:stream";
 import { EvidenceService } from "../evidence/evidence.service";
 import { buildEvidenceServiceMock, EvidenceServiceMock } from "../evidence/testing/evidence-service.mock";
 import { PlatformModerationService } from "./platform-moderation.service";
+import type * as PlatformTeamMock from "../testing/platform-team.mock";
+
+jest.mock("../platform-team", () =>
+  jest.requireActual<typeof PlatformTeamMock>("../testing/platform-team.mock").platformTeamMock(),
+);
 
 describe("PlatformModerationService", () => {
   const reportId = "dddddddd-dddd-dddd-dddd-dddddddddddd";

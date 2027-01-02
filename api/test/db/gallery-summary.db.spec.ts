@@ -30,6 +30,7 @@ import {
   addMember,
   cleanUp,
   createEvent,
+  createModerator,
   createPhoto,
   createUser,
   describeDbSuite,
@@ -282,7 +283,7 @@ describeDbSuite("gallery summary")("the summary of a gallery against Postgres", 
         purge as never,
         quietLogger() as never,
       );
-      const moderatorId = await createUser(db, SUB_PREFIX);
+      const { id: moderatorId } = await createModerator(db, SUB_PREFIX);
       const before = new Date();
 
       const summary = await leftBy(() => enforcement.deleteEvent(eventId, moderatorId));

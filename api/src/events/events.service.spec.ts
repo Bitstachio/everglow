@@ -85,7 +85,6 @@ describe("EventsService", () => {
     deletionAttempts: 0,
     deletionClaimedUntil: null,
     termsAcceptedAt: null,
-    platformRole: null,
     suspendedAt: null,
     createdAt: now,
     updatedAt: now,
@@ -101,7 +100,6 @@ describe("EventsService", () => {
     deletionAttempts: 0,
     deletionClaimedUntil: null,
     termsAcceptedAt: now,
-    platformRole: null,
     suspendedAt: null,
     createdAt: now,
     updatedAt: now,
@@ -207,7 +205,6 @@ describe("EventsService", () => {
     deletionAttempts: 0,
     deletionClaimedUntil: null,
     termsAcceptedAt: now,
-    platformRole: null,
     suspendedAt: null,
     createdAt: now,
     updatedAt: now,
@@ -296,7 +293,6 @@ describe("EventsService", () => {
     deletionAttempts: 0,
     deletionClaimedUntil: null,
     termsAcceptedAt: null,
-    platformRole: null,
     suspendedAt: null,
     createdAt: now,
     updatedAt: now,
@@ -391,7 +387,7 @@ describe("EventsService", () => {
   beforeEach(async () => {
     prisma = mockDeep<PrismaClient>();
     // Nobody is a moderator, so no report is kept for a verdict of its own.
-    prisma.user.findMany.mockResolvedValue([]);
+    prisma.staff.findMany.mockResolvedValue([]);
     // No blocks unless a test says otherwise.
     prisma.userBlock.findMany.mockResolvedValue([]);
     // Moderation needs no event, and its gallery is open, unless a test says otherwise.

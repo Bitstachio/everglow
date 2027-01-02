@@ -19,7 +19,6 @@ describe("BlockMapper", () => {
       deletionAttempts: 0,
       deletionClaimedUntil: null,
       termsAcceptedAt: null,
-      platformRole: null,
       suspendedAt: null,
       createdAt: now,
       updatedAt: now,

@@ -11,6 +11,7 @@ import { SEVERE_REPORT_REASONS } from "src/moderation/moderation.constants";
 import { keepModeratorReports } from "src/moderation/moderator-reports";
 import { assertNotHeldByPlatform, lockEventState } from "src/moderation/pending-moderation";
 import { EscalatedReport, escalateToPlatform } from "src/moderation/report-escalation";
+import { bannedBy, resolvedBy, WhoActed } from "src/moderation/who-acted";
 import { deleteUploadsInTransaction } from "src/photos/photo-deletion";
 import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
 import { lockForTransaction } from "src/prisma/advisory-lock";
@@ -108,10 +109,8 @@ export const lockEventAndMember = async (
 export interface RemoveMemberInput {
   eventId: string;
   userId: string;
-  /** The organizer removing them: recorded on the ban, and as the resolver of any reports it closes. */
-  removedById: string;
-  /** Whether an organizer or the platform removes them: how the reports on their deleted photos close. */
-  removedByRole: typeof ReportActorRole.ORGANIZER | typeof ReportActorRole.PLATFORM;
+  /** The organizer or staff member removing them: recorded on the ban, and on any reports it closes. */
+  removedBy: WhoActed & { role: typeof ReportActorRole.ORGANIZER | typeof ReportActorRole.PLATFORM };
   photos: MemberPhotos;
   /** Photos the caller deletes itself, e.g. the one a report is about. */
   excludePhotoIds?: string[];
@@ -145,7 +144,7 @@ export interface RemovedMember {
  */
 const settleReportsFiledBy = async (
   tx: Prisma.TransactionClient,
-  { eventId, userId, removedById, removedByRole }: RemoveMemberInput,
+  { eventId, userId, removedBy }: RemoveMemberInput,
 ): Promise<{ closed: number; escalated: EscalatedReport[] }> => {
   const filed = { eventId, reporterId: userId, status: ReportStatus.OPEN, queue: ReportQueue.ORGANIZERS };
   const { settled, moved } = await keepModeratorReports(tx, filed);
@@ -165,8 +164,7 @@ const settleReportsFiledBy = async (
     data: {
       status: ReportStatus.DISMISSED,
       closedReason: ReportClosedReason.REPORTER_REMOVED,
-      closedByRole: removedByRole,
-      resolvedById: removedById,
+      ...resolvedBy(removedBy),
       resolvedAt: new Date(),
     },
   });
@@ -191,14 +189,14 @@ export const removeMemberInTransaction = async (
   tx: Prisma.TransactionClient,
   input: RemoveMemberInput,
 ): Promise<RemovedMember> => {
-  const { eventId, userId, removedById, removedByRole, photos, excludePhotoIds = [] } = input;
+  const { eventId, userId, removedBy, photos, excludePhotoIds = [] } = input;
   await lockEventAndMember(tx, eventId, userId);
   await lockMembership(tx, eventId, userId);
   const left = await tx.eventAccess.deleteMany({ where: { eventId, userId } });
   const ban = await tx.eventBan.findUnique({ where: { eventId_userId: { eventId, userId } }, select: { id: true } });
   await tx.eventBan.upsert({
     where: { eventId_userId: { eventId, userId } },
-    create: { eventId, userId, bannedById: removedById },
+    create: { eventId, userId, ...bannedBy(removedBy) },
     update: {},
   });
   const filed = await settleReportsFiledBy(tx, input);
@@ -215,7 +213,7 @@ export const removeMemberInTransaction = async (
   const deleted = await deleteUploadsInTransaction(tx, {
     eventId,
     userId,
-    closedBy: { id: removedById, role: removedByRole },
+    closedBy: removedBy,
     excludePhotoIds,
   });
   return {

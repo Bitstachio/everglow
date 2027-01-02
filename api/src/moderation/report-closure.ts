@@ -14,12 +14,7 @@ import { lockAllForTransaction, lockForTransaction } from "src/prisma/advisory-l
 import { PLATFORM_ONLY_REPORT_REASONS, SEVERE_REPORT_REASONS } from "./moderation.constants";
 import { keepModeratorReports } from "./moderator-reports";
 import { EscalatedReport, escalateToPlatform } from "./report-escalation";
-
-/** Who closes reports as a side effect of a delete, and in which capacity. */
-export interface ReportCloser {
-  id: string;
-  role: ReportActorRole;
-}
+import { resolvedBy, WhoActed } from "./who-acted";
 
 /** What a delete did to the OPEN reports on what it deleted. */
 export interface DeletedTargetReports {
@@ -148,7 +143,7 @@ const isSevere = (report: Pick<OpenReport, "reason">): boolean => SEVERE_REPORT_
 export const closeReportsOnDeletedPhotos = async (
   tx: Prisma.TransactionClient,
   photoIds: string[],
-  closer: ReportCloser,
+  closer: WhoActed,
 ): Promise<DeletedTargetReports> => {
   if (photoIds.length === 0) return { closed: 0, escalated: [] };
 
@@ -177,7 +172,7 @@ export const closeReportsOnDeletedPhotos = async (
   }
 
   const resolvedAt = new Date();
-  const closedBy = { closedByRole: closer.role, resolvedById: closer.id, resolvedAt };
+  const closedBy = { ...resolvedBy(closer), resolvedAt };
   const [actioned, targetGone] = await Promise.all([
     removed.length > 0
       ? tx.report.updateMany({
@@ -198,7 +193,7 @@ export const closeReportsOnDeletedPhotos = async (
 };
 
 /** Whether this delete is a verdict on every OPEN report about the photo. */
-const judges = (closer: ReportCloser, reports: OpenReport[]): boolean => {
+const judges = (closer: WhoActed, reports: OpenReport[]): boolean => {
   if (closer.role === ReportActorRole.PLATFORM) return true;
   if (closer.role !== ReportActorRole.ORGANIZER) return false;
   return reports.every(

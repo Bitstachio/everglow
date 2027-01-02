@@ -12,7 +12,16 @@ import { SearchEventsQueryDto } from "src/moderation/platform/dto/search-events-
 import { EventLookupService } from "src/moderation/platform/event-lookup.service";
 import { EventPlanService } from "src/plans/event-plan.service";
 import { GALLERY_STATES } from "src/plans/plans.constants";
-import { cleanUp, createEvent, createPhoto, createUser, describeDbSuite, newClient, quietLogger } from "./helpers";
+import {
+  cleanUp,
+  createEvent,
+  createModerator,
+  createPhoto,
+  createUser,
+  describeDbSuite,
+  newClient,
+  quietLogger,
+} from "./helpers";
 
 const SUB_PREFIX = "dbtest|eventlookup|";
 const DAY_MS = 24 * 60 * 60_000;
@@ -24,7 +33,7 @@ describeDbSuite("event lookup")("Event lookup (Postgres)", () => {
     new EventPlanService(prisma as never),
     quietLogger() as never,
   );
-  const moderatorId = randomUUID();
+  let moderatorId: string;
   const eventIds: string[] = [];
   /** In every title of the suite, so other events in the database are never found. */
   const mark = randomUUID().slice(0, 8);
@@ -56,6 +65,7 @@ describeDbSuite("event lookup")("Event lookup (Postgres)", () => {
   let suspendedInReview: string;
 
   beforeAll(async () => {
+    ({ id: moderatorId } = await createModerator(prisma, SUB_PREFIX));
     open = await newEvent("100%_Fun", 1);
     upcoming = await newEvent("Zoë’s 30th", 2, { galleryOpensAt: inDays(3), galleryClosesAt: inDays(9) });
     closed = await newEvent("1000 Fun", 3, { galleryClosesAt: inDays(-1), galleryClosedAt: inDays(-1) });

@@ -17,10 +17,12 @@ jest.mock("passport-jwt", () => {
 import { UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Test, TestingModule } from "@nestjs/testing";
+import { PrismaClient } from "generated/prisma/client";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
 import { PinoLogger } from "nestjs-pino";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { ApiException } from "src/common/errors/api.exception";
+import { PrismaService } from "src/prisma/prisma.service";
 import { UsersService } from "src/users/users.service";
 import { UserWithDetails } from "src/users/users.types";
 import { RequestToAuthenticate } from "./auth.types";
@@ -31,10 +33,12 @@ import { SigningKeySet } from "./signing-key-set";
 describe("JwtStrategy", () => {
   let strategy: JwtStrategy;
   let usersService: DeepMockProxy<UsersService>;
+  let prisma: DeepMockProxy<PrismaClient>;
   let logger: DeepMockProxy<PinoLogger>;
 
   const userId = "11111111-1111-1111-1111-111111111111";
   const providerSub = "auth0|abc123";
+  const staff = { id: "99999999-9999-9999-9999-999999999999", name: "Alex Smith", role: "MODERATOR" } as never;
   const now = new Date("2026-06-10T12:00:00.000Z");
 
   const nativeClientId = "native-app-client-id";
@@ -60,7 +64,6 @@ describe("JwtStrategy", () => {
     deletionAttempts: 0,
     deletionClaimedUntil: null,
     termsAcceptedAt: null,
-    platformRole: null,
     suspendedAt: null,
     createdAt: now,
     updatedAt: now,
@@ -96,6 +99,10 @@ describe("JwtStrategy", () => {
           useValue: usersService,
         },
         {
+          provide: PrismaService,
+          useValue: prisma,
+        },
+        {
           provide: SigningKeySet,
           useValue: mockDeep<SigningKeySet>(),
         },
@@ -111,6 +118,7 @@ describe("JwtStrategy", () => {
 
   beforeEach(async () => {
     usersService = mockDeep<UsersService>();
+    prisma = mockDeep<PrismaClient>();
     logger = mockDeep<PinoLogger>();
     strategy = await createStrategy();
   });
@@ -203,25 +211,29 @@ describe("JwtStrategy", () => {
     ) => {
       await expect(strategy.validate(route, claims)).rejects.toEqual(refusal);
       expect(usersService.resolveByProviderSub).not.toHaveBeenCalled();
-      expect(usersService.findByProviderSub).not.toHaveBeenCalled();
+      expect(prisma.staff.findFirst).not.toHaveBeenCalled();
     };
 
     beforeEach(async () => {
       strategy = await createStrategy(adminClientId);
     });
 
-    it("looks up the account of a dashboard token on a dashboard route, without creating one", async () => {
-      usersService.findByProviderSub.mockResolvedValue(resolvedUser);
+    it("looks up the staff member of a dashboard token, without creating an account in the app", async () => {
+      prisma.staff.findFirst.mockResolvedValue(staff);
 
       const result = await strategy.validate(dashboardRoute, dashboardPayload);
 
-      expect(result).toEqual({ id: userId, sub: providerSub, suspended: false, deletionInProgress: false });
-      expect(usersService.findByProviderSub).toHaveBeenCalledWith(providerSub, payload.iat);
+      expect(result).toEqual({ id: "99999999-9999-9999-9999-999999999999", sub: providerSub });
+      expect(prisma.staff.findFirst).toHaveBeenCalledWith({
+        where: { providerSub, disabledAt: null, role: { in: ["MODERATOR", "ADMIN"] } },
+        select: { id: true, name: true, role: true },
+      });
       expect(usersService.resolveByProviderSub).not.toHaveBeenCalled();
+      expect(prisma.user.findUnique).not.toHaveBeenCalled();
     });
 
-    it("refuses a dashboard token with no Everglow account as it does one with no role", async () => {
-      usersService.findByProviderSub.mockResolvedValue(null);
+    it("refuses a dashboard token of anyone who isn't staff, or is disabled", async () => {
+      prisma.staff.findFirst.mockResolvedValue(null);
 
       await expect(strategy.validate(dashboardRoute, dashboardPayload)).rejects.toMatchObject({
         status: 403,
@@ -230,24 +242,11 @@ describe("JwtStrategy", () => {
       expect(usersService.resolveByProviderSub).not.toHaveBeenCalled();
     });
 
-    it("marks a suspended or deleting account of a dashboard token, for JwtAuthGuard to refuse", async () => {
-      usersService.findByProviderSub.mockResolvedValue({
-        ...resolvedUser,
-        suspendedAt: new Date(),
-        deletionStartedAt: new Date(),
-      });
-
-      await expect(strategy.validate(dashboardRoute, dashboardPayload)).resolves.toMatchObject({
-        suspended: true,
-        deletionInProgress: true,
-      });
-    });
-
     it("still takes the app's token on every other route", async () => {
       usersService.resolveByProviderSub.mockResolvedValue(resolvedUser);
 
       await expect(strategy.validate(appRoute, payload)).resolves.toMatchObject({ id: userId });
-      expect(usersService.findByProviderSub).not.toHaveBeenCalled();
+      expect(prisma.staff.findFirst).not.toHaveBeenCalled();
     });
 
     it("refuses the app's token on a dashboard route with 403, before looking anyone up", async () => {
@@ -295,10 +294,13 @@ describe("JwtStrategy", () => {
   });
 
   describe("while the dashboard's client is not configured", () => {
-    it("takes the app's token on a dashboard route", async () => {
-      usersService.resolveByProviderSub.mockResolvedValue(resolvedUser);
+    it("takes the app's token on a dashboard route, and looks for staff with it", async () => {
+      prisma.staff.findFirst.mockResolvedValue(staff);
 
-      await expect(strategy.validate(dashboardRoute, payload)).resolves.toMatchObject({ id: userId });
+      await expect(strategy.validate(dashboardRoute, payload)).resolves.toMatchObject({
+        id: "99999999-9999-9999-9999-999999999999",
+      });
+      expect(usersService.resolveByProviderSub).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -309,7 +311,7 @@ describe("JwtStrategy", () => {
         UnauthorizedException,
       );
       expect(usersService.resolveByProviderSub).not.toHaveBeenCalled();
-      expect(usersService.findByProviderSub).not.toHaveBeenCalled();
+      expect(prisma.staff.findFirst).not.toHaveBeenCalled();
     });
 
     it("says so once at boot, and says nothing when it is configured", async () => {

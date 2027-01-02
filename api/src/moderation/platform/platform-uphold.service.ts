@@ -18,6 +18,7 @@ import { PLATFORM_RESOLUTION_ACTIONS } from "../moderation.constants";
 import { isModeratorReport } from "../moderator-reports";
 import { assertNotAboutModerator, assertNotOwnCase, assertNotOwnEvent } from "../own-case";
 import { lockEventReports } from "../report-closure";
+import { resolvedBy } from "../who-acted";
 
 /**
  * UPHOLD: a report about a member or an event was right, and what it is about
@@ -87,8 +88,7 @@ export class PlatformUpholdService {
         data: {
           status: ReportStatus.ACTIONED,
           closedReason,
-          closedByRole: ReportActorRole.PLATFORM,
-          resolvedById: moderatorId,
+          ...resolvedBy({ id: moderatorId, role: ReportActorRole.PLATFORM }),
           resolvedAt: new Date(),
         },
       });

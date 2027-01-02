@@ -37,6 +37,7 @@ import {
   newClient,
   outcomeOf,
   quietLogger,
+  setRole,
   untilOneWaits,
 } from "./helpers";
 
@@ -176,7 +177,7 @@ describeDbSuite("profile picture verdicts")("decisions on a reported profile pic
     );
 
     moderatorId = await createUser(prisma, SUB_PREFIX);
-    await prisma.user.update({ where: { id: moderatorId }, data: { platformRole: PlatformRole.MODERATOR } });
+    await setRole(prisma, moderatorId, PlatformRole.MODERATOR);
     memberId = await createUser(prisma, SUB_PREFIX);
     bytes = `picture ${randomUUID()}`;
     picture = await setPicture(memberId, bytes);
@@ -476,7 +477,7 @@ describeDbSuite("profile picture verdicts")("decisions on a reported profile pic
     it("waits when neither of two moderators can give both answers, until someone can", async () => {
       const newModerator = async () => {
         const id = await createUser(prisma, SUB_PREFIX);
-        await prisma.user.update({ where: { id }, data: { platformRole: PlatformRole.MODERATOR } });
+        await setRole(prisma, id, PlatformRole.MODERATOR);
         return id;
       };
       const removerId = await newModerator();

@@ -10,7 +10,7 @@ import request from "supertest";
 import { authHeader } from "./helpers/auth.fixtures";
 import { createTestApp } from "./helpers/create-test-app";
 import { TEST_EVENT_ID } from "./helpers/events.fixtures";
-import { DISMISS_AS_PLATFORM, TEST_REPORT_ID, buildReport } from "./helpers/moderation.fixtures";
+import { signInAsStaff, DISMISS_AS_PLATFORM, TEST_REPORT_ID, buildReport } from "./helpers/moderation.fixtures";
 import { TEST_PHOTO_ID, withPhotoDerivatives } from "./helpers/photos.fixtures";
 import { TEST_USER_ID, buildUserWithDetails } from "./helpers/users.fixtures";
 
@@ -81,13 +81,14 @@ describe("Identical copies of a removed image (integration)", () => {
   beforeEach(() => {
     mockReset(prisma);
     // Nobody is a moderator, so no report is kept for a verdict of its own.
-    prisma.user.findMany.mockResolvedValue([]);
+    prisma.staff.findMany.mockResolvedValue([]);
     for (const mock of Object.values(s3Service)) mock.mockReset();
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
     // The copies' rows are locked before they are removed; none is gone yet.
     prisma.$queryRaw.mockImplementation(((_sql: TemplateStringsArray, ids?: Prisma.Sql) =>
       Promise.resolve(Array.isArray(ids?.values) ? ids.values.map((id) => ({ id })) : [])) as never);
-    prisma.user.findUnique.mockResolvedValue({ ...buildUserWithDetails(), platformRole: "MODERATOR" } as never);
+    signInAsStaff(prisma);
+    prisma.user.findUnique.mockResolvedValue(buildUserWithDetails() as never);
     prisma.userDetails.findUnique.mockResolvedValue({ username: "copier" } as never);
     s3Service.copyObject.mockResolvedValue({ sha256 });
     s3Service.deleteObject.mockResolvedValue(undefined);
@@ -110,7 +111,8 @@ describe("Identical copies of a removed image (integration)", () => {
       {
         id: TEST_REPORT_ID,
         reason: "NON_CONSENSUAL_INTIMATE_IMAGE",
-        resolvedById: TEST_USER_ID,
+        resolvedByStaffId: TEST_USER_ID,
+        resolvedById: null,
         holdUntil: null,
         holdReason: null,
         evidence: { id: `ev-${TEST_REPORT_ID}`, sha256, objectS3Key: null },
@@ -177,7 +179,8 @@ describe("Identical copies of a removed image (integration)", () => {
         status: "ACTIONED",
         closedReason: "PHOTO_REMOVED",
         closedByRole: "PLATFORM",
-        resolvedById: TEST_USER_ID,
+        resolvedById: null,
+        resolvedByStaffId: TEST_USER_ID,
       }) as unknown,
       select: { id: true },
     });

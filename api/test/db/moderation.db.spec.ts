@@ -36,6 +36,7 @@ import { liftReviewWhenEventReportsSettled } from "src/moderation/review-lift";
 import { NotificationPreferencesService } from "src/notifications/notification-preferences.service";
 import { NotificationsService } from "src/notifications/notifications.service";
 import { buildPhotoS3Key } from "src/photos/photos.constants";
+import { createModerator } from "./helpers";
 
 const url = process.env.DB_TEST_DATABASE_URL;
 // Under "dbtest|", so the notifications suite's empty-database guard accepts leftovers of a killed run.
@@ -149,6 +150,7 @@ describeDb("moderation against Postgres", () => {
     const invitationUrl = { startsWith: INVITATION_PREFIX };
     await a.report.deleteMany({ where: { event: { invitationUrl } } });
     await a.event.deleteMany({ where: { invitationUrl } });
+    await a.staff.deleteMany({ where: { providerSub: { startsWith: SUB_PREFIX } } });
     await a.user.deleteMany({ where: { providerSub: { startsWith: SUB_PREFIX } } });
   };
 
@@ -683,11 +685,12 @@ describeDb("moderation against Postgres", () => {
           insertReport({ reporterId, eventId: reviewEventId, reportedUserId, queue: ReportQueue.PLATFORM }),
         ),
       );
+      const { id: moderatorId } = await createModerator(a, SUB_PREFIX);
       const atCount = meeting(2);
 
       const outcomes = await Promise.allSettled([
-        platformOn(a, atCount).resolveAsPlatform(reports[0].id, otherReporterId, "REMOVE_MEMBER"),
-        platformOn(b, atCount).resolveAsPlatform(reports[1].id, otherReporterId, "REMOVE_MEMBER"),
+        platformOn(a, atCount).resolveAsPlatform(reports[0].id, moderatorId, "REMOVE_MEMBER"),
+        platformOn(b, atCount).resolveAsPlatform(reports[1].id, moderatorId, "REMOVE_MEMBER"),
       ]);
 
       const refused = outcomes.filter((outcome) => outcome.status === "rejected");

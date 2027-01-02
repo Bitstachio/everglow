@@ -28,12 +28,14 @@ import {
   changedAfter,
   cleanUp,
   createEvent,
+  createModerator,
   createPhoto,
   createUser,
   describeDbSuite,
   newClient,
   outcomeOf,
   quietLogger,
+  setRole,
   untilOneWaits,
 } from "./helpers";
 
@@ -428,8 +430,7 @@ describeDbSuite("replaced reports")("a second report for a graver reason", () =>
         await removeMemberInTransaction(tx, {
           eventId,
           userId: memberId,
-          removedById: organizerId,
-          removedByRole: "ORGANIZER",
+          removedBy: { id: organizerId, role: "ORGANIZER" },
           photos: "KEEP",
         });
       });
@@ -475,7 +476,8 @@ describeDbSuite("replaced reports")("a second report for a graver reason", () =>
       ["an organizer's", (client, id) => reportsOn(client).resolveReport(id, organizerId, "REMOVE_MEMBER")],
       [
         "Everglow's",
-        async (client, id) => reportsOn(client).resolveAsPlatform(id, await createUser(a, SUB_PREFIX), "REMOVE_MEMBER"),
+        async (client, id) =>
+          reportsOn(client).resolveAsPlatform(id, (await createModerator(a, SUB_PREFIX)).id, "REMOVE_MEMBER"),
       ],
     ])("waits for %s decision to remove them, which closes the earlier report", async (_whose, decide) => {
       const { id } = await file(MEMBER, SPAM);
@@ -710,7 +712,7 @@ describeDbSuite("replaced reports")("a second report for a graver reason", () =>
     const aboutThem = async (status?: ("OPEN" | "ACTIONED" | "DISMISSED" | "TARGET_GONE")[]) =>
       (await platform.listReports(memberId, { status })).aboutCaller.map((report) => report.status);
 
-    beforeEach(() => a.user.update({ where: { id: memberId }, data: { platformRole: "MODERATOR" } }));
+    beforeEach(() => setRole(a, memberId, "MODERATOR"));
 
     it("shows them a replaced report with the status of the one that replaced it", async () => {
       await file(PHOTO, SPAM);
@@ -777,7 +779,7 @@ describeDbSuite("replaced reports")("a second report for a graver reason", () =>
         );
         return { aboutCaller, ...days.at(-1)!.outcomes };
       };
-      const others = await numbers(organizerId);
+      const others = await numbers((await createModerator(a, SUB_PREFIX)).id);
       const theirs = await numbers(memberId);
 
       expect(theirs).toEqual({ ...others, aboutCaller: 2, open: others.open + 1 });
@@ -803,8 +805,9 @@ describeDbSuite("replaced reports")("a second report for a graver reason", () =>
   it("is no outcome of its own in the numbers", async () => {
     // The numbers end with yesterday, so they are read a day later.
     const tomorrow = new Date(Date.now() + 24 * HOUR_MS);
+    const { id: moderatorId } = await createModerator(a, SUB_PREFIX);
     const numbers = async () => {
-      const safety = await new SafetyMetricsService(a as never, config as never).safety(organizerId, {}, tomorrow);
+      const safety = await new SafetyMetricsService(a as never, config as never).safety(moderatorId, {}, tomorrow);
       return { intimateImages: safety.intimateImages, outcomes: safety.days.at(-1)!.outcomes };
     };
     await file(PHOTO, NON_CONSENSUAL_INTIMATE_IMAGE);

@@ -38,6 +38,11 @@ import { NOT_REPLACED } from "./replaced-reports";
 import { ReportsService } from "./reports.service";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { buildEvidenceServiceMock, EvidenceServiceMock } from "src/moderation/evidence/testing/evidence-service.mock";
+import type * as PlatformTeamMock from "./testing/platform-team.mock";
+
+jest.mock("./platform-team", () =>
+  jest.requireActual<typeof PlatformTeamMock>("./testing/platform-team.mock").platformTeamMock(),
+);
 
 // An original and the image processor's two renditions of it, deleted in one batch.
 const withDerivatives = (key: string): string[] => [key, `derived/${key}/thumb.webp`, `derived/${key}/large.jpg`];
@@ -73,7 +78,6 @@ describe("ReportsService", () => {
     deletionAttempts: 0,
     deletionClaimedUntil: null,
     termsAcceptedAt: null,
-    platformRole: null,
     suspendedAt: null,
     createdAt: now,
     updatedAt: now,
@@ -232,7 +236,7 @@ describe("ReportsService", () => {
   beforeEach(async () => {
     prisma = mockDeep<PrismaClient>();
     // Nobody is a moderator, so no report is kept for a verdict of its own.
-    prisma.user.findMany.mockResolvedValue([]);
+    prisma.staff.findMany.mockResolvedValue([]);
     photoVisibilityService = { isVisibleTo: jest.fn().mockResolvedValue(true) };
     s3Service = {
       deleteObject: jest.fn().mockResolvedValue(undefined),
@@ -2400,7 +2404,7 @@ describe("ReportsService", () => {
         status: "ACTIONED",
         closedReason: "PHOTO_REMOVED",
         closedByRole: "PLATFORM",
-        resolvedById: moderatorId,
+        resolvedByStaffId: moderatorId,
         resolvedAt: expect.any(Date) as unknown,
       };
       expect(prisma.report.updateManyAndReturn).toHaveBeenNthCalledWith(1, {
@@ -2557,7 +2561,7 @@ describe("ReportsService", () => {
           status: "ACTIONED",
           closedReason: "PHOTO_REMOVED",
           closedByRole: "PLATFORM",
-          resolvedById: moderatorId,
+          resolvedByStaffId: moderatorId,
         }) as unknown;
         expect(prisma.report.updateManyAndReturn).toHaveBeenNthCalledWith(1, {
           where: { id: reportId, status: "OPEN" },
@@ -2774,7 +2778,7 @@ describe("ReportsService", () => {
         await service.resolveAsPlatform(reportId, moderatorId, "REMOVE_MEMBER");
 
         expect(prisma.eventBan.upsert).toHaveBeenCalledWith(
-          expect.objectContaining({ create: { eventId, userId: uploaderId, bannedById: moderatorId } }),
+          expect.objectContaining({ create: { eventId, userId: uploaderId, bannedByStaffId: moderatorId } }),
         );
       });
 
@@ -2814,7 +2818,7 @@ describe("ReportsService", () => {
               status: "DISMISSED",
               closedReason: "REPORTER_REMOVED",
               closedByRole: "PLATFORM",
-              resolvedById: moderatorId,
+              resolvedByStaffId: moderatorId,
             }) as unknown,
           }),
         );

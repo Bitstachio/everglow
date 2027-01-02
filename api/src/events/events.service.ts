@@ -909,8 +909,7 @@ export class EventsService {
         return removeMemberInTransaction(tx, {
           eventId,
           userId: targetUserId,
-          removedById: callerId,
-          removedByRole: ReportActorRole.ORGANIZER,
+          removedBy: { id: callerId, role: ReportActorRole.ORGANIZER },
           photos: await lockedMemberPhotos(tx, eventId, photos),
         });
       })

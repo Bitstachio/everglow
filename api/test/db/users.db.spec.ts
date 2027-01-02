@@ -181,9 +181,8 @@ describeDb("users against Postgres", () => {
       const recreated = await svc.resolveByProviderSub(sub, postResignupIat);
       expect(recreated.providerSub).toBe(sub);
 
-      // A stale pre-deletion token must still be rejected on both app and dashboard lookups.
+      // A stale pre-deletion token must still be rejected.
       await expect(svc.resolveByProviderSub(sub, preDeletionIat)).rejects.toMatchObject({ code: "ACCOUNT_DELETED" });
-      await expect(svc.findByProviderSub(sub, preDeletionIat)).rejects.toMatchObject({ code: "ACCOUNT_DELETED" });
 
       // Fresh token continues to work.
       await expect(svc.resolveByProviderSub(sub, postResignupIat)).resolves.toMatchObject({ id: recreated.id });

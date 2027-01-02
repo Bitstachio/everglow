@@ -55,6 +55,8 @@ interface Filed {
 
 interface World {
   ids: Record<Person, string>;
+  /** The moderators' staff ids, which aren't the ids of their accounts in the app. */
+  staff: Record<"moderator" | "anotherModerator", string>;
   events: Record<Place, string>;
   /** Everything else that could be asked about, by name. */
   reports: Record<string, string>;
@@ -226,7 +228,6 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
           providerSub: `${SUB_PREFIX}${ids[person]}`,
           createdAt: before(200 - index),
           termsAcceptedAt: before(200),
-          platformRole: person === "moderator" || person === "anotherModerator" ? "MODERATOR" : null,
           suspendedAt: person === "suspended" ? before(1) : null,
           details: { create: { username: `sec${ids[person].replaceAll("-", "").slice(0, 20)}`, name: person } },
         },
@@ -235,11 +236,25 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
     return ids;
   };
 
+  const createStaff = async (ids: World["ids"]): Promise<World["staff"]> => {
+    const staff = { moderator: randomUUID(), anotherModerator: randomUUID() };
+    await client.staff.createMany({
+      data: (["moderator", "anotherModerator"] as const).map((person) => ({
+        id: staff[person],
+        providerSub: `${SUB_PREFIX}${ids[person]}`,
+        name: person,
+        role: "MODERATOR",
+      })),
+    });
+    return staff;
+  };
+
   /** The report about the moderator is filed through the app's own route, so it lands wherever such a one does. */
   const createWorld = async (place: Place, filed: Filed): Promise<World> => {
     await cleanWorld();
     const since = new Date().toISOString();
     const ids = await createPeople();
+    const staff = await createStaff(ids);
     const events = {} as World["events"];
     const reports: World["reports"] = {};
     for (const [index, name] of PLACES.entries()) {
@@ -302,7 +317,7 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
       PHOTO: `/photos/${photoId}/reports`,
       EVENT: `/events/${eventId}/reports`,
     }[filed.about];
-    const world = { ids, events, reports, since, suspendedAt: before(1).toISOString() };
+    const world = { ids, staff, events, reports, since, suspendedAt: before(1).toISOString() };
     const answer = await ask(world, filed.by, "POST", [path, { reason: filed.reason }], true);
     expect(answer.status).toBe(201);
     const { id } = answer.body.data as { id: string };
@@ -343,6 +358,7 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
     const [people, events] = [{ in: Object.values(world.ids) }, { in: Object.values(world.events) }];
     const [ofEvents, ofReports] = [{ where: { eventId: events } }, { where: { report: { eventId: events } } }];
     const users = await client.user.findMany({ where: { id: people } });
+    const staff = await client.staff.findMany({ where: { id: { in: Object.values(world.staff) } } });
     const details = await client.userDetails.findMany({ where: { userId: people } });
     const parties = await client.event.findMany({ where: { id: events } });
     const accesses = await client.eventAccess.findMany(ofEvents);
@@ -355,6 +371,7 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
       await client.$transaction(async (db) => {
         await cleanWorld(db);
         await db.user.createMany({ data: users });
+        await db.staff.createMany({ data: staff });
         await db.userDetails.createMany({ data: details });
         await db.event.createMany({ data: parties });
         await db.eventAccess.createMany({ data: accesses });
@@ -370,8 +387,11 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
 
   /** The answer with each id as the name it has in every world, and what happened just now without its time. */
   const readable = (world: World, value: unknown): string => {
+    const staff = Object.fromEntries(Object.entries(world.staff).map(([name, id]) => [`${name}, as staff`, id]));
     const names = new Map(
-      [world.ids, world.events, world.reports].flatMap((ids) => Object.entries(ids).map(([name, id]) => [id, name])),
+      [world.ids, staff, world.events, world.reports].flatMap((ids) =>
+        Object.entries(ids).map(([name, id]) => [id, name]),
+      ),
     );
     return JSON.stringify(value)
       .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, (id) => names.get(id) ?? "<id>")
@@ -425,7 +445,7 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
     told.decided = await answersTo(world, isRead);
     told.tried = await answersTo(await renew(), (route) => !isRead(route), renew);
     await renew();
-    await reports.resolveAsPlatform(world.reports.own, world.ids.anotherModerator, "DISMISS");
+    await reports.resolveAsPlatform(world.reports.own, world.staff.anotherModerator, "DISMISS");
     const renewDecided = await keep(world);
     const isAboutEvents = (route: string) => !isRead(route) && route.includes("/admin/events");
     told["tried once decided"] = await answersTo(world, isAboutEvents, renewDecided);
@@ -446,7 +466,7 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
     client = newClient();
     await cleanWorld();
     // Another suite's leftover would count as a moderator who can act.
-    expect(await client.user.count({ where: { platformRole: { not: null } } })).toBe(0);
+    expect(await client.staff.count({ where: { disabledAt: null } })).toBe(0);
     app = await bootMatrixApp();
     // The stale check below takes every report there is. It does what it would to another suite's now, so that those
     // are the same in every world.
@@ -534,7 +554,7 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
   ])("in an event whose gallery has closed, %s", (_what, isEmpty, isOnlyOther) => {
     const toldAbout = async (filed: Filed, isAlone = false): Promise<Answers> => {
       const world = await createWorld("stopped organizing", filed);
-      const { ids, reports } = world;
+      const { ids, staff, reports } = world;
       const eventId = world.events["stopped organizing"];
       const photoOf = async (person: Person) => createPhoto(client, eventId, ids[person], { createdAt: before(10) });
       await photoOf("host");
@@ -545,7 +565,9 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
       // Before theirs, so that theirs is the newest when it is about the event too, and at a time of its own: reports
       // filed at the same time come in the order of their ids.
       await client.report.update({ where: { id: reports["about the event"] }, data: { createdAt: before(3.5) } });
-      if (isAlone) await client.user.update({ where: { id: ids.anotherModerator }, data: { platformRole: null } });
+      if (isAlone) {
+        await client.staff.update({ where: { id: staff.anotherModerator }, data: { disabledAt: new Date() } });
+      }
       if (isEmpty) await client.eventAccess.deleteMany({ where: { eventId } });
       if (isOnlyOther) {
         await client.report.updateMany({

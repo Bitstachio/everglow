@@ -2,7 +2,7 @@ import { AdminAuditAction, AdminAuditEntry, Prisma } from "generated/prisma/clie
 import { ChangedSinceShownException } from "src/common/errors/changed-since-shown.exception";
 import { KEYSET_ORDER_BY } from "src/common/pagination/keyset-cursor";
 import { findReportIdsAbout } from "../own-case";
-import { findAuditAccounts } from "./audit-accounts";
+import { findAuditStaff } from "./audit-accounts";
 import { EventLossDto } from "./dto/event-loss.dto";
 
 type Value = Date | string | null;
@@ -74,8 +74,8 @@ export const assertAsShown = async <T extends Values<T>>(
   if (asked.isSo && byCaller && last.action === asked.action) return true;
 
   if (!last || (await isKeptFrom(tx, moderatorId, last))) throw new ChangedSinceShownException(null);
-  const accountOf = await findAuditAccounts(tx, [last.actorId]);
-  throw new ChangedSinceShownException({ at: last.createdAt, by: accountOf(last.actorId), byCaller });
+  const staffOf = await findAuditStaff(tx, [last.actorId]);
+  throw new ChangedSinceShownException({ at: last.createdAt, by: staffOf(last.actorId), byCaller });
 };
 
 /**

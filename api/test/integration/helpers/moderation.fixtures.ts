@@ -1,4 +1,6 @@
 import {
+  PlatformRole,
+  Prisma,
   PrismaClient,
   Report,
   ReportEvidence,
@@ -14,7 +16,7 @@ import { coverVersionOf } from "src/moderation/platform/event-covers";
 import { TEST_OTHER_USER_ID, TEST_TARGET_USER_ID } from "./auth.fixtures";
 import { TEST_EVENT_ID, buildTargetUserWithDetails } from "./events.fixtures";
 import { TEST_PHOTO_ID } from "./photos.fixtures";
-import { TEST_NOW, TEST_USER_ID, buildUserWithDetails } from "./users.fixtures";
+import { TEST_NOW, TEST_PROVIDER_SUB, TEST_USER_ID, buildUserWithDetails } from "./users.fixtures";
 
 export const TEST_REPORT_ID = "dddddddd-1111-4222-8333-dddddddddddd";
 export const TEST_BLOCK_ID = "b10cb10c-b10c-4b10-8b10-b10cb10cb10c";
@@ -77,12 +79,23 @@ export const buildReportWithEvidence = (
 });
 
 /**
- * Makes the primary test user a platform moderator, for the routes behind
- * PlatformModeratorGuard, and a party to nothing: no report is theirs and they
- * organize no event (assertNotOwnCase).
+ * Lets the primary test user in under /admin, as the staff member with the same
+ * id and sign-in. Nobody else is staff.
+ */
+export const signInAsStaff = (prisma: DeepMockProxy<PrismaClient>, role: PlatformRole = PlatformRole.MODERATOR) => {
+  prisma.staff.findFirst.mockImplementation(((args: Prisma.StaffFindFirstArgs) =>
+    Promise.resolve(args.where?.id === TEST_USER_ID ? { id: TEST_USER_ID, name: "Test Staff", role } : null)) as never);
+  prisma.staff.findUniqueOrThrow.mockResolvedValue({ providerSub: TEST_PROVIDER_SUB } as never);
+  prisma.staff.findMany.mockResolvedValue([]);
+};
+
+/**
+ * signInAsStaff for someone who is a party to nothing: no report is theirs and
+ * they organize no event (assertNotOwnCase).
  */
 export const asModerator = (prisma: DeepMockProxy<PrismaClient>) => {
-  prisma.user.findUnique.mockResolvedValue({ ...buildUserWithDetails(), platformRole: "MODERATOR" } as never);
+  signInAsStaff(prisma);
+  prisma.user.findUnique.mockResolvedValue(buildUserWithDetails() as never);
   prisma.report.findMany.mockResolvedValue([]);
   prisma.reportEvidence.findMany.mockResolvedValue([]);
   prisma.eventAccess.findMany.mockResolvedValue([]);

@@ -2,6 +2,11 @@ import { PrismaClient } from "generated/prisma/client";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
 import { PrismaService } from "src/prisma/prisma.service";
 import { AccountLookupService } from "./account-lookup.service";
+import type * as PlatformTeamMock from "../testing/platform-team.mock";
+
+jest.mock("../platform-team", () =>
+  jest.requireActual<typeof PlatformTeamMock>("../testing/platform-team.mock").platformTeamMock(),
+);
 
 // What the filters find is in test/db/account-lookup.db.spec.ts, on a real Postgres.
 describe("AccountLookupService", () => {

@@ -55,7 +55,6 @@ describe("PhotosService", () => {
     deletionAttempts: 0,
     deletionClaimedUntil: null,
     termsAcceptedAt: null,
-    platformRole: null,
     suspendedAt: null,
     createdAt: now,
     updatedAt: now,
@@ -149,7 +148,7 @@ describe("PhotosService", () => {
   beforeEach(async () => {
     prisma = mockDeep<PrismaClient>();
     // Nobody is a moderator, so no report is kept for a verdict of its own.
-    prisma.user.findMany.mockResolvedValue([]);
+    prisma.staff.findMany.mockResolvedValue([]);
     s3Service = {
       getPresignedUploadUrl: jest.fn().mockResolvedValue("https://signed-put"),
       getPresignedDownloadUrl: jest

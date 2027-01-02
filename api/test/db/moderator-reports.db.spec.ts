@@ -53,6 +53,7 @@ import {
   newClient,
   outcomeOf,
   quietLogger,
+  setRole,
   untilOneWaits,
 } from "./helpers";
 
@@ -128,8 +129,6 @@ describeDbSuite("moderator reports")("a report about a moderator next to other d
   };
   let services: ReturnType<typeof servicesOn>;
 
-  const setRole = (id: string, platformRole: PlatformRole | null) =>
-    prisma.user.update({ where: { id }, data: { platformRole } });
   const newEvent = async (subjectRole: AccessLevel = AccessLevel.PARTICIPANT) => {
     const id = await createEvent(prisma, { coverS3Key: `event-covers/${randomUUID()}` });
     eventIds.push(id);
@@ -194,8 +193,8 @@ describeDbSuite("moderator reports")("a report about a moderator next to other d
     deciderId = await createUser(prisma, SUB_PREFIX);
     hostId = await createUser(prisma, SUB_PREFIX);
     subjectId = await createUser(prisma, SUB_PREFIX);
-    await setRole(deciderId, PlatformRole.MODERATOR);
-    await setRole(subjectId, PlatformRole.MODERATOR);
+    await setRole(prisma, deciderId, PlatformRole.MODERATOR);
+    await setRole(prisma, subjectId, PlatformRole.MODERATOR);
     eventId = await newEvent();
   };
   const tearDown = async () => {
@@ -204,9 +203,9 @@ describeDbSuite("moderator reports")("a report about a moderator next to other d
   };
 
   beforeAll(async () => {
-    await prisma.user.deleteMany({ where: { providerSub: { startsWith: SUB_PREFIX } } });
+    await cleanUp(prisma, [], SUB_PREFIX);
     // Another suite's leftover would count as a moderator who can act.
-    expect(await prisma.user.count({ where: { platformRole: { not: null } } })).toBe(0);
+    expect(await prisma.staff.count({ where: { disabledAt: null } })).toBe(0);
   });
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -325,7 +324,7 @@ describeDbSuite("moderator reports")("a report about a moderator next to other d
   });
 
   it.each(names)("closes when %s if it is about anyone else", async (name) => {
-    await setRole(subjectId, null);
+    await setRole(prisma, subjectId, null);
     const { reportId, decide } = await decisions[name](ReportReason.SPAM);
     await decide();
 
@@ -340,7 +339,7 @@ describeDbSuite("moderator reports")("a report about a moderator next to other d
     const kept = await find(reportId);
     expect(kept.escalationReasons).toEqual([TARGET_IS_MODERATOR]);
     expect(kept.escalatedAt).not.toBeNull();
-    await setRole(subjectId, null);
+    await setRole(prisma, subjectId, null);
 
     if (kept.targetType === ReportTargetType.PHOTO) await byPlatform(reportId, "REMOVE_PHOTO");
     else if (kept.targetType === ReportTargetType.MEMBER && kept.eventId) await byPlatform(reportId, "REMOVE_MEMBER");
@@ -403,17 +402,17 @@ describeDbSuite("moderator reports")("a report about a moderator next to other d
     };
 
     it("counts from when it is given, also for a report filed before", async () => {
-      await setRole(subjectId, null);
+      await setRole(prisma, subjectId, null);
       await organizes();
       const reportId = await onEvent();
-      await setRole(subjectId, PlatformRole.ADMIN);
+      await setRole(prisma, subjectId, PlatformRole.ADMIN);
       expect(await isOpenOnceSuspended(reportId)).toBe(true);
     });
 
     it("no longer counts for what is decided after it is taken away", async () => {
       await organizes();
       const reportId = await onEvent();
-      await setRole(subjectId, null);
+      await setRole(prisma, subjectId, null);
       expect(await isOpenOnceSuspended(reportId)).toBe(false);
     });
 
@@ -474,10 +473,8 @@ describeDbSuite("moderator reports")("a report about a moderator next to other d
     });
 
     it("is for child safety only on a report about anyone else", async () => {
-      await prisma.user.update({
-        where: { id: subjectId },
-        data: { platformRole: null, suspendedAt: new Date() },
-      });
+      await setRole(prisma, subjectId, null);
+      await prisma.user.update({ where: { id: subjectId }, data: { suspendedAt: new Date() } });
       for (const reason of REASONS) {
         const outcome = await outcomeOf(services.upholder.uphold(await newReport({ reason }), deciderId));
         expect([reason, outcome === "succeeded"]).toEqual([reason, reason === ReportReason.CHILD_SAFETY]);
@@ -622,7 +619,7 @@ describeDbSuite("moderator reports")("a report about a moderator next to other d
       expect(await outcomeOf(byPlatform(theirs, "DISMISS"))).toBe("CANNOT_RESOLVE_OWN_REPORT");
 
       // About someone who is no moderator, the two close together.
-      await setRole(subjectId, null);
+      await setRole(prisma, subjectId, null);
       expect(await outcomeOf(byPlatform(await newReport(), "DISMISS"))).toBe("CANNOT_RESOLVE_OWN_REPORT");
     });
   });
@@ -688,7 +685,7 @@ describeDbSuite("moderator reports")("a report about a moderator next to other d
     });
 
     it("ends the review when it closes every report about the event", async () => {
-      await setRole(subjectId, null);
+      await setRole(prisma, subjectId, null);
       await organizes();
       await putUnderReview();
       await onEvent();
@@ -710,7 +707,7 @@ describeDbSuite("moderator reports")("a report about a moderator next to other d
         "CHANGED_SINCE_SHOWN",
       ],
     ])("%s", async (_, isModerator, refusal) => {
-      if (!isModerator) await setRole(subjectId, null);
+      if (!isModerator) await setRole(prisma, subjectId, null);
       await organizes();
       await prisma.event.update({ where: { id: eventId }, data: { suspendedAt: new Date() } });
       const shown = await eventNow();
@@ -724,7 +721,7 @@ describeDbSuite("moderator reports")("a report about a moderator next to other d
       ["doesn't stop the dismissal of another report about them", true, null],
       ["stops it when they aren't on the team", false, "CHANGED_SINCE_SHOWN"],
     ])("%s", async (_, isModerator, refusal) => {
-      if (!isModerator) await setRole(subjectId, null);
+      if (!isModerator) await setRole(prisma, subjectId, null);
       const reportId = await newReport();
       const report = await services.moderation.getReport(reportId);
       const [loss, newestTargetReportAt] = await Promise.all([
@@ -743,7 +740,7 @@ describeDbSuite("moderator reports")("a report about a moderator next to other d
   });
 
   it("doesn't tell someone again that they were removed when an organizer decides about their photo", async () => {
-    await setRole(subjectId, null);
+    await setRole(prisma, subjectId, null);
     const queue = ReportQueue.ORGANIZERS;
     const [member, photo] = [await newReport({ queue }), await onPhoto(await newPhoto(), { queue })];
     const told = () => [
@@ -776,7 +773,7 @@ describeDbSuite("moderator reports")("a report about a moderator next to other d
     const lost = async () => services.reports.lossIfDismissed(await services.moderation.getReport(reportId), deciderId);
 
     expect(await lost()).toEqual({ photos: 0, event: false });
-    await setRole(subjectId, null);
+    await setRole(prisma, subjectId, null);
     expect(await lost()).toEqual({ photos: 1, event: false });
   });
 

@@ -4,9 +4,11 @@ import { AddressInfo } from "net";
 import { ServiceUnavailableException, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { ExecutionContextHost } from "@nestjs/core/helpers/execution-context-host";
+import { PrismaClient } from "generated/prisma/client";
 import { mockDeep } from "jest-mock-extended";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { ApiException } from "src/common/errors/api.exception";
+import { PrismaService } from "src/prisma/prisma.service";
 import { UsersService } from "src/users/users.service";
 import { UserWithDetails } from "src/users/users.types";
 import { JwtAuthGuard } from "./jwt-auth.guard";
@@ -44,6 +46,7 @@ describe("JwtAuthGuard", () => {
   let answerKeySetRequest: (res: ServerResponse) => void;
   let keySetFetches: number;
   let usersService: ReturnType<typeof mockDeep<UsersService>>;
+  let prisma: ReturnType<typeof mockDeep<PrismaClient>>;
   let guard: JwtAuthGuard;
 
   const nowInSeconds = () => Math.floor(Date.now() / 1000);
@@ -120,7 +123,13 @@ describe("JwtAuthGuard", () => {
     const read = (key: string) => config[key];
     const configService = { get: read, getOrThrow: read } as unknown as ConfigService;
     const logger = mockDeep<PinoLogger>();
-    new JwtStrategy(configService, usersService, new SigningKeySet(configService, logger), logger);
+    new JwtStrategy(
+      configService,
+      usersService,
+      prisma as unknown as PrismaService,
+      new SigningKeySet(configService, logger),
+      logger,
+    );
   };
 
   beforeAll(async () => {
@@ -144,6 +153,7 @@ describe("JwtAuthGuard", () => {
     answerKeySetRequest = serveKeySet;
     keySetFetches = 0;
     usersService = mockDeep<UsersService>();
+    prisma = mockDeep<PrismaClient>();
     usersService.resolveByProviderSub.mockResolvedValue({ id: userId, providerSub } as UserWithDetails);
     useStrategyFetchingFrom(jwksUri);
     guard = new JwtAuthGuard(new Reflector());
@@ -183,7 +193,7 @@ describe("JwtAuthGuard", () => {
 
     it("takes the dashboard's token and refuses the app's with 403, once the dashboard's client is configured", async () => {
       useStrategyFetchingFrom(jwksUri, ADMIN_CLIENT_ID);
-      usersService.findByProviderSub.mockResolvedValue({ id: userId, providerSub } as UserWithDetails);
+      prisma.staff.findFirst.mockResolvedValue({ id: userId } as never);
 
       await expect(guard.canActivate(contextOn(DashboardController, handler, ADMIN_CLIENT_ID))).resolves.toBe(true);
       await expect(guard.canActivate(contextOn(DashboardController, handler))).rejects.toEqual(
@@ -199,26 +209,20 @@ describe("JwtAuthGuard", () => {
       await expect(guard.canActivate(contextOn(AppController, handler, ADMIN_CLIENT_ID))).rejects.toEqual(
         new ApiException("TOKEN_NOT_FOR_ROUTE", { issuedTo: "dashboard", takes: "app" }),
       );
-      expect(usersService.findByProviderSub).not.toHaveBeenCalled();
+      expect(prisma.staff.findFirst).not.toHaveBeenCalled();
     });
 
-    it("applies the account rules to a dashboard token: deleting, suspended, deleted, no account", async () => {
+    it("refuses a dashboard token of someone who isn't staff, whatever account they have in the app", async () => {
       useStrategyFetchingFrom(jwksUri, ADMIN_CLIENT_ID);
-      const account = { id: userId, providerSub } as UserWithDetails;
-      const answer = () => codeOf(contextOn(DashboardController, handler, ADMIN_CLIENT_ID));
+      prisma.staff.findFirst.mockResolvedValue(null);
 
-      usersService.findByProviderSub.mockResolvedValueOnce({ ...account, deletionStartedAt: new Date() });
-      expect(await answer()).toBe("ACCOUNT_DELETION_IN_PROGRESS");
-      usersService.findByProviderSub.mockResolvedValueOnce({ ...account, suspendedAt: new Date() });
-      expect(await answer()).toBe("ACCOUNT_SUSPENDED");
-      usersService.findByProviderSub.mockRejectedValueOnce(new ApiException("ACCOUNT_DELETED"));
-      expect(await answer()).toBe("ACCOUNT_DELETED");
-      usersService.findByProviderSub.mockResolvedValueOnce(null);
-      expect(await answer()).toBe("PLATFORM_MODERATOR_ONLY");
+      expect(await codeOf(contextOn(DashboardController, handler, ADMIN_CLIENT_ID))).toBe("PLATFORM_MODERATOR_ONLY");
       expect(usersService.resolveByProviderSub).not.toHaveBeenCalled();
     });
 
     it("takes the app's token while the dashboard's client is not configured, and no other", async () => {
+      prisma.staff.findFirst.mockResolvedValue({ id: userId } as never);
+
       await expect(guard.canActivate(contextOn(DashboardController, handler))).resolves.toBe(true);
       await expect(guard.canActivate(contextOn(DashboardController, handler, ADMIN_CLIENT_ID))).rejects.toEqual(
         rejection(`issued to client ${ADMIN_CLIENT_ID}, not the app`),

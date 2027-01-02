@@ -6,7 +6,7 @@
  */
 import { PrismaPg } from "@prisma/adapter-pg";
 import { randomUUID } from "crypto";
-import { AccessLevel, PhotoStatus, Prisma, PrismaClient } from "generated/prisma/client";
+import { AccessLevel, PhotoStatus, PlatformRole, Prisma, PrismaClient } from "generated/prisma/client";
 import { ApiException } from "src/common/errors/api.exception";
 import { EventDecision, eventLossAfter } from "src/moderation/platform/event-loss";
 import { newestEventReportAt } from "src/moderation/platform/event-state";
@@ -200,7 +200,37 @@ export const createPhoto = async (
   return id;
 };
 
-/** Deletes the suite's events (their reports first, which an event delete would only orphan) and users. */
+/** A moderator who was added as staff. They have an app account only if one is made with this `providerSub`. */
+export const createModerator = async (client: PrismaClient, subPrefix: string) => {
+  const id = randomUUID();
+  const providerSub = `${subPrefix}${id}`;
+  await client.staff.create({ data: { id, providerSub, name: "Db test", role: PlatformRole.MODERATOR } });
+  return { id, providerSub };
+};
+
+/**
+ * Puts the app user on the platform's team, or takes them off it with null. They
+ * sign in to both with the same identity, and their staff id is their user id, as
+ * for everyone who had the role on their account. staff-accounts.db.spec.ts has
+ * those who were added as staff and have two different ids.
+ */
+export const setRole = async (client: Prisma.TransactionClient, userId: string, role: PlatformRole | null) => {
+  if (!role) {
+    await client.staff.update({ where: { id: userId }, data: { disabledAt: new Date() } });
+    return;
+  }
+  const { providerSub } = await client.user.findUniqueOrThrow({ where: { id: userId } });
+  await client.staff.upsert({
+    where: { id: userId },
+    create: { id: userId, providerSub, name: "Db test", role },
+    update: { role, disabledAt: null },
+  });
+};
+
+/**
+ * Deletes the suite's events (their reports first, which an event delete would only orphan), its staff with the
+ * reports they closed, and its users.
+ */
 export const cleanUp = async (
   client: Prisma.TransactionClient,
   eventIds: string[],
@@ -208,7 +238,12 @@ export const cleanUp = async (
 ): Promise<void> => {
   await client.report.deleteMany({ where: { eventId: { in: eventIds } } });
   await client.event.deleteMany({ where: { id: { in: eventIds } } });
-  await client.user.deleteMany({ where: { providerSub: { startsWith: subPrefix } } });
+  const theirs = { providerSub: { startsWith: subPrefix } };
+  await client.report.deleteMany({ where: { resolvedByStaff: theirs } });
+  await client.eventBan.deleteMany({ where: { bannedByStaff: theirs } });
+  await client.carriedBan.deleteMany({ where: { bannedByStaff: theirs } });
+  await client.staff.deleteMany({ where: theirs });
+  await client.user.deleteMany({ where: theirs });
 };
 
 /**

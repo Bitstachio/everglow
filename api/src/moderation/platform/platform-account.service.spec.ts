@@ -13,24 +13,14 @@ describe("PlatformAccountService", () => {
     service = new PlatformAccountService(prisma as unknown as PrismaService);
   });
 
-  it.each(["MODERATOR", "ADMIN"])("answers with the account and its role, for a platform %s", async (platformRole) => {
-    const details = { name: "Jane Doe", username: "jane.doe" };
-    prisma.user.findUnique.mockResolvedValue({ id, platformRole, details } as never);
+  it.each(["MODERATOR", "ADMIN"])("answers with the staff member and their role, for a platform %s", async (role) => {
+    prisma.staff.findFirst.mockResolvedValue({ id, name: "Jane Doe", role } as never);
 
-    await expect(service.getById(id)).resolves.toEqual({ id, ...details, role: platformRole });
+    await expect(service.getById(id)).resolves.toEqual({ id, name: "Jane Doe", username: null, role });
   });
 
-  it("answers with no name for an account that isn't onboarded yet", async () => {
-    prisma.user.findUnique.mockResolvedValue({ id, platformRole: "ADMIN", details: null } as never);
-
-    await expect(service.getById(id)).resolves.toEqual({ id, name: null, username: null, role: "ADMIN" });
-  });
-
-  it.each([
-    ["whose role was revoked since the guard", { id, platformRole: null, details: null }],
-    ["that was deleted since the guard", null],
-  ])("refuses an account %s", async (_case, account) => {
-    prisma.user.findUnique.mockResolvedValue(account as never);
+  it("refuses someone disabled since the guard", async () => {
+    prisma.staff.findFirst.mockResolvedValue(null);
 
     await expect(service.getById(id)).rejects.toMatchObject({ response: { code: "PLATFORM_MODERATOR_ONLY" } });
   });

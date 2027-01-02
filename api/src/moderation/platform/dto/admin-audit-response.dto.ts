@@ -128,7 +128,7 @@ export class AdminAuditEntryResponseDto {
   @ApiProperty({ enum: AdminAuditAction, enumName: "AdminAuditAction" })
   action: AdminAuditAction;
 
-  @ApiProperty({ type: AdminAuditAccountDto, description: "Who did it." })
+  @ApiProperty({ type: AdminAuditAccountDto, description: "The staff member who did it." })
   actor: AdminAuditAccountDto;
 
   @ApiProperty({ type: AdminAuditReportDto, nullable: true, description: "The report it was done to." })

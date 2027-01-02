@@ -38,7 +38,7 @@ import {
   eventWithCallerAccess,
 } from "./helpers/events.fixtures";
 import { expectApiError } from "./helpers/expect-api-error";
-import { TEST_REPORT_ID, buildMemberReport, buildReport } from "./helpers/moderation.fixtures";
+import { signInAsStaff, TEST_REPORT_ID, buildMemberReport, buildReport } from "./helpers/moderation.fixtures";
 import { TEST_PHOTO_ID, buildPhoto } from "./helpers/photos.fixtures";
 import { buildFreePlan } from "./helpers/plans.fixtures";
 import { TEST_USER_ID, buildUserWithDetails } from "./helpers/users.fixtures";
@@ -86,7 +86,7 @@ describe("Verdict side effects (integration)", () => {
   beforeEach(() => {
     mockReset(prisma);
     // Nobody is a moderator, so no report is kept for a verdict of its own.
-    prisma.user.findMany.mockResolvedValue([]);
+    prisma.staff.findMany.mockResolvedValue([]);
     prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
     prisma.plan.findUnique.mockResolvedValue(buildFreePlan());
@@ -150,7 +150,8 @@ describe("Verdict side effects (integration)", () => {
     });
 
     it("does the same for the platform's REMOVE_MEMBER, in either queue", async () => {
-      prisma.user.findUnique.mockResolvedValue({ ...buildUserWithDetails(), platformRole: "MODERATOR" } as never);
+      signInAsStaff(prisma);
+      prisma.user.findUnique.mockResolvedValue(buildUserWithDetails() as never);
       const harassment = buildMemberReport({ reporterId: TEST_OTHER_USER_ID, queue: "PLATFORM" });
       prisma.report.findUnique.mockResolvedValue({ ...harassment, evidence: null } as never);
       prisma.report.updateManyAndReturn.mockResolvedValue([{ ...harassment, status: ReportStatus.ACTIONED }]);
@@ -352,7 +353,8 @@ describe("Verdict side effects (integration)", () => {
 
   describe("platform REMOVE_MEMBER", () => {
     beforeEach(() => {
-      prisma.user.findUnique.mockResolvedValue({ ...buildUserWithDetails(), platformRole: "MODERATOR" } as never);
+      signInAsStaff(prisma);
+      prisma.user.findUnique.mockResolvedValue(buildUserWithDetails() as never);
       prisma.report.findUnique.mockResolvedValue({
         ...buildMemberReport({ reporterId: TEST_OTHER_USER_ID, queue: "PLATFORM" }),
         evidence: null,
@@ -390,12 +392,11 @@ describe("Verdict side effects (integration)", () => {
     const withMember = (suspendedAt: Date | null) =>
       prisma.user.findUnique.mockImplementation(((args: Prisma.UserFindUniqueArgs) =>
         Promise.resolve(
-          args.where.id === TEST_TARGET_USER_ID
-            ? { id: TEST_TARGET_USER_ID, suspendedAt }
-            : { ...buildUserWithDetails(), platformRole: "MODERATOR" },
+          args.where.id === TEST_TARGET_USER_ID ? { id: TEST_TARGET_USER_ID, suspendedAt } : buildUserWithDetails(),
         )) as never);
 
     beforeEach(() => {
+      signInAsStaff(prisma);
       prisma.report.findUnique.mockResolvedValueOnce(report).mockResolvedValue({ ...upheld, evidence: null } as never);
       prisma.report.updateManyAndReturn.mockResolvedValue([upheld]);
     });
@@ -468,7 +469,8 @@ describe("Verdict side effects (integration)", () => {
         .delete(api(`admin/users/${TEST_TARGET_USER_ID}${query}`))
         .set(authHeader());
     beforeEach(() => {
-      prisma.user.findUnique.mockResolvedValue({ ...buildUserWithDetails(), platformRole: "MODERATOR" });
+      signInAsStaff(prisma);
+      prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
     });
 
     it.each(["", "?photos=", "?photos=LATER"])(
@@ -482,24 +484,24 @@ describe("Verdict side effects (integration)", () => {
     it("answers 404 for an account that doesn't exist", async () => {
       prisma.report.count.mockResolvedValue(0);
       prisma.user.findUnique.mockImplementation(((args: Prisma.UserFindUniqueArgs) =>
-        Promise.resolve(
-          args.where.id === TEST_USER_ID ? { ...buildUserWithDetails(), platformRole: "MODERATOR" } : null,
-        )) as never);
+        Promise.resolve(args.where.id === TEST_USER_ID ? buildUserWithDetails() : null)) as never);
 
       expectApiError((await asked("?photos=KEEP").expect(404)).body, NOT_FOUND_CODE);
     });
   });
 
   describe("suspending a moderator", () => {
+    const targetSub = "google-oauth2|44";
     const asModeratorWith = ({ onTheTeam }: { onTheTeam: boolean }) => {
+      signInAsStaff(prisma);
+      if (onTheTeam)
+        prisma.staff.findFirst.mockResolvedValue({ id: TEST_USER_ID, name: "Test Staff", role: "ADMIN" } as never);
       prisma.user.findUnique.mockImplementation(((args: Prisma.UserFindUniqueArgs) =>
         Promise.resolve(
-          args.where.id === TEST_USER_ID
-            ? { ...buildUserWithDetails(), platformRole: "MODERATOR", suspendedAt: null }
-            : { suspendedAt: null },
+          args.where.id === TEST_TARGET_USER_ID
+            ? { suspendedAt: null, providerSub: targetSub }
+            : buildUserWithDetails(),
         )) as never);
-      // Whether the account to suspend belongs to someone on the team.
-      prisma.user.count.mockResolvedValue(onTheTeam ? 1 : 0);
     };
 
     it("refuses a moderator suspending themselves with 403 CANNOT_SUSPEND_MODERATOR", async () => {

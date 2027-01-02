@@ -26,7 +26,7 @@ export class PlatformReportMapper {
       reporterId: report.reporterId,
       closedReason: report.closedReason,
       closedByRole: report.closedByRole,
-      resolvedById: report.resolvedById,
+      resolvedById: report.resolvedByStaffId ?? report.resolvedById,
       escalationReasons: report.escalationReasons,
       escalatedAt: report.escalatedAt,
       removalDueAt: report.removalDueAt,

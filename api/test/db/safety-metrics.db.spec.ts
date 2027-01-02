@@ -18,7 +18,16 @@ import {
   ReportTargetType,
 } from "generated/prisma/client";
 import { SafetyMetricsService } from "src/metrics/safety-metrics.service";
-import { addMember, cleanUp, createEvent, createUser, describeDbSuite, newClient } from "./helpers";
+import {
+  addMember,
+  cleanUp,
+  createEvent,
+  createModerator,
+  createUser,
+  describeDbSuite,
+  newClient,
+  setRole,
+} from "./helpers";
 
 const SUB_PREFIX = "auth0|safety-metrics-db-test-";
 
@@ -87,6 +96,7 @@ describeDbSuite("safety metrics")("the numbers about reports against Postgres", 
   beforeEach(async () => {
     await db.dailyTotals.deleteMany();
     moderatorId = await createUser(db, SUB_PREFIX);
+    await setRole(db, moderatorId, "MODERATOR");
   });
 
   afterEach(async () => {
@@ -222,7 +232,7 @@ describeDbSuite("safety metrics")("the numbers about reports against Postgres", 
       );
 
     it("keeps their reasons out, says how many there are, and shows them to everyone else", async () => {
-      const otherId = await createUser(db, SUB_PREFIX);
+      const { id: otherId } = await createModerator(db, SUB_PREFIX);
       const eventId = await createEvent(db);
       eventIds.push(eventId);
       await addMember(db, eventId, moderatorId, AccessLevel.ORGANIZER);
@@ -248,7 +258,7 @@ describeDbSuite("safety metrics")("the numbers about reports against Postgres", 
     });
 
     it("leaves them out of how long moderators took, which would say when theirs got to them", async () => {
-      const otherId = await createUser(db, SUB_PREFIX);
+      const { id: otherId } = await createModerator(db, SUB_PREFIX);
       await newDecided(1);
       await newDecided(5, { targetType: ReportTargetType.MEMBER, reportedUserId: moderatorId });
       const decidedFor = async (callerId: string) => (await safetyOf(DAY, DAY, callerId)).platform.decided;

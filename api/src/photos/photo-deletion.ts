@@ -1,5 +1,6 @@
 import { Prisma } from "generated/prisma/client";
-import { ReportCloser, closeReportsOnDeletedPhotos } from "src/moderation/report-closure";
+import { closeReportsOnDeletedPhotos } from "src/moderation/report-closure";
+import { WhoActed } from "src/moderation/who-acted";
 import { EscalatedReport } from "src/moderation/report-escalation";
 
 export interface DeleteUploadsInput {
@@ -7,7 +8,7 @@ export interface DeleteUploadsInput {
   /** Whose uploads: only photos this user added are ever touched. */
   userId: string;
   /** Who deletes, and in which capacity: decides how the photos' OPEN reports close. */
-  closedBy: ReportCloser;
+  closedBy: WhoActed;
   /** Photos the caller deletes itself, e.g. the one a report is about. */
   excludePhotoIds?: string[];
 }

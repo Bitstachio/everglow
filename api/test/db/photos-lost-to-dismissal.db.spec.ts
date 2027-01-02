@@ -34,6 +34,7 @@ import {
   describeDbSuite,
   newClient,
   quietLogger,
+  setRole,
 } from "./helpers";
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
@@ -139,15 +140,15 @@ describeDbSuite("photos lost to a dismissal")("photos lost to a dismissal, again
   };
 
   beforeAll(async () => {
-    await prisma.user.deleteMany({ where: { providerSub: { startsWith: SUB_PREFIX } } });
+    await cleanUp(prisma, [], SUB_PREFIX);
     // Another suite's leftover would count as a moderator who can act.
-    expect(await prisma.user.count({ where: { platformRole: { not: null } } })).toBe(0);
+    expect(await prisma.staff.count({ where: { disabledAt: null } })).toBe(0);
     [moderatorId, hostId, guestId] = [
       await createUser(prisma, SUB_PREFIX),
       await createUser(prisma, SUB_PREFIX),
       await createUser(prisma, SUB_PREFIX),
     ];
-    await prisma.user.update({ where: { id: moderatorId }, data: { platformRole: PlatformRole.MODERATOR } });
+    await setRole(prisma, moderatorId, PlatformRole.MODERATOR);
   });
 
   afterAll(async () => {
@@ -297,6 +298,7 @@ describeDbSuite("photos lost to a dismissal")("photos lost to a dismissal, again
     await newPhoto(eventId);
     const reportId = await newReport(eventId);
 
+    await setRole(prisma, hostId, PlatformRole.MODERATOR);
     expect(await warningFor(reportId, hostId)).toBeNull();
     const dismissed = { status: ReportStatus.DISMISSED, resolvedAt: new Date() };
     await prisma.report.update({ where: { id: reportId }, data: dismissed });
