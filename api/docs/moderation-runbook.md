@@ -25,6 +25,18 @@ Everything here about a moderator holds for an admin too: their own case goes to
 SELECT id, "providerSub" LIKE 'google-oauth2|%' AS signs_in_with_google FROM "User" WHERE id = '<user id>';
 ```
 
+**The `Staff` table doesn't let anyone in yet.** It will replace the role on the account ([moderation.md §8](../../docs/moderation.md#8-platform-tools)). Until it does, give and take the role as above. To add someone to it, from `api/`:
+
+1. They try to sign in to the dashboard with Google. They are refused, but Auth0 knows them from then on.
+2. Copy their id from Auth0, under User Management > Users. It starts with `google-oauth2|`.
+3. Run this with `DATABASE_URL` set to the environment's database. It shows which one that is, and asks before it saves:
+
+```sh
+pnpm run staff:create --auth-id "google-oauth2|1234567890" --name "Alex Smith" --role MODERATOR
+```
+
+Whoever had a role when the table was added is in it already.
+
 The role is checked on every request (`PlatformModeratorGuard`), so revoking it takes effect at once. Every `/admin` action is logged with the moderator's id. Opening a report, looking at its evidence, every verdict, hold and report to the authorities, and every change to an event or an account are also kept for good in the audit log ([moderation.md §8](../../docs/moderation.md#the-audit-log)). Listing the queue, looking up accounts, events and their members, and reading the audit log are only logged, and log lines are deleted after 30 days.
 
 A moderator or admin can't be suspended, by themselves or by anyone else (403 `CANNOT_SUSPEND_MODERATOR`): a suspended account can't reach `/admin`, so a sole moderator would be locked out. To suspend a moderator's account, revoke the role in the database first.
