@@ -35,6 +35,10 @@ import {
 } from "src/moderation/platform/platform-moderation.service";
 import { ReportsService } from "src/moderation/reports.service";
 import { GalleryCloseService } from "src/photos/gallery-close.service";
+import { PhotoDerivativeOrphanSource } from "src/photos/photo-derivative-orphan-source";
+import { PhotoOrphanSource } from "src/photos/photo-orphan-source";
+import { PhotoPurgeService } from "src/photos/photo-purge.service";
+import { buildPhotoDerivativeS3Keys } from "src/photos/photos.constants";
 import { PhotosService } from "src/photos/photos.service";
 import { EventPlanService } from "src/plans/event-plan.service";
 import { AccountDeletionOutboxService } from "src/users/account-deletion-outbox.service";
@@ -108,8 +112,9 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       photoS3 as never,
       {} as never,
       new PhotoVisibilityService(prisma as never),
-      { preserveBeforeDelete: (keys: string[]) => Promise.resolve({ deletable: keys, retained: [] }) } as never,
+      evidenceOn(prisma) as never,
       {} as never,
+      new PhotoPurgeService(photoS3 as never, evidenceOn(prisma), quietLogger() as never),
       quietLogger() as never,
     );
   /** Removes identical copies, with the evidence service the app wires it to. */
@@ -771,21 +776,17 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
       expect(await a.photo.count({ where: { id: photoId } })).toBe(1);
     });
 
-    it("makes a suspension wait until the object is gone", async () => {
+    it("lets it in while storage deletes the object", async () => {
       const photoId = await createPhoto(a, eventId, memberId);
-      let suspended: Promise<unknown> | undefined;
-      let goneFirst = false;
       photoS3.deleteObjects.mockImplementationOnce(async (keys) => {
-        let answered = false;
-        suspended = suspend().then(() => (answered = true));
-        await new Promise((resolve) => setTimeout(resolve, 200));
-        goneFirst = !answered;
+        expect(await Promise.race([suspend().then(() => "suspended"), untilOneWaits(a).then(() => "waits")])).toBe(
+          "suspended",
+        );
         return { deleted: keys, failed: [] };
       });
 
       expect(await outcomeOf(photosOn(a).deletePhoto(photoId, organizerId))).toBe("succeeded");
-      await suspended;
-      expect(goneFirst).toBe(true);
+      expect((await a.event.findUniqueOrThrow({ where: { id: eventId } })).suspendedAt).not.toBeNull();
     });
 
     it("leaves an uploader free to delete their own photo", async () => {
@@ -804,6 +805,134 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
 
       expect(await outcomeOf(photosOn(a).deletePhoto(photoId, memberId))).toBe("succeeded");
       expect(await a.photo.count({ where: { id: photoId } })).toBe(0);
+    });
+  });
+
+  describe("deleting a photo while someone reports it", () => {
+    const report = (photoId: string, reason: ReportReason) => reportsOn(b).reportPhoto(photoId, reporterId, { reason });
+
+    /** The report that stayed open, and whether its copy was made before the file went. */
+    const expectCopyFirst = async () => {
+      const report = await a.report.findFirstOrThrow({ where: { eventId }, include: { evidence: true } });
+      expect([report.status, report.queue]).toEqual(["OPEN", "PLATFORM"]);
+      expect(report.evidence?.evidenceS3Key).not.toBeNull();
+      expect(s3.copyObject.mock.invocationCallOrder[0]).toBeLessThan(photoS3.deleteObjects.mock.invocationCallOrder[0]);
+    };
+
+    it.each([
+      ["its uploader", ReportReason.CHILD_SAFETY],
+      ["its uploader", ReportReason.NUDITY_OR_SEXUAL],
+      ["an organizer", ReportReason.CHILD_SAFETY],
+    ])("waits for a report being saved, and copies the photo first, when %s deletes it (%s)", async (who, reason) => {
+      const photoId = await createPhoto(a, eventId, memberId);
+      let deleted: Promise<unknown> = Promise.resolve();
+      const reports = reportsOn(
+        changedAfter(b, "Report", "createManyAndReturn", async () => {
+          deleted = outcomeOf(photosOn(a).deletePhoto(photoId, who === "its uploader" ? memberId : organizerId));
+          await untilOneWaits(b);
+        }),
+      );
+
+      await reports.reportPhoto(photoId, reporterId, { reason });
+
+      expect(await deleted).toBe("succeeded");
+      await expectCopyFirst();
+    });
+
+    it.each([ReportReason.CHILD_SAFETY, ReportReason.NUDITY_OR_SEXUAL])(
+      "answers a report (%s) that comes once the photo is deleted that there is none, whatever storage does",
+      async (reason) => {
+        const photoId = await createPhoto(a, eventId, memberId);
+        const late = photosOn(
+          changedAfter(a, "ReportEvidence", "findMany", async () => {
+            expect(await outcomeOf(report(photoId, reason))).toBeInstanceOf(NotFoundException);
+          }),
+        );
+
+        expect(await outcomeOf(late.deletePhoto(photoId, memberId))).toBe("succeeded");
+        expect(await a.report.count({ where: { eventId } })).toBe(0);
+      },
+    );
+
+    it("holds no transaction, so no lock and no connection, while it copies and deletes the file", async () => {
+      const photoId = await createPhoto(a, eventId, memberId);
+      await report(photoId, ReportReason.CHILD_SAFETY);
+      const open: unknown[] = [];
+      const look = async () =>
+        open.push(
+          ...(await b.$queryRaw<unknown[]>`
+            SELECT "pid" FROM pg_stat_activity
+            WHERE "datname" = current_database() AND "pid" <> pg_backend_pid() AND "xact_start" IS NOT NULL
+              AND "backend_type" = 'client backend'`),
+        );
+      s3.copyObject.mockImplementationOnce(async () => {
+        await look();
+        return { sha256: null };
+      });
+      photoS3.deleteObjects.mockImplementationOnce(async (keys) => {
+        await look();
+        return { deleted: keys, failed: [] };
+      });
+
+      await photosOn(a).deletePhoto(photoId, memberId);
+
+      expect(s3.copyObject).toHaveBeenCalled();
+      expect(photoS3.deleteObjects).toHaveBeenCalled();
+      expect(open).toEqual([]);
+    });
+
+    describe("when something fails once the row is gone", () => {
+      const registry = { register: jest.fn() };
+      /** What the orphan reconciler would keep of the photo's file and its two smaller ones. */
+      const keptByReconciler = async (key: string) => {
+        const { thumb, large } = buildPhotoDerivativeS3Keys(key);
+        const sources = [PhotoOrphanSource, PhotoDerivativeOrphanSource].map(
+          (Source) => new Source(a as never, registry as never, evidenceOn(a)),
+        );
+        return [
+          ...(await sources[0].findReferencedKeys([key])),
+          ...(await sources[1].findReferencedKeys([thumb, large])),
+        ];
+      };
+      const reportedPhoto = async () => {
+        const photoId = await createPhoto(a, eventId, memberId);
+        await report(photoId, ReportReason.CHILD_SAFETY);
+        const { s3Key } = await a.photo.findUniqueOrThrow({ where: { id: photoId } });
+        const { thumb, large } = buildPhotoDerivativeS3Keys(s3Key);
+        return { photoId, s3Key, files: [s3Key, thumb, large] };
+      };
+      const evidence = () => a.reportEvidence.findFirstOrThrow({ where: { report: { eventId } } });
+
+      it("keeps the file until the daily job has made the copy", async () => {
+        const { photoId, s3Key, files } = await reportedPhoto();
+        s3.copyObject.mockRejectedValueOnce(new Error("s3 down"));
+
+        expect(await outcomeOf(photosOn(a).deletePhoto(photoId, memberId))).toBe("succeeded");
+
+        expect(await a.photo.count({ where: { id: photoId } })).toBe(0);
+        expect(photoS3.deleteObjects).not.toHaveBeenCalled();
+        expect((await evidence()).evidenceS3Key).toBeNull();
+        expect(await keptByReconciler(s3Key)).toEqual(files);
+
+        await evidenceOn(a).runEvidenceJob();
+
+        expect((await evidence()).evidenceS3Key).not.toBeNull();
+        expect(await keptByReconciler(s3Key)).toEqual([]);
+      });
+
+      it("keeps the file of a reported photo when the API stops before the copy", async () => {
+        const { photoId, s3Key, files } = await reportedPhoto();
+        const photos = photosOn(a);
+        (photos as unknown as { photoPurgeService: unknown }).photoPurgeService = {
+          purgeObjects: () => Promise.reject(new Error("stopped")),
+        };
+
+        expect(await outcomeOf(photos.deletePhoto(photoId, memberId))).toBeInstanceOf(Error);
+
+        expect(await a.photo.count({ where: { id: photoId } })).toBe(0);
+        expect(photoS3.deleteObjects).not.toHaveBeenCalled();
+        expect(await keptByReconciler(s3Key)).toEqual(files);
+      });
     });
   });
 
