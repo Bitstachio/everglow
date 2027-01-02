@@ -24,6 +24,7 @@ import { takeLeftEvent } from "../lib/left-event";
 // eslint-disable-next-line no-restricted-imports -- what the app starts with the account
 import { watchCachedPhotos } from "../api/watch-cached-photos";
 import { savePhotoList } from "../lib/saved-photo-lists";
+import { NOTICE_MS } from "@/hooks/use-notice";
 import { savedLink } from "@/lib/saved-link";
 import {
   createApiError,
@@ -1883,6 +1884,64 @@ describe("adding photos (08)", () => {
     await waitFor(() => expect(mockConfirmUploads).toHaveBeenCalledTimes(1));
     expect(mockCreateUploadUrls).toHaveBeenCalledTimes(1);
     expect(await screen.findByText("Uploaded")).toBeOnTheScreen();
+  });
+
+  test("says so for a few seconds once all the photos are in the event, to screen readers too", async () => {
+    const said = jest.spyOn(AccessibilityInfo, "announceForAccessibilityWithOptions").mockImplementation(() => {});
+    jest.useFakeTimers({ advanceTimers: true });
+    try {
+      pickPhotos(2);
+      mockCreateUploadUrls.mockImplementation(mintSlotPerFile());
+      await renderScreen({ photos: oneFrame });
+      await screen.findByLabelText("Photo 1, by You");
+      await fireEvent.press(screen.getByRole("button", { name: "Add photos" }));
+
+      expect(await screen.findByText("Your 2 photos are in the event.")).toBeOnTheScreen();
+      expect(said).toHaveBeenCalledWith("Your 2 photos are in the event.", { queue: true });
+      await act(async () => jest.advanceTimersByTime(NOTICE_MS));
+      expect(screen.queryByText("Your 2 photos are in the event.")).not.toBeOnTheScreen();
+    } finally {
+      jest.useRealTimers();
+      said.mockRestore();
+    }
+  });
+
+  test.each([
+    ["one of them didn't upload", () => mockUploadAsync.mockResolvedValueOnce({ status: 500, body: "", headers: {} })],
+    ["another screen is in front", () => (mockInFront = false)],
+  ])("doesn't say that the photos are in the event when %s", async (_name, arrange) => {
+    pickPhotos(2);
+    mockCreateUploadUrls.mockImplementation(mintSlotPerFile());
+    await renderScreen({ photos: oneFrame });
+    await screen.findByLabelText("Photo 1, by You");
+    arrange();
+    await userEvent.setup().press(screen.getByRole("button", { name: "Add photos" }));
+
+    await waitFor(() => expect(mockConfirmUploads).toHaveBeenCalled());
+    await waitFor(() => expect(getQueue("event-1").running).toBe(false));
+    expect(screen.queryByText(/in the event\.$/)).not.toBeOnTheScreen();
+  });
+
+  test.each<[string, string, Partial<ReturnType<typeof openEvent>>, boolean]>([
+    ["this event", "event-1", {}, true],
+    ["another event", "event-2", {}, false],
+    ["this event once it takes no more photos", "event-1", { deactivatedAt: fromNow(-DAY) }, false],
+  ])("only speaks of photos for the event on the page: %s", async (_name, eventId, details, says) => {
+    mockCreateUploadUrls.mockImplementation(mintSlotPerFile());
+    await renderScreen({ event: { ...openEvent(), ...details }, photos: oneFrame });
+    await screen.findByLabelText("Photo 1, by You");
+    const picked = {
+      key: "a",
+      name: "IMG_1",
+      uri: "file://a.jpg",
+      contentType: "image/jpeg" as const,
+      sizeBytes: IMAGE_BYTES.length,
+    };
+    await act(async () => addToQueue(eventId, [{ ...picked, status: { kind: "waiting" } }], async () => undefined));
+
+    await waitFor(() => expect(mockConfirmUploads).toHaveBeenCalled());
+    await waitFor(() => expect(getQueue(eventId).running).toBe(false));
+    expect(screen.queryAllByText("Your photo is in the event.")).toHaveLength(says ? 1 : 0);
   });
 
   test("offline, picks past what the phone may hold are refused with a note, and nothing is copied", async () => {

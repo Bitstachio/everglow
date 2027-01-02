@@ -12,7 +12,7 @@ import { usePullRefresh } from "@/hooks/use-pull-refresh";
 import { useWhenInFront } from "@/hooks/use-when-in-front";
 import { openLegalPage } from "@/lib/website";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { onlineManager } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useLeaveEventMutation } from "../api/mutations";
@@ -47,6 +47,7 @@ import { readLastVisit, writeLastVisit } from "../lib/event-visits";
 import {
   dismissClosed,
   localFileFor,
+  onPhotosArrived,
   reconcileQueuePhotos,
   releaseLocalFile,
   useUploadQueue,
@@ -87,7 +88,7 @@ const NO_PARTICIPANTS: EventParticipantResponseDto[] = [];
 export const useEventDetailScreen = () => {
   const { t } = useTranslation(["event", "report"]);
   const router = useRouter();
-  const navigation = useNavigation<{ setParams: (params: ReportReturn) => void }>();
+  const navigation = useNavigation<{ setParams: (params: ReportReturn) => void; isFocused: () => boolean }>();
   const { id, arrival, reported, resume } = useLocalSearchParams<{ id: string; arrival?: string } & ReportReturn>();
   const eventId = Array.isArray(id) ? id[0] : id;
   const { user } = useAuth();
@@ -231,6 +232,14 @@ export const useEventDetailScreen = () => {
   const ended = event !== null && hasEnded(event);
   const takesPhotos = (stage === "empty" || stage === "open" || stage === "upcoming") && !ended;
   const arrivalNote = useArrivalNote(role === "viewer" && takesPhotos);
+
+  // The line that counts the uploads goes with the last one, so the page says that they arrived. Not over another
+  // screen (the list of uploads says it itself), nor in an event that takes no more photos.
+  const tellArrived = useEffectEvent((arrived: { eventId: string; count: number }) => {
+    if (arrived.eventId === eventId && takesPhotos && navigation.isFocused())
+      showNotice(t("queue.arrived", { count: arrived.count }));
+  });
+  useEffect(() => onPhotosArrived((arrived) => tellArrived(arrived)), []);
   const isFull = leftBytes !== null && leftBytes <= 0 && takesPhotos && stage !== "upcoming";
 
   useEffect(() => {
