@@ -619,7 +619,7 @@ test("05.6 a closed roll says no one new can join, with nothing to share", async
   expect(screen.getByText("No one new", { includeHiddenElements: true })).toBeOnTheScreen();
   expect(screen.getAllByText("Mon, 21 Sep").length).toBeGreaterThanOrEqual(1);
   expect(screen.getByText(/The event closed on/)).toHaveTextContent(
-    "The event closed on Mon, 21 Sep and its photos were removed, so no one new can join.",
+    "The event closed on Mon, 21 Sep and its photos were deleted, so no one new can join.",
   );
   expect(screen.queryByRole("radio")).not.toBeOnTheScreen();
   expect(screen.queryByRole("button", { name: "Share link" })).not.toBeOnTheScreen();

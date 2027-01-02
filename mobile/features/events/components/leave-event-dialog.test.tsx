@@ -26,7 +26,7 @@ test("asks what happens to the frames you added, with leaving them selected", as
   expect(screen.getByRole("header", { name: "What about your 12 photos?" })).toBeOnTheScreen();
   expect(screen.getByRole("radio", { name: /Leave them in the event/, checked: true })).toBeOnTheScreen();
   expect(screen.getByRole("radio", { name: /Delete them/, checked: false })).toBeOnTheScreen();
-  expect(screen.getByText("All 12 are removed for everyone. This can’t be undone.")).toBeOnTheScreen();
+  expect(screen.getByText("All 12 are deleted for everyone. This can’t be undone.")).toBeOnTheScreen();
   expect(screen.getByText("You can join again with an invite link.")).toBeOnTheScreen();
 
   const user = userEvent.setup();
@@ -44,11 +44,11 @@ test("says which frames go in words that fit the count", async () => {
     screen.getByRole("radio", { name: "Leave it in the event. Everyone keeps it until the event closes" }),
   ).toBeOnTheScreen();
   expect(screen.getByRole("radio", { name: /^Delete it/ })).toBeOnTheScreen();
-  expect(screen.getByText("It’s removed for everyone. This can’t be undone.")).toBeOnTheScreen();
+  expect(screen.getByText("It’s deleted for everyone. This can’t be undone.")).toBeOnTheScreen();
 
   await view.rerender(<LeaveEventDialog {...props} photoCount={2} />);
   expect(screen.getByRole("header", { name: "What about your 2 photos?" })).toBeOnTheScreen();
-  expect(screen.getByText("Both are removed for everyone. This can’t be undone.")).toBeOnTheScreen();
+  expect(screen.getByText("Both are deleted for everyone. This can’t be undone.")).toBeOnTheScreen();
 });
 
 test("asks without a number when the count isn't known", async () => {
@@ -59,7 +59,7 @@ test("asks without a number when the count isn't known", async () => {
     screen.getByRole("radio", { name: "Leave them in the event. Everyone keeps them until the event closes" }),
   ).toBeOnTheScreen();
   expect(
-    screen.getByRole("radio", { name: "Delete them. They’re removed for everyone. This can’t be undone." }),
+    screen.getByRole("radio", { name: "Delete them. They’re deleted for everyone. This can’t be undone." }),
   ).toBeOnTheScreen();
 });
 

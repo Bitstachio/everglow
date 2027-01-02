@@ -121,7 +121,7 @@
     "keep": "Leave them",
     "keepBody": "They stay until each event closes, without your name",
     "remove": "Delete them",
-    "removeBody": "Removed for everyone now",
+    "removeBody": "Deleted for everyone now",
     "eventsEdge": "Events you organize alone",
     "eventStays": "Stays. Someone else in it takes over.",
     "eventDeleted": "Deleted with its photos. No one else is in it.",
@@ -134,7 +134,7 @@
     "ask": {
       "title": "Delete your account?",
       "keep": "The photos you added stay in their events until each one closes, without your name.",
-      "remove": "Every photo you added is removed for everyone.",
+      "remove": "Every photo you added is deleted for everyone.",
       "event": "{{title}} is deleted with its photos.",
       "events_one": "{{count}} event is deleted with its photos.",
       "events_other": "{{count}} events are deleted with their photos.",
@@ -156,7 +156,7 @@
     "title": "Your account",
     "titleDim": "is deleted.",
     "kept": "Any photos you left in events stay until each event closes, without your name.",
-    "removed": "The photos you added were removed for everyone.",
+    "removed": "The photos you added were deleted for everyone.",
     "start": "Back to the start",
     "apple": "Signed in with Apple? In Settings, open your Apple ID, then Sign in with Apple, and remove Everglow if it’s still there."
   },

@@ -56,7 +56,7 @@
   },
   "closed": {
     "heading": "Closed · {{count}}",
-    "note": "Photos removed"
+    "note": "Photos deleted"
   },
   "offline": {
     "edge": "No connection",

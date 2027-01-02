@@ -116,7 +116,7 @@ test("the closed-events divider wraps with a gap between its labels", async () =
   await render(<EventsScreen />);
 
   const closedRow = screen.getByText("Closed · 1").parent;
-  expect(screen.getByText("Photos removed").parent).toBe(closedRow);
+  expect(screen.getByText("Photos deleted").parent).toBe(closedRow);
   expect(closedRow).toHaveProp("className", expect.stringMatching(/\bflex-wrap\b/));
   expect(closedRow).toHaveProp("className", expect.stringMatching(/\bgap-x-3\b/));
   expect(closedRow).toHaveProp("className", expect.stringMatching(/\bgap-y-1\b/));

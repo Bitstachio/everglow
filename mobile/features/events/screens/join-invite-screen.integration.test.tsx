@@ -477,14 +477,14 @@ describe("Refusals", () => {
     await renderScreen();
 
     expect(await screen.findByText("This event has closed.")).toBeOnTheScreen();
-    expect(screen.queryByText(/its photos were removed/)).toBeNull();
+    expect(screen.queryByText(/its photos were deleted/)).toBeNull();
   });
 
   test("06.11 the roll has closed, with the day its photos went", async () => {
     mockPreview.mockImplementation(() => previewed({ state: "EVENT_GALLERY_CLOSED", galleryState: "CLOSED" }));
     await renderScreen();
 
-    expect(await screen.findByText("This event closed on Tue, 17 Nov and its photos were removed.")).toBeOnTheScreen();
+    expect(await screen.findByText("This event closed on Tue, 17 Nov and its photos were deleted.")).toBeOnTheScreen();
     // Past the pick-up date, the invite says it's gone.
     expect(screen.getByText("Tue, 17 Nov")).toBeOnTheScreen();
     expect(stampText("Closed")).toBeOnTheScreen();
@@ -553,7 +553,7 @@ describe("Refusals", () => {
     );
     await renderScreen();
 
-    expect(await screen.findByText("This event closed on Tue, 17 Nov and its photos were removed.")).toBeOnTheScreen();
+    expect(await screen.findByText("This event closed on Tue, 17 Nov and its photos were deleted.")).toBeOnTheScreen();
     expect(screen.getByRole("header", { name: "Invite" })).toBeOnTheScreen();
   });
 
@@ -716,7 +716,7 @@ describe("Not signed in yet", () => {
     expect(await screen.findByText("Sam & Jo’s wedding")).toBeOnTheScreen();
     expect(screen.getByText("Sam Rivera")).toBeOnTheScreen();
     expect(screen.getByText("Sun, 18 Oct")).toBeOnTheScreen();
-    expect(screen.getByText("Everyone’s photos from the event go in one gallery. Join to see them.")).toBeOnTheScreen();
+    expect(screen.getByText("Everyone puts their photos in one place. Join to see them.")).toBeOnTheScreen();
     // What it says scrolls with large text; the two ways in stay in view.
     const scrolls = within(screen.getByTestId("invite-body"));
     expect(scrolls.getByText("Create an account or sign in to join.")).toBeOnTheScreen();
@@ -823,7 +823,7 @@ describe("Not signed in yet", () => {
     await renderScreen();
 
     expect(await screen.findByText("This event has closed.")).toBeOnTheScreen();
-    expect(screen.queryByText(/photos were removed/)).not.toBeOnTheScreen();
+    expect(screen.queryByText(/photos were deleted/)).not.toBeOnTheScreen();
   });
 
   test("Back from a closed event that opened the app goes to the welcome", async () => {

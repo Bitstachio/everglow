@@ -330,7 +330,7 @@ describe("the question before it", () => {
 
   test.each([
     ["KEEP", "The photos you added stay in their events until each one closes, without your name."],
-    ["DELETE", "Every photo you added is removed for everyone."],
+    ["DELETE", "Every photo you added is deleted for everyone."],
   ] as const)("says what happens to the photos with %s", async (choice, photos) => {
     mockPreview = { isError: false, data: { events: [preview("e1", "Nadia turns 30", "HANDED_OVER")] } };
     expect((await ask(choice)).current.ask.body).toBe(`${photos} This can’t be undone.`);

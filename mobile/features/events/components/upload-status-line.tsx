@@ -6,7 +6,7 @@ import { Pressable, View } from "react-native";
 import type { FooterAction } from "./event-footer";
 
 type UploadStatusLineProps = {
-  /** "Uploading 1 of 5", "1 didn’t take · offline". */
+  /** "Uploading 1 of 5", "1 didn’t upload · offline". */
   text: string;
   /** Opens the queue for progress or recovery controls. */
   action: FooterAction;
@@ -27,7 +27,7 @@ export const UploadStatusLine = ({ text, action, needsAttention = false }: Uploa
     hitSlop={8}
     className="mx-5 min-h-11 flex-row items-center justify-between rounded-frame border border-outline-soft bg-sheet px-3.5 active:opacity-60"
   >
-    {/* On a small phone "2 didn’t fit · event full" needs a second line, and the strip has the height for it. */}
+    {/* On a small phone "2 didn’t upload · no space" needs a second line, and the strip has the height for it. */}
     <EdgePrint tone="text" numberOfLines={2} className="flex-1">
       {text}
     </EdgePrint>

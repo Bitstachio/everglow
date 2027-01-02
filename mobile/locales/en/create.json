@@ -37,7 +37,7 @@
     "menuTitle": "Cover",
     "remove": "Remove the cover",
     "failed": "Couldn’t use that photo. Try another.",
-    "didntTakeTitle": "The cover didn’t take",
+    "didntTakeTitle": "Couldn’t add the cover",
     "didntTakeAway": "Couldn’t add a cover to {{title}}",
     "unconfirmedTitle": "We couldn’t confirm the cover was added",
     "unconfirmedAway": "We couldn’t confirm the cover of {{title}} was added",
