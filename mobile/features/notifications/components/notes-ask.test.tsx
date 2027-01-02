@@ -1,4 +1,5 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { Platform } from "react-native";
 import { renderWithI18n } from "@/testing/render";
 import { requestNotificationPermission } from "../lib/notification-permission";
 import { NOTES_OFFER_AGAIN_AFTER_MS } from "../lib/notes-offer";
@@ -40,6 +41,8 @@ beforeEach(() => {
 
 const renderAsk = (props: Partial<React.ComponentProps<typeof NotesAsk>> = {}) =>
   renderWithI18n(<NotesAsk after="joined" edge={EDGE} {...props} />);
+
+afterEach(() => jest.restoreAllMocks());
 
 const question = () => screen.queryByText("Want a reminder before photos are deleted?");
 
@@ -110,7 +113,8 @@ describe("NotesAsk (06.6)", () => {
     expect(mockFiles.has(NOT_NOW)).toBe(false);
   });
 
-  it("never asks again once the system has, even when it still could", async () => {
+  it("never asks again on Android once the system has, even when it still could", async () => {
+    jest.replaceProperty(Platform, "OS", "android");
     requestPermission.mockResolvedValue(false);
     const { unmount } = await renderAsk();
     await waitFor(() => expect(question()).toBeTruthy());
@@ -124,6 +128,19 @@ describe("NotesAsk (06.6)", () => {
     await Promise.resolve();
     expect(readPermission).not.toHaveBeenCalled();
     expect(question()).toBeNull();
+  });
+
+  it.each([
+    ["asks on an iPhone restored from one that had asked", "undetermined", true],
+    ["doesn't ask on an iPhone that says it has asked", "denied", false],
+  ] as const)("%s", async (_, permission, asks) => {
+    mockFiles.set("file://documents/notes-asked.json", JSON.stringify({ asked: true }));
+    readPermission.mockResolvedValue(permission);
+
+    await renderAsk();
+    await act(settle);
+
+    expect(question() !== null).toBe(asks);
   });
 
   it("closes when the system prompt can't be shown", async () => {

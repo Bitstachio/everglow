@@ -1,3 +1,4 @@
+import { pinDate } from "@/testing/pin-date";
 import "../testing/native-mocks";
 // eslint-disable-next-line no-restricted-imports
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -86,6 +87,8 @@ const renderScreen = async (event = nadia, participants = [buildParticipant()]) 
 
 const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
 const share = jest.spyOn(Share, "share");
+
+pinDate("2026-12-15T12:00:00.000Z");
 
 beforeEach(() => {
   jest.clearAllMocks();

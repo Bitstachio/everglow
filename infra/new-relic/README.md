@@ -100,8 +100,9 @@ account number or other ids, and write that into
 - **Leave "Correlate and suppress noise" off** for these policies in New Relic.
   It can join two alerts of the same rule, and two reports must stay two emails.
 - **A dashboard holds [25 pages](https://docs.newrelic.com/docs/apis/nerdgraph/examples/nerdgraph-dashboards/#dashboard-limits)**,
-  one per rule here and one per job. With every optional job on we are close to
-  that, and a test fails before it is passed.
+  one per rule here and one per job; the notification rules share one. With
+  every optional job on `events` has all 25, so the next rule there must share a
+  page too (`page` and `lines`). A test fails before the limit is passed.
 
 ## What it costs
 

@@ -3,14 +3,11 @@ import type { Href } from "expo-router";
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
 /**
- * The screens a notification may open, and nothing else: a roll, its
- * invite, its queue, or its reports queue. A path outside these (sign-in,
- * account deletion, a route the app doesn't have) opens nothing.
+ * The screens a notification may open, and nothing else: an event, or its
+ * reports. A path outside these (sign-in, account deletion, a route the app
+ * doesn't have) opens nothing.
  */
-const ROUTES = [
-  new RegExp(`^/events/(${UUID})$`, "i"),
-  new RegExp(`^/events/(${UUID})/(?:invite|uploads|reports)$`, "i"),
-];
+const ROUTES = [new RegExp(`^/events/(${UUID})$`, "i"), new RegExp(`^/events/(${UUID})/reports$`, "i")];
 
 /** The roll a path is in, for /events/<id> and the screens under it. */
 export const eventIdOf = (path: string | null | undefined): string | null =>

@@ -283,8 +283,10 @@ built app. A feature that needs one has to remove it from that list.
 The list also takes out drawing over other apps, which a debug build declares
 again for React Native's own tools. On an iPhone the libraries bring texts for
 the microphone and Face ID, which the app never asks for; `app.json` replaces
-both with our own words. `app-declarations.test.ts` fails when a library adds a
-permission or a text of its own.
+both with our own words. `app-declarations.test.ts` fails when a config plugin
+adds a permission or a text of its own. It doesn't read the libraries' own
+Android manifests, which add more to the built app: `expo-notifications` adds
+`POST_NOTIFICATIONS` and `RECEIVE_BOOT_COMPLETED`.
 
 Sharing uses `react-native-share` with local files, for both one photo and a
 selection. It never shares signed storage URLs and does not require library
