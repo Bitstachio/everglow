@@ -58,7 +58,7 @@ export const MODERATION_API_ERRORS = {
   },
   REPORT_CHANGED_CONCURRENTLY: {
     status: HttpStatus.CONFLICT,
-    message: "The caller's open report on this target was resolved while a new one was being filed",
+    message: "The target, or the caller's open report on it, changed while the report was being filed",
   },
   REPORT_DAILY_LIMIT_REACHED: {
     status: HttpStatus.TOO_MANY_REQUESTS,
