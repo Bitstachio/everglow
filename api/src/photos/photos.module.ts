@@ -9,6 +9,8 @@ import { GalleryCloseScheduler } from "./gallery-close.scheduler";
 import { GalleryCloseService } from "./gallery-close.service";
 import { GalleryClosingReminderScheduler } from "./gallery-closing-reminder.scheduler";
 import { GalleryClosingReminderService } from "./gallery-closing-reminder.service";
+import { NewPhotosNotifyScheduler } from "./new-photos-notify.scheduler";
+import { NewPhotosNotifyService } from "./new-photos-notify.service";
 import { PhotoHashBackfillScheduler } from "./photo-hash-backfill.scheduler";
 import { PhotoHashBackfillService } from "./photo-hash-backfill.service";
 import { PhotoDerivativeOrphanSource } from "./photo-derivative-orphan-source";
@@ -35,6 +37,8 @@ import { PhotosService } from "./photos.service";
     GalleryCloseScheduler,
     GalleryClosingReminderService,
     GalleryClosingReminderScheduler,
+    NewPhotosNotifyService,
+    NewPhotosNotifyScheduler,
     PhotoHashBackfillService,
     PhotoHashBackfillScheduler,
   ],

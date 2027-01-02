@@ -277,7 +277,11 @@ describe("Moderation (integration)", () => {
       prisma.event.findUnique.mockResolvedValue(eventWithAccess([buildParticipantAccess()]));
       prisma.report.createManyAndReturn.mockResolvedValue([buildEventReport()]);
       prisma.report.findMany.mockResolvedValue(
-        Array.from({ length: 3 }, () => ({ reason: ReportReason.SPAM })) as never,
+        Array.from({ length: 3 }, (_, i) => ({
+          id: `report-${i}`,
+          reporterId: `reporter-${i}`,
+          reason: ReportReason.SPAM,
+        })) as never,
       );
       prisma.event.updateMany.mockResolvedValue({ count: 1 });
 

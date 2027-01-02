@@ -114,6 +114,13 @@ describe("a release build", () => {
 });
 
 describe("push", () => {
+  it("gives Android the white mark and its colour for a notification", () => {
+    expect(readRelease(COMPLETE)().plugins).toContainEqual([
+      "expo-notifications",
+      { icon: "./assets/images/notification-icon.png", color: "#E11D48" },
+    ]);
+  });
+
   it("knows the Expo project in a release build, where the app looks for it", () => {
     expect(readRelease(COMPLETE)()).toMatchObject({
       owner: "everglow-app",

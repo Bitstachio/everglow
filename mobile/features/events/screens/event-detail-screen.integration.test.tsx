@@ -33,6 +33,7 @@ import {
   getErrorMessage,
   toApiError,
 } from "@/lib/api/errors";
+import { pinDate } from "@/testing/pin-date";
 import { pressTwice } from "@/testing/press-twice";
 import { missingPicture } from "@/testing/picture-errors";
 import UploadsScreen from "./uploads-screen";
@@ -649,6 +650,8 @@ describe("info bar roles (open and upcoming)", () => {
 });
 
 describe("under the event's name", () => {
+  pinDate("2026-12-15T12:00:00.000Z");
+
   const windowed = {
     galleryOpensAt: new Date(2026, 10, 14, 12, 0).toISOString(),
     galleryClosesAt: new Date(2026, 10, 27, 12, 0).toISOString(),
@@ -1142,6 +1145,8 @@ describe("arriving from an envelope (06.6, 06.7)", () => {
 });
 
 describe("closed (07.9)", () => {
+  pinDate("2026-12-15T12:00:00.000Z");
+
   describe("at its closing time", () => {
     const goOnline = (online: boolean) => act(async () => onlineManager.setOnline(online));
     /** Lets time pass a minute at a time, since React only renders after each `act`. */

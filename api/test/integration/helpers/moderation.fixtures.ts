@@ -24,6 +24,7 @@ export const buildReport = (overrides: Partial<Report> = {}): Report => ({
   id: TEST_REPORT_ID,
   eventId: TEST_EVENT_ID,
   eventTitle: "Test Event",
+  pictureKey: "",
   reporterId: TEST_USER_ID,
   targetType: ReportTargetType.PHOTO,
   photoId: TEST_PHOTO_ID,

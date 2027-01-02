@@ -20,6 +20,8 @@ export const NOTIFICATION_CHANNELS = [
   { id: "event_opens", name: "notes.channels.event_opens", importance: Notifications.AndroidImportance.HIGH },
   // The day before an event closes (and 7 days before for longer events).
   { id: "event_closing", name: "notes.channels.event_closing", importance: Notifications.AndroidImportance.HIGH },
+  // Others added photos to an event. It can wait: a sound, but nothing over what the person is doing.
+  { id: "new_photos", name: "notes.channels.new_photos", importance: Notifications.AndroidImportance.DEFAULT },
 ] as const;
 
 /** Channels earlier builds created. Deleting a missing one is harmless. */
@@ -34,13 +36,13 @@ export const pushProjectId = (): string | null => {
 };
 
 /**
- * Where the system stands. Provisional (quiet) delivery on iOS counts as allowed.
- * Android 13+ says "denied" until the app has asked, and can then still show its
- * prompt, so there only a "denied" that can't be asked again is one.
+ * Where the system stands. Android 13+ says "denied" until the app has asked,
+ * and can then still show its prompt, so there only a "denied" that can't be
+ * asked again is one.
  */
 export const readPushPermission = async (): Promise<PushPermission> => {
-  const { granted, status, canAskAgain, ios } = await Notifications.getPermissionsAsync();
-  if (granted || ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL) return "granted";
+  const { granted, status, canAskAgain } = await Notifications.getPermissionsAsync();
+  if (granted) return "granted";
   if (status !== Notifications.PermissionStatus.DENIED) return "undetermined";
   return Platform.OS === "android" && canAskAgain ? "undetermined" : "denied";
 };
