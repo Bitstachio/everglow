@@ -7,6 +7,7 @@ import { NotificationsService } from "src/notifications/notifications.service";
 import {
   daysUntilLastGalleryDay,
   endOfLocalDay,
+  isSevenDayReminderDay,
   membersToNotify,
   noticeMemberSelect,
 } from "src/plans/gallery-notice-hours";
@@ -26,9 +27,6 @@ export interface GalleryClosingReminderResult {
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_HOURS = 24;
-
-/** Galleries shorter than this get no 7-day reminder. */
-const MIN_WINDOW_DAYS_FOR_7D = 14;
 
 type ClosingGallery = Pick<Event, "id" | "timezone" | "galleryWindowDays" | "deactivatedById"> & {
   galleryClosesAt: Date;
@@ -80,11 +78,8 @@ export class GalleryClosingReminderService {
     const closingSoon = (await this.findClosing(now, 0, 2 * DAY_HOURS + 1, eventId)).filter(
       (event) => daysUntilLastGalleryDay(event, now) <= 1,
     );
-    const closingIn7d = (await this.findClosing(now, 7 * DAY_HOURS - 1, 8 * DAY_HOURS + 1, eventId)).filter(
-      (event) =>
-        event.galleryWindowDays !== null &&
-        event.galleryWindowDays >= MIN_WINDOW_DAYS_FOR_7D &&
-        daysUntilLastGalleryDay(event, now) === 7,
+    const closingIn7d = (await this.findClosing(now, 7 * DAY_HOURS - 1, 8 * DAY_HOURS + 1, eventId)).filter((event) =>
+      isSevenDayReminderDay(event, now),
     );
 
     let reminded1d = 0;

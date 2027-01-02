@@ -65,6 +65,8 @@ jobs:
               - '.github/actions/**'
             mobile:
               - 'mobile/**'
+              # mobile/scripts/notification-channels.test.ts compares the app's channels with this list.
+              - 'api/src/notifications/notification-catalogue.ts'
               - 'api/openapi/**'
               - '.github/workflows/**'
               - '.github/actions/**'

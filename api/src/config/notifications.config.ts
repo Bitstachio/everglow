@@ -1,12 +1,25 @@
 import { registerAs } from "@nestjs/config";
 import { parseIntegerEnv } from "src/common/utils/env.utils";
 import {
+  DEFAULT_NEW_PHOTOS_HOUR,
   DEFAULT_NOTIFICATION_DEVICE_STALE_DAYS,
   DEFAULT_NOTIFICATION_MAX_ATTEMPTS,
   DEFAULT_NOTIFICATION_REPORT_FIRST_WAIT_MINUTES,
   DEFAULT_NOTIFICATION_REPORT_MAX_WAIT_MINUTES,
   DEFAULT_NOTIFICATION_RETENTION_DAYS,
+  NEW_PHOTOS_HOURS,
 } from "src/notifications/notifications.constants";
+import { GALLERY_NOTICE_FROM_HOUR, GALLERY_NOTICE_UNTIL_HOUR } from "src/plans/gallery-notice-hours";
+
+/** The default for an hour in which the sender would hold the push for the next morning. */
+const newPhotosHour = (): number => {
+  const hour = parseIntegerEnv(
+    process.env.NOTIFICATION_NEW_PHOTOS_HOUR,
+    DEFAULT_NEW_PHOTOS_HOUR,
+    GALLERY_NOTICE_FROM_HOUR,
+  );
+  return hour + NEW_PHOTOS_HOURS <= GALLERY_NOTICE_UNTIL_HOUR ? hour : DEFAULT_NEW_PHOTOS_HOUR;
+};
 
 /** The waits between pushes about an event's reports. A first wait above the maximum contradicts itself: refuse to boot. */
 const reportWaits = () => {
@@ -45,4 +58,7 @@ export default registerAs("notifications", () => ({
     1,
   ),
   ...reportWaits(),
+  // On unless switched off.
+  newPhotosEnabled: process.env.NOTIFICATION_NEW_PHOTOS_ENABLED !== "false",
+  newPhotosHour: newPhotosHour(),
 }));

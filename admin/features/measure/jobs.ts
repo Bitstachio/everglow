@@ -7,6 +7,7 @@ const names: Record<string, string> = {
   "event.gallery_close": "Close galleries",
   "event.gallery_closing_reminder": "Remind before closing",
   "event.gallery_open_notify": "Announce opened galleries",
+  "event.new_photos_notify": "Tell about new photos",
   "notification.receipts": "Check push receipts",
   "notification.retention": "Purge old notifications",
   "notification.send": "Send notifications",

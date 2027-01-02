@@ -21,10 +21,11 @@ export const DEFAULT_NOTIFICATION_MAX_ATTEMPTS = 8;
 
 /**
  * Why a notification was skipped, when that means its occasion may still be
- * announced: the person had no phone registered, or it came up too late, as
- * after an outage. The sender writes these as `lastError`.
+ * announced: the person had no phone registered, it came up too late, as after
+ * an outage, or the photos it was about were gone by then and others may come.
+ * The sender writes these as `lastError`.
  */
-export const NEVER_SENT_REASONS = ["no_devices", "expired"] as const;
+export const NEVER_SENT_REASONS = ["no_devices", "expired", "nothing_to_see"] as const;
 
 /** Days a notification is kept, sent or not, before it and its deliveries are deleted. */
 export const DEFAULT_NOTIFICATION_RETENTION_DAYS = 90;
@@ -44,6 +45,14 @@ export const DEFAULT_NOTIFICATION_DEVICE_STALE_DAYS = 270;
  */
 export const DEFAULT_NOTIFICATION_REPORT_FIRST_WAIT_MINUTES = 5;
 export const DEFAULT_NOTIFICATION_REPORT_MAX_WAIT_MINUTES = 60;
+
+/**
+ * When people hear that others added photos to their event: from this hour on
+ * their own clock, for so many hours. Passes after the first reach whoever
+ * became due since, and after a short outage everyone.
+ */
+export const DEFAULT_NEW_PHOTOS_HOUR = 12;
+export const NEW_PHOTOS_HOURS = 2;
 
 /** Notifications one sender batch claims. Each user has at most MAX_DEVICES_PER_USER phones. */
 export const NOTIFICATION_SEND_BATCH_SIZE = 50;

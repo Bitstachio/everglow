@@ -103,6 +103,46 @@ export const daysUntilLastGalleryDay = (
   return Math.round(lastDay.diff(today, "days").days);
 };
 
+/**
+ * How far back the opening job looks for galleries that opened. One that
+ * opened at midnight waits 9 hours for its push where the event is, and up to
+ * a day for a member far away. This reaches past the morning after that too,
+ * so jobs that missed a whole day still send it.
+ */
+const OPENING_LOOKBACK_MS = 48 * 60 * 60 * 1000;
+
+/** People are only told that a gallery opened when it did so after this moment. */
+export const openedSince = (now: Date): Date => new Date(now.getTime() - OPENING_LOOKBACK_MS);
+
+/** Galleries shorter than this get no 7-day reminder. */
+const MIN_WINDOW_DAYS_FOR_7D = 14;
+
+/** Whether today, on the event's calendar, people hear that it closes in 7 days. */
+export const isSevenDayReminderDay = (
+  event: { timezone: string; galleryClosesAt: Date; galleryWindowDays: number | null },
+  now: Date,
+): boolean =>
+  event.galleryWindowDays !== null &&
+  event.galleryWindowDays >= MIN_WINDOW_DAYS_FOR_7D &&
+  daysUntilLastGalleryDay(event, now) === 7;
+
+/**
+ * Whether today, on the event's calendar, is a day to tell people about new
+ * photos: from its second day on, but not on a day a closing reminder goes
+ * out, the last day or the day before it.
+ */
+export const isNewPhotosDay = (
+  event: { timezone: string; galleryOpensAt: Date; galleryClosesAt: Date | null; galleryWindowDays: number | null },
+  now: Date,
+): boolean => {
+  const { timezone, galleryOpensAt, galleryClosesAt } = event;
+  const today = DateTime.fromJSDate(now, { zone: timezone }).startOf("day");
+  if (DateTime.fromJSDate(galleryOpensAt, { zone: timezone }).startOf("day") >= today) return false;
+  if (!galleryClosesAt) return true;
+  const closing = { ...event, galleryClosesAt };
+  return daysUntilLastGalleryDay(closing, now) > 1 && !isSevenDayReminderDay(closing, now);
+};
+
 /** The end of the day `now` falls on in `timezone`: until then "today" and "tomorrow" mean what they meant at `now`. */
 export const endOfLocalDay = (timezone: string, now: Date): Date =>
   DateTime.fromJSDate(now, { zone: timezone }).endOf("day").toJSDate();

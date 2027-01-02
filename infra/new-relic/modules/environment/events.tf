@@ -9,6 +9,10 @@
 locals {
   urgent_report = "reason IN ('CHILD_SAFETY', 'NON_CONSENSUAL_INTIMATE_IMAGE')"
 
+  # One page for the notification rules: a dashboard holds 25, and these lines
+  # explain each other. 40 is a warning, 50 an error.
+  notification_lines = "FROM Log SELECT * WHERE env = '${var.environment}' AND event LIKE 'notification.%' AND level >= 40"
+
   events = merge(local.job_events, {
     "report.urgent" = {
       name   = "A severe report needs you"
@@ -164,6 +168,35 @@ locals {
       means = "No notification arrives on those phones."
       first = "Check the push credentials in EAS."
       where = "event = 'notification.credentials_invalid'"
+      page  = "notifications"
+      lines = local.notification_lines
+    }
+    "notifications.key_refused" = {
+      name  = "Expo refuses our requests to send notifications"
+      what  = "Expo answered 401 or 403. The log line says which in status."
+      means = "No notification leaves the API. Each is tried for about 2 hours, then it is lost."
+      first = "Check EXPO_ACCESS_TOKEN in Render, and whether enhanced push security is on in Expo."
+      where = "event = 'notification.expo.request_failed' AND status IN (401, 403)"
+      page  = "notifications"
+      lines = local.notification_lines
+    }
+    "notifications.given_up" = {
+      name  = "A notification was given up"
+      what  = "It may not have gone out, after about 2 hours of trying. There may be more: see the log lines."
+      means = "It is not tried again, unless it is a reminder that a gallery closes, which is queued again while it is true."
+      first = "Look at reason in the log lines. http or network: check the status page of Expo. Anything else may be our own error."
+      where = "event = 'notification.given_up'"
+      page  = "notifications"
+      lines = local.notification_lines
+    }
+    "notifications.refused_later" = {
+      name  = "Apple or Google did not take a notification"
+      what  = "Expo had accepted it. The log line has the error in codes and reasons, and how many in messages."
+      means = "It did not reach that phone. If the reason is about our app, no notification does."
+      first = "Read codes and reasons in the log line, and look them up in the docs of Expo."
+      where = "event = 'notification.receipt.refused'"
+      page  = "notifications"
+      lines = local.notification_lines
     }
     "jobs.switched_off" = {
       name  = "A background job is switched off"
