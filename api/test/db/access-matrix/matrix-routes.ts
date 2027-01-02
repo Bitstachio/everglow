@@ -24,10 +24,10 @@ const GUARD: Answers = {
   // The phone app's routes take no dashboard token, whoever it belongs to.
   dashboardModerator: "403 TOKEN_NOT_FOR_ROUTE",
   dashboardAdmin: "403 TOKEN_NOT_FOR_ROUTE",
-  dashboardNoRole: "403 TOKEN_NOT_FOR_ROUTE",
+  dashboardLeavingApp: "403 TOKEN_NOT_FOR_ROUTE",
+  dashboardNotStaff: "403 TOKEN_NOT_FOR_ROUTE",
   dashboardNoAccount: "403 TOKEN_NOT_FOR_ROUTE",
-  dashboardSuspended: "403 TOKEN_NOT_FOR_ROUTE",
-  dashboardDeleting: "403 TOKEN_NOT_FOR_ROUTE",
+  dashboardDisabled: "403 TOKEN_NOT_FOR_ROUTE",
 };
 /** A route with no sign-in: every caller is told the same, whatever they send. */
 const anyone = (answer: Answer): Answers => Object.fromEntries(CALLERS.map((caller) => [caller, answer])) as Answers;
@@ -53,7 +53,10 @@ const answerIn = (answers: Answers, caller: Caller): Answer | undefined => {
     (GROUPS[name] as Caller[]).includes(caller),
   );
   // An admin may do what a moderator may, unless a row says otherwise.
-  if (caller === "dashboardAdmin") return answers.dashboardAdmin ?? answers.dashboardModerator;
+  // So may one whose account in the app is going.
+  if (caller === "dashboardAdmin" || caller === "dashboardLeavingApp") {
+    return answers[caller] ?? answers.dashboardModerator;
+  }
   return answers[caller] ?? (group && (answers[group] ?? answers.everyone));
 };
 
@@ -102,10 +105,9 @@ const MODERATORS_ONLY: Answers = {
   everyone: "403 TOKEN_NOT_FOR_ROUTE",
   suspended: "403 TOKEN_NOT_FOR_ROUTE",
   deleting: "403 TOKEN_NOT_FOR_ROUTE",
-  dashboardNoRole: "403 PLATFORM_MODERATOR_ONLY",
+  dashboardNotStaff: "403 PLATFORM_MODERATOR_ONLY",
   dashboardNoAccount: "403 PLATFORM_MODERATOR_ONLY",
-  dashboardSuspended: "403 ACCOUNT_SUSPENDED",
-  dashboardDeleting: "401 ACCOUNT_DELETION_IN_PROGRESS",
+  dashboardDisabled: "403 PLATFORM_MODERATOR_ONLY",
 };
 const SUSPENDED_FOR_ORGANIZERS: Options["when"] = { suspended: { organizers: "403 EVENT_SUSPENDED" } };
 /** Nobody sees the photos of a closed or suspended event. */

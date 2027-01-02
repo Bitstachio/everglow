@@ -8,7 +8,6 @@
  * this suite's rows. The totals are read for a day long past, on which nothing
  * else in the database happened.
  */
-import { randomUUID } from "node:crypto";
 import {
   AccessLevel,
   DevicePlatform,
@@ -36,6 +35,7 @@ import {
   changedAfter,
   cleanUp,
   createEvent,
+  createModerator,
   createPhoto,
   createUser,
   describeDbSuite,
@@ -53,7 +53,7 @@ describeDbSuite("gallery give back")("giving a gallery its days back against Pos
   const a = newClient();
   const b = newClient();
   const eventIds: string[] = [];
-  const moderatorId = randomUUID();
+  let moderatorId: string;
   let hostId: string;
   let guestId: string;
 
@@ -96,6 +96,7 @@ describeDbSuite("gallery give back")("giving a gallery its days back against Pos
 
   beforeAll(() => Promise.all([a.$connect(), b.$connect()]));
   beforeEach(async () => {
+    ({ id: moderatorId } = await createModerator(a, SUB_PREFIX));
     hostId = await createUser(a, SUB_PREFIX);
     guestId = await createUser(a, SUB_PREFIX);
   });

@@ -25,6 +25,7 @@ import {
   newClient,
   outcomeOf,
   quietLogger,
+  setRole,
 } from "./helpers";
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
@@ -201,7 +202,7 @@ describeDbSuite("organizer dismissal")("an organizer's dismissal against Postgre
       });
 
       describe("about a moderator", () => {
-        beforeEach(() => a.user.update({ where: { id: memberId }, data: { platformRole: "MODERATOR" } }));
+        beforeEach(() => setRole(a, memberId, "MODERATOR"));
 
         it.each([ReportReason.OTHER, ReportReason.VIOLENCE])(
           "isn't held up by one filed since when it dismisses a %s one: the platform gets to read it",

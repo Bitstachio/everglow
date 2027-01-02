@@ -30,12 +30,14 @@ import {
   addMember,
   cleanUp,
   createEvent,
+  createModerator,
   createPhoto,
   createUser,
   describeDbSuite,
   newClient,
   quietLogger,
   reportAsShown,
+  setRole,
 } from "./helpers";
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
@@ -176,15 +178,15 @@ describeDbSuite("removed intimate image")("a removed intimate image, against Pos
   };
 
   beforeAll(async () => {
-    await prisma.user.deleteMany({ where: { providerSub: { startsWith: SUB_PREFIX } } });
+    await cleanUp(prisma, [], SUB_PREFIX);
     // Another suite's leftover would count as a moderator who can act.
-    expect(await prisma.user.count({ where: { platformRole: { not: null } } })).toBe(0);
+    expect(await prisma.staff.count({ where: { disabledAt: null } })).toBe(0);
     [moderatorId, hostId, guestId] = [
       await createUser(prisma, SUB_PREFIX),
       await createUser(prisma, SUB_PREFIX),
       await createUser(prisma, SUB_PREFIX),
     ];
-    await prisma.user.update({ where: { id: moderatorId }, data: { platformRole: PlatformRole.MODERATOR } });
+    await setRole(prisma, moderatorId, PlatformRole.MODERATOR);
   });
 
   beforeEach(async () => {
@@ -380,7 +382,7 @@ describeDbSuite("removed intimate image")("a removed intimate image, against Pos
       await prisma.reportEvidence.update({ where: { reportId: report }, data: { subjectUserId: moderatorId } });
 
       expect(await hasAnother(report)).toBeNull();
-      expect(await hasAnother(report, randomUUID())).toBe(true);
+      expect(await hasAnother(report, (await createModerator(prisma, SUB_PREFIX)).id)).toBe(true);
     });
   });
 

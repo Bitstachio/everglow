@@ -66,7 +66,7 @@ describe("Platform moderation (integration)", () => {
   beforeEach(() => {
     mockReset(prisma);
     // Nobody is a moderator, so no report is kept for a verdict of its own.
-    prisma.user.findMany.mockResolvedValue([]);
+    prisma.staff.findMany.mockResolvedValue([]);
     prisma.user.findUnique.mockResolvedValue(buildUserWithDetails());
     prisma.$transaction.mockImplementation(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(prisma));
   });
@@ -193,8 +193,8 @@ describe("Platform moderation (integration)", () => {
         const response = await send(method, adminRoutePath(path), body).set(authHeader()).expect(403);
 
         expectApiError(response.body, "PLATFORM_MODERATOR_ONLY");
-        // The guard's own read of the caller is the only lookup.
-        expect(prisma.user.findUnique).toHaveBeenCalledTimes(1);
+        expect(prisma.staff.findFirst).toHaveBeenCalled();
+        expect(prisma.user.findUnique).not.toHaveBeenCalled();
         expect(prisma.report.findUnique).not.toHaveBeenCalled();
         expect(prisma.event.findUnique).not.toHaveBeenCalled();
         expect(prisma.$transaction).not.toHaveBeenCalled();
@@ -210,8 +210,8 @@ describe("Platform moderation (integration)", () => {
 
       await send(method, adminRoutePath(path, "not-a-uuid"), body).set(authHeader()).expect(400);
 
-      // Rejected before the handler: only the guard's read of the caller ran.
-      expect(prisma.user.findUnique).toHaveBeenCalledTimes(1);
+      // Rejected before the handler: only the caller was looked up.
+      expect(prisma.user.findUnique).not.toHaveBeenCalled();
       expect(prisma.report.findUnique).not.toHaveBeenCalled();
       expect(prisma.event.findUnique).not.toHaveBeenCalled();
     });
@@ -551,9 +551,7 @@ describe("Platform moderation (integration)", () => {
       );
       const at = new Date("2026-12-01T10:00:00.000Z");
       prisma.adminAuditEntry.findFirst.mockResolvedValue({ actorId: TEST_TARGET_USER_ID, createdAt: at } as never);
-      prisma.user.findMany.mockResolvedValue([
-        { id: TEST_TARGET_USER_ID, details: { name: "Maya", username: "maya" } },
-      ] as never);
+      prisma.staff.findMany.mockResolvedValue([{ id: TEST_TARGET_USER_ID, name: "Maya" }] as never);
 
       const response = await request(httpServer)
         .delete(adminPath(`reports/${TEST_REPORT_ID}/hold?${SHOWN_HOLD_QUERY}`))
@@ -564,7 +562,7 @@ describe("Platform moderation (integration)", () => {
       expect(response.body).toMatchObject({
         lastChange: {
           at: at.toISOString(),
-          by: { id: TEST_TARGET_USER_ID, name: "Maya", username: "maya" },
+          by: { id: TEST_TARGET_USER_ID, name: "Maya", username: null },
           byCaller: false,
         },
       });
@@ -717,7 +715,7 @@ describe("Platform moderation (integration)", () => {
         data: expect.objectContaining({
           status: "DISMISSED",
           closedByRole: "PLATFORM",
-          resolvedById: TEST_USER_ID,
+          resolvedByStaffId: TEST_USER_ID,
         }) as unknown,
       }),
     );
@@ -763,7 +761,7 @@ describe("Platform moderation (integration)", () => {
         status: "ACTIONED" as const,
         closedReason: "PHOTO_REMOVED" as const,
         closedByRole: "PLATFORM" as const,
-        resolvedById: TEST_USER_ID,
+        resolvedByStaffId: TEST_USER_ID,
         resolvedAt: new Date(),
       };
       // Read to decide the verdict, then again for the answer.
@@ -1169,12 +1167,10 @@ describe("Platform moderation (integration)", () => {
   describe("POST /admin/users/:userId/unsuspend", () => {
     const targetId = "77777777-7777-7777-7777-777777777777";
     const suspendedAt = new Date("2026-12-01T00:00:00.000Z");
-    const moderator = () => ({ ...buildUserWithDetails(), platformRole: "MODERATOR" }) as never;
 
     it("lifts the account's suspension and any its identity's tombstone carries", async () => {
-      prisma.user.findUnique
-        .mockResolvedValueOnce(moderator())
-        .mockResolvedValueOnce({ suspendedAt, providerSub: "google-oauth2|77" } as never);
+      asModerator(prisma);
+      prisma.user.findUnique.mockResolvedValueOnce({ suspendedAt, providerSub: "google-oauth2|77" } as never);
 
       await request(httpServer)
         .post(adminPath(`users/${targetId}/unsuspend`))
@@ -1190,7 +1186,8 @@ describe("Platform moderation (integration)", () => {
     });
 
     it("lifts the suspension a deleted account carries on its tombstone", async () => {
-      prisma.user.findUnique.mockResolvedValueOnce(moderator()).mockResolvedValueOnce(null);
+      asModerator(prisma);
+      prisma.user.findUnique.mockResolvedValueOnce(null);
       prisma.deletedProviderSub.findFirst.mockResolvedValue({ suspendedAt: new Date(suspendedAt) } as never);
 
       await request(httpServer)
@@ -1206,7 +1203,8 @@ describe("Platform moderation (integration)", () => {
     });
 
     it("answers 404 for an id that was never an account", async () => {
-      prisma.user.findUnique.mockResolvedValueOnce(moderator()).mockResolvedValueOnce(null);
+      asModerator(prisma);
+      prisma.user.findUnique.mockResolvedValueOnce(null);
       prisma.deletedProviderSub.findFirst.mockResolvedValue(null);
       prisma.deletedProviderSub.count.mockResolvedValue(0);
 

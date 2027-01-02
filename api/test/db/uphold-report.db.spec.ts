@@ -44,6 +44,7 @@ import {
   newClient,
   outcomeOf,
   quietLogger,
+  setRole,
 } from "./helpers";
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
@@ -93,7 +94,7 @@ describeDbSuite("uphold report")("upholding a child-safety report against Postgr
 
   const newModerator = async () => {
     const id = await createUser(prisma, SUB_PREFIX);
-    await prisma.user.update({ where: { id }, data: { platformRole: PlatformRole.MODERATOR } });
+    await setRole(prisma, id, PlatformRole.MODERATOR);
     return id;
   };
   const suspendMember = () => prisma.user.update({ where: { id: memberId }, data: { suspendedAt: new Date() } });
@@ -102,9 +103,9 @@ describeDbSuite("uphold report")("upholding a child-safety report against Postgr
   const leave = () => prisma.eventAccess.deleteMany({ where: { eventId, userId: memberId } });
 
   beforeAll(async () => {
-    await prisma.user.deleteMany({ where: { providerSub: { startsWith: SUB_PREFIX } } });
+    await cleanUp(prisma, [], SUB_PREFIX);
     // Another suite's leftover would count as a moderator who can act.
-    expect(await prisma.user.count({ where: { platformRole: { not: null } } })).toBe(0);
+    expect(await prisma.staff.count({ where: { disabledAt: null } })).toBe(0);
   });
 
   beforeEach(async () => {
@@ -142,7 +143,8 @@ describeDbSuite("uphold report")("upholding a child-safety report against Postgr
         status: ReportStatus.ACTIONED,
         closedReason,
         closedByRole: ReportActorRole.PLATFORM,
-        resolvedById: moderatorId,
+        resolvedById: null,
+        resolvedByStaffId: moderatorId,
         resolvedAt: expect.any(Date) as Date,
       });
     });
@@ -321,7 +323,7 @@ describeDbSuite("uphold report")("upholding a child-safety report against Postgr
       await suspendMember();
       expect(await outcomeOf(uphold(reportId))).toBe("CANNOT_RESOLVE_OWN_REPORT");
       await uphold(reportId, second);
-      expect(await find(reportId)).toMatchObject({ status: "ACTIONED", resolvedById: second });
+      expect(await find(reportId)).toMatchObject({ status: "ACTIONED", resolvedByStaffId: second });
     });
 
     it("is one about an event they organize", async () => {
@@ -339,7 +341,7 @@ describeDbSuite("uphold report")("upholding a child-safety report against Postgr
       await suspendEvent();
       expect(await outcomeOf(uphold(reportId))).toBe("CANNOT_RESOLVE_OWN_REPORT");
       await uphold(reportId, second);
-      expect(await find(reportId)).toMatchObject({ status: "ACTIONED", resolvedById: second });
+      expect(await find(reportId)).toMatchObject({ status: "ACTIONED", resolvedByStaffId: second });
     });
 
     it("stays open when nobody else is left", async () => {

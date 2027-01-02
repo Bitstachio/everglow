@@ -25,9 +25,9 @@ How to put this dashboard on [Vercel](https://vercel.com/docs) with the issue tr
 
    _It worked if_ GitHub says that the second one is ahead or that they are identical, and nothing about "behind".
 
-3. **At least one account has a staff role.** That person signs in to the phone app **with Google** once, which makes the account. Then give it the role in the API's database, as Everglow's `api/docs/moderation-runbook.md` describes under "Before anything: who is a moderator". An account with an email address and a password is a different one, even with the same address. Signing in to the dashboard never makes an account.
+3. **At least one person is staff.** Add them as Everglow's `api/docs/moderation-runbook.md` describes under "Before anything: who is a moderator". They don't need an account in the phone app. If they never signed in to anything of Everglow with Google, Auth0 doesn't know them yet: then add them after the first deploy, once they have tried to sign in to the dashboard.
 
-   _It worked if_ the runbook's check says that the account signs in with Google.
+   _It worked if_ the runbook's list of staff shows them, with nothing under `disabledAt`.
 
 4. **2-Step Verification is on** for every staff Google account ([how](https://support.google.com/accounts/answer/185839)). It is the only second factor there is.
 
@@ -190,8 +190,8 @@ Never run `pnpm db:seed` for this database. It fills a tracker with made-up issu
 
 Go through all of these on `https://admin.example.com`:
 
-- [ ] **Sign in** with the Google account that has the role. You see Overview.
-- [ ] **Sign in with a Google account without a role**, in a private window. You see "You Don’t Have Access".
+- [ ] **Sign in** with the Google account of someone who is staff. You see Overview.
+- [ ] **Sign in with a Google account of someone who isn't staff**, in a private window. You see "You Don’t Have Access".
 - [ ] **A page with numbers**, such as Growth, shows numbers or says that there are none yet.
 - [ ] **Reports** opens, and so does one report, if there is any. Decide nothing: these are real people. That you opened it is recorded.
 - [ ] **Issues** opens. Make an issue, change its status, and cancel it.
@@ -213,7 +213,7 @@ When something doesn't work:
 | Auth0 says "Callback URL mismatch"              | The callback address in Auth0 isn't exactly `<APP_BASE_URL>/auth/callback`                                                                     |
 | "Sign-in didn’t finish"                         | Wrong client secret or audience, or part 2 wasn't applied to this tenant                                                                       |
 | "Your session ended" right after every sign-in  | The API refuses the dashboard's token: `AUTH0_ADMIN_CLIENT_ID` isn't set there or isn't this Client ID, or the audience or tenant is another's |
-| "You Don’t Have Access" for someone with a role | The role is on their password account and not on the Google one                                                                                |
+| "You Don’t Have Access" for someone on the team | They aren't in the `Staff` table, are disabled there, or were added with the Auth0 id of another account                                       |
 | "This Page Didn’t Load" on Issues only          | The migrations of part 5 didn’t run, or a new one is missing                                                                                   |
 | "This Page Didn’t Load" everywhere              | The API doesn't answer, or is older than the dashboard's API client                                                                            |
 | "The Issue Tracker Can’t Be Reached"            | The database address or password. If Try Again helps, the database took more than 5 seconds to wake up                                         |
@@ -280,7 +280,7 @@ The others: a new `AUTH0_CLIENT_SECRET` comes from [Rotate](https://auth0.com/do
 
 On the same day:
 
-1. **Take away their role** in the API's database, as in Everglow's runbook. The dashboard refuses them from their next click.
+1. **Disable them as staff** in the API's database, as in Everglow's runbook. The dashboard refuses them from their next click.
 2. **Revoke their agents** on the Agents page. Otherwise these can go on for up to 72 hours.
 3. **Remove them** from Vercel, Neon, Auth0 and GitHub, wherever they had access.
 4. **If they knew a secret** from part 4, or the owner's database password, replace it as above.

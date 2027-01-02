@@ -35,6 +35,7 @@ import {
   changedAfter,
   cleanUp,
   createEvent,
+  createModerator,
   createPhoto,
   createUser,
   describeDbSuite,
@@ -54,6 +55,7 @@ describeDbSuite("account races")("account races against Postgres", () => {
   const b = newClient();
   const eventIds: string[] = [];
   const userIds: string[] = [];
+  let moderatorId: string;
 
   const newUser = async () => {
     const id = await createUser(a, SUB_PREFIX);
@@ -117,7 +119,7 @@ describeDbSuite("account races")("account races against Postgres", () => {
       { purgeObjects: jest.fn() } as never,
       quietLogger() as never,
     );
-  const suspend = (prisma: unknown, id: string) => enforcementOn(prisma).suspendUser(id, randomUUID());
+  const suspend = (prisma: unknown, id: string) => enforcementOn(prisma).suspendUser(id, moderatorId);
   const isSuspended = async (eventId: string) =>
     (await a.event.findUniqueOrThrow({ where: { id: eventId } })).suspendedAt !== null;
   const usersOn = (prisma: unknown) =>
@@ -146,6 +148,9 @@ describeDbSuite("account races")("account races against Postgres", () => {
   };
 
   beforeAll(() => Promise.all([a.$connect(), b.$connect()]));
+  beforeEach(async () => {
+    ({ id: moderatorId } = await createModerator(a, SUB_PREFIX));
+  });
   afterEach(reset);
   afterAll(() => Promise.all([a.$disconnect(), b.$disconnect()]));
 
@@ -305,7 +310,6 @@ describeDbSuite("account races")("account races against Postgres", () => {
           reason: ReportReason.OTHER,
         },
       });
-      const moderatorId = await newUser();
       const { finish, deleted } = await deletionUpToTheRow();
       // The report is closed, and nothing else is done yet.
       const deciding = changedAfter(a, "Report", "updateManyAndReturn", () => {
@@ -456,7 +460,7 @@ describeDbSuite("account races")("account races against Postgres", () => {
       expect(await isSuspended(eventId)).toBe(false);
       expect(await outcomeOf(eventsOn(a).leaveEvent(eventId, leaving))).toBe("LAST_ORGANIZER");
 
-      await enforcementOn(a).unsuspendUser(suspended, randomUUID(), await accountAsShown(b, suspended));
+      await enforcementOn(a).unsuspendUser(suspended, moderatorId, await accountAsShown(b, suspended));
       expect(await outcomeOf(eventsOn(a).leaveEvent(eventId, leaving))).toBe("succeeded");
     });
 
@@ -469,7 +473,7 @@ describeDbSuite("account races")("account races against Postgres", () => {
       await suspend(a, second);
       expect(await isSuspended(eventId)).toBe(true);
 
-      await enforcementOn(a).unsuspendUser(second, randomUUID(), await accountAsShown(b, second));
+      await enforcementOn(a).unsuspendUser(second, moderatorId, await accountAsShown(b, second));
       expect(await isSuspended(eventId)).toBe(true);
     });
 
@@ -626,7 +630,6 @@ describeDbSuite("account races")("account races against Postgres", () => {
   });
 
   describe("lifting a deleted account's suspension by its old id", () => {
-    const moderatorId = randomUUID();
     let formerUserId: string;
     let sub: string;
     let deletedAt: Date;

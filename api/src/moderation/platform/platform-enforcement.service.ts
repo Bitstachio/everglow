@@ -29,6 +29,7 @@ import { isTeamAccount } from "../platform-team";
 import { findReportedEventIds, lockEvents, lockEventReports, settledWithTheEvent } from "../report-closure";
 import { logEscalations } from "../report-escalation";
 import { liftReviewWhenEventReportsSettled } from "../review-lift";
+import { resolvedBy } from "../who-acted";
 import { coverVersionOf } from "./event-covers";
 import { EventLossDto } from "./dto/event-loss.dto";
 import { eventLossAfter, NOTHING, outcomeForReports } from "./event-loss";
@@ -327,10 +328,9 @@ export class PlatformEnforcementService {
    * open, since closing them would show the photos again; the platform
    * removes those with its verdicts. Events it leaves without a working
    * organizer (WORKING_ORGANIZER) are suspended with it: nobody in them could
-   * keep them in order. Idempotent. A moderator or admin, the caller included, can't be
-   * suspended: a suspended account can't reach /admin, so a sole moderator
-   * would need a database fix. To suspend one, the role is revoked in the
-   * database first (api/docs/moderation-runbook.md). It is the moderator's own
+   * keep them in order. Idempotent. The account of a moderator or admin, the caller's
+   * included, can't be suspended: that wouldn't keep them out of /admin. They
+   * are disabled in the database first (api/docs/moderation-runbook.md). It is the moderator's own
    * case when they have an OPEN report about the account. One about themselves
    * keeps them from suspending anyone: only for whoever filed it would tell
    * them who that is (assertNoOwnReportWaits).
@@ -339,10 +339,10 @@ export class PlatformEnforcementService {
     await assertNoOwnReportWaits(this.prisma, moderatorId);
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { suspendedAt: true },
+      select: { suspendedAt: true, providerSub: true },
     });
     if (!user) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("User", "ID", userId));
-    if (await isTeamAccount(this.prisma, userId)) throw new ApiException("CANNOT_SUSPEND_MODERATOR");
+    if (await isTeamAccount(this.prisma, user.providerSub)) throw new ApiException("CANNOT_SUSPEND_MODERATOR");
     if (user.suspendedAt) return;
 
     const now = new Date();
@@ -593,8 +593,7 @@ export class PlatformEnforcementService {
     return {
       status,
       closedReason,
-      closedByRole: ReportActorRole.PLATFORM,
-      resolvedById: moderatorId,
+      ...resolvedBy({ id: moderatorId, role: ReportActorRole.PLATFORM }),
       resolvedAt: new Date(),
     };
   }

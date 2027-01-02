@@ -116,9 +116,9 @@ model User {
   // When the account accepted the terms of use (App Store guideline 1.2).
   // Null for accounts onboarded before the client sent `acceptedTerms`.
   termsAcceptedAt      DateTime?
-  // Platform moderators and admins act on any report, across events (docs/moderation.md
-  // §8). Granted only in the database: no endpoint sets it.
-  platformRole         PlatformRole?
+  // What let a moderator in before there was Staff. Nothing reads or writes it,
+  // and the column goes once no running release does.
+  platformRole         PlatformRole? @ignore
   // Suspended by the platform (docs/moderation.md §8): every request but
   // reading and deleting the account answers 403 ACCOUNT_SUSPENDED.
   suspendedAt          DateTime?
@@ -188,7 +188,7 @@ model CarriedBan {
   eventId         String   @db.Uuid
   // EventBan.createdAt of the ban that was carried over.
   bannedAt        DateTime
-  // EventBan.bannedByStaffId of that ban. Nothing fills it in yet.
+  // EventBan.bannedByStaffId of that ban.
   bannedByStaffId String?  @db.Uuid
 
   tombstone     DeletedProviderSub @relation(fields: [providerSubHash], references: [providerSubHash], onDelete: Cascade)
@@ -631,9 +631,10 @@ model Report {
   closedReason            ReportClosedReason?
   closedByRole            ReportActorRole?
   resolvedById            String?             @db.Uuid
-  // The staff member instead, when the platform closed it. Nothing fills it in
-  // yet: their user id is still in resolvedById. The migration adds a CHECK
-  // that it is set only with PLATFORM, and never together with resolvedById.
+  // The staff member instead, when the platform closed it. Reports it closed
+  // before there was Staff still have a user id in resolvedById. The migration
+  // adds a CHECK that this is set only with PLATFORM, and never together with
+  // resolvedById. Both are written through resolvedBy (who-acted.ts).
   resolvedByStaffId       String?             @db.Uuid
   resolvedAt              DateTime?
   // The retention purge skips the report and its evidence until then
@@ -716,11 +717,12 @@ model EventBan {
   id              String   @id @default(uuid()) @db.Uuid
   eventId         String   @db.Uuid
   userId          String   @db.Uuid
-  // The organizer or moderator who removed them; null once that account is deleted.
+  // The organizer who removed them, or a moderator from before there was Staff;
+  // null once that account is deleted.
   bannedById      String?  @db.Uuid
-  // The staff member instead, when the platform removed them. Nothing fills it
-  // in yet: their user id is still in bannedById. The migration adds a CHECK
-  // that at most one of the two is set.
+  // The staff member instead, when the platform removed them. The migration
+  // adds a CHECK that at most one of the two is set. Both are written through
+  // bannedBy (who-acted.ts).
   bannedByStaffId String?  @db.Uuid
   createdAt       DateTime @default(now())
 
@@ -927,8 +929,8 @@ enum PlatformRole {
 }
 
 // Someone who acts for Everglow, apart from User, who uses the app for
-// themselves. Nothing reads it yet: access to /admin still comes from
-// User.platformRole (docs/moderation.md §8). Added with `pnpm run staff:create`.
+// themselves. Whoever is here and not disabled may use /admin
+// (docs/moderation.md §8). Added with `pnpm run staff:create`: no endpoint does.
 model Staff {
   id          String       @id @default(uuid()) @db.Uuid
   // Who they are in Auth0. Someone who uses the app with the same sign-in has

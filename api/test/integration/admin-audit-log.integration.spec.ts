@@ -9,7 +9,7 @@ import { createTestApp } from "./helpers/create-test-app";
 import { TEST_EVENT_ID } from "./helpers/events.fixtures";
 import { expectApiError } from "./helpers/expect-api-error";
 import { TEST_REPORT_ID, asModerator } from "./helpers/moderation.fixtures";
-import { TEST_NOW, TEST_USER_ID, buildUserWithDetails } from "./helpers/users.fixtures";
+import { TEST_NOW, TEST_USER_ID } from "./helpers/users.fixtures";
 
 const PATH = `/${API_GLOBAL_PREFIX}/admin/audit-log`;
 const ENTRY_ID = "eeeeeeee-1111-4222-8333-eeeeeeeeeeee";
@@ -54,9 +54,7 @@ describe("GET /admin/audit-log (integration)", () => {
 
   it("answers with exactly the contract", async () => {
     prisma.adminAuditEntry.findMany.mockResolvedValue([entry]);
-    prisma.user.findMany.mockResolvedValue([
-      { id: TEST_OTHER_USER_ID, details: { name: "Sam Reyes", username: "sam.reyes" } },
-    ] as never);
+    prisma.staff.findMany.mockResolvedValue([{ id: TEST_OTHER_USER_ID, name: "Sam Reyes" }] as never);
     prisma.event.findMany.mockResolvedValue([{ id: TEST_EVENT_ID, title: "Book club" }] as never);
 
     const response = await get().expect(200);
@@ -67,7 +65,7 @@ describe("GET /admin/audit-log (integration)", () => {
           id: ENTRY_ID,
           createdAt: TEST_NOW.toISOString(),
           action: "REPORT_HOLD_SET",
-          actor: { id: TEST_OTHER_USER_ID, name: "Sam Reyes", username: "sam.reyes" },
+          actor: { id: TEST_OTHER_USER_ID, name: "Sam Reyes", username: null },
           report: { id: TEST_REPORT_ID, reason: null, targetType: null },
           event: { id: TEST_EVENT_ID, title: "Book club" },
           account: null,
@@ -103,9 +101,9 @@ describe("GET /admin/audit-log (integration)", () => {
     expect(prisma.adminAuditEntry.findMany).not.toHaveBeenCalled();
   });
 
-  it("answers 401 without a token and 403 to an account with no role", async () => {
+  it("answers 401 without a token and 403 to someone who isn't staff", async () => {
     await request(httpServer).get(PATH).expect(401);
-    prisma.user.findUnique.mockResolvedValue(buildUserWithDetails() as never);
+    prisma.staff.findFirst.mockResolvedValue(null);
 
     const response = await get().expect(403);
 

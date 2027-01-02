@@ -7,7 +7,7 @@ import request from "supertest";
 import { TEST_OTHER_ACCESS_TOKEN, TEST_SUSPENDED_ACCESS_TOKEN, authHeader } from "./helpers/auth.fixtures";
 import { createTestApp } from "./helpers/create-test-app";
 import { TEST_EVENT_ID } from "./helpers/events.fixtures";
-import { TEST_REPORT_ID } from "./helpers/moderation.fixtures";
+import { signInAsStaff, TEST_REPORT_ID } from "./helpers/moderation.fixtures";
 import { TEST_PHOTO_ID } from "./helpers/photos.fixtures";
 import { TEST_ACCESS_TOKEN, buildUserWithDetails } from "./helpers/users.fixtures";
 
@@ -140,7 +140,7 @@ describe("Rate limiting (integration)", () => {
     );
     app = context.app;
     httpServer = app.getHttpServer() as Server;
-    context.prisma.user.findUnique.mockResolvedValue({ ...buildUserWithDetails(), platformRole: "MODERATOR" } as never);
+    signInAsStaff(context.prisma);
     context.prisma.report.findUnique.mockResolvedValue(null);
     const look = () =>
       request(httpServer).get(`/${API_GLOBAL_PREFIX}/admin/reports/${TEST_REPORT_ID}/evidence`).set(authHeader());

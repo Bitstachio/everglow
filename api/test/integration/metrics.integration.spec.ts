@@ -1,6 +1,6 @@
 import { INestApplication } from "@nestjs/common";
 import { SchedulerRegistry } from "@nestjs/schedule";
-import { PlatformRole, PrismaClient } from "generated/prisma/client";
+import { PrismaClient } from "generated/prisma/client";
 import { Server } from "http";
 import { DeepMockProxy, mockReset } from "jest-mock-extended";
 import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
@@ -9,7 +9,7 @@ import { authHeader } from "./helpers/auth.fixtures";
 import { createTestApp } from "./helpers/create-test-app";
 import { expectApiError } from "./helpers/expect-api-error";
 import { buildFreePlan } from "./helpers/plans.fixtures";
-import { buildUserWithDetails } from "./helpers/users.fixtures";
+import { signInAsStaff } from "./helpers/moderation.fixtures";
 
 const PATHS = ["overview", "growth", "events", "plans", "safety"].map(
   (screen) => `/${API_GLOBAL_PREFIX}/admin/metrics/${screen}`,
@@ -48,7 +48,7 @@ describe.each(PATHS)("GET %s (integration)", (path) => {
 
   beforeEach(() => {
     mockReset(prisma);
-    prisma.user.findUnique.mockResolvedValue({ ...buildUserWithDetails(), platformRole: PlatformRole.MODERATOR });
+    signInAsStaff(prisma);
     prisma.dailyTotals.findFirst.mockResolvedValue(null);
     prisma.dailyTotals.findMany.mockResolvedValue([]);
     prisma.$queryRaw.mockResolvedValue([]);
@@ -113,8 +113,8 @@ describe.each(PATHS)("GET %s (integration)", (path) => {
     expect(prisma.dailyTotals.findMany).not.toHaveBeenCalled();
   });
 
-  it("answers 403 PLATFORM_MODERATOR_ONLY to an account with no role", async () => {
-    prisma.user.findUnique.mockResolvedValue(buildUserWithDetails() as never);
+  it("answers 403 PLATFORM_MODERATOR_ONLY to someone who isn't staff", async () => {
+    prisma.staff.findFirst.mockResolvedValue(null);
 
     const response = await request(httpServer).get(path).set(authHeader()).expect(403);
 
@@ -137,7 +137,7 @@ describe("GET /admin/metrics/app-health (integration)", () => {
 
   beforeEach(() => {
     mockReset(prisma);
-    prisma.user.findUnique.mockResolvedValue({ ...buildUserWithDetails(), platformRole: PlatformRole.MODERATOR });
+    signInAsStaff(prisma);
     prisma.$queryRaw.mockResolvedValue([]);
     prisma.notificationDelivery.groupBy.mockResolvedValue([] as never);
     prisma.user.count.mockResolvedValue(0);
@@ -154,8 +154,8 @@ describe("GET /admin/metrics/app-health (integration)", () => {
     expect(data.stuck).toEqual({ accountDeletions: 0, evidenceCopies: 0, notifications: 0 });
   });
 
-  it("answers 403 PLATFORM_MODERATOR_ONLY to an account with no role", async () => {
-    prisma.user.findUnique.mockResolvedValue(buildUserWithDetails() as never);
+  it("answers 403 PLATFORM_MODERATOR_ONLY to someone who isn't staff", async () => {
+    prisma.staff.findFirst.mockResolvedValue(null);
 
     const response = await request(httpServer).get(path).set(authHeader()).expect(403);
 

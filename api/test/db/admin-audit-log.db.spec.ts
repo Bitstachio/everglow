@@ -21,7 +21,16 @@ import {
 import { findReportIdsAbout, findReportsAbout, isOwnEvent } from "src/moderation/own-case";
 import { AdminAuditLogService } from "src/moderation/platform/admin-audit-log.service";
 import { ListAdminAuditQueryDto } from "src/moderation/platform/dto/list-admin-audit-query.dto";
-import { addMember, cleanUp, createEvent, createUser, describeDbSuite, newClient, quietLogger } from "./helpers";
+import {
+  addMember,
+  cleanUp,
+  createEvent,
+  createUser,
+  describeDbSuite,
+  newClient,
+  quietLogger,
+  setRole,
+} from "./helpers";
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
 const SUB_PREFIX = "dbtest|auditlog|";
@@ -38,7 +47,7 @@ describeDbSuite("admin audit log list")("reading the audit log on Postgres", () 
 
   const newModerator = async () => {
     const id = await createUser(prisma, SUB_PREFIX);
-    await prisma.user.update({ where: { id }, data: { platformRole: PlatformRole.MODERATOR } });
+    await setRole(prisma, id, PlatformRole.MODERATOR);
     return id;
   };
   const newReport = async (data: Partial<Prisma.ReportUncheckedCreateInput> = {}) => {
@@ -65,7 +74,7 @@ describeDbSuite("admin audit log list")("reading the audit log on Postgres", () 
     (await list(query, callerId)).items.map(({ id }) => id);
 
   beforeAll(async () => {
-    await prisma.user.deleteMany({ where: { providerSub: { startsWith: SUB_PREFIX } } });
+    await cleanUp(prisma, [], SUB_PREFIX);
   });
 
   beforeEach(async () => {
@@ -137,19 +146,20 @@ describeDbSuite("admin audit log list")("reading the audit log on Postgres", () 
     const { title } = await prisma.event.findUniqueOrThrow({ where: { id: eventId } });
     const [entry] = (await list()).items;
     expect(entry).toMatchObject({
-      actor: { id: actorId, ...(await nameOf(actorId)) },
+      actor: { id: actorId, name: "Db test", username: null },
       account: { id: memberId, ...(await nameOf(memberId)) },
       event: { id: eventId, title },
       report: { id: reportId, reason: "SPAM", targetType: "MEMBER" },
       details: { closedReports: 1 },
     });
 
-    // An account that is being deleted is out of sight before its row goes.
-    await prisma.user.update({ where: { id: actorId }, data: { deletionStartedAt: new Date() } });
+    // Staff are still named without their app account, and once they have left.
+    await prisma.user.delete({ where: { id: actorId } });
+    await setRole(prisma, actorId, null);
     await prisma.user.delete({ where: { id: memberId } });
     await prisma.event.delete({ where: { id: eventId } });
     expect((await list()).items[0]).toMatchObject({
-      actor: { id: actorId, name: null, username: null },
+      actor: { id: actorId, name: "Db test", username: null },
       account: { id: memberId, name: null, username: null },
       event: { id: eventId, title: "As it was reported" },
     });

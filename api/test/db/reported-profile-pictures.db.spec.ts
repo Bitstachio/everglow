@@ -16,7 +16,16 @@ import { PhotoVisibilityService } from "src/moderation/photo-visibility.service"
 import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
 import { ReportsService } from "src/moderation/reports.service";
 import { userWithDetailsInclude } from "src/users/users.types";
-import { addMember, cleanUp, createEvent, createUser, describeDbSuite, newClient, quietLogger } from "./helpers";
+import {
+  addMember,
+  cleanUp,
+  createEvent,
+  createUser,
+  describeDbSuite,
+  newClient,
+  quietLogger,
+  setRole,
+} from "./helpers";
 
 const SUB_PREFIX = "dbtest|profile-pictures|";
 
@@ -135,7 +144,7 @@ describeDbSuite("reported profile pictures")("reports about a profile picture ag
 
     beforeEach(async () => {
       moderatorId = await createUser(prisma, SUB_PREFIX);
-      await prisma.user.update({ where: { id: moderatorId }, data: { platformRole: PlatformRole.MODERATOR } });
+      await setRole(prisma, moderatorId, PlatformRole.MODERATOR);
       intimate = await report("NON_CONSENSUAL_INTIMATE_IMAGE");
       ordinary = await report("HARASSMENT");
     });

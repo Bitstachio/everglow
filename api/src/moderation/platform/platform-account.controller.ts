@@ -18,8 +18,8 @@ import { PlatformModeratorGuard } from "./platform-moderator.guard";
 @ApiUnauthorizedResponse({ description: "Missing or invalid access token" })
 @ApiForbiddenResponse({
   description:
-    "PLATFORM_MODERATOR_ONLY: the caller has no platform role, or no Everglow account. ACCOUNT_SUSPENDED: the " +
-    "account is suspended. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.",
+    "PLATFORM_MODERATOR_ONLY: the caller isn't staff, or was disabled. " +
+    "TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.",
 })
 export class PlatformAccountController {
   constructor(private readonly platformAccountService: PlatformAccountService) {}
@@ -27,9 +27,9 @@ export class PlatformAccountController {
   @Get()
   @ApiOperation({
     summary: "Get the signed-in platform moderator or admin",
-    description: "Their account and role. Signing in to the dashboard never creates an Everglow account.",
+    description: "Who they are as staff, and their role. Whether they have an account in the app doesn't matter.",
   })
-  @ApiWrappedResponse(PlatformAccountResponseDto, "The caller's account and role")
+  @ApiWrappedResponse(PlatformAccountResponseDto, "The staff member and their role")
   async getMe(@CurrentUser() user: AuthenticatedUser): Promise<PlatformAccountResponseDto> {
     return this.platformAccountService.getById(user.id);
   }

@@ -4,12 +4,12 @@
  *
  *   DB_TEST_DATABASE_URL=postgresql://…/everglow_dbtest pnpm run test:db
  */
-import { randomUUID } from "node:crypto";
 import { AccessLevel, PrismaClient, ReportReason, ReportTargetType } from "generated/prisma/client";
 import { AccountLookupService } from "src/moderation/platform/account-lookup.service";
 import { EventLookupService } from "src/moderation/platform/event-lookup.service";
 import { EventPlanService } from "src/plans/event-plan.service";
 import {
+  createModerator,
   addMember,
   cleanUp,
   clientChangedMidRead,
@@ -24,7 +24,7 @@ const SUB_PREFIX = "dbtest|lookupswhiledeleting|";
 
 describeDbSuite("lookups while deleting")("Lookups while what they list is deleted (Postgres)", () => {
   const prisma = newClient();
-  const moderatorId = randomUUID();
+  let moderatorId: string;
   const eventIds: string[] = [];
 
   const newEvent = async () => {
@@ -48,6 +48,10 @@ describeDbSuite("lookups while deleting")("Lookups while what they list is delet
       expect(removed).toHaveBeenCalledTimes(1);
     }
   };
+
+  beforeAll(async () => {
+    ({ id: moderatorId } = await createModerator(prisma, SUB_PREFIX));
+  });
 
   afterAll(async () => {
     await cleanUp(prisma, eventIds, SUB_PREFIX);

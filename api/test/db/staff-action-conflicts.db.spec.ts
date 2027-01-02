@@ -41,6 +41,7 @@ import {
   newClient,
   quietLogger,
   reportAsShown,
+  setRole,
 } from "./helpers";
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
@@ -120,19 +121,19 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
         throw error;
       },
     );
-  const changedBy = (userId: string, byCaller = false) => ({
+  const changedBy = (staffId: string, byCaller = false) => ({
     lastChange: {
       at: expect.any(Date) as Date,
-      by: { id: userId, name: expect.any(String) as string, username: expect.any(String) as string },
+      by: { id: staffId, name: "Db test", username: null },
       byCaller,
     },
   });
   const unknownChange = { lastChange: null };
 
   beforeAll(async () => {
-    await prisma.user.deleteMany({ where: { providerSub: { startsWith: SUB_PREFIX } } });
+    await cleanUp(prisma, [], SUB_PREFIX);
     // Another suite's leftover would count as a moderator who can act.
-    expect(await prisma.user.count({ where: { platformRole: { not: null } } })).toBe(0);
+    expect(await prisma.staff.count({ where: { disabledAt: null } })).toBe(0);
   });
 
   beforeEach(async () => {
@@ -143,7 +144,7 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
     moderators = [];
     for (let i = 0; i < 3; i++) {
       const id = await createUser(prisma, SUB_PREFIX);
-      await prisma.user.update({ where: { id }, data: { platformRole: PlatformRole.MODERATOR } });
+      await setRole(prisma, id, PlatformRole.MODERATOR);
       moderators.push(id);
     }
     [me, someoneElse] = moderators;
@@ -254,14 +255,13 @@ describeDbSuite("staff action conflicts")("staff actions from an old page, again
       expect(await entriesOf(page.id)).toHaveLength(1);
     });
 
-    it("gives no name for a moderator whose account is being deleted", async () => {
+    it("still names a moderator who has left, also once their app account is being deleted", async () => {
       const page = await newReport();
       await hold(page.id, someoneElse, new Date(Date.now() + 200 * DAY_MS), "LEGAL");
       await prisma.user.update({ where: { id: someoneElse }, data: { deletionStartedAt: new Date() } });
+      await setRole(prisma, someoneElse, null);
 
-      expect(await answerTo(release(page))).toMatchObject({
-        lastChange: { by: { id: someoneElse, name: null, username: null } },
-      });
+      expect(await answerTo(release(page))).toEqual(changedBy(someoneElse));
     });
   });
 

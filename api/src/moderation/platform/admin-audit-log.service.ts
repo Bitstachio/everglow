@@ -5,7 +5,7 @@ import { KEYSET_ORDER_BY, keysetAfter, toKeysetPage } from "src/common/paginatio
 import { DEFAULT_PAGE_SIZE } from "src/common/pagination/pagination.constants";
 import { PrismaService } from "src/prisma/prisma.service";
 import { findOwnAccountIds, findOwnEventIds, findReportIdsAbout } from "../own-case";
-import { findAuditAccounts } from "./audit-accounts";
+import { findAuditAccounts, findAuditStaff } from "./audit-accounts";
 import {
   AdminAuditDetailsDto,
   AdminAuditEntryResponseDto,
@@ -103,8 +103,9 @@ export class AdminAuditLogService {
 
   /** Looks up what the ids lead to today. Whatever is gone keeps its id and no name. */
   private async describe(entries: AdminAuditEntry[]): Promise<AdminAuditEntryResponseDto[]> {
-    const [account, reports, events] = await Promise.all([
-      findAuditAccounts(this.prisma, present(entries.flatMap((entry) => [entry.actorId, entry.targetUserId]))),
+    const [staff, account, reports, events] = await Promise.all([
+      findAuditStaff(this.prisma, present(entries.map((entry) => entry.actorId))),
+      findAuditAccounts(this.prisma, present(entries.map((entry) => entry.targetUserId))),
       this.prisma.report.findMany({
         where: { id: { in: present(entries.map((entry) => entry.reportId)) } },
         select: { id: true, reason: true, targetType: true, eventTitle: true },
@@ -122,7 +123,7 @@ export class AdminAuditLogService {
         id: entry.id,
         createdAt: entry.createdAt,
         action: entry.action,
-        actor: account(entry.actorId),
+        actor: staff(entry.actorId),
         report: entry.reportId
           ? { id: entry.reportId, reason: report?.reason ?? null, targetType: report?.targetType ?? null }
           : null,

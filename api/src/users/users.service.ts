@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from "@nestjs/common";
-import { AccountDeletionPhotoPolicy, Prisma, User } from "generated/prisma/client";
+import { AccountDeletionPhotoPolicy, EventBan, Prisma, User } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { ApiException } from "src/common/errors/api.exception";
@@ -27,7 +27,7 @@ import { OnboardedUser, UserWithDetails, userWithDetailsInclude } from "./users.
 import { normalizeUsername, USERNAME_SUGGESTION_COUNT, usernameCandidates, usernameFormatReason } from "./username";
 
 type TombstoneWithBans = Prisma.DeletedProviderSubGetPayload<{
-  include: { bans: { select: { eventId: true; bannedAt: true } } };
+  include: { bans: { select: { eventId: true; bannedAt: true; bannedByStaffId: true } } };
 }>;
 
 @Injectable()
@@ -346,7 +346,12 @@ export class UsersService {
       await tx.carriedBan.deleteMany({ where: { providerSubHash } });
       if (sanctions.bans.length > 0) {
         await tx.carriedBan.createMany({
-          data: sanctions.bans.map((ban) => ({ providerSubHash, eventId: ban.eventId, bannedAt: ban.createdAt })),
+          data: sanctions.bans.map(({ eventId, createdAt, bannedByStaffId }) => ({
+            providerSubHash,
+            eventId,
+            bannedAt: createdAt,
+            bannedByStaffId,
+          })),
           skipDuplicates: true,
         });
       }
@@ -428,11 +433,11 @@ export class UsersService {
   private async lockSanctions(
     tx: Prisma.TransactionClient,
     userId: string,
-  ): Promise<{ suspendedAt: Date | null; bans: { eventId: string; createdAt: Date }[] }> {
+  ): Promise<{ suspendedAt: Date | null; bans: Pick<EventBan, "eventId" | "createdAt" | "bannedByStaffId">[] }> {
     await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${userId}::uuid FOR UPDATE`;
     const user = await tx.user.findUnique({
       where: { id: userId },
-      select: { suspendedAt: true, eventBans: { select: { eventId: true, createdAt: true } } },
+      select: { suspendedAt: true, eventBans: { select: { eventId: true, createdAt: true, bannedByStaffId: true } } },
     });
     // No row: a concurrent pass already deleted it, and the user.delete that
     // follows fails and rolls this transaction back, tombstone included.
@@ -460,28 +465,6 @@ export class UsersService {
     }
 
     return this.provisionUnlessTombstoned(sub, issuedAt);
-  }
-
-  /**
-   * The account behind a dashboard token, or null when there is none. Unlike
-   * the phone app's sign-in, the dashboard's never creates an account, so a
-   * tombstoned identity that signed in again has none until it opens the app.
-   */
-  async findByProviderSub(sub: string, issuedAt?: number): Promise<User | null> {
-    const existing = await this.prisma.user.findUnique({ where: { providerSub: sub } });
-    // Mid-deletion rows are JwtAuthGuard's to refuse, as in resolveByProviderSub.
-    if (existing) {
-      await this.assertNotIssuedBeforePriorDeletion(sub, existing, issuedAt);
-      return existing;
-    }
-
-    const tombstone = await this.prisma.deletedProviderSub.findUnique({
-      where: { providerSubHash: hashProviderSub(sub) },
-    });
-    if (tombstone && !isIssuedAfterDeletion(issuedAt, tombstone.deletedAt)) {
-      this.rejectTombstoned(tombstone.formerUserId);
-    }
-    return null;
   }
 
   /**
@@ -535,7 +518,7 @@ export class UsersService {
       const { created, carried } = await this.prisma.$transaction(async (tx) => {
         const tombstone = await tx.deletedProviderSub.findUnique({
           where: { providerSubHash },
-          include: { bans: { select: { eventId: true, bannedAt: true } } },
+          include: { bans: { select: { eventId: true, bannedAt: true, bannedByStaffId: true } } },
         });
         if (tombstone && !isIssuedAfterDeletion(issuedAt, tombstone.deletedAt)) {
           this.rejectTombstoned(tombstone.formerUserId);
@@ -613,7 +596,12 @@ export class UsersService {
   ): Promise<string[]> {
     if (bans.length === 0) return [];
     await tx.eventBan.createMany({
-      data: bans.map((ban) => ({ eventId: ban.eventId, userId, createdAt: ban.bannedAt })),
+      data: bans.map(({ eventId, bannedAt, bannedByStaffId }) => ({
+        eventId,
+        userId,
+        createdAt: bannedAt,
+        bannedByStaffId,
+      })),
       skipDuplicates: true,
     });
     await tx.carriedBan.deleteMany({ where: { providerSubHash } });

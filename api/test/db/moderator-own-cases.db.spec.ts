@@ -46,6 +46,7 @@ import {
   outcomeOf,
   quietLogger,
   reportAsShown,
+  setRole,
 } from "./helpers";
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
@@ -107,7 +108,7 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
 
   const newModerator = async () => {
     const id = await createUser(prisma, SUB_PREFIX);
-    await prisma.user.update({ where: { id }, data: { platformRole: PlatformRole.MODERATOR } });
+    await setRole(prisma, id, PlatformRole.MODERATOR);
     return id;
   };
 
@@ -132,12 +133,12 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
   const verdict = (reportId: string, action: ReportResolutionAction) => (callerId: string) =>
     reports.resolveAsPlatform(reportId, callerId, action);
 
-  const leaveNobodyElse = () => prisma.user.update({ where: { id: anotherModeratorId }, data: { platformRole: null } });
+  const leaveNobodyElse = () => setRole(prisma, anotherModeratorId, null);
 
   beforeAll(async () => {
-    await prisma.user.deleteMany({ where: { providerSub: { startsWith: SUB_PREFIX } } });
+    await cleanUp(prisma, [], SUB_PREFIX);
     // Another suite's leftover would count as a moderator who can act.
-    expect(await prisma.user.count({ where: { platformRole: { not: null } } })).toBe(0);
+    expect(await prisma.staff.count({ where: { disabledAt: null } })).toBe(0);
   });
 
   beforeEach(async () => {
@@ -378,8 +379,8 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
     ["an admin", PlatformRole.ADMIN, "another admin", PlatformRole.ADMIN],
   ])("%s (%s) whose own case %s could take", (_who, role, _other, anotherRole) => {
     beforeEach(async () => {
-      await prisma.user.update({ where: { id: moderatorId }, data: { platformRole: role } });
-      await prisma.user.update({ where: { id: anotherModeratorId }, data: { platformRole: anotherRole } });
+      await setRole(prisma, moderatorId, role);
+      await setRole(prisma, anotherModeratorId, anotherRole);
     });
 
     it("leaves it to them", async () => {
@@ -427,7 +428,7 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
     expect(await outcomeOf(verdict(about[1], "REMOVE_MEMBER")(moderatorId))).toBe("OWN_REPORT_WAITS");
     expect(await outcomeOf(verdict(about[0], "REMOVE_MEMBER")(anotherModeratorId))).toBe("OWN_REPORT_WAITS");
 
-    await prisma.user.update({ where: { id: reporterId }, data: { platformRole: "MODERATOR" } });
+    await setRole(prisma, reporterId, "MODERATOR");
     await prisma.report.updateMany({ where: { id: { in: about } }, data: { reporterId: null } });
     for (const id of about) expect(await outcomeOf(verdict(id, "REMOVE_MEMBER")(reporterId))).toBe("succeeded");
     expect(await prisma.eventAccess.count({ where: { eventId, userId: { in: reported } } })).toBe(0);

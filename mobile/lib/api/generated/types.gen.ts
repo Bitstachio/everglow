@@ -735,15 +735,17 @@ export type PlatformRole = "MODERATOR" | "ADMIN";
 
 export type PlatformAccountResponseDto = {
   /**
-   * Their Everglow account, the id the audit log names.
+   * Their staff id, which the audit log names. It doesn't lead to an account in the app.
    */
   id: string;
   /**
-   * Null until the account is onboarded in the app.
+   * Never null.
    */
   name: string | null;
   /**
-   * Null until the account is onboarded in the app.
+   * Always null: staff have no username. Kept for a dashboard from before they had a table of their own.
+   *
+   * @deprecated
    */
   username: string | null;
   /**
@@ -1177,7 +1179,7 @@ export type PlatformReportListItemDto = {
    */
   closedByRole: ReportActorRole | null;
   /**
-   * Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), and once that account has been deleted.
+   * Who closed the report, in the role closedByRole says: for PLATFORM the staff member, whose id GET /admin/me gives, for the others their account. Null while OPEN, when nobody acted (SYSTEM), and once that account has been deleted.
    */
   resolvedById: string | null;
   /**
@@ -1280,7 +1282,7 @@ export type PlatformReportResponseDto = {
    */
   closedByRole: ReportActorRole | null;
   /**
-   * Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), and once that account has been deleted.
+   * Who closed the report, in the role closedByRole says: for PLATFORM the staff member, whose id GET /admin/me gives, for the others their account. Null while OPEN, when nobody acted (SYSTEM), and once that account has been deleted.
    */
   resolvedById: string | null;
   /**
@@ -1523,11 +1525,11 @@ export type AdminAuditAction =
 export type AdminAuditAccountDto = {
   id: string;
   /**
-   * Null once the account is deleted or being deleted, or when it was never onboarded.
+   * Null once the account is deleted or being deleted, or when it was never onboarded. Staff keep theirs, also when they can't come in any more.
    */
   name: string | null;
   /**
-   * Null when the name is.
+   * Null when the name is, and for staff, who have none.
    */
   username: string | null;
 };
@@ -1616,7 +1618,7 @@ export type AdminAuditEntryResponseDto = {
   createdAt: string;
   action: AdminAuditAction;
   /**
-   * Who did it.
+   * The staff member who did it.
    */
   actor: AdminAuditAccountDto;
   /**
@@ -4113,7 +4115,7 @@ export type PlatformAccountControllerGetMeErrors = {
    */
   401: unknown;
   /**
-   * PLATFORM_MODERATOR_ONLY: the caller has no platform role, or no Everglow account. ACCOUNT_SUSPENDED: the account is suspended. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
+   * PLATFORM_MODERATOR_ONLY: the caller isn't staff, or was disabled. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted.
    */
   403: unknown;
   /**
@@ -4127,7 +4129,7 @@ export type PlatformAccountControllerGetMeError =
 
 export type PlatformAccountControllerGetMeResponses = {
   /**
-   * The caller's account and role
+   * The staff member and their role
    */
   200: {
     data: PlatformAccountResponseDto;

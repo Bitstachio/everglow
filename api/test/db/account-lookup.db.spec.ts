@@ -11,14 +11,23 @@ import { findReportIdsAbout } from "src/moderation/own-case";
 import { AccountLookupService } from "src/moderation/platform/account-lookup.service";
 import { AccountStatus } from "src/moderation/platform/dto/search-accounts-query.dto";
 import { matchingReports } from "src/moderation/platform/platform-report-filters";
-import { addMember, cleanUp, createEvent, describeDbSuite, newClient, quietLogger } from "./helpers";
+import {
+  addMember,
+  cleanUp,
+  createEvent,
+  createModerator,
+  describeDbSuite,
+  newClient,
+  quietLogger,
+  setRole,
+} from "./helpers";
 
 const SUB_PREFIX = "dbtest|accountlookup|";
 
 describeDbSuite("account lookup")("Account lookup (Postgres)", () => {
   const prisma = newClient();
   const service = new AccountLookupService(prisma as never, quietLogger() as never);
-  const moderatorId = randomUUID();
+  let moderatorId: string;
   const eventIds: string[] = [];
   /** In every username of the suite, so other accounts in the database are never found. */
   const mark = `z${randomUUID().slice(0, 6)}`;
@@ -50,6 +59,7 @@ describeDbSuite("account lookup")("Account lookup (Postgres)", () => {
   let notOnboarded: string;
 
   beforeAll(async () => {
+    ({ id: moderatorId } = await createModerator(prisma, SUB_PREFIX));
     active = await createAccount(`r_w.${mark}`, 1);
     lookalike = await createAccount(`rxw.${mark}`, 2);
     suspended = await createAccount(`${mark}.sus`, 3, { suspendedAt: now });
@@ -153,7 +163,8 @@ describeDbSuite("account lookup")("Account lookup (Postgres)", () => {
 
     beforeAll(async () => {
       userId = await createAccount(`${mark}.one`, 7, { termsAcceptedAt: now });
-      reviewerId = await createAccount(`${mark}.mod`, 8, { platformRole: "MODERATOR" });
+      reviewerId = await createAccount(`${mark}.mod`, 8);
+      await setRole(prisma, reviewerId, "MODERATOR");
       otherId = await createAccount(`${mark}.oth`, 9);
       closedEventId = await eventAt({ title: "Closed", galleryClosedAt: now });
       openEventId = await eventAt({ title: "Open", underReviewAt: now });

@@ -49,6 +49,7 @@ import {
   changedAfter,
   cleanUp,
   createEvent,
+  createModerator,
   createPhoto,
   createUser,
   describeDbSuite,
@@ -194,7 +195,7 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
     eventId = await createEvent(a);
     eventIds.push(eventId);
     organizerId = await newMember(AccessLevel.ORGANIZER);
-    moderatorId = await createUser(a, SUB_PREFIX);
+    ({ id: moderatorId } = await createModerator(a, SUB_PREFIX));
     reporterId = await newMember(AccessLevel.PARTICIPANT);
     memberId = await newMember(AccessLevel.PARTICIPANT);
   });
@@ -751,7 +752,7 @@ describeDbSuite("moderation races")("moderation races against Postgres", () => {
   });
 
   describe("deleting someone else's photo while the platform steps in", () => {
-    const suspend = () => enforcementOn(b).suspendEvent(eventId, reporterId);
+    const suspend = () => enforcementOn(b).suspendEvent(eventId, moderatorId);
     const review = () => b.event.update({ where: { id: eventId }, data: { underReviewAt: new Date() } });
 
     it.each<[string, () => Promise<unknown>, string]>([

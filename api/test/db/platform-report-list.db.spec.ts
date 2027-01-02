@@ -21,7 +21,7 @@ import { PlatformModerationService } from "src/moderation/platform/platform-mode
 import { PlatformReportSort } from "src/moderation/platform/platform-report-order";
 import { removalDueAtFor } from "src/moderation/report-deadlines";
 import { ListPlatformReportsQueryDto } from "src/moderation/platform/dto/list-platform-reports-query.dto";
-import { cleanUp, createEvent, createUser, describeDbSuite, newClient, quietLogger } from "./helpers";
+import { cleanUp, createEvent, createUser, describeDbSuite, newClient, quietLogger, setRole } from "./helpers";
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
 const SUB_PREFIX = "dbtest|reportlist|";
@@ -57,14 +57,14 @@ describeDbSuite("platform report list")("the dashboard's report list on Postgres
   const newUser = () => createUser(prisma, SUB_PREFIX);
 
   beforeAll(async () => {
-    await prisma.user.deleteMany({ where: { providerSub: { startsWith: SUB_PREFIX } } });
+    await cleanUp(prisma, [], SUB_PREFIX);
   });
 
   beforeEach(async () => {
     eventId = await createEvent(prisma);
     eventIds.push(eventId);
     moderatorId = await newUser();
-    await prisma.user.update({ where: { id: moderatorId }, data: { platformRole: PlatformRole.MODERATOR } });
+    await setRole(prisma, moderatorId, PlatformRole.MODERATOR);
   });
 
   afterEach(async () => {

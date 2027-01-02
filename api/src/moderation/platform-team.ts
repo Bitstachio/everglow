@@ -1,4 +1,5 @@
-import { PlatformRole, Prisma } from "generated/prisma/client";
+import { PlatformRole, Prisma, Staff } from "generated/prisma/client";
+import { hashProviderSub } from "src/users/deleted-provider-sub";
 
 /**
  * Which roles do the platform's moderation: every `/admin` route, and the rules
@@ -12,23 +13,23 @@ const ON_PLATFORM_TEAM: Record<PlatformRole, boolean> = {
   [PlatformRole.ADMIN]: true,
 };
 
-export const isOnPlatformTeam = (role: PlatformRole | null | undefined): role is PlatformRole =>
-  role != null && ON_PLATFORM_TEAM[role] === true;
+const isOnPlatformTeam = (role: PlatformRole): boolean => ON_PLATFORM_TEAM[role] === true;
 
-/** The same rule as a filter on `User`. */
-const PLATFORM_TEAM = {
-  platformRole: { in: Object.values(PlatformRole).filter(isOnPlatformTeam) },
-} satisfies Prisma.UserWhereInput;
+/** The staff who may use /admin. Everyone else is kept only for what they decided. */
+const WORKING_MODERATOR = {
+  disabledAt: null,
+  role: { in: Object.values(PlatformRole).filter(isOnPlatformTeam) },
+} satisfies Prisma.StaffWhereInput;
 
-/**
- * The moderators who can act. A suspended account can't reach /admin, and one
- * that is being deleted is leaving.
- */
+/** The moderator with this id or this sign-in, or null when nobody who may use /admin has it. */
+export const findWorkingModerator = (
+  db: Prisma.TransactionClient,
+  who: { id: string } | { providerSub: string },
+): Promise<Pick<Staff, "id" | "name" | "role"> | null> =>
+  db.staff.findFirst({ where: { ...WORKING_MODERATOR, ...who }, select: { id: true, name: true, role: true } });
+
 export const findWorkingModeratorIds = async (db: Prisma.TransactionClient): Promise<string[]> => {
-  const moderators = await db.user.findMany({
-    where: { ...PLATFORM_TEAM, suspendedAt: null, deletionStartedAt: null },
-    select: { id: true },
-  });
+  const moderators = await db.staff.findMany({ where: WORKING_MODERATOR, select: { id: true } });
   return moderators.map(({ id }) => id);
 };
 
@@ -37,19 +38,41 @@ export const findWorkingModeratorIds = async (db: Prisma.TransactionClient): Pro
  * compares with: who filed a report, who it is about and who organizes an event
  * are app accounts. None when they don't use the app, and then nothing is their
  * own case.
+ *
+ * Found by their sign-in, which is the same in both, so nobody has to enter a
+ * link or can leave one out. Someone who uses the app with another sign-in
+ * isn't recognised. A deleted account counts while its tombstone is kept: a
+ * report still knows whose photo it was about, and deleting the account must
+ * not open it to them.
  */
-export const findAccountIdsOf = (_db: Prisma.TransactionClient, moderatorId: string): Promise<string[]> =>
-  Promise.resolve([moderatorId]);
+export const findAccountIdsOf = async (db: Prisma.TransactionClient, moderatorId: string): Promise<string[]> => {
+  const { providerSub } = await db.staff.findUniqueOrThrow({
+    where: { id: moderatorId },
+    select: { providerSub: true },
+  });
+  // In this order: an account deleted in between is then in the second.
+  const account = await db.user.findUnique({ where: { providerSub }, select: { id: true } });
+  const deleted = await db.deletedProviderSub.findUnique({
+    where: { providerSubHash: hashProviderSub(providerSub) },
+    select: { formerUserId: true },
+  });
+  return [account?.id, deleted?.formerUserId].filter((id) => id !== undefined);
+};
 
 /**
  * The app accounts of everyone on the team. Someone who is deleting their
- * account is leaving the team: their reports settle as anyone's do then.
+ * account is leaving the app: their reports settle as anyone's do then.
  */
 export const findTeamAccountIds = async (db: Prisma.TransactionClient): Promise<string[]> => {
-  const team = await db.user.findMany({ where: { ...PLATFORM_TEAM, deletionStartedAt: null }, select: { id: true } });
-  return team.map(({ id }) => id);
+  const team = await db.staff.findMany({ where: WORKING_MODERATOR, select: { providerSub: true } });
+  if (team.length === 0) return [];
+  const accounts = await db.user.findMany({
+    where: { providerSub: { in: team.map(({ providerSub }) => providerSub) }, deletionStartedAt: null },
+    select: { id: true },
+  });
+  return accounts.map(({ id }) => id);
 };
 
-/** Whether the app account is one of the team's, which no moderator may suspend or delete. */
-export const isTeamAccount = async (db: Prisma.TransactionClient, userId: string): Promise<boolean> =>
-  (await db.user.count({ where: { ...PLATFORM_TEAM, id: userId } })) > 0;
+/** Whether the app account with this sign-in is one of the team's, which no moderator may suspend or delete. */
+export const isTeamAccount = async (db: Prisma.TransactionClient, providerSub: string): Promise<boolean> =>
+  (await findWorkingModerator(db, { providerSub })) !== null;

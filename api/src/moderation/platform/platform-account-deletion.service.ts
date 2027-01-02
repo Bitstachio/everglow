@@ -21,9 +21,9 @@ export class PlatformAccountDeletionService {
   /** Refused as suspending the account is, and in the same order (PlatformEnforcementService.suspendUser). */
   async deleteUser(userId: string, moderatorId: string, photos: AccountDeletionPhotoPolicy): Promise<void> {
     await assertNoOwnReportWaits(this.prisma, moderatorId);
-    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { providerSub: true } });
     if (!user) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("User", "ID", userId));
-    if (await isTeamAccount(this.prisma, userId)) throw new ApiException("CANNOT_DELETE_MODERATOR");
+    if (await isTeamAccount(this.prisma, user.providerSub)) throw new ApiException("CANNOT_DELETE_MODERATOR");
     await assertNotOwnCase(this.prisma, moderatorId, { reportedUserId: userId });
 
     try {

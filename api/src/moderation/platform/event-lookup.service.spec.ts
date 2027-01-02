@@ -3,6 +3,11 @@ import { DeepMockProxy, mockDeep } from "jest-mock-extended";
 import { EventPlanService } from "src/plans/event-plan.service";
 import { PrismaService } from "src/prisma/prisma.service";
 import { EventLookupService } from "./event-lookup.service";
+import type * as PlatformTeamMock from "../testing/platform-team.mock";
+
+jest.mock("../platform-team", () =>
+  jest.requireActual<typeof PlatformTeamMock>("../testing/platform-team.mock").platformTeamMock(),
+);
 
 // What the filters find is in test/db/event-lookup.db.spec.ts, on a real Postgres.
 describe("EventLookupService", () => {
@@ -36,7 +41,7 @@ describe("EventLookupService", () => {
     prisma.event.findMany.mockResolvedValue([event] as never);
     prisma.plan.findUnique.mockResolvedValue(plan as never);
     prisma.eventAccess.findMany.mockResolvedValue([]);
-    prisma.user.findMany.mockResolvedValue([]);
+    prisma.staff.findMany.mockResolvedValue([]);
     (prisma.eventAccess.groupBy as jest.Mock).mockResolvedValue([]);
     (prisma.photo.groupBy as jest.Mock).mockResolvedValue([]);
     (prisma.report.groupBy as jest.Mock).mockResolvedValue([]);

@@ -118,6 +118,7 @@ import {
 } from "./report-escalation";
 import { REPORT_ACTIONS, REPORT_SUBJECT } from "./reports.abilities";
 import { liftReviewWhenEventReportsSettled } from "./review-lift";
+import { resolvedBy } from "./who-acted";
 
 /** What a new report points at; `photoId` is set for PHOTO reports only. */
 interface ReportTarget extends Pick<Report, "targetType" | "photoId" | "reportedUserId" | "pictureKey"> {
@@ -571,8 +572,7 @@ export class ReportsService {
           ? await removeMemberInTransaction(tx, {
               eventId: event.id,
               userId: removedMemberId,
-              removedById: callerId,
-              removedByRole: ReportActorRole.ORGANIZER,
+              removedBy: { id: callerId, role: ReportActorRole.ORGANIZER },
               photos,
               excludePhotoIds: photo ? [photo.id] : [],
             }).catch((error: unknown) => this.rethrowMemberGone(error, reportId))
@@ -905,11 +905,11 @@ export class ReportsService {
       throw new ApiException("REPORTED_MEMBER_GONE", { reportId });
     }
 
+    const moderator = { id: moderatorId, role: ReportActorRole.PLATFORM };
     const resolution = {
       status: RESOLUTION_STATUS[action],
       closedReason: RESOLUTION_CLOSED_REASON[action],
-      closedByRole: ReportActorRole.PLATFORM,
-      resolvedById: moderatorId,
+      ...resolvedBy(moderator),
       resolvedAt: new Date(),
     };
 
@@ -965,8 +965,7 @@ export class ReportsService {
         ? await removeMemberInTransaction(tx, {
             eventId: loaded.eventId!,
             userId: removedMemberId,
-            removedById: moderatorId,
-            removedByRole: ReportActorRole.PLATFORM,
+            removedBy: moderator,
             photos: memberPhotos ?? MEMBER_PHOTOS.KEEP,
             excludePhotoIds: photo ? [photo.id] : [],
           }).catch((error: unknown) => this.rethrowMemberGone(error, reportId))

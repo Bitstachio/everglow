@@ -66,6 +66,8 @@ const COPY_ESCALATION: Partial<Record<ReportReason, ReportEscalation>> = {
 interface RemovedImage {
   id: string;
   reason: ReportReason;
+  /** The staff member who removed it, or the account they had before there was a table for staff. */
+  resolvedByStaffId: string | null;
   resolvedById: string | null;
   holdUntil: Date | null;
   holdReason: ReportHoldReason | null;
@@ -255,6 +257,7 @@ export class IdenticalCopiesService {
       select: {
         id: true,
         reason: true,
+        resolvedByStaffId: true,
         resolvedById: true,
         holdUntil: true,
         holdReason: true,
@@ -426,6 +429,7 @@ export class IdenticalCopiesService {
       status: ReportStatus.ACTIONED,
       closedReason: ReportClosedReason.PHOTO_REMOVED,
       closedByRole: ReportActorRole.PLATFORM,
+      resolvedByStaffId: removedImage.resolvedByStaffId,
       resolvedById: removedImage.resolvedById,
       resolvedAt: now,
     };

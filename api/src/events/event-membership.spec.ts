@@ -15,7 +15,7 @@ describe("removeMemberInTransaction", () => {
   beforeEach(() => {
     prisma = mockDeep<PrismaClient>();
     // Nobody is a moderator, so no report is kept for a verdict of its own.
-    prisma.user.findMany.mockResolvedValue([]);
+    prisma.staff.findMany.mockResolvedValue([]);
     prisma.eventAccess.deleteMany.mockResolvedValue({ count: 1 });
     prisma.photo.findMany.mockResolvedValue(uploaded as never);
     prisma.photo.deleteMany.mockResolvedValue({ count: uploaded.length });
@@ -38,8 +38,7 @@ describe("removeMemberInTransaction", () => {
     await removeMemberInTransaction(prisma, {
       eventId,
       userId,
-      removedById,
-      removedByRole: "ORGANIZER",
+      removedBy: { id: removedById, role: "ORGANIZER" },
       photos: "KEEP",
     });
 
@@ -53,7 +52,12 @@ describe("removeMemberInTransaction", () => {
 
   it("leaves their photos alone with KEEP", async () => {
     await expect(
-      removeMemberInTransaction(prisma, { eventId, userId, removedById, removedByRole: "ORGANIZER", photos: "KEEP" }),
+      removeMemberInTransaction(prisma, {
+        eventId,
+        userId,
+        removedBy: { id: removedById, role: "ORGANIZER" },
+        photos: "KEEP",
+      }),
     ).resolves.toEqual({
       alreadyRemoved: false,
       photoKeys: [],
@@ -72,10 +76,18 @@ describe("removeMemberInTransaction", () => {
     const filed = { eventId, reporterId: userId, status: "OPEN", queue: "ORGANIZERS" };
     const severe = ["NUDITY_OR_SEXUAL", "VIOLENCE", "CHILD_SAFETY", "NON_CONSENSUAL_INTIMATE_IMAGE"];
 
-    it.each(["ORGANIZER", "PLATFORM"] as const)(
+    it.each([
+      ["ORGANIZER", { resolvedById: removedById }],
+      ["PLATFORM", { resolvedByStaffId: removedById }],
+    ] as const)(
       "close as DISMISSED, REPORTER_REMOVED by the %s removing them, so they stop counting",
-      async (removedByRole) => {
-        await removeMemberInTransaction(prisma, { eventId, userId, removedById, removedByRole, photos: "KEEP" });
+      async (removedByRole, resolver) => {
+        await removeMemberInTransaction(prisma, {
+          eventId,
+          userId,
+          removedBy: { id: removedById, role: removedByRole },
+          photos: "KEEP",
+        });
 
         expect(prisma.report.updateMany).toHaveBeenCalledWith({
           where: { ...filed, reason: { notIn: severe } },
@@ -83,7 +95,7 @@ describe("removeMemberInTransaction", () => {
             status: "DISMISSED",
             closedReason: "REPORTER_REMOVED",
             closedByRole: removedByRole,
-            resolvedById: removedById,
+            ...resolver,
             resolvedAt: expect.any(Date) as unknown,
           },
         });
@@ -105,8 +117,7 @@ describe("removeMemberInTransaction", () => {
       const result = await removeMemberInTransaction(prisma, {
         eventId,
         userId,
-        removedById,
-        removedByRole: "ORGANIZER",
+        removedBy: { id: removedById, role: "ORGANIZER" },
         photos: "KEEP",
       });
 
@@ -122,8 +133,7 @@ describe("removeMemberInTransaction", () => {
       await removeMemberInTransaction(prisma, {
         eventId,
         userId,
-        removedById,
-        removedByRole: "ORGANIZER",
+        removedBy: { id: removedById, role: "ORGANIZER" },
         photos: "KEEP",
       });
 
@@ -138,8 +148,7 @@ describe("removeMemberInTransaction", () => {
     const result = await removeMemberInTransaction(prisma, {
       eventId,
       userId,
-      removedById,
-      removedByRole: "ORGANIZER",
+      removedBy: { id: removedById, role: "ORGANIZER" },
       photos: "DELETE",
       excludePhotoIds: ["cccccccc-cccc-cccc-cccc-cccccccccccc"],
     });

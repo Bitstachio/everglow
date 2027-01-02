@@ -301,7 +301,12 @@ describeDbSuite("event write races")("event write races against Postgres", () =>
   describe("a join and a removal of the same person at once", () => {
     // They left before, so the removal finds no membership to wait for.
     const remove = (tx: Prisma.TransactionClient, eventId: string, userId: string, removedById: string) =>
-      removeMemberInTransaction(tx, { eventId, userId, removedById, removedByRole: "ORGANIZER", photos: "KEEP" });
+      removeMemberInTransaction(tx, {
+        eventId,
+        userId,
+        removedBy: { id: removedById, role: "ORGANIZER" },
+        photos: "KEEP",
+      });
     const membershipAndBan = async (eventId: string, userId: string) => ({
       member: (await a.eventAccess.count({ where: { eventId, userId } })) > 0,
       banned: (await a.eventBan.count({ where: { eventId, userId } })) > 0,

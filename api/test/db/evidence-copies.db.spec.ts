@@ -14,7 +14,9 @@ import { FAILED_EVIDENCE_COPIES } from "src/moderation/evidence/evidence.constan
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { PlatformModerationService } from "src/moderation/platform/platform-moderation.service";
 import { S3SourceGoneError } from "src/sdk/aws/s3/s3.service";
-import { describeDbSuite, newClient, quietLogger } from "./helpers";
+import { cleanUp, createModerator, describeDbSuite, newClient, quietLogger } from "./helpers";
+
+const SUB_PREFIX = "dbtest|evidencecopies|";
 
 describeDbSuite("evidence copies")("a failed evidence copy, against Postgres", () => {
   const prisma = newClient();
@@ -83,6 +85,7 @@ describeDbSuite("evidence copies")("a failed evidence copy, against Postgres", (
 
   afterEach(async () => {
     await prisma.report.deleteMany({ where: { id: { in: reportIds.splice(0) } } });
+    await cleanUp(prisma, [], SUB_PREFIX);
   });
 
   afterAll(() => prisma.$disconnect());
@@ -102,7 +105,8 @@ describeDbSuite("evidence copies")("a failed evidence copy, against Postgres", (
     expect(await waitsForAnotherTry()).toBe(false);
     expect(await row()).toMatchObject({ evidenceS3Key: null, objectS3Key: key, quarantinedAt: null });
     expect(s3.deleteObjects).toHaveBeenCalledWith(expect.arrayContaining([key]));
-    await expect(platform.openEvidence(reportId, randomUUID())).rejects.toMatchObject({
+    const moderator = await createModerator(prisma, SUB_PREFIX);
+    await expect(platform.openEvidence(reportId, moderator.id)).rejects.toMatchObject({
       code: "EVIDENCE_NOT_AVAILABLE",
     });
   });

@@ -47,6 +47,7 @@ import {
   outcomeOf,
   quietLogger,
   reportAsShown,
+  setRole,
 } from "./helpers";
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
@@ -151,9 +152,9 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
   ];
 
   beforeAll(async () => {
-    await prisma.user.deleteMany({ where: { providerSub: { startsWith: SUB_PREFIX } } });
+    await cleanUp(prisma, [], SUB_PREFIX);
     // Another suite's leftover would count as a moderator who can act.
-    expect(await prisma.user.count({ where: { platformRole: { not: null } } })).toBe(0);
+    expect(await prisma.staff.count({ where: { disabledAt: null } })).toBe(0);
   });
 
   beforeEach(async () => {
@@ -161,7 +162,7 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
     eventId = await createEvent(prisma, { coverS3Key: "event-covers/db-test", underReviewAt: new Date() });
     eventIds.push(eventId);
     moderatorId = await createUser(prisma, SUB_PREFIX);
-    await prisma.user.update({ where: { id: moderatorId }, data: { platformRole: PlatformRole.MODERATOR } });
+    await setRole(prisma, moderatorId, PlatformRole.MODERATOR);
     reporterId = await createUser(prisma, SUB_PREFIX);
     memberId = await createUser(prisma, SUB_PREFIX);
     await addMember(prisma, eventId, await createUser(prisma, SUB_PREFIX), AccessLevel.ORGANIZER);
@@ -610,7 +611,7 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
   it("records a refused action nowhere", async () => {
     const reportId = await newReport({ reporterId: moderatorId });
     const other = await createUser(prisma, SUB_PREFIX);
-    await prisma.user.update({ where: { id: other }, data: { platformRole: PlatformRole.ADMIN } });
+    await setRole(prisma, other, PlatformRole.ADMIN);
 
     await expect(servicesOn(prisma).reports.resolveAsPlatform(reportId, moderatorId, "DISMISS")).rejects.toMatchObject({
       code: "CANNOT_RESOLVE_OWN_REPORT",

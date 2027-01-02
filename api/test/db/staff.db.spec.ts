@@ -127,6 +127,12 @@ describeDbSuite("staff")("who closed a report or banned someone", () => {
   });
 });
 
+const migrate = async (client: Client, name: string) => {
+  const migration = readFileSync(join(__dirname, `../../prisma/migrations/${name}/migration.sql`), "utf8");
+  // Its own BEGIN and COMMIT would end the transaction this is rolled back with.
+  await client.query(migration.replace(/^(BEGIN|COMMIT);$/gm, ""));
+};
+
 // In a schema of its own, inside a transaction that is rolled back.
 describeDbSuite("staff migration")("copying the people with a role", () => {
   const client = new Client({ connectionString: dbUrl });
@@ -165,12 +171,7 @@ describeDbSuite("staff migration")("copying the people with a role", () => {
     await addUser(leaving, "MODERATOR", { deletionStartedAt: new Date() });
     await addUser(appUser, null);
 
-    const migration = readFileSync(
-      join(__dirname, "../../prisma/migrations/20270101120000_add_staff/migration.sql"),
-      "utf8",
-    );
-    // Its own BEGIN and COMMIT would end the transaction this is rolled back with.
-    await client.query(migration.replace(/^(BEGIN|COMMIT);$/gm, ""));
+    await migrate(client, "20270101120000_add_staff");
   });
 
   afterAll(async () => {
@@ -202,5 +203,134 @@ describeDbSuite("staff migration")("copying the people with a role", () => {
 
   it("leaves out app users and accounts being deleted", async () => {
     expect([...(await staffWith(appUser)), ...(await staffWith(leaving))]).toEqual([]);
+  });
+});
+
+// What happened between the copy and the release that lets in whoever is in "Staff".
+describeDbSuite("staff sync migration")("bringing the staff up to the roles as they are now", () => {
+  const client = new Client({ connectionString: dbUrl });
+  const people = {
+    unchanged: randomUUID(),
+    promoted: randomUUID(),
+    roleTaken: randomUUID(),
+    suspendedSince: randomUUID(),
+    suspensionLifted: randomUUID(),
+    deletedSince: randomUUID(),
+    cameBack: randomUUID(),
+    roleGiven: randomUUID(),
+    closedReports: randomUUID(),
+    actedOnce: randomUUID(),
+    organizer: randomUUID(),
+  };
+  /** Added with `pnpm run staff:create`, with no role on any account. */
+  const [added, addedWhoUsesTheApp] = [randomUUID(), randomUUID()];
+  const cameBackAs = randomUUID();
+
+  const addUser = (id: string, role: string | null, { suspended = false, sub = id } = {}) =>
+    client.query(`INSERT INTO "User" VALUES ($1, $2, $3, $4)`, [
+      id,
+      `google-oauth2|${sub}`,
+      role,
+      suspended ? new Date() : null,
+    ]);
+  const setUser = (id: string, set: string) => client.query(`UPDATE "User" SET ${set} WHERE "id" = $1`, [id]);
+
+  beforeAll(async () => {
+    await client.connect();
+    await client.query("BEGIN");
+    await client.query(`CREATE SCHEMA "staff_sync"`);
+    await client.query(`SET LOCAL search_path TO "staff_sync"`);
+    // As much of the tables as the migrations touch.
+    await client.query(`
+      CREATE TYPE "PlatformRole" AS ENUM ('MODERATOR', 'ADMIN');
+      CREATE TYPE "ReportActorRole" AS ENUM ('ORGANIZER', 'PLATFORM', 'SUBJECT', 'SYSTEM');
+      CREATE TABLE "User" ("id" UUID PRIMARY KEY, "providerSub" VARCHAR(255) NOT NULL, "platformRole" "PlatformRole",
+        "suspendedAt" TIMESTAMP, "deletionStartedAt" TIMESTAMP);
+      CREATE TABLE "UserDetails" ("userId" UUID NOT NULL, "name" VARCHAR(255) NOT NULL);
+      CREATE TABLE "Report" ("resolvedById" UUID, "closedByRole" "ReportActorRole");
+      CREATE TABLE "EventBan" ("bannedById" UUID);
+      CREATE TABLE "CarriedBan" ();
+      CREATE TABLE "DeletedProviderSub" ("formerUserId" UUID NOT NULL);
+      CREATE TABLE "AdminAuditEntry" ("actorId" UUID NOT NULL)`);
+
+    for (const person of [
+      "unchanged",
+      "promoted",
+      "roleTaken",
+      "suspendedSince",
+      "deletedSince",
+      "cameBack",
+    ] as const) {
+      await addUser(people[person], "MODERATOR");
+    }
+    await addUser(people.suspensionLifted, "MODERATOR", { suspended: true });
+    for (const person of ["roleGiven", "closedReports", "actedOnce", "organizer"] as const) {
+      await addUser(people[person], null);
+    }
+    await migrate(client, "20270101120000_add_staff");
+
+    for (const id of [added, addedWhoUsesTheApp]) {
+      await client.query(
+        `INSERT INTO "Staff" ("id", "providerSub", "name", "role", "updatedAt") VALUES ($1, $2, 'Added', 'ADMIN', now())`,
+        [id, `google-oauth2|${id}`],
+      );
+    }
+    await addUser(randomUUID(), null, { sub: addedWhoUsesTheApp });
+    await setUser(people.promoted, `"platformRole" = 'ADMIN'`);
+    await setUser(people.roleTaken, `"platformRole" = NULL`);
+    await setUser(people.suspendedSince, `"suspendedAt" = now()`);
+    await setUser(people.suspensionLifted, `"suspendedAt" = NULL`);
+    await setUser(people.roleGiven, `"platformRole" = 'MODERATOR'`);
+    for (const id of [people.deletedSince, people.cameBack]) {
+      await client.query(`DELETE FROM "User" WHERE "id" = $1`, [id]);
+      await client.query(`INSERT INTO "DeletedProviderSub" VALUES ($1)`, [id]);
+    }
+    await addUser(cameBackAs, "ADMIN", { sub: people.cameBack });
+    await client.query(
+      `INSERT INTO "Report" ("resolvedById", "closedByRole") VALUES ($1, 'PLATFORM'), ($2, 'ORGANIZER')`,
+      [people.closedReports, people.organizer],
+    );
+    await client.query(`INSERT INTO "AdminAuditEntry" VALUES ($1)`, [people.actedOnce]);
+
+    await migrate(client, "20270102120000_sync_staff");
+  });
+
+  afterAll(async () => {
+    await client.query("ROLLBACK");
+    await client.end();
+  });
+
+  const staffWith = async (id: string) => {
+    const { rows } = await client.query<{ role: string; disabled: boolean }>(
+      `SELECT "role", "disabledAt" IS NOT NULL AS "disabled" FROM "Staff" WHERE "id" = $1`,
+      [id],
+    );
+    return rows[0];
+  };
+
+  it.each([
+    ["has the same role still", people.unchanged, { role: "MODERATOR", disabled: false }],
+    ["has another role", people.promoted, { role: "ADMIN", disabled: false }],
+    ["had their suspension lifted", people.suspensionLifted, { role: "MODERATOR", disabled: false }],
+    ["was given a role", people.roleGiven, { role: "MODERATOR", disabled: false }],
+    ["deleted their account, and has a role on a new one", people.cameBack, { role: "ADMIN", disabled: false }],
+    ["was added as staff", added, { role: "ADMIN", disabled: false }],
+    ["was added as staff, and uses the app with no role", addedWhoUsesTheApp, { role: "ADMIN", disabled: false }],
+  ])("lets in who %s", async (_who, id, expected) => {
+    expect(await staffWith(id)).toEqual(expected);
+  });
+
+  it.each([
+    ["lost their role", people.roleTaken],
+    ["was suspended", people.suspendedSince],
+    ["deleted their account", people.deletedSince],
+    ["closed a report before there were staff", people.closedReports],
+    ["is in the audit log from before there were staff", people.actedOnce],
+  ])("keeps out, by name, who %s", async (_who, id) => {
+    expect(await staffWith(id)).toMatchObject({ disabled: true });
+  });
+
+  it("makes no staff of an organizer who closed a report, nor a second one of a returning account", async () => {
+    expect([await staffWith(people.organizer), await staffWith(cameBackAs)]).toEqual([undefined, undefined]);
   });
 });

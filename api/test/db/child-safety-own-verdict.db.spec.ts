@@ -41,6 +41,7 @@ import {
   eventAsShown,
   newClient,
   quietLogger,
+  setRole,
 } from "./helpers";
 
 // Under "dbtest|", so the notifications suite's empty-database guard and cleanup cover leftovers of a killed run.
@@ -156,9 +157,9 @@ describeDbSuite("child safety verdict")("a child-safety report next to other dec
   };
 
   beforeAll(async () => {
-    await prisma.user.deleteMany({ where: { providerSub: { startsWith: SUB_PREFIX } } });
+    await cleanUp(prisma, [], SUB_PREFIX);
     // Another suite's leftover would count as a moderator who can act.
-    expect(await prisma.user.count({ where: { platformRole: { not: null } } })).toBe(0);
+    expect(await prisma.staff.count({ where: { disabledAt: null } })).toBe(0);
   });
 
   beforeEach(async () => {
@@ -186,7 +187,7 @@ describeDbSuite("child safety verdict")("a child-safety report next to other dec
     upholder = new PlatformUpholdService(prisma as never, logger as never);
 
     moderatorId = await createUser(prisma, SUB_PREFIX);
-    await prisma.user.update({ where: { id: moderatorId }, data: { platformRole: PlatformRole.MODERATOR } });
+    await setRole(prisma, moderatorId, PlatformRole.MODERATOR);
     organizerId = await createUser(prisma, SUB_PREFIX);
     memberId = await createUser(prisma, SUB_PREFIX);
     eventId = await newEvent();

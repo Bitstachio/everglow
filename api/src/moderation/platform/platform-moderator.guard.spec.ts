@@ -5,7 +5,7 @@ import { PrismaService } from "src/prisma/prisma.service";
 import { PlatformModeratorGuard } from "./platform-moderator.guard";
 
 describe("PlatformModeratorGuard", () => {
-  const userId = "11111111-1111-1111-1111-111111111111";
+  const staffId = "11111111-1111-1111-1111-111111111111";
   let prisma: DeepMockProxy<PrismaClient>;
   let guard: PlatformModeratorGuard;
 
@@ -17,23 +17,21 @@ describe("PlatformModeratorGuard", () => {
     guard = new PlatformModeratorGuard(prisma as unknown as PrismaService);
   });
 
-  it.each(["MODERATOR", "ADMIN"])(
-    "lets a platform %s through, reading the role from the database",
-    async (platformRole) => {
-      prisma.user.findUnique.mockResolvedValue({ platformRole } as never);
+  it("lets staff through, reading them from the database", async () => {
+    prisma.staff.findFirst.mockResolvedValue({ id: staffId, name: "Jane Doe", role: "MODERATOR" } as never);
 
-      await expect(guard.canActivate(contextFor({ id: userId }))).resolves.toBe(true);
-      expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { id: userId }, select: { platformRole: true } });
-    },
-  );
+    await expect(guard.canActivate(contextFor({ id: staffId }))).resolves.toBe(true);
+    expect(prisma.staff.findFirst.mock.calls[0][0]?.where).toEqual({
+      id: staffId,
+      disabledAt: null,
+      role: { in: ["MODERATOR", "ADMIN"] },
+    });
+  });
 
-  it.each([
-    ["an ordinary user", { platformRole: null }],
-    ["an account that no longer exists", null],
-  ])("refuses %s with 403 PLATFORM_MODERATOR_ONLY", async (_, account) => {
-    prisma.user.findUnique.mockResolvedValue(account as never);
+  it("refuses anyone who isn't staff, or is disabled, with 403 PLATFORM_MODERATOR_ONLY", async () => {
+    prisma.staff.findFirst.mockResolvedValue(null);
 
-    await expect(guard.canActivate(contextFor({ id: userId }))).rejects.toMatchObject({
+    await expect(guard.canActivate(contextFor({ id: staffId }))).rejects.toMatchObject({
       response: { code: "PLATFORM_MODERATOR_ONLY" },
     });
   });
@@ -42,6 +40,6 @@ describe("PlatformModeratorGuard", () => {
     await expect(guard.canActivate(contextFor())).rejects.toMatchObject({
       response: { code: "PLATFORM_MODERATOR_ONLY" },
     });
-    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+    expect(prisma.staff.findFirst).not.toHaveBeenCalled();
   });
 });

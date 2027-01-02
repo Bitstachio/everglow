@@ -67,8 +67,9 @@ export class PlatformReportListItemDto extends ReportResponseDto {
     nullable: true,
     type: String,
     description:
-      "Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), " +
-      "and once that account has been deleted.",
+      "Who closed the report, in the role closedByRole says: for PLATFORM the staff member, whose id GET /admin/me " +
+      "gives, for the others their account. Null while OPEN, when nobody acted (SYSTEM), and once that account has " +
+      "been deleted.",
   })
   resolvedById: string | null;
 
