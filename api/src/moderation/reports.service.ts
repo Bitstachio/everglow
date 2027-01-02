@@ -1497,9 +1497,9 @@ export class ReportsService {
    * OPEN report on the same target, unless the new one is for a graver reason
    * and takes its place (reasonsReplacedBy). The partial unique indexes are
    * the only duplicate check, on purpose: a lookup before the insert would
-   * still lose to a concurrent submission. Null when the member reported has
-   * left since they were read, or the OPEN report was decided before it was
-   * looked up.
+   * still lose to a concurrent submission. Null when what it is about has
+   * changed since it was read (isAsRead), or the OPEN report was decided before
+   * it was looked up.
    */
   private async saveReport(
     callerId: string,
@@ -1542,11 +1542,7 @@ export class ReportsService {
       });
       if (isLimited) await lockForTransaction(tx, `report-limit:${target.eventId}:${callerId}`);
       await lockForTransaction(tx, reportTargetLockKey(target));
-      // The insert locks the photo and then the event, a delete of the event the other way round.
-      if (target.photoId) {
-        await tx.$executeRaw`SELECT 1 FROM "Event" WHERE "id" = ${target.eventId}::uuid FOR KEY SHARE`;
-      }
-      if (target.targetType === ReportTargetType.MEMBER && !(await this.isStillMember(tx, target))) return "left";
+      if (!(await this.isAsRead(tx, target, snapshot))) return "changed";
       const replaced = mayReplace
         ? await closeReplacedReport(tx, this.callersOpenReportOn(callerId, target), dto.reason)
         : null;
@@ -1594,7 +1590,7 @@ export class ReportsService {
       const created = { ...row, escalationReasons: [...row.escalationReasons, ...consequences] };
       return { created, consequences, replaced, queued: await this.notifyReportCreated(tx, created) };
     });
-    if (saved === "left") return null;
+    if (saved === "changed") return null;
     if (!saved) return this.findOpenReport(callerId, target);
 
     const { created, consequences, replaced, queued } = saved;
@@ -1634,18 +1630,39 @@ export class ReportsService {
   }
 
   /**
-   * Whether the member reported is still in the event. Their membership stays
-   * locked until the report is saved: leaving and being removed wait for it.
+   * Whether the target is still there, with the image the snapshot names: the
+   * photo's file, the member's profile picture or the event's cover. Its rows
+   * stay locked until the report is saved, so a change of the image, and a
+   * member leaving, wait for it. The event comes first and then the photo or
+   * the account, as when one of them is deleted.
+   *
+   * FOR KEY SHARE is enough: each of these keys is unique in its table, so
+   * changing one takes the same lock as deleting its row.
    */
-  private async isStillMember(
+  private async isAsRead(
     tx: Prisma.TransactionClient,
-    { eventId, reportedUserId }: ReportTarget,
+    { targetType, eventId, photoId, reportedUserId }: ReportTarget,
+    snapshot: EvidenceSnapshot,
   ): Promise<boolean> {
-    await lockEventAndMember(tx, eventId, reportedUserId!);
-    const members = await tx.$queryRaw<unknown[]>`
-      SELECT 1 FROM "EventAccess" WHERE "eventId" = ${eventId}::uuid AND "userId" = ${reportedUserId}::uuid
-      FOR KEY SHARE`;
-    return members.length > 0;
+    let image: string | null | undefined;
+    if (targetType === ReportTargetType.MEMBER) {
+      const userId = reportedUserId!;
+      await lockEventAndMember(tx, eventId, userId);
+      const members = await tx.$queryRaw<unknown[]>`
+        SELECT 1 FROM "EventAccess" WHERE "eventId" = ${eventId}::uuid AND "userId" = ${userId}::uuid FOR KEY SHARE`;
+      if (members.length === 0) return false;
+      await tx.$executeRaw`SELECT 1 FROM "UserDetails" WHERE "userId" = ${userId}::uuid FOR KEY SHARE`;
+      image = (await tx.userDetails.findUnique({ where: { userId }, select: { avatarS3Key: true } }))?.avatarS3Key;
+    } else {
+      await tx.$executeRaw`SELECT 1 FROM "Event" WHERE "id" = ${eventId}::uuid FOR KEY SHARE`;
+      if (photoId) {
+        await tx.$executeRaw`SELECT 1 FROM "Photo" WHERE "id" = ${photoId}::uuid FOR KEY SHARE`;
+        image = (await tx.photo.findUnique({ where: { id: photoId }, select: { s3Key: true } }))?.s3Key;
+      } else {
+        image = (await tx.event.findUnique({ where: { id: eventId }, select: { coverS3Key: true } }))?.coverS3Key;
+      }
+    }
+    return (image ?? null) === (snapshot.objectS3Key ?? null);
   }
 
   /**
