@@ -392,7 +392,7 @@ describeDb("notifications against Postgres", () => {
       const removed = await queueOne(NotificationType.PHOTO_REMOVED, { photoId: randomUUID() });
       await a.eventAccess.delete({ where: role });
       await removed.deliver();
-      expect(shown(removed.expo)).toEqual(["One of your photos was removed from an event.", "/"]);
+      expect(shown(removed.expo)).toEqual(["It's no longer in the event.", "/"]);
 
       await a.event.delete({ where: { id: eventId } });
     });

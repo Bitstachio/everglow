@@ -104,11 +104,25 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
 | `TEST`            | `pnpm run notifications:send-test` (§6). Never sent by the app.                                    | `/`                    | no       | `account`      | none   |
 | `REPORT_TO_CHECK` | A new report in the organizers' queue, grouped per organizer and event ([below](#report-pushes-are-grouped)). Says how many wait and how many photos they hide. EV-33 | `/events/<id>/reports` | no       | `reports`      | 7 days |
 | `PHOTO_HIDDEN`    | No longer queued: `REPORT_TO_CHECK` says it. Rows from before that share its rounds. | `/events/<id>/reports` | no       | `reports`      | 7 days |
-| `PHOTO_REMOVED`   | `REMOVE_PHOTO`. Not to someone removed with the photo: they get only `MEMBER_REMOVED`. EV-33                                   | `/events/<id>`, or `/` when they are no longer in it | yes      | `account`      | none   |
+| `PHOTO_REMOVED`   | `REMOVE_PHOTO`, counted per person and event ([below](#removed-photos)). Not to someone removed with the photo: they get only `MEMBER_REMOVED`. EV-33                                   | `/events/<id>`, or `/` when they are no longer in it | yes      | `account`      | none   |
 | `MEMBER_REMOVED`  | `REMOVE_MEMBER` on a report. EV-33                                                                 | `/events/<id>`, or `/` when they are no longer in it | yes      | `account`      | none   |
 | `GALLERY_OPENED`  | Once the gallery has opened, at 09:00 where the member is ([below](#when-the-gallery-pushes-go-out)); members who joined at or before `galleryOpensAt`. EV-141. | `/events/<id>`         | no       | `event_opens`  | 36 hours, or until the gallery closes |
 | `GALLERY_CLOSING` | Gallery with confirmed photos, at 09:00 where the member is the day before its last day, and 7 days before it when `galleryWindowDays` ≥ 14 ([below](#when-the-gallery-pushes-go-out)). EV-72. | `/events/<id>`         | no       | `event_closing` | until the day ends |
 | `NEW_PHOTOS`      | Others added photos to an event ([below](#new-photos)). EV-142. | `/events/<id>`         | no       | `new_photos`   | 9 hours |
+
+### Removed photos
+
+`PHOTO_REMOVED` tells someone how many of their photos were removed from an event, in one push instead of one per photo
+(`api/src/notifications/removed-photos-push.ts`):
+
+- **It collects.** The first one goes out five minutes after the removal. A photo removed until then only raises the
+  number in the waiting row (`photos`).
+- **At most one an hour.** The next push about the same event waits until the last one is an hour old. It counts every
+  photo removed from the event so far, and takes the last one's place on the phone.
+- **Nothing is lost or doubled.** Removals for one person and event take turns on an advisory lock. A photo removed
+  while a push is on its way gets a later one.
+- **An older number never comes back.** Once a later push about the same event is waiting or was sent, one that is still
+  tried again, as after an outage, is `SKIPPED` as `counted_later`: the later one counts its photos too.
 
 ### New photos
 
@@ -185,15 +199,19 @@ moves to an earlier time only when another report joins it.
 ### Pushes at night
 
 Types marked `daytimeOnly` in the catalogue go out from 09:00 until 21:00 where the recipient is: the gallery pushes, the
-new photos push and the report pushes. The sender checks it for every push it is about to send, whatever held it up: an outage, a retry, or
+new photos push, the report pushes and the removal notices. The sender checks it for every push it is about to send, whatever held it up: an outage, a retry, or
 a sender that was off. At night it puts the push back until the recipient's 09:00, with all its attempts. Where they are
-is found as for the [gallery pushes](#when-the-gallery-pushes-go-out). Two things differ by type:
+is found as for the [gallery pushes](#when-the-gallery-pushes-go-out). Three things differ by type:
 
 - **A gallery push** that says something untrue by the morning ("closes tomorrow") is `SKIPPED` as `expired`, and the
   closing job sends "closes today" then. One that has no morning left before the gallery closes goes out in the evening.
 - **A report push** goes out at any hour for a [severe report](#report-pushes-are-grouped).
 
-The removal notices and `TEST` go out at once. A removal can be undone overnight, and the notice would then be wrong.
+- **A removal notice** (`PHOTO_REMOVED`, `MEMBER_REMOVED`) may be for someone who is no longer in the event, so the
+  event is read for it: its time zone counts when no phone of theirs has one. Nothing is sent once the event is deleted
+  (`event_deleted`), or once an organizer let the removed person back in (`let_back_in`).
+
+Only `TEST` goes out at any hour.
 
 ### Languages
 
@@ -307,7 +325,7 @@ have.
   closing time has passed (`gallery_closed`). These are the gallery types, `NEW_PHOTOS` and the report pushes: organizers can
   decide nothing in a suspended event, and once a gallery closes its reports belong to the platform. A skipped push
   is not sent later if the event is restored. The removal notices and `TEST` still go out. A deleted event has no
-  members left, so its pushes are `not_a_member`. In an event an organizer ended early, whose photos stay one more
+  members left, so its pushes are `not_a_member`, and its removal notices `event_deleted`. In an event an organizer ended early, whose photos stay one more
   day, a waiting `GALLERY_OPENED` or `NEW_PHOTOS` is skipped too (`event_ended`): it asks for photos the event no longer takes.
   `NEW_PHOTOS` is also skipped while the event is under review (`event_under_review`), and when its date was moved and it
   hasn't begun (`event_upcoming`).

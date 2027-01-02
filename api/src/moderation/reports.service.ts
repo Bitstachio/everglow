@@ -1711,7 +1711,7 @@ export class ReportsService {
   ): Promise<number> {
     let queued = 0;
     if (args.photo?.addedById && args.photo.addedById !== args.removedMemberId) {
-      queued += await this.notifications.notify(tx, NotificationType.PHOTO_REMOVED, [args.photo.addedById], {
+      queued += await this.notifications.notifyPhotoRemoved(tx, args.photo.addedById, {
         eventId: args.eventId,
         photoId: args.photo.id,
       });

@@ -49,7 +49,12 @@ describe("ReportsService", () => {
   let photoVisibilityService: { isVisibleTo: jest.Mock };
   let s3Service: { deleteObject: jest.Mock; deleteObjects: jest.Mock };
   let photoPurgeService: { purgeObjects: jest.Mock };
-  let notifications: { notify: jest.Mock; notifyReportToCheck: jest.Mock; kick: jest.Mock };
+  let notifications: {
+    notify: jest.Mock;
+    notifyReportToCheck: jest.Mock;
+    notifyPhotoRemoved: NotificationsService["notifyPhotoRemoved"];
+    kick: jest.Mock;
+  };
   let logger: { setContext: jest.Mock; info: jest.Mock; warn: jest.Mock; error: jest.Mock; debug: jest.Mock };
 
   const callerId = "11111111-1111-1111-1111-111111111111";
@@ -236,6 +241,9 @@ describe("ReportsService", () => {
     notifications = {
       notify: jest.fn().mockResolvedValue(0),
       notifyReportToCheck: jest.fn().mockResolvedValue(0),
+      // Listed with the others by pushes().
+      notifyPhotoRemoved: (tx, addedById, photo) =>
+        notifications.notify(tx, NotificationType.PHOTO_REMOVED, [addedById], photo) as Promise<number>,
       kick: jest.fn(),
     };
     logger = { setContext: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() };

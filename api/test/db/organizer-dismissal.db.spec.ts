@@ -58,6 +58,7 @@ describeDbSuite("organizer dismissal")("an organizer's dismissal against Postgre
       new EvidenceService(prisma as never, s3 as never, config as never, quietLogger() as never, {} as never),
       {
         notify: jest.fn().mockResolvedValue(0),
+        notifyPhotoRemoved: jest.fn().mockResolvedValue(0),
         notifyReportToCheck: jest.fn().mockResolvedValue(0),
         kick: jest.fn(),
       } as never,

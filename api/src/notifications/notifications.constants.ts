@@ -54,6 +54,14 @@ export const DEFAULT_NOTIFICATION_REPORT_MAX_WAIT_MINUTES = 60;
 export const DEFAULT_NEW_PHOTOS_HOUR = 12;
 export const NEW_PHOTOS_HOURS = 2;
 
+/**
+ * How long a push about a removed photo waits for more of them, and how long
+ * after it the next one about the same event goes out at the earliest
+ * (removed-photos-push.ts).
+ */
+export const REMOVED_PHOTOS_COLLECT_MINUTES = 5;
+export const REMOVED_PHOTOS_MIN_GAP_MINUTES = 60;
+
 /** Notifications one sender batch claims. Each user has at most MAX_DEVICES_PER_USER phones. */
 export const NOTIFICATION_SEND_BATCH_SIZE = 50;
 

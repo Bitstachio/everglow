@@ -75,7 +75,11 @@ describeDbSuite("child safety verdict")("a child-safety report next to other dec
   const prisma = newClient();
   const logger = quietLogger();
   const config = { getOrThrow: () => 365 };
-  const notifications = { notify: jest.fn().mockResolvedValue(1), kick: jest.fn() };
+  const notifications = {
+    notify: jest.fn().mockResolvedValue(1),
+    notifyPhotoRemoved: jest.fn().mockResolvedValue(1),
+    kick: jest.fn(),
+  };
   const eventIds: string[] = [];
   let s3: ReturnType<typeof fakeS3>;
   let reports: ReportsService;

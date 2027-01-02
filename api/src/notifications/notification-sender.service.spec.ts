@@ -77,6 +77,10 @@ describe("NotificationSenderService", () => {
       },
     ] as never);
 
+  /** The event a removal notice is about, which keeps its recipient out. */
+  const withRemovalIn = (eventId: string, event: object = {}) =>
+    prisma.event.findMany.mockResolvedValue([{ id: eventId, ...liveEvent, bans: [{ userId }], ...event }] as never);
+
   const claimOnce = (...claims: ClaimedNotification[]) =>
     prisma.$queryRaw.mockResolvedValueOnce(claims as never).mockResolvedValue([] as never);
 
@@ -301,12 +305,13 @@ describe("NotificationSenderService", () => {
         expect(settledAs()).toMatchObject({ status: NotificationStatus.SKIPPED, lastError: "expired" });
       });
 
-      it("sends a notice about the person themselves at once", async () => {
+      it("puts a notice about a removal back too, for someone who is no longer in the event", async () => {
         claimOnce(claim({ type: NotificationType.MEMBER_REMOVED, data: { eventId, reportId: "r1" } }));
-        withMember([member], at3);
-        expo.send.mockResolvedValue([{ status: "ok", id: "ticket-a" }]);
+        withMember([]);
+        // Closing at 06:00 there makes no difference to what it says.
+        withRemovalIn(eventId, { timezone: at3.timezone, galleryClosesAt: new Date(Date.now() + 3 * 3_600_000) });
 
-        expect(await service.sendPending()).toMatchObject({ sent: 1, deferred: 0 });
+        expect(await service.sendPending()).toMatchObject({ sent: 0, deferred: 1 });
       });
     });
 
@@ -916,6 +921,7 @@ describe("NotificationSenderService", () => {
       const sentMessage = async (type: NotificationType, role: AccessLevel | null) => {
         claimOnce(claim({ type, data: { eventId, photoId: "p1", reportId: "r1" } }));
         withMember(role === null ? [] : [{ eventId, accessLevel: role }]);
+        withRemovalIn(eventId);
         expo.send.mockResolvedValue([{ status: "ok", id: "ticket-1" }]);
         await service.sendPending();
         return (expo.send.mock.calls as unknown as [[{ body: string; data: { url: string } }]][])[0][0][0];
@@ -987,6 +993,7 @@ describe("NotificationSenderService", () => {
       const eventId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
       claimOnce(claim({ type, data: { eventId, ...data } }));
       withMember([{ eventId, accessLevel: AccessLevel.PARTICIPANT }], { ...suspended, ...closed });
+      withRemovalIn(eventId);
       expo.send.mockResolvedValue([{ status: "ok", id: "ticket-a" }]);
 
       const result = await service.sendPending();
@@ -1015,6 +1022,7 @@ describe("NotificationSenderService", () => {
           data: { eventId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", reportId: "rrrrrrrr-rrrr-4rrr-8rrr-rrrrrrrrrrrr" },
         }),
       );
+      withRemovalIn("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee");
       prisma.user.findMany.mockResolvedValue([
         {
           id: userId,
