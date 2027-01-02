@@ -1,6 +1,7 @@
 import "@/testing/photo-cropper-mock";
 import { createApiError } from "@/lib/api/errors";
 import { KEYBOARD_HEIGHT, keyboardLift, openKeyboard } from "@/testing/keyboard";
+import { pinDate } from "@/testing/pin-date";
 import { renderWithI18n } from "@/testing/render";
 import { act, fireEvent, screen, userEvent, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
@@ -110,6 +111,8 @@ const renderScreen = () =>
       <SafeAreaProvider initialMetrics={initialMetrics}>{children}</SafeAreaProvider>
     ),
   });
+
+pinDate("2026-12-15T12:00:00.000Z");
 
 beforeEach(() => {
   jest.clearAllMocks();

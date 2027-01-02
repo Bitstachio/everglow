@@ -45,7 +45,8 @@
       "account": "Account",
       "reports": "Reports to check (organizers)",
       "event_opens": "An event opens",
-      "event_closing": "Before an event closes"
+      "event_closing": "Before an event closes",
+      "new_photos": "New photos"
     }
   },
   "roles": {

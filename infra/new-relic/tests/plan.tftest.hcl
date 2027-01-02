@@ -125,3 +125,20 @@ run "rules_stay_within_the_limits" {
     error_message = "Name every optional job in this run."
   }
 }
+
+run "one_lost_notification_is_enough" {
+  command = plan
+
+  # Without the statuses it would write about every short trouble at Expo, which is tried again.
+  assert {
+    condition = strcontains(
+      module.alerts["staging"].rules["notifications.key_refused"].query,
+      "event = 'notification.expo.request_failed' AND status IN (401, 403)",
+    )
+    error_message = "Only 401 and 403 mean that trying again does not help."
+  }
+  assert {
+    condition     = module.alerts["staging"].rules["notifications.given_up"].threshold == 1
+    error_message = "One given-up notification must send an email: with few users, more are never reached."
+  }
+}

@@ -196,6 +196,24 @@ describe("06.1 Scan", () => {
     expect(screen.getByRole("button", { name: "Paste a link instead" })).toBeOnTheScreen();
   });
 
+  test("two quick taps on Allow the camera ask once", async () => {
+    mockCameraPermission.mockReturnValue({ granted: false, canAskAgain: true, status: "denied" } as never);
+    mockRequestPermission.mockReturnValue(new Promise(() => undefined));
+    await renderWithI18n(<JoinScanScreen />);
+
+    await pressTwice(screen.getByRole("button", { name: "Allow the camera" }));
+    expect(mockRequestPermission).toHaveBeenCalledTimes(1);
+  });
+
+  test("sends them to Settings when the phone couldn't ask", async () => {
+    mockCameraPermission.mockReturnValue({ granted: false, canAskAgain: false, status: "denied" } as never);
+    mockRequestPermission.mockRejectedValueOnce(new Error("No activity"));
+    await renderWithI18n(<JoinScanScreen />);
+
+    await press("Open Settings");
+    expect(Linking.openSettings).toHaveBeenCalledTimes(1);
+  });
+
   test("sends them to Settings once the system won't ask again", async () => {
     mockCameraPermission.mockReturnValue({ granted: false, canAskAgain: false, status: "denied" } as never);
     await renderWithI18n(<JoinScanScreen />);

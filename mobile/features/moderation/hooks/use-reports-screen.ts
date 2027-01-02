@@ -1,6 +1,7 @@
 import { useEventParticipantsQuery, useEventPhotosQuery, useEventQuery } from "@/features/events/api/queries";
 import { useMayShowPhotos } from "@/features/events/api/refusals";
 import { useLoadFailure } from "@/hooks/use-load-failure";
+import { usePullRefresh } from "@/hooks/use-pull-refresh";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -61,6 +62,10 @@ export const useReportsScreen = () => {
     };
   });
 
+  const { refreshing, onRefresh } = usePullRefresh(() =>
+    Promise.all([reportsQuery.refetch(), recentQuery.refetch(), photosQuery.refetch(), participantsQuery.refetch()]),
+  );
+
   return {
     title: t("check.top"),
     rows: rows.filter((row) => !row.withEverglow),
@@ -73,14 +78,9 @@ export const useReportsScreen = () => {
     isLoading: reportsQuery.isLoading || participantsQuery.isLoading || photosQuery.isLoading,
     // A list that loaded once stays on screen through a failed refresh.
     loadFailure: useLoadFailure(reportsQuery, !!reportsQuery.data),
-    refreshing: reportsQuery.isRefetching,
-    onRefresh: () =>
-      void Promise.all([
-        reportsQuery.refetch(),
-        recentQuery.refetch(),
-        photosQuery.refetch(),
-        participantsQuery.refetch(),
-      ]),
+    retryingLoad: reportsQuery.isFetching,
+    refreshing,
+    onRefresh,
     onBack: () =>
       router.canGoBack() ? router.back() : router.replace({ pathname: "/events/[id]", params: { id: eventId } }),
   };

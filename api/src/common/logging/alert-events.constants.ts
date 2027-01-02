@@ -32,6 +32,8 @@ export const ALERT_EVENTS = {
   NOTIFICATION_GIVEN_UP: "notification.given_up",
   NOTIFICATION_SENDER_DISABLED: "notification.sender.disabled",
   NOTIFICATION_CREDENTIALS_INVALID: "notification.credentials_invalid",
+  NOTIFICATION_EXPO_REQUEST_FAILED: "notification.expo.request_failed",
+  NOTIFICATION_RECEIPT_REFUSED: "notification.receipt.refused",
 
   REPORT_ESCALATED: "report.escalated",
   REPORT_STALE: "report.stale",
@@ -60,6 +62,8 @@ export const ALERT_EVENTS = {
   GALLERY_OPEN_NOTIFY_RUN_FAILED: "event.gallery_open_notify.run_failed",
   GALLERY_CLOSING_REMINDER_RUN_COMPLETED: "event.gallery_closing_reminder.run_completed",
   GALLERY_CLOSING_REMINDER_RUN_FAILED: "event.gallery_closing_reminder.run_failed",
+  NEW_PHOTOS_NOTIFY_RUN_COMPLETED: "event.new_photos_notify.run_completed",
+  NEW_PHOTOS_NOTIFY_RUN_FAILED: "event.new_photos_notify.run_failed",
   REPORT_EVIDENCE_RUN_COMPLETED: "report.evidence_job.run_completed",
   REPORT_EVIDENCE_RUN_FAILED: "report.evidence_job.run_failed",
   PHOTO_HASH_BACKFILL_RUN_COMPLETED: "photo.hash_backfill.run_completed",

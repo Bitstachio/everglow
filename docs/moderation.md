@@ -164,12 +164,14 @@ Three triggers write `ReportFormerOrganizer`, so no code path has to remember to
 Three partial unique indexes, declared in the Prisma schema (`partialIndexes` preview feature):
 
 ```sql
-UNIQUE ("reporterId", "photoId")                   WHERE status = 'OPEN'
-UNIQUE ("reporterId", "eventId", "reportedUserId") WHERE status = 'OPEN' AND "targetType" = 'MEMBER'
-UNIQUE ("reporterId", "eventId")                   WHERE status = 'OPEN' AND "targetType" = 'EVENT'
+UNIQUE ("reporterId", "photoId")                                 WHERE status = 'OPEN'
+UNIQUE ("reporterId", "eventId", "reportedUserId", "pictureKey") WHERE status = 'OPEN' AND "targetType" = 'MEMBER'
+UNIQUE ("reporterId", "eventId", "pictureKey")                   WHERE status = 'OPEN' AND "targetType" = 'EVENT'
 ```
 
 They are the **only** duplicate check. `ReportsService` inserts with `skipDuplicates` (`ON CONFLICT DO NOTHING`), and when no row comes back it returns the caller's existing OPEN report. A report for a graver reason closes the first one just before the insert (§2). A lookup before the insert would still lose to a concurrent submission; the index cannot. Closed reports fall outside the indexes, which is what lets the same member report the same target again later.
+
+**A person or an event is one target for each picture it has.** `Report.pictureKey` is the key of the profile picture, or of the event's cover, when the report was filed. After it changes or is removed, the same member can have a second OPEN report beside the first, and each picture gets its own verdict. The column is an empty string when there was no picture, never null: nulls don't collide, so a null would allow any number of reports. It stays empty on photo reports, where the photo is the picture.
 
 The photo index needs no `targetType` predicate: MEMBER reports have a null `photoId`, and nulls never collide. The member index does need it, because PHOTO reports carry the uploader in `reportedUserId` too, and reporting someone's photo must not stop you from reporting them. Automated reports have a null `reporterId`, so they never collide either.
 
@@ -219,8 +221,9 @@ The target is in the route, so all three `POST`s share one body: `{ reason, note
 - **Any member may report**, viewers included. Authorization is CASL (`api/src/moderation/reports.abilities.ts`): `create` for members filing in their own name, `read` and `update` for organizers on the reports they may see and close (§3).
 - **Not yourself**, and not your own photo: 403 `CANNOT_REPORT_SELF`. A member report of someone who isn't a member (anymore), or whose account is being deleted, is 403 `TARGET_NOT_A_MEMBER`.
 - **The photo must be visible to the reporter.** A photo they cannot see (a blocked uploader, or one already hidden from everyone) is a 404, exactly as `GET /photos/:photoId` would answer. The one exception is a photo hidden by their own OPEN report: that is a repeat, and it gets the report back.
-- **Repeats are idempotent.** While the caller's earlier report on the same target is OPEN, `POST` returns that report with 201 and creates nothing. The reason and note of the first submission stand, unless the new reason is graver (below). Two submissions at the same moment give one row: the partial unique index lets one insert through, and the other gets that report back (§1).
-- **A graver reason replaces the first report.** While the caller's report on the target is OPEN, a new one for `CHILD_SAFETY` or `NON_CONSENSUAL_INTIMATE_IMAGE` is filed like any first report, with its own snapshot, hold, deadline and alerts. The first one closes in the same transaction, without a verdict, as `REPLACED` (§3), and keeps its reason, note and evidence (`replaced-reports.ts`).
+- **Repeats are idempotent.** While the caller's earlier report on the same target, with the same picture (§1), is OPEN, `POST` returns that report with 201 and creates nothing. The reason and note of the first submission stand, unless the new reason is graver (below). Two submissions at the same moment give one row: the partial unique index lets one insert through, and the other gets that report back (§1).
+- **A graver reason replaces the first report.** While the caller's report on the target, with the same picture, is OPEN, a new one for `CHILD_SAFETY` or `NON_CONSENSUAL_INTIMATE_IMAGE` is filed like any first report, with its own snapshot, hold, deadline and alerts. The first one closes in the same transaction, without a verdict, as `REPLACED` (§3), and keeps its reason, note and evidence (`replaced-reports.ts`).
+  - **A report on another picture is never replaced.** When the person's profile picture or the event's cover has changed since, or is gone, both stay OPEN, each with its own evidence, deadline and alerts. Both count towards the daily limit.
   - Only these two reasons do so. A repeat for any other one returns the OPEN report and changes nothing.
   - An intimate-image report is replaced by a child-safety one, which keeps the 48-hour deadline that is already running (§7).
   - A child-safety report is never replaced: it closes only by its own verdict (§3), so an intimate-image report after it returns the child-safety one.
@@ -422,7 +425,7 @@ Reports closed before this existed keep a null `closedReason`; their path can't 
 `POST /events/:eventId/reports` covers what the organizers authored: the cover, the title and the description, or the event as a whole. There is one action and no "which part" picker, as with WhatsApp's and Telegram's "Report group"; the note can say what is wrong (built).
 
 - **Only the platform reviews it.** It is the organizers' own content, so organizers can neither see nor resolve it. The CASL `read` and `update` rules for organizers cover `PHOTO` and `MEMBER` reports only, so the queue leaves event reports out and `PATCH /reports/:reportId` answers 403 for them. Every event report starts in `PLATFORM` (`target_is_event`).
-- **One OPEN event report per member**, enforced by the partial unique index (§1); a repeat returns it, as for the other kinds. A check constraint keeps `reportedUserId` null on event reports; `photoId` was already limited to photo reports.
+- **One OPEN event report per member and cover**, enforced by the partial unique index (§1); a repeat returns it, as for the other kinds. A check constraint keeps `reportedUserId` null on event reports; `photoId` was already limited to photo reports.
 - The platform suspends, restores, fixes or deletes the event, or dismisses the reports with `PATCH /admin/reports/:reportId` (§8). A child-safety one stays OPEN through all of these. If it was right it is upheld there, once the event is suspended or gone (§3). So does any about a moderator who organizes it.
 - **An intimate-image report on the cover gets its own verdict.** Suspending or restoring the event leaves it OPEN, with its 48-hour deadline running: upholding it removes every identical photo in other events for good (§7), so a suspension for something else must not decide it. The verdict is `DISMISS`, or `REMOVE_PHOTO`, which removes the reported cover, closes the intimate-image reports on that cover as `PHOTO_REMOVED`, and treats the image as any removed intimate image (§7). If an organizer has replaced the cover since, the new one stays, and nobody has looked at it: `eventHasAnotherCover` on the report says so, before the verdict and in its answer.
 - **Who set the cover** is recorded on the event (`Event.coverUpdatedById`, set with the cover and cleared with it) and included in the report's `report.created` and `report.escalated` lines, so the reviewer knows whose image it is.
@@ -437,7 +440,7 @@ A hidden cover reads as `coverUrl: null`, the same as no cover. The title and de
 
 ### Under review
 
-When enough members report the event itself, it goes **under review** (`Event.underReviewAt`). Each OPEN event report is by a different member (one per member), and enough is `underReviewThreshold(memberCount, anySevere)`:
+When enough members report the event itself, it goes **under review** (`Event.underReviewAt`). Each member counts once, also with a report on each of two covers, and enough is `underReviewThreshold(memberCount, anySevere)`:
 
 - **Any OPEN event report with a reason in `PLATFORM_ONLY_REPORT_REASONS`:** one is enough.
 - **Any OPEN event report for nudity or violence:** the photo hide threshold, `reportHideThreshold`: 3, or 2 in an event of 3 members or fewer.
