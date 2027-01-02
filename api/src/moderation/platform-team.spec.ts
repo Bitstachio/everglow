@@ -1,5 +1,6 @@
-import { PlatformRole } from "generated/prisma/client";
-import { isOnPlatformTeam, PLATFORM_TEAM } from "./platform-team";
+import { PlatformRole, PrismaClient } from "generated/prisma/client";
+import { mockDeep } from "jest-mock-extended";
+import { findTeamAccountIds, findWorkingModeratorIds, isOnPlatformTeam } from "./platform-team";
 
 describe("the platform team", () => {
   it.each([PlatformRole.MODERATOR, PlatformRole.ADMIN])("has %s on it", (role) => {
@@ -15,7 +16,15 @@ describe("the platform team", () => {
     expect(isOnPlatformTeam("SUPPORT" as PlatformRole)).toBe(false);
   });
 
-  it("filters accounts by the same roles", () => {
-    expect(PLATFORM_TEAM).toEqual({ platformRole: { in: ["MODERATOR", "ADMIN"] } });
+  it.each([
+    ["findTeamAccountIds", findTeamAccountIds],
+    ["findWorkingModeratorIds", findWorkingModeratorIds],
+  ])("filters accounts by the same roles in %s", async (_name, find) => {
+    const prisma = mockDeep<PrismaClient>();
+    prisma.user.findMany.mockResolvedValue([{ id: "a" }, { id: "b" }] as never);
+
+    await expect(find(prisma)).resolves.toEqual(["a", "b"]);
+    const [args] = prisma.user.findMany.mock.calls[0];
+    expect(args?.where).toMatchObject({ platformRole: { in: ["MODERATOR", "ADMIN"] }, deletionStartedAt: null });
   });
 });

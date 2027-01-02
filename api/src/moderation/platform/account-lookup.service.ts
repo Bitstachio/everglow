@@ -11,6 +11,7 @@ import { withPresentRelation } from "src/prisma/present-relation";
 import { PrismaService } from "src/prisma/prisma.service";
 import { normalizeUsername } from "src/users/username";
 import { findReportIdsAbout, findReportsAbout } from "../own-case";
+import { findAccountIdsOf } from "../platform-team";
 import { withReplacementOutcome } from "../replaced-reports";
 import {
   AccountDetailResponseDto,
@@ -135,16 +136,18 @@ export class AccountLookupService {
     });
     if (!account) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("User", "ID", userId));
 
+    const ownAccountIds = await findAccountIdsOf(this.prisma, moderatorId);
+    const isOwn = ownAccountIds.includes(userId);
     const latestBans = this.latestBans(userId);
     const [events, eventCounts, reportsReceived, reportsFiled, blocksMade, blocksReceived, eventBanCount, eventBans] =
       await Promise.all([
         this.pageOfEvents(userId, {}),
         this.countEvents([userId]),
-        this.reportsAbout(userId, moderatorId),
+        this.reportsAbout(userId, moderatorId, isOwn),
         this.reportsFiledBy(userId, moderatorId),
         // Nobody is told who blocked them (docs/moderation.md §6), a moderator included.
-        this.prisma.userBlock.count({ where: { blockerId: userId, blockedId: { not: moderatorId } } }),
-        userId === moderatorId ? null : this.prisma.userBlock.count({ where: { blockedId: userId } }),
+        this.prisma.userBlock.count({ where: { blockerId: userId, blockedId: { notIn: ownAccountIds } } }),
+        isOwn ? null : this.prisma.userBlock.count({ where: { blockedId: userId } }),
         // After the list, so an event deleted meanwhile is in neither.
         latestBans.then(() => this.prisma.eventBan.count({ where: { userId } })),
         latestBans,
@@ -244,9 +247,9 @@ export class AccountLookupService {
    * a cover this person set would tell the moderator that theirs is about the
    * event (docs/moderation.md §8).
    */
-  private async reportsAbout(userId: string, moderatorId: string): Promise<ReportCountsDto> {
+  private async reportsAbout(userId: string, moderatorId: string, isOwn: boolean): Promise<ReportCountsDto> {
     const aboutThem = await findReportIdsAbout(this.prisma, moderatorId);
-    if (userId === moderatorId) {
+    if (isOwn) {
       const own = await this.prisma.report.findMany({ where: { id: { in: aboutThem } } });
       return countReports((await withReplacementOutcome(this.prisma, own)).map(({ status }) => ({ status, count: 1 })));
     }
@@ -310,7 +313,9 @@ export class AccountLookupService {
       if (report.reportedUserId === subjectUserId) continue;
       received.set(subjectUserId, (received.get(subjectUserId) ?? 0) + 1);
     }
-    if (userIds.includes(moderatorId)) received.set(moderatorId, aboutThem.length);
+    for (const ownId of await findAccountIdsOf(this.prisma, moderatorId)) {
+      if (userIds.includes(ownId)) received.set(ownId, aboutThem.length);
+    }
     return received;
   }
 }

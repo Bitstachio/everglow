@@ -282,7 +282,7 @@ describe("PlatformEnforcementService", () => {
 
     beforeEach(() => {
       prisma.event.findUnique.mockResolvedValue(event({ coverS3Key: "covers/c" }) as never);
-      prisma.user.findUnique.mockResolvedValue({ suspendedAt: null, platformRole: null } as never);
+      prisma.user.findUnique.mockResolvedValue({ suspendedAt: null } as never);
       prisma.report.findMany.mockResolvedValue([ownReport] as never);
       // None had to move to the platform.
       prisma.$queryRaw.mockResolvedValue([]);
@@ -327,7 +327,7 @@ describe("PlatformEnforcementService", () => {
         response: { code: "CANNOT_DECIDE_OWN_CASE" },
       });
       expect(prisma.reportFormerOrganizer.findMany).toHaveBeenCalledWith({
-        where: { userId: moderatorId, report: { targetType: ReportTargetType.EVENT } },
+        where: { userId: { in: [moderatorId] }, report: { targetType: ReportTargetType.EVENT } },
         select: { reportId: true },
       });
     });
@@ -429,7 +429,8 @@ describe("PlatformEnforcementService", () => {
     });
 
     it("refuses a moderator suspending themselves, changing nothing", async () => {
-      prisma.user.findUnique.mockResolvedValue({ suspendedAt: null, platformRole: "MODERATOR" } as never);
+      prisma.user.findUnique.mockResolvedValue({ suspendedAt: null } as never);
+      prisma.user.count.mockResolvedValue(1);
 
       await expect(service.suspendUser(moderatorId, moderatorId)).rejects.toMatchObject({
         response: { code: "CANNOT_SUSPEND_MODERATOR" },
@@ -439,19 +440,17 @@ describe("PlatformEnforcementService", () => {
     });
 
     it.each([
-      ["moderator", "active", null],
-      ["moderator", "already suspended", new Date()],
-      ["admin", "active", null],
-      ["admin", "already suspended", new Date()],
-    ])("refuses suspending another %s whose account is %s", async (role, _label, suspendedAt) => {
-      prisma.user.findUnique.mockResolvedValue({ suspendedAt, platformRole: role.toUpperCase() } as never);
+      ["active", null],
+      ["already suspended", new Date()],
+    ])("refuses suspending someone else on the team whose account is %s", async (_label, suspendedAt) => {
+      prisma.user.findUnique.mockResolvedValue({ suspendedAt } as never);
+      prisma.user.count.mockResolvedValue(1);
 
       await expect(service.suspendUser(userId, moderatorId)).rejects.toMatchObject({
         response: { code: "CANNOT_SUSPEND_MODERATOR" },
       });
-      expect(prisma.user.findUnique).toHaveBeenCalledWith({
-        where: { id: userId },
-        select: { suspendedAt: true, platformRole: true },
+      expect(prisma.user.count).toHaveBeenCalledWith({
+        where: { id: userId, platformRole: { in: ["MODERATOR", "ADMIN"] } },
       });
       expect(prisma.user.updateMany).not.toHaveBeenCalled();
     });

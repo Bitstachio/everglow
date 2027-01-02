@@ -491,16 +491,19 @@ describe("Verdict side effects (integration)", () => {
   });
 
   describe("suspending a moderator", () => {
-    const asModeratorWith = (target: { platformRole: "MODERATOR" | null }) =>
+    const asModeratorWith = ({ onTheTeam }: { onTheTeam: boolean }) => {
       prisma.user.findUnique.mockImplementation(((args: Prisma.UserFindUniqueArgs) =>
         Promise.resolve(
           args.where.id === TEST_USER_ID
             ? { ...buildUserWithDetails(), platformRole: "MODERATOR", suspendedAt: null }
-            : { suspendedAt: null, ...target },
+            : { suspendedAt: null },
         )) as never);
+      // Whether the account to suspend belongs to someone on the team.
+      prisma.user.count.mockResolvedValue(onTheTeam ? 1 : 0);
+    };
 
     it("refuses a moderator suspending themselves with 403 CANNOT_SUSPEND_MODERATOR", async () => {
-      asModeratorWith({ platformRole: "MODERATOR" });
+      asModeratorWith({ onTheTeam: true });
 
       const response = await request(httpServer)
         .post(api(`admin/users/${TEST_USER_ID}/suspend`))
@@ -512,7 +515,7 @@ describe("Verdict side effects (integration)", () => {
     });
 
     it("refuses suspending another moderator", async () => {
-      asModeratorWith({ platformRole: "MODERATOR" });
+      asModeratorWith({ onTheTeam: true });
 
       const response = await request(httpServer)
         .post(api(`admin/users/${TEST_TARGET_USER_ID}/suspend`))
@@ -524,7 +527,7 @@ describe("Verdict side effects (integration)", () => {
     });
 
     it("leaves an account the moderator has an open report about to another one", async () => {
-      asModeratorWith({ platformRole: null });
+      asModeratorWith({ onTheTeam: false });
       prisma.report.count.mockResolvedValue(0);
       prisma.eventAccess.findMany.mockResolvedValue([]);
       prisma.report.findMany.mockResolvedValue([
@@ -542,7 +545,7 @@ describe("Verdict side effects (integration)", () => {
     });
 
     it("still suspends an ordinary account", async () => {
-      asModeratorWith({ platformRole: null });
+      asModeratorWith({ onTheTeam: false });
       prisma.eventAccess.findMany.mockResolvedValue([]);
       prisma.report.findMany.mockResolvedValue([]);
       prisma.user.updateMany.mockResolvedValue({ count: 1 });

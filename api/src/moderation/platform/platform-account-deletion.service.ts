@@ -5,7 +5,7 @@ import { ApiException } from "src/common/errors/api.exception";
 import { PrismaService } from "src/prisma/prisma.service";
 import { UsersService } from "src/users/users.service";
 import { assertNoOwnReportWaits, assertNotOwnCase } from "../own-case";
-import { isOnPlatformTeam } from "../platform-team";
+import { isTeamAccount } from "../platform-team";
 
 /**
  * Deletes an account for someone who asked for it and can't use the app
@@ -21,11 +21,9 @@ export class PlatformAccountDeletionService {
   /** Refused as suspending the account is, and in the same order (PlatformEnforcementService.suspendUser). */
   async deleteUser(userId: string, moderatorId: string, photos: AccountDeletionPhotoPolicy): Promise<void> {
     await assertNoOwnReportWaits(this.prisma, moderatorId);
-    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { platformRole: true } });
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
     if (!user) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("User", "ID", userId));
-    if (userId === moderatorId || isOnPlatformTeam(user.platformRole)) {
-      throw new ApiException("CANNOT_DELETE_MODERATOR");
-    }
+    if (await isTeamAccount(this.prisma, userId)) throw new ApiException("CANNOT_DELETE_MODERATOR");
     await assertNotOwnCase(this.prisma, moderatorId, { reportedUserId: userId });
 
     try {
