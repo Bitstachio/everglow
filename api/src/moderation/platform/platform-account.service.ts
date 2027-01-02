@@ -14,6 +14,6 @@ export class PlatformAccountService {
     // Disabled since PlatformModeratorGuard read it.
     if (!staff) throw new ApiException("PLATFORM_MODERATOR_ONLY");
 
-    return { id: staff.id, name: staff.name, username: null, role: staff.role };
+    return { id: staff.id, name: staff.name, role: staff.role };
   }
 }

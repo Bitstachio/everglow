@@ -59,11 +59,6 @@ describe("AccountMenu", () => {
     render(<Sidebar account={{ ...account, role: null }} groups={navigation} />);
     expect(screen.getByRole("button", { name: /Dana Okafor.*Work Only/ })).toBeDefined();
   });
-
-  it("still names someone without a name", () => {
-    render(<Sidebar account={{ name: null, role: "ADMIN" }} groups={navigation} />);
-    expect(screen.getByRole("button", { name: /Staff.*Admin/ })).toBeDefined();
-  });
 });
 
 describe("Escape after a click", () => {

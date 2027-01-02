@@ -8,7 +8,7 @@ import { Icon } from "@/components/ui/icon";
 import { LOGOUT_PATH } from "@/lib/auth/paths";
 
 export type Account = {
-  name: string | null;
+  name: string;
   /** Null for someone who isn't staff and may use only the issue tracker. */
   role: "MODERATOR" | "ADMIN" | "UNKNOWN" | null;
 };
@@ -21,7 +21,6 @@ export const AccountMenu = ({ name, role }: Account) => {
   const container = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const panelId = useId();
-  const title = name ?? "Staff";
 
   useEffect(() => {
     if (!open) return;
@@ -60,10 +59,10 @@ export const AccountMenu = ({ name, role }: Account) => {
         onClick={toggleOpen}
         className="flex w-full cursor-pointer items-center gap-2.5 rounded-control px-3 py-2 text-left hover:bg-gray-100"
       >
-        <Avatar name={title} size="medium" />
+        <Avatar name={name} size="medium" />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="sr-only">Account: </span>
-          <span className="truncate font-medium">{title}</span>
+          <span className="truncate font-medium">{name}</span>
           <span className="text-[13px] leading-4.5 text-gray-900">{role ? roles[role] : "Work Only"}</span>
         </span>
         <Icon name="chevron" />

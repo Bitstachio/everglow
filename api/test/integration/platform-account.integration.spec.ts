@@ -42,7 +42,6 @@ describe("GET /admin/me (integration)", () => {
       expect((response.body as { data: unknown }).data).toEqual({
         id: TEST_USER_ID,
         name: "Test Staff",
-        username: null,
         role,
       });
       // Whether they use the app doesn't matter, so it isn't asked.

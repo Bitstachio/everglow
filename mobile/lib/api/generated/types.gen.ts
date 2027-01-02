@@ -738,16 +738,7 @@ export type PlatformAccountResponseDto = {
    * Their staff id, which the audit log names. It doesn't lead to an account in the app.
    */
   id: string;
-  /**
-   * Never null.
-   */
-  name: string | null;
-  /**
-   * Always null: staff have no username. Kept for a dashboard from before they had a table of their own.
-   *
-   * @deprecated
-   */
-  username: string | null;
+  name: string;
   /**
    * An ADMIN can do everything a MODERATOR can.
    */

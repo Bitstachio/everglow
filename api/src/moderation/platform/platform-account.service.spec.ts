@@ -16,7 +16,7 @@ describe("PlatformAccountService", () => {
   it.each(["MODERATOR", "ADMIN"])("answers with the staff member and their role, for a platform %s", async (role) => {
     prisma.staff.findFirst.mockResolvedValue({ id, name: "Jane Doe", role } as never);
 
-    await expect(service.getById(id)).resolves.toEqual({ id, name: "Jane Doe", username: null, role });
+    await expect(service.getById(id)).resolves.toEqual({ id, name: "Jane Doe", role });
   });
 
   it("refuses someone disabled since the guard", async () => {

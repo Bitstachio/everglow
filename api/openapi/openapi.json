@@ -6301,15 +6301,7 @@
             "description": "Their staff id, which the audit log names. It doesn't lead to an account in the app."
           },
           "name": {
-            "type": "string",
-            "nullable": true,
-            "description": "Never null."
-          },
-          "username": {
-            "type": "string",
-            "nullable": true,
-            "deprecated": true,
-            "description": "Always null: staff have no username. Kept for a dashboard from before they had a table of their own."
+            "type": "string"
           },
           "role": {
             "description": "An ADMIN can do everything a MODERATOR can.",
@@ -6323,7 +6315,6 @@
         "required": [
           "id",
           "name",
-          "username",
           "role"
         ]
       },

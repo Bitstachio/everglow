@@ -92,8 +92,7 @@ export const zPlatformRole = z.enum(['MODERATOR', 'ADMIN']);
 
 export const zPlatformAccountResponseDto = z.object({
     id: z.uuid(),
-    name: z.string().nullable(),
-    username: z.string().nullable(),
+    name: z.string(),
     role: zPlatformRole
 });
 
