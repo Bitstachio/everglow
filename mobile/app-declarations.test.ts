@@ -39,7 +39,7 @@ test("every permission text on an iPhone is our own, and none comes from a libra
   for (const [, text] of texts) expect(text).toMatch(/^Everglow /);
 });
 
-test("an Android release declares only what the app uses", async () => {
+test("the config plugins add no Android permission that the app doesn't use", async () => {
   const { permissions } = await readNative();
   const blocked = app.android?.blockedPermissions ?? [];
 
