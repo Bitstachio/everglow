@@ -10,7 +10,7 @@ import {
 import { ApiException } from "src/common/errors/api.exception";
 import { NOT_JUDGED_ON_ITS_OWN, PLATFORM_ONLY_REPORT_REASONS } from "./moderation.constants";
 import { withoutModeratorReports } from "./moderator-reports";
-import { PLATFORM_TEAM } from "./platform-team";
+import { findAccountIdsOf, findWorkingModeratorIds } from "./platform-team";
 import { withReplacementOutcome } from "./replaced-reports";
 import {
   dismissedWithPicture,
@@ -19,16 +19,6 @@ import {
   onSameCover,
   removedWithPicture,
 } from "./same-picture";
-
-/**
- * A platform moderator, or admin, who can act. A suspended account can't reach /admin,
- * and one that is being deleted is leaving.
- */
-const WORKING_MODERATOR = {
-  ...PLATFORM_TEAM,
-  suspendedAt: null,
-  deletionStartedAt: null,
-} satisfies Prisma.UserWhereInput;
 
 /** What tells whom a report is about. */
 export type ReportSubject = Pick<Report, "id" | "targetType" | "eventId" | "reportedUserId"> & {
@@ -100,7 +90,8 @@ const isOwnCase = async (
     where: { AND: [{ status: ReportStatus.OPEN }, reports] },
     select: { ...reportSubjectSelect, reporterId: true },
   });
-  if (open.some(({ reporterId }) => reporterId === moderatorId)) return true;
+  const accountIds = await findAccountIdsOf(tx, moderatorId);
+  if (open.some(({ reporterId }) => reporterId !== null && accountIds.includes(reporterId))) return true;
   return (await findReportsAbout(tx, moderatorId, open)).size > 0;
 };
 
@@ -143,8 +134,9 @@ export const findOwnEventIds = async (
   settled: Prisma.ReportWhereInput = ABOUT_THE_EVENT,
   within: { eventId?: string } = {},
 ): Promise<string[]> => {
+  const accountIds = await findAccountIdsOf(tx, moderatorId);
   const organized = await tx.eventAccess.findMany({
-    where: { ...within, userId: moderatorId, accessLevel: AccessLevel.ORGANIZER },
+    where: { ...within, userId: { in: accountIds }, accessLevel: AccessLevel.ORGANIZER },
     select: { eventId: true },
   });
   // After the organizers, for the reason findFormerOrganizers gives.
@@ -154,7 +146,7 @@ export const findOwnEventIds = async (
   });
   const about = (await withReplacementOutcome(tx, own)).filter(({ status }) => status !== ReportStatus.DISMISSED);
   const filed = await tx.report.findMany({
-    where: { ...within, AND: [{ status: ReportStatus.OPEN, reporterId: moderatorId }, settled] },
+    where: { ...within, AND: [{ status: ReportStatus.OPEN, reporterId: { in: accountIds } }, settled] },
     select: { eventId: true },
   });
   return [
@@ -177,11 +169,12 @@ export const isOwnEvent = async (
 
 /** The accounts that are the moderator's own case: their own, and those they have an OPEN report about. */
 export const findOwnAccountIds = async (tx: Prisma.TransactionClient, moderatorId: string): Promise<string[]> => {
+  const accountIds = await findAccountIdsOf(tx, moderatorId);
   const filed = await tx.report.findMany({
-    where: { status: ReportStatus.OPEN, reporterId: moderatorId, reportedUserId: { not: null } },
+    where: { status: ReportStatus.OPEN, reporterId: { in: accountIds }, reportedUserId: { not: null } },
     select: { reportedUserId: true },
   });
-  return [moderatorId, ...filed.map(({ reportedUserId }) => reportedUserId!)];
+  return [...accountIds, ...filed.map(({ reportedUserId }) => reportedUserId!)];
 };
 
 /** assertNotOwnCase for a decision on the event, a verdict on a report about it included (isOwnEvent). */
@@ -205,8 +198,11 @@ export const findReportsAbout = async (
   moderatorId: string,
   reports: ReportSubject[],
 ): Promise<Set<string>> => {
+  const accountIds = await findAccountIdsOf(tx, moderatorId);
   const subjects = await findSubjects(tx, reports);
-  return new Set(reports.map(({ id }) => id).filter((id) => subjects.get(id)?.has(moderatorId)));
+  return new Set(
+    reports.map(({ id }) => id).filter((id) => accountIds.some((accountId) => subjects.get(id)?.has(accountId))),
+  );
 };
 
 /**
@@ -215,20 +211,21 @@ export const findReportsAbout = async (
  * which reports it holds. A database test holds the two to the same answer.
  */
 export const findReportIdsAbout = async (tx: Prisma.TransactionClient, moderatorId: string): Promise<string[]> => {
+  const userId = { in: await findAccountIdsOf(tx, moderatorId) };
   const [named, theirPhotoOrCover, organized] = await Promise.all([
-    tx.report.findMany({ where: { reportedUserId: moderatorId }, select: { id: true } }),
-    tx.reportEvidence.findMany({ where: { subjectUserId: moderatorId }, select: { reportId: true } }),
+    tx.report.findMany({ where: { reportedUserId: userId }, select: { id: true } }),
+    tx.reportEvidence.findMany({ where: { subjectUserId: userId }, select: { reportId: true } }),
     tx.report.findMany({
       where: {
         targetType: ReportTargetType.EVENT,
-        event: { eventAccesses: { some: { userId: moderatorId, accessLevel: AccessLevel.ORGANIZER } } },
+        event: { eventAccesses: { some: { userId, accessLevel: AccessLevel.ORGANIZER } } },
       },
       select: { id: true },
     }),
   ]);
   // After the organizers, for the reason findFormerOrganizers gives.
   const former = await tx.reportFormerOrganizer.findMany({
-    where: { userId: moderatorId, report: { targetType: ReportTargetType.EVENT } },
+    where: { userId, report: { targetType: ReportTargetType.EVENT } },
     select: { reportId: true },
   });
   return [
@@ -331,7 +328,7 @@ export const isNobodyFree = async (db: Prisma.TransactionClient, reportId: strin
         ...(together.length > 0 ? [await withoutModeratorReports(db, { OR: together })] : []),
       ],
     };
-    for (const { id } of await db.user.findMany({ where: WORKING_MODERATOR, select: { id: true } })) {
+    for (const id of await findWorkingModeratorIds(db)) {
       const isTheirs =
         targetType === ReportTargetType.EVENT && eventId
           ? await isOwnEvent(db, id, eventId, settled)

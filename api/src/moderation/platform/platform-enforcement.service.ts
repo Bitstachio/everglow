@@ -25,7 +25,7 @@ import { EvidenceService } from "../evidence/evidence.service";
 import { NOT_JUDGED_ON_ITS_OWN } from "../moderation.constants";
 import { keepModeratorReports } from "../moderator-reports";
 import { assertNoOwnReportWaits, assertNotOwnCase, assertNotOwnEvent } from "../own-case";
-import { isOnPlatformTeam } from "../platform-team";
+import { isTeamAccount } from "../platform-team";
 import { findReportedEventIds, lockEvents, lockEventReports, settledWithTheEvent } from "../report-closure";
 import { logEscalations } from "../report-escalation";
 import { liftReviewWhenEventReportsSettled } from "../review-lift";
@@ -339,12 +339,10 @@ export class PlatformEnforcementService {
     await assertNoOwnReportWaits(this.prisma, moderatorId);
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { suspendedAt: true, platformRole: true },
+      select: { suspendedAt: true },
     });
     if (!user) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("User", "ID", userId));
-    if (userId === moderatorId || isOnPlatformTeam(user.platformRole)) {
-      throw new ApiException("CANNOT_SUSPEND_MODERATOR");
-    }
+    if (await isTeamAccount(this.prisma, userId)) throw new ApiException("CANNOT_SUSPEND_MODERATOR");
     if (user.suspendedAt) return;
 
     const now = new Date();

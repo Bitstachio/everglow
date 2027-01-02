@@ -1,12 +1,6 @@
 import { AccessLevel, Prisma, ReportEscalation, ReportStatus, ReportTargetType } from "generated/prisma/client";
-import { PLATFORM_TEAM } from "./platform-team";
+import { findTeamAccountIds } from "./platform-team";
 import { EscalatedReport, escalateToPlatform } from "./report-escalation";
-
-/** Someone who is deleting their account is leaving the team: their reports settle as anyone's do then. */
-const findTeam = async (tx: Prisma.TransactionClient): Promise<string[]> => {
-  const team = await tx.user.findMany({ where: { ...PLATFORM_TEAM, deletionStartedAt: null }, select: { id: true } });
-  return team.map(({ id }) => id);
-};
 
 /**
  * The reports about any of these people: findSubjects' rule (own-case.ts) as a
@@ -65,7 +59,7 @@ export const isModeratorReport = async (
   report: { id: string; escalationReasons: ReportEscalation[] },
 ): Promise<boolean> =>
   report.escalationReasons.includes(ReportEscalation.TARGET_IS_MODERATOR) ||
-  (await tx.report.count({ where: { AND: [{ id: report.id }, aboutAnyOf(await findTeam(tx))] } })) > 0;
+  (await tx.report.count({ where: { AND: [{ id: report.id }, aboutAnyOf(await findTeamAccountIds(tx))] } })) > 0;
 
 /**
  * What is left of the reports a decision settles besides the one it is about:
@@ -80,7 +74,7 @@ export const withoutModeratorReports = async (
   tx: Prisma.TransactionClient,
   settled: Prisma.ReportWhereInput,
 ): Promise<Prisma.ReportWhereInput> => {
-  const team = await findTeam(tx);
+  const team = await findTeamAccountIds(tx);
   return team.length === 0 ? settled : { AND: [settled, aboutNoneOf(team)] };
 };
 
@@ -99,7 +93,7 @@ export const keepModeratorReports = async (
   tx: Prisma.TransactionClient,
   settled: Prisma.ReportWhereInput,
 ): Promise<{ settled: Prisma.ReportWhereInput; moved: EscalatedReport[] }> => {
-  const team = await findTeam(tx);
+  const team = await findTeamAccountIds(tx);
   if (team.length === 0) return { settled, moved: [] };
 
   const { TARGET_IS_MODERATOR } = ReportEscalation;
