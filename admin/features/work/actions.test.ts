@@ -28,7 +28,7 @@ beforeEach(() => {
   vi.mocked(getWorkAccess).mockResolvedValue({
     status: "in",
     actor,
-    account: { name: "Lena", username: "lena", role: null },
+    account: { name: "Lena", role: null },
   });
   vi.mocked(createIssue).mockResolvedValue({ key: "EV-9" } as IssueDetails);
 });
@@ -42,7 +42,7 @@ describe("who may change something", () => {
 
   it.each([
     [{ status: "signed-out" as const }, "Your sign-in ended"],
-    [{ status: "no-access" as const, reason: "suspended" as const }, "can’t use the issue tracker any more"],
+    [{ status: "no-access" as const }, "can’t use the issue tracker any more"],
     [{ status: "no-access" as const, reason: "not-staff" as const }, "can’t use the issue tracker any more"],
     [{ status: "down" as const, reason: "UNAVAILABLE" as const, account: null }, "couldn’t check your access"],
   ])("stops at %j", async (access, words) => {

@@ -7,7 +7,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { Cell, RowHeader, Table, TableRow } from "@/components/ui/table";
 import { DateTime } from "@/components/ui/time";
 import { actionLabels } from "@/features/audit-log/action-labels";
-import { AccountName, nameOf, PersonLine } from "@/features/audit-log/audit-person";
+import { AccountName, PersonLine, staffNameOf } from "@/features/audit-log/audit-person";
 import { columns, MIN_WIDTH } from "@/features/audit-log/audit-table-skeleton";
 import { type AuditView, isFiltered, viewHref } from "@/features/audit-log/audit-view";
 import { EntryDetails } from "@/features/audit-log/entry-details";
@@ -19,17 +19,17 @@ import { firstPage } from "@/lib/list-page";
 const actionOf = ({ action }: AuditEntry) =>
   action === "UNKNOWN" ? "Something this dashboard doesn’t know yet" : actionLabels[action];
 
-type TwoLinesProps = { first: ReactNode; second: ReactNode; /** Room to hit the right one. */ areLinks?: boolean };
+type TwoLinesProps = { first: ReactNode; second?: ReactNode; /** Room to hit the right one. */ areLinks?: boolean };
 
 const TwoLines = ({ first, second, areLinks = false }: TwoLinesProps) => (
   <span className={`flex flex-col items-start wrap-anywhere ${areLinks ? "gap-1.5" : "gap-0.5"}`}>
     {first}
-    <span className="text-[13px] leading-4.5 text-gray-900">{second}</span>
+    {second && <span className="text-[13px] leading-4.5 text-gray-900">{second}</span>}
   </span>
 );
 
 const Actor = ({ actor, view }: { actor: AuditEntry["actor"]; view: AuditView }) => {
-  const name = nameOf(actor);
+  const name = staffNameOf(actor);
   return (
     <TwoLines
       first={
@@ -46,7 +46,8 @@ const Actor = ({ actor, view }: { actor: AuditEntry["actor"]; view: AuditView })
           </Link>
         )
       }
-      second={<PersonLine person={actor} />}
+      // With no name, their ID is all there is to go by.
+      second={!actor.name && <CopyId id={actor.id} of="Staff" />}
     />
   );
 };

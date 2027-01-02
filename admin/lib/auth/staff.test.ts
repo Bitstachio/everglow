@@ -19,14 +19,13 @@ beforeEach(() => {
 
 describe("requireStaff", () => {
   it("lets staff in", async () => {
-    const staff = { id: "id", name: "Sam Sample", username: "sam", role: "MODERATOR" } as const;
+    const staff = { id: "id", name: "Sam Sample", role: "MODERATOR" } as const;
     vi.mocked(getAdminMe).mockResolvedValue(staff);
     await expect(requireStaff()).resolves.toEqual(staff);
   });
 
   it.each([
     [403, "PLATFORM_MODERATOR_ONLY", "/no-access"],
-    [403, "ACCOUNT_SUSPENDED", "/no-access"],
     [401, "UNAUTHORIZED", "/sign-in?notice=ended"],
     [401, "ACCOUNT_DELETION_IN_PROGRESS", "/sign-in?notice=ended"],
   ])("sends a %i %s to %s", async (status, code, path) => {

@@ -22,20 +22,28 @@ type SignedIn = {
   /** Auth0's id for the person, from the checked session. */
   subject: string;
   /**
-   * What the Everglow API said. Null only when it clearly answered "not staff": an outage or a suspended account
-   * must be refused before this.
+   * What the Everglow API said. Null only when it clearly answered "not staff": an outage must be refused before this.
    */
-  staff: Pick<Staff, "name" | "username"> | null;
+  staff: Pick<Staff, "name"> | null;
 };
 
-const nameOf = ({ name, username }: NonNullable<SignedIn["staff"]>) => name?.trim() || username || "Staff member";
+const nameOf = ({ name }: NonNullable<SignedIn["staff"]>) => name?.trim() || "Staff member";
 
-/** An Everglow username may start or end with a dot, which in "Thanks @sam." would be the end of the sentence. */
-const handleFrom = (username: string | null) => username?.replace(/^\.+|\.+$/g, "") || "staff";
+/**
+ * "Zoë O’Neil" is @zoe.oneil. A handle has only plain letters, digits and dots, and no dot at either end, which in
+ * "Thanks @zoe." would be the end of the sentence. A name in another script leaves nothing, and gets "staff".
+ */
+const handleFrom = (name: string) =>
+  name
+    .normalize("NFKD")
+    .replace(/[\p{M}'’]/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ".")
+    .replace(/^\.|\.$/g, "") || "staff";
 
 /** Two first visits at once, or a handle someone has, add nothing and try again. */
 const addStaff = async (db: PrismaClient, subject: string, staff: NonNullable<SignedIn["staff"]>): Promise<Member> => {
-  const wanted = handleFrom(staff.username);
+  const wanted = handleFrom(staff.name ?? "");
   for (let attempt = 1; ; attempt++) {
     const handle = attempt === 1 ? wanted : `${wanted}-${attempt}`;
     await db.member.createMany({
@@ -90,9 +98,3 @@ export const enterWork = ({ subject, staff }: SignedIn) =>
     const { id, name, handle, access } = member;
     return { actor: { kind: "PERSON", id } satisfies Actor, name, handle, access };
   });
-
-/** For someone the API clearly refuses. Their agents stop at once, and start again only when they are let in again. */
-export const stopAgentsOf = (subject: string) =>
-  withWorkDatabase((db) =>
-    db.member.updateMany({ where: { authSubject: subject, confirmedAt: { not: null } }, data: { confirmedAt: null } }),
-  );

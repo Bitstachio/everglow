@@ -136,12 +136,12 @@ describe("the decisions", () => {
     expect(log).not.toHaveBeenCalled();
   });
 
-  const maya = { id: "b0000000-0000-4000-8000-000000000002", name: "Maya Lindqvist", username: "maya.l" };
-  const nobody = { ...maya, name: null, username: null };
+  const maya = { id: "b0000000-0000-4000-8000-000000000002", name: "Maya Lindqvist", username: null };
+  const nobody = { ...maya, name: null };
   const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000 - 1_000).toISOString();
 
   it.each([
-    [{ at: minutesAgo(5), by: maya, byCaller: false }, "Maya Lindqvist (@maya.l) changed this 5 min ago, after you"],
+    [{ at: minutesAgo(5), by: maya, byCaller: false }, "Maya Lindqvist changed this 5 min ago, after you"],
     [{ at: minutesAgo(0), by: maya, byCaller: true }, "You changed this yourself just now, maybe in another tab"],
     [{ at: minutesAgo(5), by: nobody, byCaller: false }, "Another moderator changed this 5 min ago"],
     [null, "This has changed since you opened the page"],
@@ -167,8 +167,8 @@ describe("the decisions", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it.each(["PLATFORM_MODERATOR_ONLY", "ACCOUNT_SUSPENDED"])("takes the page away at once after %s", async (code) => {
-    refuse(403, code);
+  it("takes the page away at once from someone who is no longer staff", async () => {
+    refuse(403, "PLATFORM_MODERATOR_ONLY");
     const refusal = await decideReport(dismissal);
     expect(refusal).toMatchObject({ next: "stop", message: expect.stringMatching(/no longer has access/) as string });
     expect(refresh).toHaveBeenCalledTimes(1);

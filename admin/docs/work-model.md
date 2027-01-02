@@ -57,15 +57,16 @@ Only the code holds the rest: archived choices and deactivated members aren't gi
 
 The Everglow API decides who is staff. The tracker adds people who may use only the tracker.
 
-| The API says            | The person's record here | Result                                                                    |
-| ----------------------- | ------------------------ | ------------------------------------------------------------------------- |
-| Moderator or admin      | Any, or none             | In. The record is made on the first visit                                 |
-| Not staff               | `WORK_ONLY`              | In, to the tracker only                                                   |
-| Not staff               | `WHOLE_DASHBOARD`        | Refused, and the record is deactivated: they were staff and no longer are |
-| Not staff               | None, or deactivated     | Refused                                                                   |
-| Suspended, or no answer | Any                      | Refused before the tracker is asked. An outage never counts as an answer  |
+| The API says       | The person's record here | Result                                                                    |
+| ------------------ | ------------------------ | ------------------------------------------------------------------------- |
+| Moderator or admin | Any, or none             | In. The record is made on the first visit                                 |
+| Not staff          | `WORK_ONLY`              | In, to the tracker only                                                   |
+| Not staff          | `WHOLE_DASHBOARD`        | Refused, and the record is deactivated: they were staff and no longer are |
+| Not staff          | None, or deactivated     | Refused                                                                   |
+| No answer          | Any                      | Refused before the tracker is asked. An outage never counts as an answer  |
 
 - **A person is matched by their Auth0 id** (`authSubject`), taken from the checked session. It is the same for staff and for others, and it doesn't change when a name or an email address does. No email address is stored.
+- **Their handle is made from their name** on the first visit, "Dana Okafor" is `@dana.okafor`, and stays when the name changes.
 - **`WHOLE_DASHBOARD` here opens nothing by itself.** Accounts, events and reports still ask the API on every page, and a Work Only person has no role there.
 - **`requireWork()` is the way in for a page.** It asks the API, and passes "not staff" on to the tracker only for the one answer that says so (`403 PLATFORM_MODERATOR_ONLY`). When the tracker is down, staff see that on its pages and the rest of the dashboard still works; nobody else gets in until it is back.
 - **A Work Only person who opens another page** is refused by the API as before, sent to `/no-access`, and from there to the issues.
@@ -82,8 +83,8 @@ An AI agent, such as Claude Code, works through an `AgentConnection`: one agent,
 - **A person connects agents only for themselves,** and picks which one from a fixed list, so nobody can give an agent a teammate's name. All connections of one kind share one `Member`.
 - **Revoking works at once.** People can revoke their own; staff can revoke anyone's. The connection stays, with who revoked it.
 - **The person has to be let in every 72 hours.** Only the Everglow API knows who is staff, and it answers only to that person's own sign-in. So each time it lets someone into the tracker, that is kept in `confirmedAt`, to the hour, and an agent stops when the last time is more than `CONFIRMATION_HOURS` ago. Opening `/issues` starts it again. The other staff pages don't count, because they never ask the tracker.
-- **When the API clearly refuses someone, their agents stop at once:** it says "not staff" (the record is deactivated) or "suspended" (`confirmedAt` is emptied). An outage or an ended session changes nothing.
-- **So someone who leaves and never opens the dashboard again keeps their agent for up to 72 hours.** Whoever takes a person's role away should also revoke their agents.
+- **When the API clearly refuses someone, their agents stop at once:** it says "not staff", and the record is deactivated. An outage or an ended session changes nothing.
+- **So someone who leaves and never opens the dashboard again keeps their agent for up to 72 hours.** Whoever disables a person as staff should also revoke their agents.
 
 | What happened                               | What the agent gets                                |
 | ------------------------------------------- | -------------------------------------------------- |

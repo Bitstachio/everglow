@@ -81,7 +81,6 @@ const refusals = {
     next: "retry",
   },
   PLATFORM_MODERATOR_ONLY: { message: "Your account no longer has access.", next: "stop" },
-  ACCOUNT_SUSPENDED: { message: "Your account no longer has access.", next: "stop" },
   UNAUTHORIZED: {
     message: "Your sign-in ended, so nothing was done. Sign in again in a new tab, then try again here.",
     next: "retry",
@@ -90,8 +89,7 @@ const refusals = {
 } satisfies Record<string, Refusal>;
 
 /** Whether the API said that this person may use none of the staff pages any more. */
-export const isShutOut = ({ code }: { code: string }) =>
-  code === "PLATFORM_MODERATOR_ONLY" || code === "ACCOUNT_SUSPENDED";
+export const isShutOut = ({ code }: { code: string }) => code === "PLATFORM_MODERATOR_ONLY";
 
 /** For when the answer got lost: the change may have been made, so nobody should send it again blindly. */
 export const UNCERTAIN: Refusal = {
@@ -116,8 +114,7 @@ const describeChange = (last: LastStaffChangeDto | null) => {
   const ago = formatAgo(Date.parse(last.at), serverNow());
   const when = ago === "Just now" ? "just now" : ago;
   if (last.byCaller) return `You changed this yourself ${when}, maybe in another tab, so it wasn’t done from here.`;
-  const { name, username } = last.by;
-  return `${name && username ? `${name} (@${username})` : "Another moderator"} changed this ${when}, after you opened the page, so yours wasn’t done.`;
+  return `${last.by.name ?? "Another moderator"} changed this ${when}, after you opened the page, so yours wasn’t done.`;
 };
 
 type ApiRefusal = { code: string; status: number | null; getLastChange?: () => LastStaffChangeDto | null };

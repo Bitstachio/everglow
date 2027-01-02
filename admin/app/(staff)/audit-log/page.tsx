@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { LoadBoundary } from "@/components/ui/load-boundary";
 import { LoadedAtWhenReady } from "@/components/ui/loaded-at-when-ready";
 import { AuditFrame, SOMEONE } from "@/features/audit-log/audit-frame";
-import { nameOf } from "@/features/audit-log/audit-person";
+import { staffNameOf } from "@/features/audit-log/audit-person";
 import { AuditTable } from "@/features/audit-log/audit-table";
 import { AuditTableSkeleton } from "@/features/audit-log/audit-table-skeleton";
 import { readView, viewFilters, viewHref } from "@/features/audit-log/audit-view";
@@ -17,7 +17,7 @@ const ActorName = async ({ entries, staffId, actorId }: ActorNameProps) => {
   if (actorId === staffId) return "you";
   const page = await entries.catch(() => null);
   const actor = page?.items[0]?.actor;
-  return actor ? nameOf(actor) : SOMEONE;
+  return actor ? staffNameOf(actor) : SOMEONE;
 };
 
 type ActorNameProps = { entries: Promise<AuditPage>; staffId: string; actorId: string | null };

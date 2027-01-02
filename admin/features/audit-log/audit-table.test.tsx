@@ -29,6 +29,13 @@ describe("AuditTable", () => {
     );
   });
 
+  it("names staff without leading to an account, or showing an ID nobody needs", async () => {
+    await show([sampleAuditEntry()], { by: sampleAuditEntry().actor.id });
+    const row = within(screen.getByRole("row", { name: /Dana Okafor/ }));
+    expect(row.getByText("Dana Okafor").closest("a")).toBeNull();
+    expect(row.queryByText("a000…0009")).toBeNull();
+  });
+
   it("shows the ID of whatever has no name left, and doesn't link to a report that is gone", async () => {
     await show([
       sampleAuditEntry({
@@ -41,6 +48,7 @@ describe("AuditTable", () => {
     ]);
     const row = within(screen.getByRole("row", { name: /Removed a reported member/ }));
     expect(row.getByText("Deleted report")).toBeTruthy();
+    expect(row.getByText("Unknown staff member")).toBeTruthy();
     for (const id of ["b000…0002", "7c1e…a94f", "e000…0001", "a000…0001"]) expect(row.getByText(id)).toBeTruthy();
     expect(row.queryByRole("link", { name: /Report/ })).toBeNull();
   });
