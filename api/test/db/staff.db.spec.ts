@@ -81,20 +81,31 @@ describeDbSuite("staff")("who closed a report or banned someone", () => {
     await expect(closeReport(role, { resolvedById: userId })).resolves.toMatchObject({ resolvedById: userId });
   });
 
-  it("can still be the app user behind a platform verdict, as the API saves it today", async () => {
-    await expect(closeReport("PLATFORM", { resolvedById: userId })).resolves.toMatchObject({ resolvedById: userId });
+  it("is never an app user for a report the platform closed", async () => {
+    await expect(closeReport("PLATFORM", { resolvedById: userId })).rejects.toThrow(
+      "Report_resolver_matches_role_check",
+    );
   });
+
+  it.each(["ORGANIZER", "PLATFORM", "SYSTEM", null] as const)(
+    "is nobody any more for a report closed as %s, or nobody was ever saved",
+    async (role) => {
+      await expect(closeReport(role, {})).resolves.toMatchObject({ resolvedById: null, resolvedByStaffId: null });
+    },
+  );
 
   it.each(["ORGANIZER", "SUBJECT", "SYSTEM", null] as const)(
     "is never a staff member for a report closed as %s",
     async (role) => {
-      await expect(closeReport(role, { resolvedByStaffId: staffId })).rejects.toThrow("Report_staff_resolver_check");
+      await expect(closeReport(role, { resolvedByStaffId: staffId })).rejects.toThrow(
+        "Report_resolver_matches_role_check",
+      );
     },
   );
 
   it("is never both for a report", async () => {
     await expect(closeReport("PLATFORM", { resolvedById: userId, resolvedByStaffId: staffId })).rejects.toThrow(
-      "Report_staff_resolver_check",
+      "Report_resolver_matches_role_check",
     );
   });
 
@@ -332,5 +343,83 @@ describeDbSuite("staff sync migration")("bringing the staff up to the roles as t
 
   it("makes no staff of an organizer who closed a report, nor a second one of a returning account", async () => {
     expect([await staffWith(people.organizer), await staffWith(cameBackAs)]).toEqual([undefined, undefined]);
+  });
+});
+
+describeDbSuite("platform role migration")("moving the platform's old verdicts to the staff who gave them", () => {
+  const client = new Client({ connectionString: dbUrl });
+  const people = { copied: randomUUID(), added: randomUUID(), missed: randomUUID(), organizer: randomUUID() };
+  /** Staff who were added have another id here than in the app. */
+  const addedStaffId = randomUUID();
+  const closedBy = (name: keyof typeof people | "nobody") => resolverOf.get(name);
+  const resolverOf = new Map<string, { user: string | null; staff: string | null }>();
+
+  beforeAll(async () => {
+    await client.connect();
+    await client.query("BEGIN");
+    await client.query(`CREATE SCHEMA "staff_roles"`);
+    await client.query(`SET LOCAL search_path TO "staff_roles"`);
+    // As much of the tables as the migrations touch.
+    await client.query(`
+      CREATE TYPE "PlatformRole" AS ENUM ('MODERATOR', 'ADMIN');
+      CREATE TYPE "ReportActorRole" AS ENUM ('ORGANIZER', 'PLATFORM', 'SUBJECT', 'SYSTEM');
+      CREATE TABLE "User" ("id" UUID PRIMARY KEY, "providerSub" VARCHAR(255) NOT NULL, "platformRole" "PlatformRole",
+        "suspendedAt" TIMESTAMP, "deletionStartedAt" TIMESTAMP);
+      CREATE TABLE "UserDetails" ("userId" UUID NOT NULL, "name" VARCHAR(255) NOT NULL);
+      CREATE TABLE "Report" ("name" TEXT, "resolvedById" UUID REFERENCES "User" ON DELETE SET NULL,
+        "closedByRole" "ReportActorRole");
+      CREATE TABLE "EventBan" ("bannedById" UUID);
+      CREATE TABLE "CarriedBan" ()`);
+    for (const [name, id] of Object.entries(people)) {
+      await client.query(`INSERT INTO "User" VALUES ($1, $2, $3)`, [
+        id,
+        `google-oauth2|${id}`,
+        name === "copied" ? "ADMIN" : null,
+      ]);
+    }
+    await migrate(client, "20270101120000_add_staff");
+    await client.query(
+      `INSERT INTO "Staff" ("id", "providerSub", "name", "role", "updatedAt") VALUES ($1, $2, 'Added', 'ADMIN', now())`,
+      [addedStaffId, `google-oauth2|${people.added}`],
+    );
+    for (const [name, id] of [...Object.entries(people), ["nobody", null]]) {
+      await client.query(`INSERT INTO "Report" VALUES ($1, $2, $3)`, [
+        name,
+        id,
+        name === "organizer" ? "ORGANIZER" : "PLATFORM",
+      ]);
+    }
+
+    await migrate(client, "20270102130000_drop_platform_role");
+
+    const { rows } = await client.query<{ name: string; user: string | null; staff: string | null }>(
+      `SELECT "name", "resolvedById" AS "user", "resolvedByStaffId" AS "staff" FROM "Report"`,
+    );
+    for (const { name, user, staff } of rows) resolverOf.set(name, { user, staff });
+  });
+
+  afterAll(async () => {
+    await client.query("ROLLBACK");
+    await client.end();
+  });
+
+  it("names them by their staff id, whether or not it is the one they have in the app", () => {
+    expect(closedBy("copied")).toEqual({ user: null, staff: people.copied });
+    expect(closedBy("added")).toEqual({ user: null, staff: addedStaffId });
+  });
+
+  it("names someone the earlier copies missed, without letting them in", async () => {
+    expect(closedBy("missed")).toEqual({ user: null, staff: people.missed });
+    const { rows } = await client.query(`SELECT "disabledAt" IS NULL AS "in" FROM "Staff" WHERE "id" = $1`, [
+      people.missed,
+    ]);
+    expect(rows).toEqual([{ in: false }]);
+  });
+
+  it("leaves an organizer's verdict with them, and one whose account is gone with nobody", async () => {
+    expect(closedBy("organizer")).toEqual({ user: people.organizer, staff: null });
+    expect(closedBy("nobody")).toEqual({ user: null, staff: null });
+    const { rows } = await client.query(`SELECT 1 FROM "Staff" WHERE "id" = $1`, [people.organizer]);
+    expect(rows).toEqual([]);
   });
 });

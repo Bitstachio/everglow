@@ -125,7 +125,7 @@ A report points at a photo, at a member or at the event. They are stored as plai
 - **How many verdicts has this account had against it?** Count `ACTIONED` only. `TARGET_GONE` is not a verdict.
 - **Which closures were the platform's?** `closedByRole = PLATFORM`. The same person can be an organizer in one event and a platform moderator.
 
-`resolvedById` is the person and is nulled with their account; `closedByRole` survives it.
+`resolvedById` is the person and is nulled with their account; `closedByRole` survives it. For the platform it is `resolvedByStaffId` instead, and staff are never deleted (§8).
 
 ### What happens on delete
 
@@ -136,6 +136,7 @@ A report points at a photo, at a member or at the event. They are stored as plai
 | `Report.photoId`          | `SetNull` | The report stays as a record, and its `ReportEvidence` keeps the content (§7). What happens to its OPEN reports depends on who deleted the photo (§3).                                        |
 | `Report.reportedUserId`   | `SetNull` | A reported account can be deleted like any other. `ReportEvidence` keeps who it was for the retention window (§7).                                                                            |
 | `Report.resolvedById`     | `SetNull` | The verdict outlives the person who gave it; `closedByRole` still says in which capacity.                                                                                                     |
+| `Report.resolvedByStaffId` | `Restrict` | Staff are disabled, never deleted, so who decided for the platform stays known (§8).                                                                                                        |
 | `ReportEvidence.reportId` | `Cascade` | Evidence lives exactly as long as its report: both are purged together after the retention window (§7).                                                                                       |
 | `ReportFormerOrganizer.reportId` | `Cascade` | Who used to organize the reported event matters only while the report is kept.                                                                                                                |
 | `ReportFormerOrganizer.userId` | `Cascade` | It only decides what that account may do as a moderator (§8), so nothing of it outlives the account.                                                                                          |
@@ -154,6 +155,8 @@ Added by hand in the migrations. Each is written so that a later `SET NULL` stil
 | `Report_reporter_is_not_reported_check`   | `reporterId <> reportedUserId`                                                                                                 |
 | `Report_resolution_matches_status_check`  | OPEN has no `resolvedAt` and no `resolvedById`; a closed report has a `resolvedAt`                                             |
 | `Report_closure_matches_status_check`     | OPEN has no `closedReason` and no `closedByRole`; a closed report has both, or neither if it closed before they were recorded  |
+| `Report_resolver_matches_role_check`      | `closedByRole = 'PLATFORM'` has no `resolvedById`; any other role, or none, has no `resolvedByStaffId`                         |
+| `EventBan_one_banner_check`               | At most one of `bannedById` and `bannedByStaffId`                                                                              |
 | `Report_user_source_has_reporter_check`   | Planned. `source = 'AUTOMATED' OR reporterId IS NOT NULL` at insert (a trigger, not a CHECK, since `SET NULL` must still pass) |
 | `UserBlock_no_self_block_check`           | `blockerId <> blockedId`                                                                                                       |
 
@@ -759,10 +762,10 @@ Platform moderators are staff: rows in `Staff` with the role `MODERATOR` or `ADM
 
 **Staff and app users are in two tables.** `Staff` is for whoever acts for Everglow, `User` for whoever uses the app for themselves. Staff don't need an account in the app, and being suspended or deleted there doesn't take their access away.
 
-- **Who acted has a column for each.** `Report.resolvedByStaffId` and `EventBan.bannedByStaffId` name the staff member, `Report.resolvedById` and `EventBan.bannedById` the app user, and the database refuses a row with both. `closedByRole` says which one to read; `who-acted.ts` is the only place that picks the column. What the platform decided before there was `Staff` still has the moderator's user id in the app user's column.
+- **Who acted has a column for each.** `Report.resolvedByStaffId` and `EventBan.bannedByStaffId` name the staff member, `Report.resolvedById` and `EventBan.bannedById` the app user, and the database refuses a row with both, or a report with the one its `closedByRole` doesn't go with. `who-acted.ts` is the only place that picks the column. A ban from before there was `Staff` still has the moderator's user id in `bannedById`, because nothing on it says in which capacity they gave it.
 - **Staff are disabled (`disabledAt`), never deleted**, so what they decided keeps its name.
 - **A moderator's own account is found by the sign-in** (`findAccountIdsOf`): `Staff.providerSub` and `User.providerSub` are the same Auth0 id when the same Google account is used for both. Nobody has to enter that the two belong together, so nobody can leave it out. An account they deleted counts while its tombstone is kept. **Someone who uses the app with another sign-in isn't recognised**, so for them the rules about their own case depend on them saying so.
-- **Everyone who had `User.platformRole`** was copied with their user id as their staff id, since the audit log names them by it and can't be changed. Nobody else's two ids are the same.
+- **Everyone who had a role on their app account**, as it was before, was copied with their user id as their staff id, since the audit log names them by it and can't be changed. Nobody else's two ids are the same.
 
 What they can do:
 

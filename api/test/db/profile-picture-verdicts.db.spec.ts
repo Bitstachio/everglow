@@ -187,7 +187,7 @@ describeDbSuite("profile picture verdicts")("decisions on a reported profile pic
 
   afterEach(async () => {
     await prisma.report.deleteMany({
-      where: { OR: [{ id: { in: reportIds.splice(0) } }, { resolvedById: moderatorId }] },
+      where: { OR: [{ id: { in: reportIds.splice(0) } }, { resolvedByStaffId: moderatorId }] },
     });
     await cleanUp(prisma, eventIds.splice(0), SUB_PREFIX);
   });

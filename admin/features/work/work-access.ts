@@ -9,7 +9,7 @@ import { NO_ACCESS_PATH, signInUrl } from "@/lib/auth/paths";
 import { getAccess } from "@/lib/auth/staff";
 
 /** Who the sidebar names. No role means they aren't staff and may use only the tracker. */
-type Account = { name: string | null; role: Staff["role"] | null };
+type Account = { name: string; role: Staff["role"] | null };
 
 type WorkAccess =
   | { status: "in"; actor: Actor; account: Account }

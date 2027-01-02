@@ -9,16 +9,8 @@ export class PlatformAccountResponseDto {
   })
   id: string;
 
-  @ApiProperty({ type: String, nullable: true, description: "Never null." })
-  name: string | null;
-
-  @ApiProperty({
-    type: String,
-    nullable: true,
-    deprecated: true,
-    description: "Always null: staff have no username. Kept for a dashboard from before they had a table of their own.",
-  })
-  username: string | null;
+  @ApiProperty()
+  name: string;
 
   @ApiProperty({
     enum: PlatformRole,

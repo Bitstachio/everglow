@@ -39,8 +39,8 @@ describe("staff", () => {
     expect(await enterWork({ subject: SUBJECT, staff: { name } })).toMatchObject({ name: name.trim(), handle });
   });
 
-  it.each([null, " "])("come in without a name, %j", async (name) => {
-    const visit = await enterWork({ subject: SUBJECT, staff: { name } });
+  it("come in with an empty name", async () => {
+    const visit = await enterWork({ subject: SUBJECT, staff: { name: " " } });
     expect(visit).toMatchObject({ name: "Staff member", handle: "staff" });
   });
 

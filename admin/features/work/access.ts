@@ -27,7 +27,7 @@ type SignedIn = {
   staff: Pick<Staff, "name"> | null;
 };
 
-const nameOf = ({ name }: NonNullable<SignedIn["staff"]>) => name?.trim() || "Staff member";
+const nameOf = ({ name }: NonNullable<SignedIn["staff"]>) => name.trim() || "Staff member";
 
 /**
  * "Zoë O’Neil" is @zoe.oneil. A handle has only plain letters, digits and dots, and no dot at either end, which in
@@ -43,7 +43,7 @@ const handleFrom = (name: string) =>
 
 /** Two first visits at once, or a handle someone has, add nothing and try again. */
 const addStaff = async (db: PrismaClient, subject: string, staff: NonNullable<SignedIn["staff"]>): Promise<Member> => {
-  const wanted = handleFrom(staff.name ?? "");
+  const wanted = handleFrom(staff.name);
   for (let attempt = 1; ; attempt++) {
     const handle = attempt === 1 ? wanted : `${wanted}-${attempt}`;
     await db.member.createMany({
