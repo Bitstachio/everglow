@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
-import { evidenceResponse } from "@/features/reports/evidence-response";
+import { imageResponse } from "@/features/images/image-response";
+import { openEvidence } from "@/lib/api/evidence";
 
 /** Vercel stops the function after this many seconds. A little longer than the API gets to send the photo. */
 export const maxDuration = 60;
@@ -9,4 +10,4 @@ export const maxDuration = 60;
  * image tag on another site or a browser that looks ahead. The guard refuses a POST that isn't from our own pages.
  */
 export const POST = async (request: NextRequest, { params }: RouteContext<"/reports/[reportId]/evidence">) =>
-  evidenceResponse((await params).reportId, request.signal);
+  imageResponse((await params).reportId, (reportId) => openEvidence(reportId, request.signal));

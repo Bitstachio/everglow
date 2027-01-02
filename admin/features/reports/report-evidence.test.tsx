@@ -71,15 +71,16 @@ describe("ReportEvidence", () => {
     }
   });
 
-  it("says when the person has a picture that nobody decided about", () => {
+  it("leads to the account while it has a picture that nobody decided about", () => {
     const member = { targetType: "MEMBER", memberHasAnotherPicture: true } as const;
     show(member);
-    expect(screen.getByText(/Nobody has decided about it yet/)).toBeDefined();
-    // The account's page neither shows nor removes a picture.
-    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getByText(/isn’t the reported one/)).toBeDefined();
+    expect(screen.getByRole("link", { name: "View Account" }).getAttribute("href")).toBe(
+      `/accounts/${sampleReport().reportedUserId}`,
+    );
     cleanup();
     show({ ...member, status: "DISMISSED", closedReason: "DISMISSED" });
-    expect(screen.queryByText(/Nobody has decided about it yet/)).toBeNull();
+    expect(screen.queryByText(/isn’t the reported one/)).toBeNull();
   });
 
   it("says before the click that a HEIC photo needs Safari", () => {

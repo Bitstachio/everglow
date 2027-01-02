@@ -114,6 +114,10 @@ To go back, unset it and deploy.
    - **Not acceptable:** `POST /admin/events/:eventId/suspend`, or `DELETE /admin/events/:eventId`.
 5. **Repeat offenders**, and anyone who targets others across events: `POST /admin/users/:userId/suspend`.
 
+## Removing a profile picture without a report
+
+Use Remove Picture on the account's page for a picture that breaks the terms. **If it may show a child at risk or an intimate image, don't remove it there.** Decide the report about it, as below. If there is none, suspend the account, which hides the picture from everyone else, and tell the owner the same day. A moderator's account can't be suspended: tell the owner at once.
+
 ## Lifting a suspension
 
 `POST /admin/users/:userId/unsuspend` with the `suspendedAt` that `GET /admin/users/:userId` shows, then restore the account's events one by one: until then they stay suspended and their photos are kept. 204 means the person isn't suspended any more.

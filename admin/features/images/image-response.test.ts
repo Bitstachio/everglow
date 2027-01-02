@@ -1,6 +1,9 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { evidenceResponse } from "@/features/reports/evidence-response";
+import { NextRequest } from "next/server";
+import { POST as openAccountPicture } from "@/app/(staff)/accounts/[accountId]/picture/route";
+import { imageResponse } from "@/features/images/image-response";
+import { openEvidence } from "@/lib/api/evidence";
 import { getAccessToken } from "@/lib/auth/auth0";
 
 vi.mock("@/lib/auth/auth0", () => ({ getAccessToken: vi.fn() }));
@@ -9,7 +12,7 @@ vi.mock("@/lib/env", () => ({ getEnv: () => ({ EVERGLOW_API_URL: "https://api.ex
 const ID = "7c1e0000-0000-4000-8000-00000000a94f";
 const TOKEN = "token-that-must-stay-secret";
 const fetchMock = vi.fn<typeof fetch>();
-const ask = (id = ID) => evidenceResponse(id, new AbortController().signal);
+const ask = (id = ID) => imageResponse(id, (reportId) => openEvidence(reportId, new AbortController().signal));
 
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
@@ -21,7 +24,7 @@ afterEach(() => {
   fetchMock.mockReset();
 });
 
-describe("evidenceResponse", () => {
+describe("imageResponse", () => {
   it("passes on the photo and nothing else the API said, and lets nobody keep it", async () => {
     fetchMock.mockResolvedValue(
       new Response("bytes", {
@@ -64,6 +67,16 @@ describe("evidenceResponse", () => {
     const response = await ask();
     expect(response.status).toBe(502);
     expect(await response.text()).toBe('{"code":"UNREACHABLE"}');
+  });
+
+  it("asks for the profile picture that the page is about", async () => {
+    fetchMock.mockResolvedValue(new Response("bytes", { headers: { "content-type": "image/jpeg" } }));
+    const request = new NextRequest(`https://dashboard.example.com/accounts/${ID}/picture?version=5f%260c`);
+    const response = await openAccountPicture(request, { params: Promise.resolve({ accountId: ID }) });
+    expect(await response.text()).toBe("bytes");
+    expect(String(fetchMock.mock.calls[0]![0])).toBe(
+      `https://api.example.com/api/v2/admin/users/${ID}/picture?pictureVersion=5f%260c`,
+    );
   });
 
   it("asks nothing for something that isn't a report ID", async () => {

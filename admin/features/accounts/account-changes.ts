@@ -1,5 +1,6 @@
 import type { Account } from "@/lib/api/accounts";
 import { EMPTY_EVENT_GOES } from "@/features/events/empty-event";
+import { confirmWord } from "@/lib/confirm-word";
 import { formatCount } from "@/lib/format-count";
 
 /** "Petra Lund (@petra.lund)", or what there is of it. */
@@ -50,6 +51,22 @@ export const deletionOf = (account: Account): string[] => [
         "An event that nobody else can run goes to its longest-standing member. One with nobody else in it is deleted with all its photos, unless a review or an open report keeps it.",
       ]),
 ];
+
+/** What the dialog says about removing the profile picture. */
+export const pictureRemovalOf = ({ username }: Account) => ({
+  warnings: [
+    {
+      title: "Check First",
+      text: "If it may show a child at risk or an intimate image, don’t remove it here. Decide the report about it. If there is none, suspend the account, which hides the picture, and tell the owner.",
+    },
+  ],
+  consequences: [
+    "The picture is deleted for everyone. The account stays as it is otherwise.",
+    "A copy is kept as evidence only when the picture was reported. Open reports stay open.",
+    "Nobody is notified. They can add a new picture.",
+  ],
+  finalWord: confirmWord(username, "Remove Picture"),
+});
 
 export const LIFTING = [
   "They can use Everglow again, and run the events they organize. Nobody is notified.",
