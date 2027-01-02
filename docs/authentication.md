@@ -35,16 +35,16 @@ Guarded routes use `JwtAuthGuard`. On each authenticated request:
    - expected `audience` and `issuer`
    - `exp` must be respected (`ignoreExpiration: false`)
 3. Run `JwtStrategy.validate` with the payload. It first checks whose token it is (§2.2): the grant is not client-credentials, `azp` is the mobile app's client id or the admin dashboard's, and the route takes that one's tokens. Nothing is provisioned for a token that fails this.
-4. Resolve an application user via `UsersService.resolveByProviderSub(payload.sub)`. For a dashboard token it is `findByProviderSub`, which never creates one.
-5. Attach `{ id, sub }` to the request (`AuthenticatedUser`): our UUID plus the Auth0 subject.
+4. Resolve who it is. On the app's routes that is a `User`, via `UsersService.resolveByProviderSub(payload.sub)`. Under `/admin` it is a `Staff` row with that `providerSub` that isn't disabled; none is ever created.
+5. Attach `{ id, sub }` to the request (`AuthenticatedUser`): our UUID, of the `User` or the `Staff` row, plus the Auth0 subject.
 
 Controllers then use `@CurrentUser()` for the app user id. Authorization (CASL, etc.) builds on that id, not on raw Auth0 claims alone.
 
 If any step fails, the answer is 401 `UNAUTHORIZED` and the app signs the user out, except for a token of the wrong kind for the route, which is 403 `TOKEN_NOT_FOR_ROUTE` (§2.2). The request's log line says why in `errorReason`. It is passport's reason, with the issuer and audience the token claims, the client check's reason from step 3, or the account's reason from step 4. Passport's reasons are: no token, expired (and when), malformed, an algorithm other than RS256 (`invalid algorithm`, logged before any key is looked up), bad signature, a key id the key set doesn't have (or none), wrong audience, or wrong issuer. The client check's are a machine-to-machine token, or a token issued to another client (named). The account's reason is a token issued before the deletion.
 
-An account whose deletion has started also answers 401, with the code `ACCOUNT_DELETION_IN_PROGRESS` instead of `UNAUTHORIZED`, on every route but `DELETE /users/me`, which lets it resume the deletion ([account-deletion.md §4](./account-deletion.md#retrying-and-who-runs-a-deletion)). `resolveByProviderSub` returns the row as it is and `JwtAuthGuard` refuses it unless the route is marked `@AllowDeletionInProgress()`. The status stays 401 so any client signs out; the code lets the app say why and clear the phone for good.
+An account whose deletion has started also answers 401, with the code `ACCOUNT_DELETION_IN_PROGRESS` instead of `UNAUTHORIZED`, on every route outside `/admin` but `DELETE /users/me`, which lets it resume the deletion ([account-deletion.md §4](./account-deletion.md#retrying-and-who-runs-a-deletion)). `resolveByProviderSub` returns the row as it is and `JwtAuthGuard` refuses it unless the route is marked `@AllowDeletionInProgress()`. The status stays 401 so any client signs out; the code lets the app say why and clear the phone for good.
 
-A token left over from a deleted account answers 401 `ACCOUNT_DELETED` on every route (§6). Only someone holding a token Auth0 signed for that identity can see it, so it tells nobody else anything.
+A token left over from a deleted account answers 401 `ACCOUNT_DELETED` on every route outside `/admin` (§6). Only someone holding a token Auth0 signed for that identity can see it, so it tells nobody else anything.
 
 The one exception is a token the API couldn't check at all, because Auth0's signing keys have never loaded since the process started: Auth0 or the network was down at boot and still is, or the set it serves has no usable key. That answers 503 with the generic `INTERNAL_ERROR`, so the app keeps the session and offers a retry. A 401 there would sign everyone out during an Auth0 outage. The 503 is logged as `request.unhandled_error`, which pages (`api/docs/alerting.md`). Once a key set has loaded, a failed refresh keeps it, so an Auth0 outage after boot is not a 503.
 
@@ -52,7 +52,7 @@ The one exception is a token the API couldn't check at all, because Auth0's sign
 Request + Bearer JWT
   → key lookup by kid / signature / aud / iss / exp checks
   → azp is the app (or the dashboard, under /admin), not client-credentials
-  → resolveByProviderSub(sub)   (dashboard: findByProviderSub, never creates)
+  → resolveByProviderSub(sub)   (under /admin: the Staff row, never created)
   → request.user = { id, sub }
   → controller / policies
 ```
@@ -87,8 +87,8 @@ Those two open different routes:
 
 - **A route takes the app's tokens unless its controller says otherwise**, with `@DashboardOnly()`. Every controller under `/admin` carries it and no other does; `route-contract.integration.spec.ts` checks both, so a new admin controller can't forget it.
 - **The wrong kind is 403, not 401.** The token is good and we know who holds it, but signing in again would bring the same kind of token. A 401 would sign the phone app's user out, and send the dashboard round its sign-in for ever. The refusal comes before anyone is looked up, and the log line says which kind came to which route.
-- **A dashboard token never creates a `User` row.** Someone who signs in there without an Everglow account gets 403 `PLATFORM_MODERATOR_ONLY`, the same as an account with no role. The other account rules hold as for the app: 401 `ACCOUNT_DELETED` for a token from before a deletion (§6), 401 `ACCOUNT_DELETION_IN_PROGRESS`, 403 `ACCOUNT_SUSPENDED`. The role itself is read from our database on every request ([moderation.md §8](./moderation.md#8-platform-tools)), never from the token.
-- **While `AUTH0_ADMIN_CLIENT_ID` is not set**, `/admin` takes the app's tokens, and the API logs `auth.dashboard_client.not_configured` once at boot. This is for environments with no dashboard yet, where moderators work by hand with an app token. Setting it ends that at once. Production (`APP_ENV`) doesn't start without it.
+- **Under `/admin` the caller is a staff member, not a user of the app.** `JwtStrategy` looks for a `Staff` row with the token's `sub`, and never creates a row in either table. Anyone who isn't staff, or was disabled, gets 403 `PLATFORM_MODERATOR_ONLY`, whatever account they have in the app. That account's rules don't hold here: staff who were suspended in the app, or deleted their account there, still come in. `Staff` is read on every request ([moderation.md §8](./moderation.md#8-platform-tools)), so disabling someone works at once.
+- **While `AUTH0_ADMIN_CLIENT_ID` is not set**, `/admin` takes the app's tokens, and looks for staff with them in the same way. The API logs `auth.dashboard_client.not_configured` once at boot. This is for environments with no dashboard yet, where moderators work by hand with an app token. Setting it ends that at once. Production (`APP_ENV`) doesn't start without it.
 
 The management client the API itself uses (`AUTH0_MANAGEMENT_CLIENT_ID`) calls Auth0, not us, so it is unaffected.
 
