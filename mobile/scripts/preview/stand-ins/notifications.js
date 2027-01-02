@@ -15,7 +15,6 @@ const ask = async () => {
 module.exports = {
   DEFAULT_ACTION_IDENTIFIER: "default",
   AndroidImportance: { DEFAULT: 3, HIGH: 4 },
-  IosAuthorizationStatus: { PROVISIONAL: 3 },
   PermissionStatus: { DENIED: "denied", GRANTED: "granted", UNDETERMINED: "undetermined" },
   setNotificationHandler: () => {},
   setNotificationChannelAsync: async () => null,
