@@ -389,7 +389,7 @@ describe("NotificationSenderService", () => {
       await service.sendPending();
 
       expect(render).toHaveBeenCalledTimes(1);
-      expect(render).toHaveBeenCalledWith({ nonce: "n1" }, "en", null);
+      expect(render).toHaveBeenCalledWith({ nonce: "n1" }, "en", { access: null, endedEarly: false });
       const [messages] = expo.send.mock.calls[0] as [{ body: string }[]];
       expect(messages[0].body).toBe(messages[1].body);
     });
@@ -976,7 +976,9 @@ describe("NotificationSenderService", () => {
     it.each([
       [NotificationType.GALLERY_OPENED, {}, { skipped: 1, sent: 0 }],
       [NotificationType.GALLERY_CLOSING, { window: "1d" }, { skipped: 0, sent: 1 }],
-    ])("asks for no photos in an event that was ended: a queued %s", async (type, data, expected) => {
+      // It closes the night after now.
+      [NotificationType.GALLERY_CLOSING, { window: "7d" }, { skipped: 1, sent: 0 }],
+    ])("says nothing untrue about an event that was ended: a queued %s %j", async (type, data, expected) => {
       const eventId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
       claimOnce(claim({ type, data: { eventId, ...data } }));
       withMember([{ eventId, accessLevel: AccessLevel.ORGANIZER }], { ...liveEvent, deactivatedAt: new Date() });
@@ -984,6 +986,7 @@ describe("NotificationSenderService", () => {
 
       expect(await service.sendPending()).toMatchObject(expected);
       if (expected.skipped) expect(settledAs()).toMatchObject({ lastError: "event_ended" });
+      else expect(expo.send).toHaveBeenCalledWith([expect.objectContaining({ title: "An event ended early" })]);
     });
 
     it.each([
