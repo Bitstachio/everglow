@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { StorageModule } from "src/storage/storage.module";
 import { ImageUploadService } from "./image-upload.service";
 
@@ -8,7 +9,8 @@ import { ImageUploadService } from "./image-upload.service";
  */
 @Module({
   imports: [StorageModule],
-  providers: [ImageUploadService],
+  // PhotoPurgeService is stateless; provided here as ModerationModule does.
+  providers: [ImageUploadService, PhotoPurgeService],
   exports: [ImageUploadService, StorageModule],
 })
 export class ImagesModule {}

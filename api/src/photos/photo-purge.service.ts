@@ -1,8 +1,12 @@
+import { setTimeout } from "node:timers/promises";
 import { Injectable } from "@nestjs/common";
 import { PinoLogger } from "nestjs-pino";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
-import { deleteObjectsWithDerivatives } from "./photo-object-deletion";
+import { withPhotoDerivativeS3Keys } from "./photos.constants";
+
+/** The pauses before S3 is asked again for what it refused. */
+const REFUSED_KEY_PAUSES_MS = [200, 800];
 
 export interface PhotoPurgeResult {
   requested: number;
@@ -39,9 +43,8 @@ export interface PhotoPurgeContext {
  * A reported object is copied to evidence first (EvidenceService). One whose
  * copy fails is not deleted: the evidence job retries the copy.
  *
- * Each photo original goes with its derived copies in the same batch
- * (deleteObjectsWithDerivatives); a retained original keeps them. The counts
- * are about the keys the caller passed.
+ * Each photo original goes with its derived copies in the same batch; a
+ * retained original keeps them. The counts are about the keys the caller passed.
  */
 @Injectable()
 export class PhotoPurgeService {
@@ -69,11 +72,11 @@ export class PhotoPurgeService {
 
     if (deletable.length > 0) {
       try {
-        const outcome = await deleteObjectsWithDerivatives(this.s3Service, deletable);
-        result.deleted = outcome.deleted.length;
-        result.failed = outcome.failed.length;
-        result.derivativesFailed = outcome.derivativesFailed.length;
-        result.failedKeys = outcome.failed.map((failure) => failure.key);
+        const refused = new Set(await this.deleteObjects(deletable));
+        result.failedKeys = deletable.filter((key) => refused.has(key));
+        result.failed = result.failedKeys.length;
+        result.deleted = deletable.length - result.failed;
+        result.derivativesFailed = refused.size - result.failed;
       } catch {
         // S3Service has logged the transport failure; nothing in this batch was deleted.
         result.failed = deletable.length;
@@ -98,5 +101,20 @@ export class PhotoPurgeService {
     }
 
     return result;
+  }
+
+  /**
+   * Deletes the objects with their derived copies, and returns the keys S3
+   * refused, each tried again shortly after. A request that fails as a whole
+   * throws: the S3 client has repeated that one already (s3.timeouts.ts).
+   */
+  private async deleteObjects(keys: string[]): Promise<string[]> {
+    let { failed } = await this.s3Service.deleteObjects(withPhotoDerivativeS3Keys(keys));
+    for (const pauseMs of REFUSED_KEY_PAUSES_MS) {
+      if (failed.length === 0) break;
+      await setTimeout(pauseMs);
+      ({ failed } = await this.s3Service.deleteObjects(failed.map(({ key }) => key)));
+    }
+    return failed.map(({ key }) => key);
   }
 }

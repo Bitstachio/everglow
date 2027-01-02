@@ -206,7 +206,11 @@ describeDbSuite("removed intimate image")("a removed intimate image, against Pos
       s3 as never,
       { purgeObjects: jest.fn() } as never,
       evidence,
-      { notify: jest.fn().mockResolvedValue(0), kick: jest.fn() } as never,
+      {
+        notify: jest.fn().mockResolvedValue(0),
+        notifyPhotoRemoved: jest.fn().mockResolvedValue(0),
+        kick: jest.fn(),
+      } as never,
       config as never,
       logger as never,
     );

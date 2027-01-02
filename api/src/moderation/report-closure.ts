@@ -41,8 +41,8 @@ type OpenReport = {
 const eventReportsKey = (eventId: string | null): string => `event-reports:${eventId ?? "gone"}`;
 
 /**
- * Makes the requests that settle an event's reports take turns. Each writes
- * several report rows, so two at once could each hold a row the other needs,
+ * Makes the requests that file or settle an event's reports take turns. Each
+ * locks several rows, so two at once could each hold a row the other needs,
  * and Postgres would end one of them with a deadlock. Take it before the first
  * row the transaction locks or writes, and after assertNotLastOrganizer when
  * both run. The one order everywhere: organizers, reports, then rows.

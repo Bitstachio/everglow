@@ -12,6 +12,7 @@ import {
   MAX_IMAGE_SIZE_BYTES,
 } from "src/images/images.constants";
 import { PrismaService } from "src/prisma/prisma.service";
+import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { UserAvatarService } from "./user-avatar.service";
 import { USER_AVATAR_S3_KEY_PREFIX } from "./users.constants";
@@ -34,6 +35,7 @@ describe("UserAvatarService", () => {
     getPresignedDownloadUrl: jest.Mock;
     headObject: jest.Mock;
     deleteObject: jest.Mock;
+    deleteObjects: jest.Mock;
     sha256OfObject: jest.Mock;
   };
   let logger: { setContext: jest.Mock; info: jest.Mock; warn: jest.Mock; error: jest.Mock };
@@ -93,6 +95,7 @@ describe("UserAvatarService", () => {
       getPresignedDownloadUrl: jest.fn().mockResolvedValue("https://s3.example/get?sig=1"),
       headObject: jest.fn().mockResolvedValue(uploadedObject()),
       deleteObject: jest.fn().mockResolvedValue(undefined),
+      deleteObjects: jest.fn((keys: string[]) => Promise.resolve({ deleted: keys, failed: [] })),
       sha256OfObject: jest.fn().mockResolvedValue(sha256),
     };
     logger = { setContext: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() };
@@ -103,6 +106,7 @@ describe("UserAvatarService", () => {
       providers: [
         UserAvatarService,
         ImageUploadService,
+        PhotoPurgeService,
         { provide: PrismaService, useValue: prisma },
         { provide: UsersService, useValue: usersService },
         { provide: S3Service, useValue: s3Service },
@@ -157,6 +161,7 @@ describe("UserAvatarService", () => {
         data: { avatarS3Key: avatarKey, avatarSha256: sha256 },
       });
       expect(s3Service.deleteObject).not.toHaveBeenCalled();
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
       expect(result).toEqual(userWithAvatar(avatarKey));
       expect(logger.info).toHaveBeenCalledWith(
         { event: "user.avatar.set", userId, uploadId, replaced: false, audit: true },
@@ -164,19 +169,19 @@ describe("UserAvatarService", () => {
       );
     });
 
-    it("deletes the replaced avatar's object before pointing the row at the new one", async () => {
+    it("deletes the replaced avatar's object after pointing the row at the new one", async () => {
       usersService.getOnboardedById.mockResolvedValue(userWithAvatar(previousAvatarKey));
 
       await service.confirmUpload(userId, uploadId);
 
-      expect(s3Service.deleteObject).toHaveBeenCalledTimes(1);
-      expect(s3Service.deleteObject).toHaveBeenCalledWith(previousAvatarKey);
+      expect(s3Service.deleteObjects).toHaveBeenCalledTimes(1);
+      expect(s3Service.deleteObjects).toHaveBeenCalledWith([previousAvatarKey]);
       expect(prisma.userDetails.updateMany).toHaveBeenCalledWith({
         where: { userId, avatarS3Key: previousAvatarKey },
         data: { avatarS3Key: avatarKey, avatarSha256: sha256 },
       });
-      expect(s3Service.deleteObject.mock.invocationCallOrder[0]).toBeLessThan(
-        prisma.userDetails.updateMany.mock.invocationCallOrder[0],
+      expect(prisma.userDetails.updateMany.mock.invocationCallOrder[0]).toBeLessThan(
+        s3Service.deleteObjects.mock.invocationCallOrder[0],
       );
       expect(logger.info).toHaveBeenCalledWith(
         expect.objectContaining({ event: "user.avatar.set", replaced: true, audit: true }),
@@ -184,14 +189,14 @@ describe("UserAvatarService", () => {
       );
     });
 
-    it("keeps the current avatar when its object cannot be deleted", async () => {
+    it("sets the new avatar all the same when the old object cannot be deleted", async () => {
       usersService.getOnboardedById.mockResolvedValue(userWithAvatar(previousAvatarKey));
-      s3Service.deleteObject.mockRejectedValue(new InternalServerErrorException("s3 down"));
+      s3Service.deleteObjects.mockRejectedValue(new InternalServerErrorException("s3 down"));
 
-      await expect(service.confirmUpload(userId, uploadId)).rejects.toThrow(InternalServerErrorException);
+      await service.confirmUpload(userId, uploadId);
 
-      expect(prisma.userDetails.updateMany).not.toHaveBeenCalled();
-      expect(logger.info).not.toHaveBeenCalled();
+      expect(prisma.userDetails.updateMany).toHaveBeenCalledTimes(1);
+      expect(logger.info).toHaveBeenCalledWith(expect.objectContaining({ replaced: true }), expect.any(String));
     });
 
     it("is idempotent for the avatar that is already set", async () => {
@@ -202,6 +207,7 @@ describe("UserAvatarService", () => {
 
       expect(s3Service.headObject).not.toHaveBeenCalled();
       expect(s3Service.deleteObject).not.toHaveBeenCalled();
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
       expect(prisma.userDetails.updateMany).not.toHaveBeenCalled();
       expect(logger.info).not.toHaveBeenCalled();
     });
@@ -266,18 +272,18 @@ describe("UserAvatarService", () => {
   });
 
   describe("remove", () => {
-    it("deletes the object, then clears the column", async () => {
+    it("clears the column, then deletes the object", async () => {
       usersService.getOnboardedById.mockResolvedValue(userWithAvatar(avatarKey));
 
       await service.remove(userId);
 
-      expect(s3Service.deleteObject).toHaveBeenCalledWith(avatarKey);
+      expect(s3Service.deleteObjects).toHaveBeenCalledWith([avatarKey]);
       expect(prisma.userDetails.updateMany).toHaveBeenCalledWith({
         where: { userId, avatarS3Key: avatarKey },
         data: { avatarS3Key: null, avatarSha256: null },
       });
-      expect(s3Service.deleteObject.mock.invocationCallOrder[0]).toBeLessThan(
-        prisma.userDetails.updateMany.mock.invocationCallOrder[0],
+      expect(prisma.userDetails.updateMany.mock.invocationCallOrder[0]).toBeLessThan(
+        s3Service.deleteObjects.mock.invocationCallOrder[0],
       );
       expect(logger.info).toHaveBeenCalledWith(
         { event: "user.avatar.removed", userId, audit: true },
@@ -285,20 +291,21 @@ describe("UserAvatarService", () => {
       );
     });
 
-    it("keeps the avatar when its object cannot be deleted, so the removal can be retried", async () => {
+    it("removes the avatar all the same when its object cannot be deleted", async () => {
       usersService.getOnboardedById.mockResolvedValue(userWithAvatar(avatarKey));
-      s3Service.deleteObject.mockRejectedValue(new InternalServerErrorException("s3 down"));
+      s3Service.deleteObjects.mockRejectedValue(new InternalServerErrorException("s3 down"));
 
-      await expect(service.remove(userId)).rejects.toThrow(InternalServerErrorException);
+      await service.remove(userId);
 
-      expect(prisma.userDetails.updateMany).not.toHaveBeenCalled();
-      expect(logger.info).not.toHaveBeenCalled();
+      expect(prisma.userDetails.updateMany).toHaveBeenCalledTimes(1);
+      expect(logger.error).toHaveBeenCalledWith(expect.objectContaining({ failed: 1 }), expect.any(String));
     });
 
     it("is a silent no-op when there is no avatar", async () => {
       await service.remove(userId);
 
       expect(s3Service.deleteObject).not.toHaveBeenCalled();
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
       expect(prisma.userDetails.updateMany).not.toHaveBeenCalled();
       expect(logger.info).not.toHaveBeenCalled();
     });

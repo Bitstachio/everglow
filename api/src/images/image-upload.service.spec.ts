@@ -3,6 +3,7 @@ import { Test, TestingModule } from "@nestjs/testing";
 import { PinoLogger } from "nestjs-pino";
 import { resolveApiErrorMessage } from "src/common/errors/api-error-codes";
 import { ApiException } from "src/common/errors/api.exception";
+import { PhotoPurgeService } from "src/photos/photo-purge.service";
 import { S3Service } from "src/sdk/aws/s3/s3.service";
 import { ImageSlot, ImageUploadService, ImageUploadTarget } from "./image-upload.service";
 import {
@@ -24,6 +25,7 @@ describe("ImageUploadService", () => {
     getPresignedDownloadUrl: jest.Mock;
     headObject: jest.Mock;
     deleteObject: jest.Mock;
+    deleteObjects: jest.Mock;
     sha256OfObject: jest.Mock;
   };
   let identicalCopies: { findRemovedImages: jest.Mock };
@@ -40,6 +42,7 @@ describe("ImageUploadService", () => {
 
   const slotWith = (currentKey: string | null): ImageSlot & { save: jest.Mock } => ({
     currentKey,
+    purge: { event: "thing.image_purged", ownerId },
     save: jest.fn().mockResolvedValue(undefined),
   });
 
@@ -57,6 +60,7 @@ describe("ImageUploadService", () => {
       getPresignedDownloadUrl: jest.fn().mockResolvedValue("https://s3.example/get?sig=1"),
       headObject: jest.fn().mockResolvedValue(uploadedObject()),
       deleteObject: jest.fn().mockResolvedValue(undefined),
+      deleteObjects: jest.fn((keys: string[]) => Promise.resolve({ deleted: keys, failed: [] })),
       sha256OfObject: jest.fn().mockResolvedValue(sha256),
     };
     identicalCopies = { findRemovedImages: jest.fn().mockResolvedValue(new Map()) };
@@ -67,6 +71,7 @@ describe("ImageUploadService", () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ImageUploadService,
+        PhotoPurgeService,
         { provide: S3Service, useValue: s3Service },
         { provide: EvidenceService, useValue: evidenceService },
         { provide: IdenticalCopiesService, useValue: identicalCopies },
@@ -161,12 +166,12 @@ describe("ImageUploadService", () => {
       expect(s3Service.deleteObject).not.toHaveBeenCalled();
     });
 
-    it("deletes the previous object before writing the row when replacing", async () => {
+    it("writes the row before deleting the previous object when replacing", async () => {
       const slot = slotWith(previousKey);
       const calls: string[] = [];
-      s3Service.deleteObject.mockImplementation((deleted: string) => {
-        calls.push(`delete:${deleted}`);
-        return Promise.resolve();
+      s3Service.deleteObjects.mockImplementation((deleted: string[]) => {
+        calls.push(`delete:${deleted.join()}`);
+        return Promise.resolve({ deleted, failed: [] });
       });
       slot.save.mockImplementation((saved: { key: string }) => {
         calls.push(`save:${saved.key}`);
@@ -175,7 +180,7 @@ describe("ImageUploadService", () => {
 
       await service.confirmUpload(target, uploadId, slot);
 
-      expect(calls).toEqual([`delete:${previousKey}`, `save:${key}`]);
+      expect(calls).toEqual([`save:${key}`, `delete:${previousKey}`]);
     });
 
     it("keeps the previous object when its evidence copy fails on replace, and still saves the new key", async () => {
@@ -185,18 +190,22 @@ describe("ImageUploadService", () => {
       await expect(service.confirmUpload(target, uploadId, slot)).resolves.toBe(key);
 
       expect(evidenceService.preserveBeforeDelete).toHaveBeenCalledWith([previousKey]);
-      expect(s3Service.deleteObject).not.toHaveBeenCalled();
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
       expect(slot.save).toHaveBeenCalledTimes(1);
       expect(slot.save).toHaveBeenCalledWith({ key, sha256 });
     });
 
-    it("keeps the row on the previous image when its object cannot be deleted, so the confirm can be retried", async () => {
+    it("sets the new image all the same when the previous object cannot be deleted", async () => {
       const slot = slotWith(previousKey);
-      s3Service.deleteObject.mockRejectedValue(new InternalServerErrorException("s3 down"));
+      s3Service.deleteObjects.mockRejectedValue(new InternalServerErrorException("s3 down"));
 
-      await expect(service.confirmUpload(target, uploadId, slot)).rejects.toThrow(InternalServerErrorException);
+      await expect(service.confirmUpload(target, uploadId, slot)).resolves.toBe(key);
 
-      expect(slot.save).not.toHaveBeenCalled();
+      expect(slot.save).toHaveBeenCalledWith({ key, sha256 });
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.objectContaining({ ...slot.purge, failed: 1 }),
+        expect.any(String),
+      );
     });
 
     describe("the bytes of an image the platform removed", () => {
@@ -342,16 +351,15 @@ describe("ImageUploadService", () => {
       );
     });
 
-    it("propagates a failed row write after the previous object is gone; a retry repairs it", async () => {
+    it("keeps the previous object when the row write fails, so the confirm can be sent again", async () => {
       const slot = slotWith(previousKey);
       slot.save.mockRejectedValueOnce(new Error("db down"));
 
       await expect(service.confirmUpload(target, uploadId, slot)).rejects.toThrow("db down");
-      // The retry reads the same row: deleting the already deleted key is a
-      // no-op in S3, and this time the row is written.
-      await expect(service.confirmUpload(target, uploadId, slot)).resolves.toBe(key);
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
 
-      expect(slot.save).toHaveBeenLastCalledWith({ key, sha256 });
+      await expect(service.confirmUpload(target, uploadId, slot)).resolves.toBe(key);
+      expect(s3Service.deleteObjects).toHaveBeenCalledWith([previousKey]);
     });
   });
 
@@ -363,16 +371,16 @@ describe("ImageUploadService", () => {
       await expect(service.remove(slot)).resolves.toBe(true);
 
       expect(evidenceService.preserveBeforeDelete).toHaveBeenCalledWith([previousKey]);
-      expect(s3Service.deleteObject).not.toHaveBeenCalled();
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
       expect(slot.save).toHaveBeenCalledWith(null);
     });
 
-    it("deletes the object, then clears the row", async () => {
+    it("clears the row, then deletes the object", async () => {
       const slot = slotWith(previousKey);
       const calls: string[] = [];
-      s3Service.deleteObject.mockImplementation(() => {
-        calls.push("delete");
-        return Promise.resolve();
+      s3Service.deleteObjects.mockImplementation((deleted: string[]) => {
+        calls.push(`delete:${deleted.join()}`);
+        return Promise.resolve({ deleted, failed: [] });
       });
       slot.save.mockImplementation(() => {
         calls.push("save");
@@ -381,18 +389,17 @@ describe("ImageUploadService", () => {
 
       await expect(service.remove(slot)).resolves.toBe(true);
 
-      expect(calls).toEqual(["delete", "save"]);
-      expect(s3Service.deleteObject).toHaveBeenCalledWith(previousKey);
+      expect(calls).toEqual(["save", `delete:${previousKey}`]);
       expect(slot.save).toHaveBeenCalledWith(null);
     });
 
-    it("keeps the row when the object cannot be deleted, so the removal can be retried", async () => {
+    it("removes the image all the same when its object cannot be deleted", async () => {
       const slot = slotWith(previousKey);
-      s3Service.deleteObject.mockRejectedValue(new InternalServerErrorException("s3 down"));
+      s3Service.deleteObjects.mockRejectedValue(new InternalServerErrorException("s3 down"));
 
-      await expect(service.remove(slot)).rejects.toThrow(InternalServerErrorException);
+      await expect(service.remove(slot)).resolves.toBe(true);
 
-      expect(slot.save).not.toHaveBeenCalled();
+      expect(slot.save).toHaveBeenCalledWith(null);
     });
 
     it("does nothing for an empty slot", async () => {
@@ -400,7 +407,7 @@ describe("ImageUploadService", () => {
 
       await expect(service.remove(slot)).resolves.toBe(false);
 
-      expect(s3Service.deleteObject).not.toHaveBeenCalled();
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
       expect(slot.save).not.toHaveBeenCalled();
     });
   });

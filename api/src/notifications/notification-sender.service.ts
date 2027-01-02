@@ -29,7 +29,9 @@ import {
   ExpoPushMessage,
   ExpoPushTicket,
 } from "src/sdk/expo/expo-push.types";
+import { eventNameForPush } from "./event-name";
 import {
+  EventAsSent,
   NotificationChannel,
   NotificationLocale,
   RenderedNotification,
@@ -38,6 +40,7 @@ import {
 } from "./notification-catalogue";
 import { ClaimedNotification, claimDueNotifications } from "./notification-claim";
 import { countNewPhotos } from "./new-photos-push";
+import { isCountedInLaterPush } from "./removed-photos-push";
 import { REPORT_PUSH_TYPES, prepareReportPush, reportPushWaitsFrom } from "./report-push-rounds";
 import {
   DEFAULT_NOTIFICATION_DEVICE_STALE_DAYS,
@@ -318,6 +321,7 @@ export class NotificationSenderService {
             accessLevel: true,
             event: {
               select: {
+                title: true,
                 timezone: true,
                 suspendedAt: true,
                 galleryOpensAt: true,
@@ -332,6 +336,7 @@ export class NotificationSenderService {
       },
     });
     const usersById = new Map(users.map((user) => [user.id, user]));
+    const removals = await this.eventsOfRemovals(claimed);
 
     const outgoing: Outgoing[] = [];
     const settled: Outcome[] = [];
@@ -345,7 +350,9 @@ export class NotificationSenderService {
       const eventId = eventIdOf(claim);
       const isForMembers = eventId !== null && isForMembersOnly(claim);
       const access = eventId === null ? undefined : user?.eventAccesses.find((row) => row.eventId === eventId);
-      const waitsUntil = access ? this.waitsUntil(claim, user?.devices ?? [], access.event) : null;
+      const removal = eventId !== null && isRemoval(claim) ? removals.get(eventId) : undefined;
+      const event = access?.event ?? removal;
+      const waitsUntil = event ? this.waitsUntil(claim, user?.devices ?? [], event) : null;
       const over = access && notificationDefinitionOf(claim.type).needsLiveEvent ? whyOver(claim, access.event) : null;
       if (ttlLeftSeconds(claim) === 0) {
         // Waited too long, as after the sender was off: "closes tomorrow" is no longer true.
@@ -364,6 +371,14 @@ export class NotificationSenderService {
       } else if (over) {
         // Queued before the event was suspended or closed: what it says is no longer true, or can't be acted on.
         settled.push({ claim, kind: "skipped", reason: over });
+      } else if (isRemoval(claim) && eventId !== null && !removal) {
+        settled.push({ claim, kind: "skipped", reason: "event_deleted" });
+      } else if (
+        claim.type === NotificationType.MEMBER_REMOVED &&
+        !removal?.bans.some(({ userId }) => userId === claim.userId)
+      ) {
+        // An organizer let them back in while it waited for the morning.
+        settled.push({ claim, kind: "skipped", reason: "let_back_in" });
       } else if (user.devices.length === 0) {
         settled.push({ claim, kind: "skipped", reason: "no_devices" });
       } else if (waitsUntil && !isForOrganizers(claim)) {
@@ -378,7 +393,11 @@ export class NotificationSenderService {
       } else {
         const ready = await this.prepare(claim, waitsUntil, result);
         if (!ready) return;
-        const rendered = this.render(ready, user.devices, access?.accessLevel ?? null);
+        const rendered = this.render(ready, user.devices, {
+          access: access?.accessLevel ?? null,
+          endedEarly: Boolean(access?.event.deactivatedAt),
+          name: access ? nameToShow(access.event) : null,
+        });
         if (typeof rendered === "string") settled.push({ claim, kind: "failed", reason: rendered });
         else outgoing.push(rendered);
       }
@@ -402,6 +421,22 @@ export class NotificationSenderService {
     }
   }
 
+  /** The events that the removal notices among these are about, and who is still kept out of them. */
+  private async eventsOfRemovals(claimed: ClaimedNotification[]) {
+    const removals = claimed.filter((claim) => isRemoval(claim) && eventIdOf(claim) !== null);
+    if (removals.length === 0) return new Map<string, never>();
+    const events = await this.prisma.event.findMany({
+      where: { id: { in: [...new Set(removals.map((claim) => eventIdOf(claim)!))] } },
+      select: {
+        id: true,
+        timezone: true,
+        galleryClosesAt: true,
+        bans: { where: { userId: { in: removals.map(({ userId }) => userId) } }, select: { userId: true } },
+      },
+    });
+    return new Map(events.map((event) => [event.id, event]));
+  }
+
   /** The recipient's next 09:00 when a push has to wait for it, or null when it may go out now. */
   private waitsUntil(
     claim: ClaimedNotification,
@@ -411,15 +446,17 @@ export class NotificationSenderService {
     if (!notificationDefinitionOf(claim.type).daytimeOnly) return null;
     const timezone = devices.find((device) => device.timezone)?.timezone ?? event.timezone;
     const now = new Date();
-    if (isForOrganizers(claim)) return nextNoticeMorning(timezone, now);
+    // Only what is about the gallery's schedule is pointless once it has closed.
+    if (isForOrganizers(claim) || isRemoval(claim)) return nextNoticeMorning(timezone, now);
     return galleryNoticeWaitsUntil({ timezone, galleryClosesAt: event.galleryClosesAt }, now);
   }
 
   /**
    * The claim as it can be sent now, or null when it is not sent in this
-   * pass. Two kinds change here. Report pushes (report-push-rounds.ts): their
+   * pass. Three kinds differ here. Report pushes (report-push-rounds.ts): their
    * count is taken, or they are put back or skipped, which is already written.
    * New photos (new-photos-push.ts): counted, or skipped when none are left.
+   * Removed photos (removed-photos-push.ts): skipped once a later push counts them.
    */
   private async prepare(
     claim: ClaimedNotification,
@@ -427,7 +464,8 @@ export class NotificationSenderService {
     result: SendRunResult,
   ): Promise<ClaimedNotification | null> {
     const isAboutNewPhotos = claim.type === NotificationType.NEW_PHOTOS;
-    if (!isAboutNewPhotos && !REPORT_PUSH_TYPES.includes(claim.type)) return claim;
+    const isAboutRemovedPhotos = claim.type === NotificationType.PHOTO_REMOVED;
+    if (!isAboutNewPhotos && !isAboutRemovedPhotos && !REPORT_PUSH_TYPES.includes(claim.type)) return claim;
     if (!notificationDefinitionOf(claim.type).isData(claim.data)) return claim; // render fails it.
 
     if (isAboutNewPhotos) {
@@ -436,6 +474,13 @@ export class NotificationSenderService {
       const count = await countNewPhotos(this.prisma, { userId, eventId });
       if (count) return { ...claim, data: { eventId, ...count } };
       await this.settle([{ claim, kind: "skipped", reason: "nothing_to_see" }], result);
+      return null;
+    }
+
+    if (isAboutRemovedPhotos) {
+      const { userId, createdAt } = claim;
+      if (!(await isCountedInLaterPush(this.prisma, { userId, eventId: eventIdOf(claim)!, createdAt }))) return claim;
+      await this.settle([{ claim, kind: "skipped", reason: "counted_later" }], result);
       return null;
     }
 
@@ -454,7 +499,7 @@ export class NotificationSenderService {
   private render(
     claim: ClaimedNotification,
     devices: Device[],
-    access: AccessLevel | null,
+    event: EventAsSent,
   ): Outgoing | "invalid_data" | "render_failed" {
     const definition = notificationDefinitionOf(claim.type);
     const { data } = claim;
@@ -470,7 +515,7 @@ export class NotificationSenderService {
       const copyFor = (locale: NotificationLocale): RenderedNotification => {
         const cached = byLocale.get(locale);
         if (cached) return cached;
-        const rendered = definition.render(data, locale, access);
+        const rendered = definition.render(data, locale, event);
         byLocale.set(locale, rendered);
         return rendered;
       };
@@ -955,6 +1000,10 @@ export class NotificationSenderService {
 const isForMembersOnly = (claim: ClaimedNotification): boolean =>
   notificationDefinitionOf(claim.type).channel !== "account";
 
+/** Whether it tells someone what was removed: a photo of theirs, or they themselves. They may no longer be a member. */
+const isRemoval = ({ type }: ClaimedNotification): boolean =>
+  type === NotificationType.PHOTO_REMOVED || type === NotificationType.MEMBER_REMOVED;
+
 /** The event a notification is about, or null when it is about none. */
 const eventIdOf = (claim: ClaimedNotification): string | null => {
   const { data } = claim;
@@ -965,6 +1014,13 @@ const eventIdOf = (claim: ClaimedNotification): string | null => {
 /** Whether only an organizer of the event may get it: the `reports` channel is about the event's report queue. */
 const isForOrganizers = (claim: ClaimedNotification): boolean =>
   notificationDefinitionOf(claim.type).channel === "reports";
+
+/** An event being looked into, or taken down, is not named. */
+const nameToShow = ({ title, underReviewAt, suspendedAt }: Pick<Event, "title" | "underReviewAt" | "suspendedAt">) =>
+  underReviewAt || suspendedAt ? null : eventNameForPush(title);
+
+const isSevenDayReminder = ({ type, data }: ClaimedNotification): boolean =>
+  type === NotificationType.GALLERY_CLOSING && (data as { window?: string } | null)?.window === "7d";
 
 /** Why an event is no longer live, as a skipped push's reason; null while it is. A closing time in the past counts. */
 const whyOver = (
@@ -978,6 +1034,8 @@ const whyOver = (
   const isAboutNewPhotos = claim.type === "NEW_PHOTOS";
   // Both ask for photos, which an event an organizer ended no longer takes.
   if ((claim.type === "GALLERY_OPENED" || isAboutNewPhotos) && event.deactivatedAt) return "event_ended";
+  // It no longer closes in 7 days; the reminder queued when it was ended says when.
+  if (isSevenDayReminder(claim) && event.deactivatedAt) return "event_ended";
   // Nobody is sent to look at an event that is being looked into.
   if (isAboutNewPhotos && event.underReviewAt) return "event_under_review";
   const state = galleryStateOf(event);

@@ -419,8 +419,15 @@ describeDbSuite("gallery give back")("giving a gallery its days back against Pos
       ),
       quietLogger() as never,
     );
+    /** How many say that it closes tomorrow, and how many that it closes today. */
     const remindersOf = (userId: string) =>
-      a.notification.count({ where: { userId, type: "GALLERY_CLOSING", data: { path: ["window"], equals: "1d" } } });
+      Promise.all(
+        ["1d", "today"].map((window) =>
+          a.notification.count({
+            where: { userId, type: "GALLERY_CLOSING", data: { path: ["window"], equals: window } },
+          }),
+        ),
+      );
 
     /** Every quarter hour of the day before the gallery's last day, and of that last day. */
     const runUpTo = async (closesAt: Date) => {
@@ -440,7 +447,7 @@ describeDbSuite("gallery give back")("giving a gallery its days back against Pos
       const galleryClosesAt = new Date(`${daysFromNow(2).toISOString().slice(0, 10)}T23:59:59.999Z`);
       const eventId = await suspendedEvent({ suspendedAt: null, galleryClosesAt, galleryWindowDays: 7 });
       await runUpTo(galleryClosesAt);
-      expect(await remindersOf(guestId)).toBe(1);
+      expect(await remindersOf(guestId)).toEqual([1, 1]);
 
       await a.event.update({ where: { id: eventId }, data: { suspendedAt: daysFromNow(-1.5) } });
       await restore(eventId);
@@ -449,8 +456,8 @@ describeDbSuite("gallery give back")("giving a gallery its days back against Pos
       await runUpTo(newDate!);
       await runUpTo(newDate!);
 
-      expect(await remindersOf(guestId)).toBe(2);
-      expect(await remindersOf(hostId)).toBe(2);
+      expect(await remindersOf(guestId)).toEqual([2, 2]);
+      expect(await remindersOf(hostId)).toEqual([2, 2]);
     });
   });
 });

@@ -23,6 +23,7 @@ describe("GalleryOpenNotifyService", () => {
     galleryOpensAt: opensAt,
     galleryClosesAt: null as Date | null,
     galleryClosedAt: null,
+    photos: [] as { id: string }[],
   });
 
   let prisma: {

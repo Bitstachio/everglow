@@ -27,6 +27,7 @@ const notificationsStub = {
   notify: jest.fn().mockResolvedValue(0),
   notifyReportToCheck: jest.fn().mockResolvedValue(0),
   notifyNow: jest.fn().mockResolvedValue(0),
+  notifyPhotoRemoved: jest.fn().mockResolvedValue(0),
   kick: jest.fn(),
 };
 

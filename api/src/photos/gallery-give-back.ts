@@ -1,6 +1,6 @@
 import { Event, NotificationType, Prisma } from "generated/prisma/client";
 import { reportingDay } from "src/common/utils/reporting-day";
-import { NOTIFICATION_CATALOGUE } from "src/notifications/notification-catalogue";
+import { GALLERY_CLOSING_WINDOWS, NOTIFICATION_CATALOGUE } from "src/notifications/notification-catalogue";
 import { galleryClosesAtOnceRestored } from "src/plans/gallery-schedule";
 import { lockDailyTotals } from "src/totals/daily-totals-lock";
 
@@ -66,10 +66,9 @@ const allowClosingReminders = async (
 ): Promise<void> => {
   const members = await tx.eventAccess.findMany({ where: { eventId }, select: { userId: true } });
   const { dedupeKey } = NOTIFICATION_CATALOGUE[NotificationType.GALLERY_CLOSING];
-  const keys = members.flatMap(({ userId }) => [
-    dedupeKey(userId, { eventId, window: "1d" }),
-    dedupeKey(userId, { eventId, window: "7d" }),
-  ]);
+  const keys = members.flatMap(({ userId }) =>
+    GALLERY_CLOSING_WINDOWS.map((window) => dedupeKey(userId, { eventId, window })),
+  );
   await tx.$executeRaw`
     UPDATE "Notification" SET "dedupeKey" = "dedupeKey" || ${`:${oldDate.toISOString()}`}
     WHERE "dedupeKey" = ANY(${keys}::text[])`;
