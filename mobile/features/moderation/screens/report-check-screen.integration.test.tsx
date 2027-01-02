@@ -58,6 +58,11 @@ jest.mock("@/lib/api/generated", () => ({
   reportsControllerResolveReport: (...args: unknown[]) => mockResolve(...args),
 }));
 jest.mock("@/context/auth-context", () => ({ useAuth: () => ({ user: { id: "u-organizer" } }) }));
+// React Native's default mock discards props.
+jest.mock("react-native/Libraries/Components/RefreshControl/RefreshControl", () => {
+  const { View } = jest.requireActual("react-native");
+  return { __esModule: true, default: (props: import("react-native").RefreshControlProps) => <View {...props} /> };
+});
 // Read on each call: jest hoists this factory above mockRouter's definition.
 jest.mock("expo-router", () => ({
   router: new Proxy({}, { get: (_target, key: keyof typeof mockRouter) => mockRouter[key] }),
@@ -531,6 +536,29 @@ test("10.8 a list that fails to load says why, and tries again", async () => {
 
   await userEvent.setup().press(await screen.findByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("header", { name: "Nothing to check in your event." })).toBeOnTheScreen();
+});
+
+test("10.8 the spinner is for a pull: a reload nobody asked for shows what is new without it", async () => {
+  mockParams.mockReturnValue({ id: "event-1" });
+  mockListReports.mockImplementation(() => listed([]));
+  const client = newClient();
+  await renderWithClient(<ReportsScreen />, client);
+  await screen.findByRole("header", { name: "Nothing to check in your event." });
+  const spins = () => screen.getByTestId("reports-refresh").props.refreshing as boolean;
+
+  const answers: (() => void)[] = [];
+  const slowly = () => new Promise((resolve) => answers.push(() => resolve(listed([report()]))));
+  mockListReports.mockImplementation(slowly);
+  await act(async () => void client.invalidateQueries());
+  await waitFor(() => expect(answers).toHaveLength(2));
+  await act(() => new Promise((told) => setTimeout(told, 20)));
+  expect(spins()).toBe(false);
+  await act(async () => answers.forEach((answer) => answer()));
+  expect(await screen.findByRole("header", { name: "1 to check in your event." })).toBeOnTheScreen();
+
+  mockListReports.mockImplementation(slowly);
+  await fireEvent(screen.getByTestId("reports-refresh"), "refresh");
+  expect(spins()).toBe(true);
 });
 
 test("10.9 a report the organizer filed is decided through another one on the photo", async () => {

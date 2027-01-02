@@ -1,3 +1,4 @@
+import { pinDate } from "@/testing/pin-date";
 import { I18nProvider } from "@/providers/i18n-provider";
 import { act, renderHook } from "@testing-library/react-native";
 import { Alert, Share } from "react-native";
@@ -34,6 +35,8 @@ const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
 const share = jest.spyOn(Share, "share");
 
 const render = () => renderHook(() => useInviteScreen(), { wrapper: I18nProvider });
+
+pinDate("2026-12-15T12:00:00.000Z");
 
 beforeEach(() => {
   jest.clearAllMocks();
