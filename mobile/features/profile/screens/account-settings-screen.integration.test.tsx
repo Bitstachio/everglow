@@ -171,7 +171,7 @@ test("ticket failures surface an alert without opening the browser", async () =>
   await userEvent.setup().press(screen.getByRole("button", { name: "Password" }));
 
   await waitFor(() => {
-    expect(alert).toHaveBeenCalledWith("Could not change password", "Please try again.");
+    expect(alert).toHaveBeenCalledWith("Couldn’t change your password", "Try again.");
   });
   expect(mockOpenTicket).not.toHaveBeenCalled();
 });

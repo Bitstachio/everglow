@@ -283,7 +283,7 @@ describe("the picture leaves room for why it was reported", () => {
 describe("keeping a photo that someone else reported meanwhile", () => {
   const first = report({ reason: "SPAM", createdAt: "2026-10-30T10:00:00.000Z" });
   const second = report({ reason: "SPAM", note: "He sent it to everyone", createdAt: "2026-10-30T11:00:00.000Z" });
-  const keep = () => screen.findByRole("button", { name: "Keep it, it’s fine" });
+  const keep = () => screen.findByRole("button", { name: "Keep the photo" });
   const datesSent = () => mockResolve.mock.calls.map(([options]) => options.body.shown?.newestTargetReportAt);
 
   // As the API does: a dismissal that says what was shown is refused when it would close a newer report.
@@ -467,7 +467,7 @@ describe("a reported photo that doesn't load", () => {
     expect(await screen.findByText("Didn’t load. Tap to try again.")).toBeOnTheScreen();
     expect(screen.queryByText("Tap to look")).not.toBeOnTheScreen();
     expect(screen.getByRole("button", { name: "Remove the photo" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Keep it, it’s fine" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Keep the photo" })).toBeEnabled();
 
     await userEvent
       .setup()
@@ -626,7 +626,7 @@ test("10.9 a report that can't load isn't called handled", async () => {
 
   expect(await screen.findByRole("alert")).toHaveTextContent("Can’t reach Everglow. Try again in a moment.");
   expect(screen.queryByText("Already handled.")).not.toBeOnTheScreen();
-  expect(screen.queryByRole("button", { name: "Keep it, it’s fine" })).not.toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Keep the photo" })).not.toBeOnTheScreen();
 });
 
 test("10.9 a report that fails to load says so in place and tries again", async () => {
@@ -766,7 +766,7 @@ test("a serious report is sent to Everglow, not kept", async () => {
   expect(
     screen.getByText("If you send it to Everglow, their safety team decides. The photo stays hidden until then."),
   ).toBeOnTheScreen();
-  expect(screen.queryByRole("button", { name: "Keep it, it’s fine" })).not.toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Keep the photo" })).not.toBeOnTheScreen();
 });
 
 test("the line about Everglow stays above the buttons instead of scrolling away", async () => {
@@ -790,7 +790,7 @@ test.each([
     await renderWithClient(<ReportCheckScreen />);
 
     expect(await screen.findByText(line)).toBeOnTheScreen();
-    expect(screen.queryByRole("button", { name: "Keep it, it’s fine" })).not.toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Keep the photo" })).not.toBeOnTheScreen();
     await userEvent.setup().press(screen.getByRole("button", { name: button }));
     await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
     expect(mockResolve.mock.calls.map(([options]) => options.path.reportId)).toEqual([own[0].id]);
@@ -814,7 +814,7 @@ test("a person with ordinary reports can be kept", async () => {
   mockListReports.mockImplementation(() => listed([report({ targetType: "MEMBER", photoId: null, reason: "SPAM" })]));
   await renderWithClient(<ReportCheckScreen />);
 
-  await userEvent.setup().press(await screen.findByRole("button", { name: "Keep them, it’s fine" }));
+  await userEvent.setup().press(await screen.findByRole("button", { name: "Keep them in the event" }));
   await waitFor(() => expect(mockResolve).toHaveBeenCalled());
   expect(mockResolve.mock.calls[0][0].body.action).toBe("DISMISS");
 });
@@ -823,7 +823,7 @@ test("10.9 Keep on an ordinary report has no note", async () => {
   mockListReports.mockImplementation(() => listed([report({ reason: "SPAM" })]));
   await renderWithClient(<ReportCheckScreen />);
 
-  expect(await screen.findByRole("button", { name: "Keep it, it’s fine" })).toBeOnTheScreen();
+  expect(await screen.findByRole("button", { name: "Keep the photo" })).toBeOnTheScreen();
   expect(screen.queryByText(/send it to Everglow/)).not.toBeOnTheScreen();
 });
 

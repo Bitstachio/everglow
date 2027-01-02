@@ -1,5 +1,5 @@
 import { onlineManager } from "@tanstack/react-query";
-import { API_ERROR_MESSAGES } from "./error-messages";
+import { API_ERROR_MESSAGES, messageForApiErrorCode } from "./error-messages";
 import {
   createApiError,
   createConnectionError,
@@ -90,8 +90,15 @@ describe("getErrorMessage", () => {
   });
 
   it("uses the fallback for non-ApiError throws", () => {
-    expect(getErrorMessage(new Error("internal stack hint"), "Please try again.")).toBe("Please try again.");
-    expect(getErrorMessage("nope", "Please try again.")).toBe("Please try again.");
+    expect(getErrorMessage(new Error("internal stack hint"), "Try again.")).toBe("Try again.");
+    expect(getErrorMessage("nope", "Try again.")).toBe("Try again.");
+  });
+
+  it("says the same for anything that broke, whoever noticed it", () => {
+    const generic = "Something went wrong. Try again.";
+    expect(getErrorMessage(new Error("internal stack hint"))).toBe(generic);
+    expect(toApiError({}).message).toBe(generic);
+    expect(messageForApiErrorCode("INTERNAL_ERROR")).toBe(generic);
   });
 
   it("reads the message already set on ApiError", () => {

@@ -120,7 +120,7 @@
       "updateUnconfirmedAway": "We couldn’t confirm the cover of {{title}} was changed",
       "removeUnconfirmedAway": "We couldn’t confirm the cover of {{title}} was removed",
       "unconfirmedBody": "Check your connection, then look at the cover again.",
-      "rateLimitedTitle": "Too many cover changes"
+      "rateLimitedTitle": "That was a lot at once"
     },
     "note": "Description",
     "noteAdd": "Add",
@@ -269,7 +269,7 @@
       "doneBlocked": "{{name}} can join again once you unblock them.",
       "failedTitle": "Couldn’t let {{name}} back in",
       "failed": "Couldn’t let {{name}} back in. Try again.",
-      "tooMany": "Too many at once. {{tryAgainIn}}"
+      "tooMany": "That was a lot at once. {{tryAgainIn}}"
     }
   },
   "role": {

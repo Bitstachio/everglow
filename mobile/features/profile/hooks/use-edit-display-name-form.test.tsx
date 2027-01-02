@@ -79,7 +79,7 @@ test("preserves the draft after a failure and allows retry", async () => {
   await renderWithI18n(<Probe onSuccess={success} />);
   const user = await fillName("Grace");
   await user.press(screen.getByRole("button", { name: "Save" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t save your card. Try again.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t save your name. Try again.");
   expect(screen.getByLabelText("Display Name")).toHaveDisplayValue("Grace");
   expect(success).not.toHaveBeenCalled();
   await user.press(screen.getByRole("button", { name: "Save" }));

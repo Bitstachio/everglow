@@ -624,7 +624,7 @@ describe("When it can't open", () => {
     await renderScreen();
 
     expect(await screen.findByRole("header", { name: "Couldn’t open the invite" })).toBeOnTheScreen();
-    expect(screen.getByRole("alert")).toHaveTextContent("Too many requests. Try again later.");
+    expect(screen.getByRole("alert")).toHaveTextContent("That was a lot at once. Try again in a minute.");
     mockPreview.mockImplementation(() => previewed());
     await press("Try again");
 
