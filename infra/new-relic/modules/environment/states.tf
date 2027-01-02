@@ -27,6 +27,7 @@ locals {
     "notification.receipts"           = { every = "quarter", title = "The check of sent notifications", means = "Phones that removed the app are still written to." }
     "event.gallery_open_notify"       = { every = "quarter", title = "The gallery is open notice", means = "Guests are not told that the photos are ready." }
     "event.gallery_closing_reminder"  = { every = "quarter", title = "The gallery closes soon reminder", means = "People are not warned before their photos are removed." }
+    "event.new_photos_notify"         = { every = "quarter", title = "The new photos message", means = "People are not told that others added photos." }
     "photo.pending_cleanup"           = { every = "hour", title = "The clean-up of unfinished uploads", means = "Uploads that never finished keep using up the space of an event." }
     "report.stale_check"              = { every = "hour", urgent = true, title = "The check of waiting reports", means = "Nobody is warned about waiting reports, including the 48-hour deadline for intimate images." }
     "notification.retention"          = { every = "day", title = "The clean-up of old notifications", means = "Old notifications are kept for longer than planned." }
@@ -195,15 +196,6 @@ locals {
       value     = "filter(uniqueCount(userId), WHERE event = 'rate_limit.exceeded' AND tier = 'sensitive')"
       threshold = 3
       window    = 600
-    }
-    "notifications.given_up" = {
-      name      = "Notifications do not reach Expo"
-      what      = "5 or more notifications were given up within an hour, each after about 2 hours of trying."
-      means     = "Those notifications never arrive."
-      first     = "Look at reason in the log lines, and check the status page of Expo."
-      where     = "event = 'notification.given_up'"
-      threshold = 5
-      window    = 3600
     }
     "cleanup.items_failing" = {
       name      = "The clean-up of unfinished uploads leaves some behind"

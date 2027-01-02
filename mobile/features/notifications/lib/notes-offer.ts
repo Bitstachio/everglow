@@ -1,8 +1,11 @@
 import { File, Paths } from "expo-file-system";
+import { Platform } from "react-native";
 
 /**
- * That the system has shown its prompt on this phone. iOS says so itself;
- * Android reads the same before the prompt and after one refusal.
+ * That the system has shown its prompt on this phone, for Android, which reads
+ * the same before the prompt and after one refusal. iOS says so itself, and is
+ * right where this file isn't: a new iPhone gets the file from the old one's
+ * backup, but has not asked yet.
  */
 const askedFile = () => new File(Paths.document, "notes-asked.json");
 
@@ -37,7 +40,7 @@ const hasAsked = (): boolean => {
 
 /** Whether joining or creating an event may offer notes: the system hasn't asked, and "Not now" was never said, or long enough ago. */
 export const mayOfferNotes = (now: Date = new Date()): boolean => {
-  if (hasAsked()) return false;
+  if (Platform.OS === "android" && hasAsked()) return false;
   const at = readNotNow();
   return at === null || now.getTime() - at >= NOTES_OFFER_AGAIN_AFTER_MS;
 };

@@ -78,9 +78,17 @@ test("a tap that woke the app opens its roll once Home is up, and is cleared", a
 test("a tap while the app is running opens its roll", async () => {
   await renderTaps();
 
-  await act(async () => mockSetResponse(tap("system-1", { url: `${ROLL}/uploads`, notificationId: "n1" })));
+  await act(async () => mockSetResponse(tap("system-1", { url: `${ROLL}/reports`, notificationId: "n1" })));
 
-  expect(mockPush).toHaveBeenCalledWith(`${ROLL}/uploads`);
+  expect(mockPush).toHaveBeenCalledWith(`${ROLL}/reports`);
+});
+
+test("a tap about new photos opens the event page, by its link alone", async () => {
+  await renderTaps();
+
+  await act(async () => mockSetResponse(tap("system-1", { url: ROLL, type: "PHOTOS_ADDED", notificationId: "n1" })));
+
+  expect(mockPush).toHaveBeenCalledWith(ROLL);
 });
 
 test("a tap about the screen already open loads what's new into it", async () => {
