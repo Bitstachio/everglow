@@ -963,6 +963,8 @@ enum NotificationType {
   // Members of a roll with photos, the morning before its last day
   // (and 7 days before it when galleryWindowDays >= 14). EV-72.
   GALLERY_CLOSING
+  // Members of a roll others added photos to, once, at noon from its second day on. EV-142.
+  NEW_PHOTOS
 }
 
 enum NotificationStatus {
