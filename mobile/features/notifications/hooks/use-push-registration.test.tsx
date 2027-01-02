@@ -60,7 +60,6 @@ jest.mock("expo-notifications", () => ({
   setNotificationChannelAsync: jest.fn(),
   deleteNotificationChannelAsync: jest.fn(),
   AndroidImportance: { HIGH: 4 },
-  IosAuthorizationStatus: { PROVISIONAL: 3 },
   PermissionStatus: { DENIED: "denied", GRANTED: "granted", UNDETERMINED: "undetermined" },
 }));
 jest.mock("expo-device", () => ({ __esModule: true, isDevice: true }));

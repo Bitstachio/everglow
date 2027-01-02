@@ -148,6 +148,7 @@ describe("ReportsService", () => {
     id: reportId,
     eventId,
     eventTitle: event.title,
+    pictureKey: "",
     reporterId: callerId,
     targetType: ReportTargetType.PHOTO,
     photoId,
@@ -287,6 +288,7 @@ describe("ReportsService", () => {
             {
               eventId,
               eventTitle: event.title,
+              pictureKey: "",
               targetType: "PHOTO",
               photoId,
               reportedUserId: uploaderId,
@@ -430,7 +432,7 @@ describe("ReportsService", () => {
       await expect(service.reportPhoto(photoId, callerId, dto)).resolves.toEqual(existing);
 
       expect(prisma.report.findFirst).toHaveBeenCalledWith({
-        where: { reporterId: callerId, status: "OPEN", eventId, targetType: "PHOTO", photoId },
+        where: { reporterId: callerId, status: "OPEN", pictureKey: "", eventId, targetType: "PHOTO", photoId },
       });
       expect(prisma.report.createManyAndReturn).not.toHaveBeenCalled();
       expect(logger.info).not.toHaveBeenCalled();
@@ -913,7 +915,7 @@ describe("ReportsService", () => {
 
     /** OPEN event reports as the under-review check selects them. */
     const openEventReports = (count: number, reason: ReportReason = ReportReason.SPAM) =>
-      Array.from({ length: count }, () => ({ reason })) as never;
+      Array.from({ length: count }, (_, i) => ({ id: `report-${i}`, reason, reporterId: `reporter-${i}` })) as never;
 
     beforeEach(() => {
       prisma.report.findMany.mockResolvedValue([]);
@@ -942,6 +944,7 @@ describe("ReportsService", () => {
           {
             eventId,
             eventTitle: event.title,
+            pictureKey: "",
             targetType: "EVENT",
             photoId: null,
             reportedUserId: null,
@@ -1002,7 +1005,7 @@ describe("ReportsService", () => {
 
         expect(prisma.report.findMany).toHaveBeenCalledWith({
           where: { eventId, targetType: ReportTargetType.EVENT, status: ReportStatus.OPEN },
-          select: { reason: true },
+          select: { id: true, reason: true, reporterId: true },
         });
         expect(prisma.event.updateMany).toHaveBeenCalledWith({
           where: { id: eventId, underReviewAt: null },
@@ -1118,7 +1121,14 @@ describe("ReportsService", () => {
 
       await expect(service.reportEvent(eventId, callerId, dto)).resolves.toEqual(existing);
       expect(prisma.report.findFirst).toHaveBeenCalledWith({
-        where: { reporterId: callerId, status: "OPEN", eventId, targetType: "EVENT", reportedUserId: null },
+        where: {
+          reporterId: callerId,
+          status: "OPEN",
+          pictureKey: "",
+          eventId,
+          targetType: "EVENT",
+          reportedUserId: null,
+        },
       });
     });
 
@@ -1251,6 +1261,7 @@ describe("ReportsService", () => {
           {
             eventId,
             eventTitle: event.title,
+            pictureKey: "",
             targetType: "MEMBER",
             photoId: null,
             reportedUserId: targetUserId,
@@ -1326,7 +1337,14 @@ describe("ReportsService", () => {
       await expect(service.reportMember(eventId, targetUserId, callerId, dto)).resolves.toEqual(existing);
 
       expect(prisma.report.findFirst).toHaveBeenCalledWith({
-        where: { reporterId: callerId, status: "OPEN", eventId, targetType: "MEMBER", reportedUserId: targetUserId },
+        where: {
+          reporterId: callerId,
+          status: "OPEN",
+          pictureKey: "",
+          eventId,
+          targetType: "MEMBER",
+          reportedUserId: targetUserId,
+        },
       });
       expect(logger.info).not.toHaveBeenCalled();
     });

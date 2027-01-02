@@ -16,6 +16,8 @@ describe("notificationsConfig", () => {
     "NOTIFICATION_DEVICE_STALE_DAYS",
     "NOTIFICATION_REPORT_FIRST_WAIT_MINUTES",
     "NOTIFICATION_REPORT_MAX_WAIT_MINUTES",
+    "NOTIFICATION_NEW_PHOTOS_ENABLED",
+    "NOTIFICATION_NEW_PHOTOS_HOUR",
   ] as const;
   const original = new Map(MANAGED_VARS.map((name) => [name, process.env[name]]));
 
@@ -28,6 +30,29 @@ describe("notificationsConfig", () => {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
     }
+  });
+
+  it.each([
+    [undefined, true],
+    ["true", true],
+    ["no", true],
+    ["false", false],
+  ])("tells people about new photos unless it is switched off: %p", (value, enabled) => {
+    if (value !== undefined) process.env.NOTIFICATION_NEW_PHOTOS_ENABLED = value;
+    expect(notificationsConfig().newPhotosEnabled).toBe(enabled);
+  });
+
+  // The sender holds pushes from 21:00 until 09:00.
+  it.each([
+    [undefined, 12],
+    ["9", 9],
+    ["19", 19],
+    ["8", 12],
+    ["20", 12],
+    ["noon", 12],
+  ])("takes an hour of the day for new photos, or noon: %p", (value, hour) => {
+    if (value !== undefined) process.env.NOTIFICATION_NEW_PHOTOS_HOUR = value;
+    expect(notificationsConfig().newPhotosHour).toBe(hour);
   });
 
   describe("senderEnabled", () => {
