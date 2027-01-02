@@ -39,6 +39,7 @@ export const buildReport = (overrides: Partial<Report> = {}): Report => ({
   closedReason: null,
   closedByRole: null,
   resolvedById: null,
+  resolvedByStaffId: null,
   resolvedAt: null,
   holdUntil: null,
   holdReason: null,

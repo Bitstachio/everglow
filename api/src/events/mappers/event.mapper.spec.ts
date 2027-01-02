@@ -372,6 +372,7 @@ describe("EventMapper", () => {
       eventId: event.id,
       userId: bannedUserId,
       bannedById: event.creatorId,
+      bannedByStaffId: null,
       createdAt: now,
       user: {
         id: bannedUserId,

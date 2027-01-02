@@ -188,13 +188,17 @@ model CarriedBan {
   eventId         String   @db.Uuid
   // EventBan.createdAt of the ban that was carried over.
   bannedAt        DateTime
+  // EventBan.bannedByStaffId of that ban. Nothing fills it in yet.
+  bannedByStaffId String?  @db.Uuid
 
-  tombstone DeletedProviderSub @relation(fields: [providerSubHash], references: [providerSubHash], onDelete: Cascade)
-  event     Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  tombstone     DeletedProviderSub @relation(fields: [providerSubHash], references: [providerSubHash], onDelete: Cascade)
+  event         Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  bannedByStaff Staff?             @relation(fields: [bannedByStaffId], references: [id], onDelete: Restrict)
 
   @@id([providerSubHash, eventId])
   // The foreign key the event's cascade has to find.
   @@index([eventId])
+  @@index([bannedByStaffId])
 }
 
 // S3 work an account deletion owes once its database changes have committed
@@ -627,6 +631,10 @@ model Report {
   closedReason            ReportClosedReason?
   closedByRole            ReportActorRole?
   resolvedById            String?             @db.Uuid
+  // The staff member instead, when the platform closed it. Nothing fills it in
+  // yet: their user id is still in resolvedById. The migration adds a CHECK
+  // that it is set only with PLATFORM, and never together with resolvedById.
+  resolvedByStaffId       String?             @db.Uuid
   resolvedAt              DateTime?
   // The retention purge skips the report and its evidence until then
   // (docs/moderation.md §7). Only the platform sets a hold.
@@ -644,12 +652,14 @@ model Report {
   // Everything is SET NULL: deleting an event, a photo, a reporter, a reported
   // account or a resolver never fails on a report, and never erases one
   // either. Reports are the only lasting record of abuse.
-  event        Event?          @relation(fields: [eventId], references: [id], onDelete: SetNull)
-  reporter     User?           @relation("ReportsFiled", fields: [reporterId], references: [id], onDelete: SetNull)
-  photo        Photo?          @relation(fields: [photoId], references: [id], onDelete: SetNull)
-  reportedUser User?           @relation("ReportsReceived", fields: [reportedUserId], references: [id], onDelete: SetNull)
-  resolvedBy   User?           @relation("ReportsResolved", fields: [resolvedById], references: [id], onDelete: SetNull)
-  evidence     ReportEvidence?
+  event           Event?          @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  reporter        User?           @relation("ReportsFiled", fields: [reporterId], references: [id], onDelete: SetNull)
+  photo           Photo?          @relation(fields: [photoId], references: [id], onDelete: SetNull)
+  reportedUser    User?           @relation("ReportsReceived", fields: [reportedUserId], references: [id], onDelete: SetNull)
+  resolvedBy      User?           @relation("ReportsResolved", fields: [resolvedById], references: [id], onDelete: SetNull)
+  evidence        ReportEvidence?
+  // Staff are disabled, never deleted, so who decided stays known.
+  resolvedByStaff Staff?          @relation(fields: [resolvedByStaffId], references: [id], onDelete: Restrict)
 
   formerOrganizers ReportFormerOrganizer[]
 
@@ -674,6 +684,7 @@ model Report {
   @@index([reporterId])
   @@index([reportedUserId])
   @@index([resolvedById])
+  @@index([resolvedByStaffId])
   // The retention purge: closed reports past the window, holds checked per row.
   @@index([status, resolvedAt])
   // The platform queue, oldest first, and the overdue check.
@@ -702,18 +713,23 @@ model UserBlock {
 // again through the invitation link is refused until an organizer lifts the
 // ban. Leaving on your own records nothing. See docs/moderation.md.
 model EventBan {
-  id         String   @id @default(uuid()) @db.Uuid
-  eventId    String   @db.Uuid
-  userId     String   @db.Uuid
+  id              String   @id @default(uuid()) @db.Uuid
+  eventId         String   @db.Uuid
+  userId          String   @db.Uuid
   // The organizer or moderator who removed them; null once that account is deleted.
-  bannedById String?  @db.Uuid
-  createdAt  DateTime @default(now())
+  bannedById      String?  @db.Uuid
+  // The staff member instead, when the platform removed them. Nothing fills it
+  // in yet: their user id is still in bannedById. The migration adds a CHECK
+  // that at most one of the two is set.
+  bannedByStaffId String?  @db.Uuid
+  createdAt       DateTime @default(now())
 
   // A ban belongs to the event and to the banned account, and goes with
   // either; whoever issued it is attribution only.
-  event    Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  user     User  @relation("EventBansReceived", fields: [userId], references: [id], onDelete: Cascade)
-  bannedBy User? @relation("EventBansIssued", fields: [bannedById], references: [id], onDelete: SetNull)
+  event         Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user          User   @relation("EventBansReceived", fields: [userId], references: [id], onDelete: Cascade)
+  bannedBy      User?  @relation("EventBansIssued", fields: [bannedById], references: [id], onDelete: SetNull)
+  bannedByStaff Staff? @relation(fields: [bannedByStaffId], references: [id], onDelete: Restrict)
 
   // The join check and "ban again is a no-op" both look up this pair; the
   // organizer's list is the same index read by eventId.
@@ -721,6 +737,7 @@ model EventBan {
   // Foreign keys the cascade and SET NULL actions have to find.
   @@index([userId])
   @@index([bannedById])
+  @@index([bannedByStaffId])
 }
 
 // Someone an organizer made a viewer. Kept apart from EventAccess, which goes
@@ -907,6 +924,27 @@ enum PlatformRole {
   MODERATOR
   // Everything a moderator can do. Nothing is an admin's alone yet.
   ADMIN
+}
+
+// Someone who acts for Everglow, apart from User, who uses the app for
+// themselves. Nothing reads it yet: access to /admin still comes from
+// User.platformRole (docs/moderation.md §8). Added with `pnpm run staff:create`.
+model Staff {
+  id          String       @id @default(uuid()) @db.Uuid
+  // Who they are in Auth0. Someone who uses the app with the same sign-in has
+  // the same one on their User row.
+  providerSub String       @unique @db.VarChar(255)
+  name        String       @db.VarChar(255)
+  role        PlatformRole
+  // Staff are never deleted, because what they decided points here. This one
+  // can't come in any more.
+  disabledAt  DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  reportsResolved Report[]
+  eventBansIssued EventBan[]
+  carriedBans     CarriedBan[]
 }
 
 // Which kind of phone a push token belongs to.
