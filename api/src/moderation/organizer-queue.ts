@@ -1,4 +1,4 @@
-import { Prisma, ReportQueue, ReportStatus } from "generated/prisma/client";
+import { Prisma, Report, ReportQueue, ReportStatus } from "generated/prisma/client";
 import { PLATFORM_ONLY_REPORT_REASONS, SEVERE_REPORT_REASONS, reportHideThreshold } from "./moderation.constants";
 import { organizerReviewable } from "./reports.abilities";
 
@@ -25,25 +25,25 @@ export interface OrganizerQueueSummary {
 }
 
 /**
- * Whether one of the reports waiting for this organizer, filed at or after
- * `since`, is severe: those push at any hour (docs/notifications.md §3).
+ * The severe reports waiting for the organizer that were filed at or after
+ * `since`. Only for deciding when a push goes out: it never says who filed
+ * what. `reporterId` is null for someone whose account is gone.
  */
-export const hasSevereArrival = async (
+export const severeReportsArrived = (
   db: Prisma.TransactionClient,
   organizerId: string,
   eventId: string,
   since: Date,
-): Promise<boolean> => {
-  const severe = await db.report.count({
+): Promise<Pick<Report, "id" | "reporterId">[]> =>
+  db.report.findMany({
     where: {
       AND: [
         waitingForOrganizer(organizerId, eventId),
-        { createdAt: { gte: since }, reason: { in: [...SEVERE_REPORT_REASONS] } },
+        { reason: { in: [...SEVERE_REPORT_REASONS] }, createdAt: { gte: since } },
       ],
     },
+    select: { id: true, reporterId: true },
   });
-  return severe > 0;
-};
 
 /** What a push to this organizer about the event's reports can say: counts only, never who or what. */
 export const summarizeOrganizerQueue = async (

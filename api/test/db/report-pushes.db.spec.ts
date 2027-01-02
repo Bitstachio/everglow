@@ -64,6 +64,8 @@ describeDbSuite("report pushes")("report pushes against Postgres", () => {
   let start = morning;
   let settings: Record<string, unknown>;
   let sent: (Sent & { minute: number })[];
+  /** Runs while Expo has the next request. */
+  let duringSend: (() => Promise<unknown>) | null;
   /** What Expo does with the next requests, before it accepts them again. */
   let expoFailures: Error[];
   let eventId: string;
@@ -79,6 +81,9 @@ describeDbSuite("report pushes")("report pushes against Postgres", () => {
   const expo = {
     send: async (messages: Sent[]) => {
       await new Promise((resolve) => setTimeout(resolve, 5));
+      const meanwhile = duringSend;
+      duringSend = null;
+      await meanwhile?.();
       const failure = expoFailures.shift();
       if (failure) throw failure;
       sent.push(...messages.map((message) => ({ ...message, minute: minute() })));
@@ -149,6 +154,7 @@ describeDbSuite("report pushes")("report pushes against Postgres", () => {
     settings = { "notifications.senderEnabled": true, "notifications.maxAttempts": 8 };
     sent = [];
     expoFailures = [];
+    duringSend = null;
     eventId = await createEvent(a);
     organizerId = await createOrganizer();
     uploaderId = await createPerson();
@@ -437,6 +443,12 @@ describeDbSuite("report pushes")("report pushes against Postgres", () => {
     expect(to(organizedByTwo)).toEqual([["4 reports to check", hidden]]);
   });
 
+  it("sends one person's severe reports after the usual waits during the day", async () => {
+    await tickUntil(0, 16, () => report(one, ReportReason.VIOLENCE));
+
+    expect(pushes().map(([when]) => when)).toEqual([0, 5, 15]);
+  });
+
   describe("at night", () => {
     /** Minutes from 01:00 until 09:00. */
     const NINE = 8 * 60;
@@ -472,6 +484,171 @@ describeDbSuite("report pushes")("report pushes against Postgres", () => {
       expect(pushes()).toEqual([
         [10, "2 reports to check"],
         [NINE, "3 reports to check"],
+      ]);
+    });
+
+    it("makes fewer sounds: a person's later severe reports are told in the morning", async () => {
+      for (const when of [0, 30, 90]) {
+        await tickUntil(Math.max(when - 29, 1), when - 1);
+        at(when);
+        await report(one, ReportReason.VIOLENCE);
+        await one.send();
+      }
+      await tickUntil(91, NINE + 4);
+
+      expect(pushes()).toEqual([
+        [0, "A report to check"],
+        [NINE, "3 reports to check"],
+      ]);
+    });
+
+    it("still sends a severe one by someone else at once", async () => {
+      const someoneElse = await createPerson();
+      const filed = { 0: reporterId, 30: someoneElse, 60: reporterId, 120: someoneElse } as Record<number, string>;
+
+      await tickUntil(0, NINE + 4, async (now) =>
+        filed[now] ? report(one, ReportReason.NUDITY_OR_SEXUAL, filed[now]) : undefined,
+      );
+
+      expect(pushes()).toEqual([
+        [0, "A report to check"],
+        [30, "2 reports to check"],
+        [NINE, "4 reports to check"],
+      ]);
+    });
+
+    it("sends a severe one at once when the earlier one was settled before anyone was told", async () => {
+      await report(one, ReportReason.VIOLENCE);
+      await settle();
+      await one.send();
+      expect(pushes()).toEqual([]);
+
+      at(10);
+      await report(one, ReportReason.VIOLENCE);
+      await one.send();
+
+      expect(pushes()).toEqual([[10, "A report to check"]]);
+    });
+
+    it("sends it at once too when the push in between was only about someone else's", async () => {
+      const { id } = await report(one, ReportReason.VIOLENCE);
+      await settle([id]);
+      await report(one, ReportReason.VIOLENCE, await createPerson());
+      await one.send();
+      at(10);
+      await report(one, ReportReason.VIOLENCE);
+      await one.send();
+
+      expect(pushes()).toEqual([
+        [0, "A report to check"],
+        [10, "2 reports to check"],
+      ]);
+    });
+
+    it("sends it at once too when the earlier one went to Everglow before the push", async () => {
+      const { id } = await report(one, ReportReason.VIOLENCE);
+      await a.report.update({ where: { id }, data: { queue: ReportQueue.PLATFORM, escalatedAt: new Date() } });
+      await report(one, ReportReason.VIOLENCE, await createPerson());
+      await one.send();
+      at(10);
+      await report(one, ReportReason.VIOLENCE);
+      await one.send();
+
+      expect(pushes()).toEqual([
+        [0, "A report to check"],
+        [10, "2 reports to check"],
+      ]);
+    });
+
+    it("sends it at once too when the earlier one came during a push and was settled before its own", async () => {
+      await report(one, ReportReason.VIOLENCE, await createPerson());
+      let id = "";
+      duringSend = async () => ({ id } = await report(two, ReportReason.VIOLENCE));
+      at(1);
+      await one.send();
+      at(2);
+      await settle([id]);
+      await tickUntil(3, 9);
+      at(10);
+      await report(one, ReportReason.VIOLENCE);
+      await one.send();
+
+      expect(pushes()).toEqual([
+        [1, "A report to check"],
+        [10, "2 reports to check"],
+      ]);
+    });
+
+    it("sends it at once too when every phone refused the push before", async () => {
+      await report(one, ReportReason.VIOLENCE);
+      await one.send();
+      await a.notificationDelivery.updateMany({
+        where: { notification: { userId: organizerId } },
+        data: { status: "FAILED" },
+      });
+      at(10);
+      await report(one, ReportReason.VIOLENCE);
+      await one.send();
+
+      expect(pushes()).toEqual([
+        [0, "A report to check"],
+        [10, "2 reports to check"],
+      ]);
+    });
+
+    it("sends one person's severe reports at night once, also when one from the day still waits", async () => {
+      start = new Date(morning.getTime() + 10.5 * 60 * MINUTE); // 20:30
+      const someoneElse = await createPerson();
+      // 20:30, then 21:10 by someone else, then 22:10, 23:10 and 00:10.
+      const filed = { 0: reporterId, 40: someoneElse, 100: reporterId, 160: reporterId, 220: someoneElse } as Record<
+        number,
+        string
+      >;
+
+      await tickUntil(0, 12.5 * 60 + 4, async (now) =>
+        filed[now] ? report(one, ReportReason.VIOLENCE, filed[now]) : undefined,
+      );
+
+      expect(pushes()).toEqual([
+        [0, "A report to check"],
+        [40, "2 reports to check"],
+        [100, "3 reports to check"],
+        [12.5 * 60, "5 reports to check"],
+      ]);
+    });
+
+    it("takes two people whose accounts are gone for two people", async () => {
+      for (const when of [0, 10]) {
+        at(when);
+        const person = await createPerson();
+        await report(one, ReportReason.VIOLENCE, person);
+        await a.user.delete({ where: { id: person } });
+        await one.send();
+      }
+
+      expect(pushes()).toEqual([
+        [0, "A report to check"],
+        [10, "2 reports to check"],
+      ]);
+    });
+
+    it("does not count what a person reported during the day, or the night before", async () => {
+      start = new Date(morning.getTime() + 10.5 * 60 * MINUTE); // 20:30
+      at(0);
+      await report(one, ReportReason.VIOLENCE);
+      await one.send();
+      at(40); // 21:10
+      await report(one, ReportReason.VIOLENCE);
+      await one.send();
+      await settle();
+      at(40 + 24 * 60);
+      await report(one, ReportReason.VIOLENCE);
+      await one.send();
+
+      expect(pushes()).toEqual([
+        [0, "A report to check"],
+        [40, "2 reports to check"],
+        [40 + 24 * 60, "A report to check"],
       ]);
     });
 
