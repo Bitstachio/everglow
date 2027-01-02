@@ -83,8 +83,9 @@ enum ReportClosedReason {
   REPLACED
 }
 
-// In which capacity a report was closed. resolvedById is the person, and is
-// nulled with their account; the role survives it.
+// In which capacity a report was closed. The person is resolvedByStaffId for
+// PLATFORM and resolvedById for the others, which is nulled with their account;
+// the role survives it.
 enum ReportActorRole {
   // An organizer of the report's event.
   ORGANIZER
@@ -116,9 +117,6 @@ model User {
   // When the account accepted the terms of use (App Store guideline 1.2).
   // Null for accounts onboarded before the client sent `acceptedTerms`.
   termsAcceptedAt      DateTime?
-  // What let a moderator in before there was Staff. Nothing reads or writes it,
-  // and the column goes once no running release does.
-  platformRole         PlatformRole? @ignore
   // Suspended by the platform (docs/moderation.md §8): every request but
   // reading and deleting the account answers 403 ACCOUNT_SUSPENDED.
   suspendedAt          DateTime?
@@ -631,10 +629,9 @@ model Report {
   closedReason            ReportClosedReason?
   closedByRole            ReportActorRole?
   resolvedById            String?             @db.Uuid
-  // The staff member instead, when the platform closed it. Reports it closed
-  // before there was Staff still have a user id in resolvedById. The migration
-  // adds a CHECK that this is set only with PLATFORM, and never together with
-  // resolvedById. Both are written through resolvedBy (who-acted.ts).
+  // The staff member instead, when the platform closed it. The migration adds a
+  // CHECK that closedByRole says which of the two may be set. Both are written
+  // through resolvedBy (who-acted.ts).
   resolvedByStaffId       String?             @db.Uuid
   resolvedAt              DateTime?
   // The retention purge skips the report and its evidence until then

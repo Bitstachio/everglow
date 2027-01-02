@@ -179,7 +179,6 @@ describe("Identical copies of a removed image (integration)", () => {
         status: "ACTIONED",
         closedReason: "PHOTO_REMOVED",
         closedByRole: "PLATFORM",
-        resolvedById: null,
         resolvedByStaffId: TEST_USER_ID,
       }) as unknown,
       select: { id: true },
@@ -240,7 +239,7 @@ describe("Identical copies of a removed image (integration)", () => {
         {
           id: TEST_REPORT_ID,
           reason: "CHILD_SAFETY",
-          resolvedById: TEST_USER_ID,
+          resolvedByStaffId: TEST_USER_ID,
           holdUntil: filedHoldUntil,
           holdReason: "CHILD_SAFETY",
           evidence: { id: `ev-${TEST_REPORT_ID}`, sha256, objectS3Key: null },
