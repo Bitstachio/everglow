@@ -77,6 +77,7 @@ const serviceOn = (client: PrismaClient, s3: ReturnType<typeof fakeS3>) =>
       findRemovedImages: jest.fn(() => Promise.resolve(new Map())),
       removeCopies: jest.fn(() => Promise.resolve([])),
     } as never,
+    {} as never,
     quietLogger() as never,
   );
 

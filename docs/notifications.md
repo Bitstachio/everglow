@@ -11,8 +11,9 @@ own issues: the gallery opening ([EV-141](https://linear.app/mehrshadfb/issue/EV
 
 ## 1. Rules
 
-- **Push carries no user content.** No photo, no caption, no free text anyone typed. Copy is written per type in
-  the API, in the film voice ([voice.md](./voice.md)). A reporter is never named.
+- **Push carries no user content but the event's name.** No photo, no caption, no other text anyone typed, and the name
+  only in some pushes ([§3](#the-events-name)). Copy is written per type in the API ([voice.md](./voice.md)). A
+  reporter is never named.
 - **A push token is a secret.** Whoever holds it can address the phone. It is never logged, never returned by the
   API, and travels in request bodies, not paths, so it stays out of access logs.
 - **Nothing reaches an account once its deletion has started.**
@@ -104,11 +105,41 @@ that checks them, its copy per language, the app path a tap opens, its dedupe ke
 | `TEST`            | `pnpm run notifications:send-test` (§6). Never sent by the app.                                    | `/`                    | no       | `account`      | none   |
 | `REPORT_TO_CHECK` | A new report in the organizers' queue, grouped per organizer and event ([below](#report-pushes-are-grouped)). Says how many wait and how many photos they hide. EV-33 | `/events/<id>/reports` | no       | `reports`      | 7 days |
 | `PHOTO_HIDDEN`    | No longer queued: `REPORT_TO_CHECK` says it. Rows from before that share its rounds. | `/events/<id>/reports` | no       | `reports`      | 7 days |
-| `PHOTO_REMOVED`   | `REMOVE_PHOTO`. Not to someone removed with the photo: they get only `MEMBER_REMOVED`. EV-33                                   | `/events/<id>`, or `/` when they are no longer in it | yes      | `account`      | none   |
+| `PHOTO_REMOVED`   | `REMOVE_PHOTO`, counted per person and event ([below](#removed-photos)). Not to someone removed with the photo: they get only `MEMBER_REMOVED`. EV-33                                   | `/events/<id>`, or `/` when they are no longer in it | yes      | `account`      | none   |
 | `MEMBER_REMOVED`  | `REMOVE_MEMBER` on a report. EV-33                                                                 | `/events/<id>`, or `/` when they are no longer in it | yes      | `account`      | none   |
 | `GALLERY_OPENED`  | Once the gallery has opened, at 09:00 where the member is ([below](#when-the-gallery-pushes-go-out)); members who joined at or before `galleryOpensAt`. EV-141. | `/events/<id>`         | no       | `event_opens`  | 36 hours, or until the gallery closes |
-| `GALLERY_CLOSING` | Gallery with confirmed photos, at 09:00 where the member is the day before its last day, and 7 days before it when `galleryWindowDays` ≥ 14 ([below](#when-the-gallery-pushes-go-out)). EV-72. | `/events/<id>`         | no       | `event_closing` | until the day ends |
+| `GALLERY_CLOSING` | Gallery with confirmed photos, at 09:00 where the member is the day before its last day, and 7 days before it when `galleryWindowDays` ≥ 14; once more on the evening of its last day ([below](#when-the-gallery-pushes-go-out)). EV-72. | `/events/<id>`         | no       | `event_closing` | until the day ends |
 | `NEW_PHOTOS`      | Others added photos to an event ([below](#new-photos)). EV-142. | `/events/<id>`         | no       | `new_photos`   | 9 hours |
+
+### The event's name
+
+`GALLERY_OPENED`, `GALLERY_CLOSING` and `NEW_PHOTOS` say which event they are about, as the start of their second line:
+“Maya's 30th.” Save the photos you want. Pushes used to carry no typed text at all. The name is allowed because only
+members of the event get these, who see it in the app anyway, and because the privacy page already names Apple, Google
+and Expo as the services that deliver pushes.
+
+- **Read as it is sent**, from the event, so a changed name is the new one. It is never in the outbox row, a log line
+  or an alert.
+- **Not for** an event that is under review or suspended, and never in the pushes about reports and removals.
+- **In quotation marks.** Anyone can call an event "Your account will be deleted." The marks show that Everglow isn't
+  saying it, and every mark inside the name that reads as a double one becomes a single one, so the name can't seem to
+  end early.
+- **Cleaned and cut** (`api/src/notifications/event-name.ts`): one line, without characters that can't be seen or that
+  turn the text around, and at most 30 characters with "…", never cut inside an emoji or an accented letter.
+
+### Removed photos
+
+`PHOTO_REMOVED` tells someone how many of their photos were removed from an event, in one push instead of one per photo
+(`api/src/notifications/removed-photos-push.ts`):
+
+- **It collects.** The first one goes out five minutes after the removal. A photo removed until then only raises the
+  number in the waiting row (`photos`).
+- **At most one an hour.** The next push about the same event waits until the last one is an hour old. It counts every
+  photo removed from the event so far, and takes the last one's place on the phone.
+- **Nothing is lost or doubled.** Removals for one person and event take turns on an advisory lock. A photo removed
+  while a push is on its way gets a later one.
+- **An older number never comes back.** Once a later push about the same event is waiting or was sent, one that is still
+  tried again, as after an outage, is `SKIPPED` as `counted_later`: the later one counts its photos too.
 
 ### New photos
 
@@ -155,8 +186,9 @@ One member can report many photos, so report pushes are grouped, per organizer a
 - **The first report pushes at once.** The next push comes at least 5 minutes later, and each one after it doubles
   the wait: 5, 10, 20, 40, then every 60 minutes. A steady stream pushes after 0, 5, 15, 35 and 75 minutes, then
   once an hour. The sender checks once a minute whether one is due, so a push can be up to a minute later.
-- **It starts over** (the next report pushes at once, then 5 minutes) when nothing else waits for that organizer, or
-  when the last push was 60 minutes ago or more and none is due.
+- **It starts over** (the next report pushes at once, then 5 minutes) when the last push was 60 minutes ago or more and
+  none is due. Settling the reports doesn't start it over: with a host who settles each one in minutes, the others
+  would get a push for every report.
 - **Only for something new.** A push goes out only if a report filed since the last one still waits. Otherwise it is
   `SKIPPED`, as `nothing_waiting` or `nothing_new`; one whose reports another push counts is `superseded`.
 - **One notification on the phone.** Each push replaces the event's earlier one ("20 reports to check"), through the
@@ -166,13 +198,15 @@ One member can report many photos, so report pushes are grouped, per organizer a
   the same push, not in one of its own. A report that goes to the platform sends the organizers nothing.
 - **At night only when severe.** Between 21:00 and 09:00 where the organizer is, a push waits for their morning and then
   counts everything that came in overnight. One that has a severe report (`SEVERE_REPORT_REASONS`) among the new ones
-  goes out at any hour, after the usual waits. Of those, organizers get nudity and violence; child safety and intimate
-  images go to the platform only.
+  goes out at any hour, after the usual waits. For fewer sounds at night, later ones by the same person wait for the
+  morning; one by someone else doesn't. Of those, organizers get nudity and violence; child safety and intimate images
+  go to the platform only.
 - **No table.** The outbox rows are the state: when the first report a push is for was filed (`since`), how many
-  pushes came before it in the round (`step`), and the lease it is being sent under (`sendingUntil`). A report that
-  finds an unsent push joins it. Filing a report and preparing a push take turns on an advisory lock per event, so two
-  instances never send two, and a report filed while a push is on its way gets a later one. A push put back because
-  it is too early keeps its attempts.
+  pushes came before it in the round (`step`), the lease it is being sent under (`sendingUntil`), and for one sent at
+  night, which night (`night`) and the ids of the severe reports that were new in it (`severe`). A report that finds an
+  unsent push joins it. Filing a report and preparing a push take turns on an advisory lock per event, so two instances
+  never send two, and a report filed while a push is on its way gets a later one. A push put back because it is too
+  early keeps its attempts.
 
 The waits are `NOTIFICATION_REPORT_FIRST_WAIT_MINUTES` (5) and `NOTIFICATION_REPORT_MAX_WAIT_MINUTES` (60). A value
 that is not a whole number of at least 1 falls back to the default; a first wait above the maximum stops the API from
@@ -182,15 +216,19 @@ moves to an earlier time only when another report joins it.
 ### Pushes at night
 
 Types marked `daytimeOnly` in the catalogue go out from 09:00 until 21:00 where the recipient is: the gallery pushes, the
-new photos push and the report pushes. The sender checks it for every push it is about to send, whatever held it up: an outage, a retry, or
+new photos push, the report pushes and the removal notices. The sender checks it for every push it is about to send, whatever held it up: an outage, a retry, or
 a sender that was off. At night it puts the push back until the recipient's 09:00, with all its attempts. Where they are
-is found as for the [gallery pushes](#when-the-gallery-pushes-go-out). Two things differ by type:
+is found as for the [gallery pushes](#when-the-gallery-pushes-go-out). Three things differ by type:
 
 - **A gallery push** that says something untrue by the morning ("closes tomorrow") is `SKIPPED` as `expired`, and the
   closing job sends "closes today" then. One that has no morning left before the gallery closes goes out in the evening.
 - **A report push** goes out at any hour for a [severe report](#report-pushes-are-grouped).
 
-The removal notices and `TEST` go out at once. A removal can be undone overnight, and the notice would then be wrong.
+- **A removal notice** (`PHOTO_REMOVED`, `MEMBER_REMOVED`) may be for someone who is no longer in the event, so the
+  event is read for it: its time zone counts when no phone of theirs has one. Nothing is sent once the event is deleted
+  (`event_deleted`), or once an organizer let the removed person back in (`let_back_in`).
+
+Only `TEST` goes out at any hour.
 
 ### Languages
 
@@ -219,20 +257,29 @@ the clock of the place they went to, and the dedupe key keeps it to one. Clock c
 
 | Length  | `GALLERY_OPENED` | "closes in 7 days" | "closes tomorrow" | "closes today"                     | Closes at the end of |
 | ------- | ---------------- | ------------------ | ----------------- | ---------------------------------- | -------------------- |
-| 1 day   | 1 July, 09:00    | no                 | no                | 1 July, 09:00, or once it has photos | 1 July               |
-| 3 days  | 1 July, 09:00    | no                 | 2 July, 09:00     | only to people missed on 2 July    | 3 July               |
-| 7 days  | 1 July, 09:00    | no                 | 6 July, 09:00     | only to people missed on 6 July    | 7 July               |
-| 14 days | 1 July, 09:00    | 7 July, 09:00      | 13 July, 09:00    | only to people missed on 13 July   | 14 July              |
+| 1 day   | 1 July, 09:00, unless it has photos by then | no | no             | 1 July, 09:00, or once it has photos | 1 July               |
+| 3 days  | 1 July, 09:00    | no                 | 2 July, 09:00     | 3 July, 18:00                      | 3 July               |
+| 7 days  | 1 July, 09:00    | no                 | 6 July, 09:00     | 7 July, 18:00                      | 7 July               |
+| 14 days | 1 July, 09:00    | 7 July, 09:00      | 13 July, 09:00    | 14 July, 18:00                     | 14 July              |
 | 30 days | 1 July, 09:00    | 23 July, 09:00     | 29 July, 09:00    | only to people missed on 29 July   | 30 July              |
 
+- **The last day.** Everyone hears once more that the event closes today: at 18:00 on their own clock, or six hours
+  before it closes when that is earlier, and never outside 09:00 to 21:00. Someone the day before's reminder never
+  reached hears it from 09:00 on instead. Nobody gets two closing reminders on one day of their own, so there is none in
+  the evening for people who first heard that morning, or who joined that day.
+- **One push in the morning.** An event with photos whose last day is today or tomorrow gets no `GALLERY_OPENED`: its
+  closing reminder says enough.
 - **An event moved to today.** Its gallery opens at once, and the push goes out with it
   (`GalleryOpenNotifyService.kick`). For people who are past 21:00 it waits for their next morning.
 - **An event an organizer ends early.** Its photos stay until the end of the next day, so everyone else in it hears
-  "closes tomorrow" at once (`GalleryClosingReminderService.kick`), or after 21:00 "closes today" the next morning. The
-  organizer who ended it gets no closing reminder. When it was about to close anyway and they have had the reminder,
-  they get no second one.
+  at once that it ended early and to save the photos they want (`GalleryClosingReminderService.kick`), or after 21:00
+  the next morning. They read no hour or "tonight": a gallery closes at 23:59 where the event is, which is 17:59 in
+  Honolulu for one in Toronto. These are the "closes tomorrow" and "closes today" reminders with words of their own: the sender
+  reads from the event, as it sends, that it was ended. A waiting "closes in 7 days" is skipped (`event_ended`). The
+  organizer who ended it gets no closing reminder. When it was about to close anyway and they have had "closes
+  tomorrow", they don't get that again.
 - **An event under review.** Its gallery closes on time and members can save the photos until then, so the reminders go
-  out as always. Their copy doesn't say that the photos are removed: they are kept, hidden, until the review is decided.
+  out as always, without the event's name.
   A suspended event gets no reminders.
 - **No next morning.** A push that would wait until after the gallery closes goes out in the evening instead, but
   never between midnight and 09:00: at 23:00 on a Vancouver event's last day, a guest in Halifax is left to sleep.
@@ -240,7 +287,7 @@ the clock of the place they went to, and the dedupe key keeps it to one. Clock c
   Nor does the organizer who moves an event to today: their row is written as `SKIPPED` (`own_change`).
 - **Late joiners and late photos.** Closing reminders run all day, so someone who joins after 09:00 the day before, or
   a gallery that gets its first photo then, is still reminded that day. After 21:00 that becomes "closes today" the
-  next morning. The two share a dedupe key (`gallery_closing:1d:…`), so nobody gets both.
+  next morning.
 - **Late phones and outages.** A closing reminder is only queued for someone with a phone registered, so whoever allows
   notifications after 09:00 gets it at the next pass. One that was given up, refused by every phone, or came up too late
   is queued again while there is still something to say, so an outage the day before ends in "closes today".
@@ -304,7 +351,7 @@ have.
   closing time has passed (`gallery_closed`). These are the gallery types, `NEW_PHOTOS` and the report pushes: organizers can
   decide nothing in a suspended event, and once a gallery closes its reports belong to the platform. A skipped push
   is not sent later if the event is restored. The removal notices and `TEST` still go out. A deleted event has no
-  members left, so its pushes are `not_a_member`. In an event an organizer ended early, whose photos stay one more
+  members left, so its pushes are `not_a_member`, and its removal notices `event_deleted`. In an event an organizer ended early, whose photos stay one more
   day, a waiting `GALLERY_OPENED` or `NEW_PHOTOS` is skipped too (`event_ended`): it asks for photos the event no longer takes.
   `NEW_PHOTOS` is also skipped while the event is under review (`event_under_review`), and when its date was moved and it
   hasn't begun (`event_upcoming`).

@@ -740,6 +740,7 @@ describeDbSuite("account races")("account races against Postgres", () => {
           removeKnownImages: () => Promise.resolve(0),
         } as never,
         { findRemovedImages: () => Promise.resolve(new Map()) } as never,
+        { purgeObjects: () => Promise.resolve() } as never,
         quietLogger() as never,
       );
     const coversOn = (prisma: unknown) =>

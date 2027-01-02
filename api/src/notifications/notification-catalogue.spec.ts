@@ -1,5 +1,6 @@
 import { AccessLevel, NotificationType } from "generated/prisma/client";
 import {
+  EventAsSent,
   GALLERY_CLOSING_WINDOWS,
   NOTIFICATION_CATALOGUE,
   NOTIFICATION_CHANNELS,
@@ -8,6 +9,14 @@ import {
   notificationDefinitionOf,
   resolveNotificationLocale,
 } from "./notification-catalogue";
+
+/** What the sender read about the event; one that takes its course, seen by an organizer, unless told otherwise. */
+const asSent = (event: Partial<EventAsSent> = {}): EventAsSent => ({
+  access: AccessLevel.ORGANIZER,
+  endedEarly: false,
+  name: "Maya's 30th",
+  ...event,
+});
 
 /** One sample per type, so every entry is rendered here. Add one with each new type. */
 const SAMPLES: { [T in NotificationType]: NotificationDataByType[T] } = {
@@ -44,7 +53,7 @@ describe("NOTIFICATION_CATALOGUE", () => {
     const rendered = notificationDefinitionOf(type as NotificationType).render(
       SAMPLES[type as NotificationType],
       locale as "en",
-      AccessLevel.ORGANIZER,
+      asSent(),
     );
 
     expect(rendered.title.length).toBeGreaterThan(0);
@@ -52,6 +61,22 @@ describe("NOTIFICATION_CATALOGUE", () => {
     expect(rendered.url).toMatch(/^\//);
     // docs/voice.md: no exclamation marks.
     expect(`${rendered.title} ${rendered.body}`).not.toContain("!");
+  });
+
+  it("names the event only in the pushes about its schedule and new photos", () => {
+    const naming = (name: string | null) =>
+      Object.values(NotificationType).filter((type) => {
+        const { title, body } = notificationDefinitionOf(type).render(SAMPLES[type], "en", asSent({ name }));
+        expect(`${title} ${body}`).not.toMatch(/null|undefined/);
+        return `${title} ${body}`.includes("Maya");
+      });
+
+    expect(naming("Maya's 30th")).toEqual([
+      NotificationType.GALLERY_OPENED,
+      NotificationType.GALLERY_CLOSING,
+      NotificationType.NEW_PHOTOS,
+    ]);
+    expect(naming(null)).toEqual([]);
   });
 
   it.each(Object.values(NotificationType))("%s keys each recipient apart and fits the column", (type) => {
@@ -97,7 +122,7 @@ describe("NOTIFICATION_CATALOGUE", () => {
   ])("says %p waiting reports and %p hidden photos", (waiting, hiddenPhotos, title, body) => {
     const { render } = NOTIFICATION_CATALOGUE.REPORT_TO_CHECK;
 
-    expect(render({ ...SAMPLES.REPORT_TO_CHECK, waiting, hiddenPhotos }, "en", AccessLevel.ORGANIZER)).toMatchObject({
+    expect(render({ ...SAMPLES.REPORT_TO_CHECK, waiting, hiddenPhotos }, "en", asSent())).toMatchObject({
       title,
       body,
     });
@@ -129,13 +154,17 @@ describe("NOTIFICATION_CATALOGUE", () => {
   });
 
   it.each([
-    [AccessLevel.ORGANIZER, "Add your photos."],
-    [AccessLevel.PARTICIPANT, "Add your photos."],
-    [AccessLevel.VIEWER, "See the photos as people add them."],
+    [AccessLevel.ORGANIZER, "“Maya's 30th.” Add photos as you take them."],
+    [AccessLevel.PARTICIPANT, "“Maya's 30th.” Add photos as you take them."],
+    [AccessLevel.VIEWER, "“Maya's 30th.” See the photos as people add them."],
   ])("asks for photos when an event opens only from people who can add them: %s", (access, body) => {
     const { render } = NOTIFICATION_CATALOGUE.GALLERY_OPENED;
 
-    expect(render({ eventId: "e1" }, "en", access)).toEqual({ title: "An event is open", body, url: "/events/e1" });
+    expect(render({ eventId: "e1" }, "en", asSent({ access }))).toEqual({
+      title: "An event is open",
+      body,
+      url: "/events/e1",
+    });
   });
 
   it.each([NotificationType.PHOTO_REMOVED, NotificationType.MEMBER_REMOVED])(
@@ -143,54 +172,96 @@ describe("NOTIFICATION_CATALOGUE", () => {
     (type) => {
       const { render } = notificationDefinitionOf(type);
 
-      expect(render({ eventId: "e1" }, "en", null).url).toBe("/");
-      expect(render({ eventId: "e1" }, "en", AccessLevel.VIEWER).url).toBe("/events/e1");
+      expect(render({ eventId: "e1" }, "en", asSent({ access: null })).url).toBe("/");
+      expect(render({ eventId: "e1" }, "en", asSent({ access: AccessLevel.VIEWER })).url).toBe("/events/e1");
     },
   );
+
+  it.each([
+    [undefined, "One of your photos was removed", "It's no longer in the event."],
+    [1, "One of your photos was removed", "It's no longer in the event."],
+    [3, "3 of your photos were removed", "They're no longer in the event."],
+  ])("says how many of someone's photos were removed: %s", (photos, title, body) => {
+    const { render } = NOTIFICATION_CATALOGUE.PHOTO_REMOVED;
+
+    expect(render({ eventId: "e1", photoId: "p1", photos }, "en", asSent({ access: null }))).toEqual({
+      title,
+      body,
+      url: "/",
+    });
+  });
 
   it("tells someone they were removed without saying an organizer did it, since a moderator can have", () => {
     const { render } = NOTIFICATION_CATALOGUE.MEMBER_REMOVED;
 
-    expect(render({ eventId: "e1", reportId: "r1" }, "en", null)).toEqual({
+    expect(render({ eventId: "e1", reportId: "r1" }, "en", asSent({ access: null }))).toEqual({
       title: "You were removed from an event",
       body: "Only an organizer can let you back in.",
       url: "/",
     });
   });
 
-  it("names the day a gallery closes, and gives nobody both the day-before and the last-day reminder", () => {
+  it.each(["1d", "today"] as const)("says that an organizer ended the event instead: %s", (window) => {
+    const { render } = NOTIFICATION_CATALOGUE.GALLERY_CLOSING;
+
+    expect(render({ eventId: "e1", window }, "en", asSent({ access: AccessLevel.VIEWER, endedEarly: true }))).toEqual({
+      title: "An event ended early",
+      body: "“Maya's 30th.” Save the photos you want now.",
+      url: "/events/e1",
+    });
+  });
+
+  it.each(
+    GALLERY_CLOSING_WINDOWS.flatMap((window) => [false, true].map((endedEarly) => [window, endedEarly] as const)),
+  )("names no hour or part of the day, which differ with the time zone: %s, ended early: %s", (window, endedEarly) => {
+    const { title, body } = NOTIFICATION_CATALOGUE.GALLERY_CLOSING.render(
+      { eventId: "e1", window },
+      "en",
+      asSent({ access: AccessLevel.VIEWER, endedEarly }),
+    );
+
+    expect(`${title} ${body}`).not.toMatch(/night|evening|morning|noon|\bhours?\b|\d:\d/i);
+  });
+
+  it("names the day a gallery closes, with a key for each of its reminders", () => {
     const { render, dedupeKey } = NOTIFICATION_CATALOGUE.GALLERY_CLOSING;
     const eventId = "e1";
 
     expect(
-      GALLERY_CLOSING_WINDOWS.map((window) => render({ eventId, window }, "en", AccessLevel.VIEWER).title),
+      GALLERY_CLOSING_WINDOWS.map(
+        (window) => render({ eventId, window }, "en", asSent({ access: AccessLevel.VIEWER })).title,
+      ),
     ).toEqual(["An event closes today", "An event closes tomorrow", "An event closes in 7 days"]);
     // True under review too: the photos are kept then, but nobody sees them any more.
     for (const window of GALLERY_CLOSING_WINDOWS) {
-      expect(render({ eventId, window }, "en", AccessLevel.VIEWER).body).toBe(
-        "You can't see the photos after that. Save the ones you want.",
+      expect(render({ eventId, window }, "en", asSent({ access: AccessLevel.VIEWER })).body).toBe(
+        "“Maya's 30th.” Save the photos you want.",
       );
     }
     // The keys already stored for "1d" and "7d" keep working.
     expect(GALLERY_CLOSING_WINDOWS.map((window) => dedupeKey("u1", { eventId, window }))).toEqual([
-      "gallery_closing:1d:e1:u1",
+      "gallery_closing:today:e1:u1",
       "gallery_closing:1d:e1:u1",
       "gallery_closing:7d:e1:u1",
     ]);
   });
 
   it.each([
-    [1, false, AccessLevel.PARTICIPANT, "An event has 1 photo", "Add yours."],
-    [34, false, AccessLevel.PARTICIPANT, "An event has 34 photos", "Add yours."],
-    [34, false, AccessLevel.ORGANIZER, "An event has 34 photos", "Add yours."],
-    [34, true, AccessLevel.PARTICIPANT, "An event has 34 photos", "See what others added."],
-    [34, false, AccessLevel.VIEWER, "An event has 34 photos", "Have a look."],
+    [1, false, AccessLevel.PARTICIPANT, "An event has 1 photo", "“Maya's 30th.” Add yours."],
+    [34, false, AccessLevel.PARTICIPANT, "An event has 34 photos", "“Maya's 30th.” Add yours."],
+    [34, false, AccessLevel.ORGANIZER, "An event has 34 photos", "“Maya's 30th.” Add yours."],
+    [34, true, AccessLevel.PARTICIPANT, "An event has 34 photos", "“Maya's 30th.” See what others added."],
+    [34, false, AccessLevel.VIEWER, "An event has 34 photos", "“Maya's 30th.” Have a look."],
     // Added some, then may only look.
-    [34, true, AccessLevel.VIEWER, "An event has 34 photos", "Have a look."],
+    [34, true, AccessLevel.VIEWER, "An event has 34 photos", "“Maya's 30th.” Have a look."],
   ])("says %p photos, own among them: %p, to %s", (photos, addedOwn, access, title, body) => {
     const { render } = NOTIFICATION_CATALOGUE.NEW_PHOTOS;
 
-    expect(render({ eventId: "e1", photos, addedOwn }, "en", access)).toEqual({ title, body, url: "/events/e1" });
+    expect(render({ eventId: "e1", photos, addedOwn }, "en", asSent({ access }))).toEqual({
+      title,
+      body,
+      url: "/events/e1",
+    });
   });
 
   it("tells each person about an event's new photos once, on one line that Apple's limit allows", () => {

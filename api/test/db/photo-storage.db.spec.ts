@@ -216,6 +216,7 @@ describeDb("photo storage reservations against Postgres", () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
       quietLogger() as never,
     );
 

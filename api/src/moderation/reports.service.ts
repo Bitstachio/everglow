@@ -33,6 +33,7 @@ import {
   lockedMemberPhotos,
   MEMBER_PHOTOS,
   type MemberPhotos,
+  lockEventAndMember,
   removeMemberInTransaction,
 } from "src/events/event-membership";
 import { assertNotLastOrganizer } from "src/events/last-organizer";
@@ -177,6 +178,9 @@ export interface StaleReportCheckResult {
 const STALE_CHECK_LOCK_KEY = "moderation:stale-reports";
 const STALE_CHECK_LOCK_TIMEOUT_MS = 30 * 60_000;
 
+/** How often a report is filed again because something changed under it, before the caller is asked to. */
+const REPORT_TRIES = 3;
+
 const isGalleryClosed = (event: Event): boolean => galleryStateOf(event) === GALLERY_STATES.CLOSED;
 
 /** What the platform's audit log calls each verdict. */
@@ -210,7 +214,37 @@ export class ReportsService {
     this.logger.setContext(this.constructor.name);
   }
 
-  async reportPhoto(photoId: string, callerId: string, dto: CreateReportDto): Promise<Report> {
+  reportPhoto(photoId: string, callerId: string, dto: CreateReportDto): Promise<Report> {
+    return this.untilFiled(() => this.filePhotoReport(photoId, callerId, dto));
+  }
+
+  reportMember(eventId: string, targetUserId: string, callerId: string, dto: CreateReportDto): Promise<Report> {
+    return this.untilFiled(() => this.fileMemberReport(eventId, targetUserId, callerId, dto));
+  }
+
+  /**
+   * A report about the event itself: its cover, title or description, or the
+   * event as a whole. Any member may file one. It is always escalated and never
+   * shown to the organizers, whose content it is about.
+   */
+  reportEvent(eventId: string, callerId: string, dto: CreateReportDto): Promise<Report> {
+    return this.untilFiled(() => this.fileEventReport(eventId, callerId, dto));
+  }
+
+  /**
+   * Files a report, from its first read on, until nothing it relies on has
+   * changed in between. Each try answers as if the report had come a moment
+   * later, such as with TARGET_NOT_A_MEMBER for someone removed meanwhile.
+   */
+  private async untilFiled(file: () => Promise<Report | null>): Promise<Report> {
+    for (let tries = 0; tries < REPORT_TRIES; tries += 1) {
+      const report = await file();
+      if (report) return report;
+    }
+    throw new ApiException("REPORT_CHANGED_CONCURRENTLY");
+  }
+
+  private async filePhotoReport(photoId: string, callerId: string, dto: CreateReportDto): Promise<Report | null> {
     const photo = await this.prisma.photo.findUnique({
       where: { id: photoId },
       include: { event: { include: eventForPhotoVisibilityInclude(callerId) } },
@@ -240,8 +274,11 @@ export class ReportsService {
     // and it gets the report back, unless the new one takes its place.
     if (!(await this.photoVisibilityService.isVisibleTo(photoId, callerId, photo.event))) {
       const existing = await this.findOpenReport(callerId, target);
-      if (!existing) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Photo", "ID", photoId));
-      if (!reasonsReplacedBy(dto.reason).includes(existing.reason)) return existing;
+      if (existing && !reasonsReplacedBy(dto.reason).includes(existing.reason)) return existing;
+      // None left: theirs may have been decided between the two reads, which shows the photo again.
+      if (!existing && !(await this.photoVisibilityService.isVisibleTo(photoId, callerId, photo.event))) {
+        throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Photo", "ID", photoId));
+      }
     }
 
     const uploaderAccess = photo.addedById
@@ -267,7 +304,12 @@ export class ReportsService {
     );
   }
 
-  async reportMember(eventId: string, targetUserId: string, callerId: string, dto: CreateReportDto): Promise<Report> {
+  private async fileMemberReport(
+    eventId: string,
+    targetUserId: string,
+    callerId: string,
+    dto: CreateReportDto,
+  ): Promise<Report | null> {
     const event = await this.prisma.event.findUnique({
       where: { id: eventId },
       include: eventWithCallerAccessInclude(callerId),
@@ -312,12 +354,7 @@ export class ReportsService {
     );
   }
 
-  /**
-   * A report about the event itself: its cover, title or description, or the
-   * event as a whole. Any member may file one. It is always escalated and never
-   * shown to the organizers, whose content it is about.
-   */
-  async reportEvent(eventId: string, callerId: string, dto: CreateReportDto): Promise<Report> {
+  private async fileEventReport(eventId: string, callerId: string, dto: CreateReportDto): Promise<Report | null> {
     const event = await this.prisma.event.findUnique({
       where: { id: eventId },
       include: { ...eventWithCallerAccessInclude(callerId), _count: { select: { eventAccesses: true } } },
@@ -1437,9 +1474,8 @@ export class ReportsService {
   }
 
   /**
-   * Saves the report. When something it points at was deleted since the caller
-   * read it (the photo, its uploader, the member, the event), files it again:
-   * that reads what is left, and answers as if it had come a moment later.
+   * Saves the report, or answers null when something it points at was deleted
+   * since the caller read it: the photo, its uploader, the member, the event.
    */
   private async createReport(
     callerId: string,
@@ -1447,14 +1483,12 @@ export class ReportsService {
     dto: CreateReportDto,
     context: EscalationContext,
     snapshot: EvidenceSnapshot,
-  ): Promise<Report> {
+  ): Promise<Report | null> {
     try {
       return await this.saveReport(callerId, target, dto, context, snapshot);
     } catch (error) {
-      if (!isForeignKeyViolation(error)) throw error;
-      if (target.photoId) return this.reportPhoto(target.photoId, callerId, dto);
-      if (target.reportedUserId) return this.reportMember(target.eventId, target.reportedUserId, callerId, dto);
-      return this.reportEvent(target.eventId, callerId, dto);
+      if (isForeignKeyViolation(error)) return null;
+      throw error;
     }
   }
 
@@ -1463,7 +1497,9 @@ export class ReportsService {
    * OPEN report on the same target, unless the new one is for a graver reason
    * and takes its place (reasonsReplacedBy). The partial unique indexes are
    * the only duplicate check, on purpose: a lookup before the insert would
-   * still lose to a concurrent submission.
+   * still lose to a concurrent submission. Null when what it is about has
+   * changed since it was read (isAsRead), or the OPEN report was decided before
+   * it was looked up.
    */
   private async saveReport(
     callerId: string,
@@ -1471,7 +1507,7 @@ export class ReportsService {
     dto: CreateReportDto,
     context: EscalationContext,
     snapshot: EvidenceSnapshot,
-  ): Promise<Report> {
+  ): Promise<Report | null> {
     const openRepeat = await this.checkDismissalCooldown(callerId, target, dto.reason);
     if (openRepeat) return openRepeat;
 
@@ -1498,17 +1534,15 @@ export class ReportsService {
     const saved = await this.prisma.$transaction(async (tx) => {
       // A report about the event takes turns with its organizers leaving it:
       // each of them has either left before it is filed, or is kept with it.
-      // One that may close the caller's first report takes turns with the verdicts too.
+      // Every one takes turns with the verdicts and removals in the event, before the first row it
+      // locks: a repeat waits for the caller's first report, whose row one of those may be writing.
       await lockEvents(tx, {
         organizers: context.targetIsEvent ? [target.eventId] : [],
-        reports: mayReplace ? [target.eventId] : [],
+        reports: [target.eventId],
       });
       if (isLimited) await lockForTransaction(tx, `report-limit:${target.eventId}:${callerId}`);
       await lockForTransaction(tx, reportTargetLockKey(target));
-      // The insert locks the photo and then the event, a delete of the event the other way round.
-      if (target.photoId) {
-        await tx.$executeRaw`SELECT 1 FROM "Event" WHERE "id" = ${target.eventId}::uuid FOR KEY SHARE`;
-      }
+      if (!(await this.isAsRead(tx, target, snapshot))) return "changed";
       const replaced = mayReplace
         ? await closeReplacedReport(tx, this.callersOpenReportOn(callerId, target), dto.reason)
         : null;
@@ -1556,12 +1590,8 @@ export class ReportsService {
       const created = { ...row, escalationReasons: [...row.escalationReasons, ...consequences] };
       return { created, consequences, replaced, queued: await this.notifyReportCreated(tx, created) };
     });
-    if (!saved) {
-      const existing = await this.findOpenReport(callerId, target);
-      // Only when that report was resolved between the insert and this lookup.
-      if (!existing) throw new ApiException("REPORT_CHANGED_CONCURRENTLY");
-      return existing;
-    }
+    if (saved === "changed") return null;
+    if (!saved) return this.findOpenReport(callerId, target);
 
     const { created, consequences, replaced, queued } = saved;
     if (queued > 0) this.notifications.kick();
@@ -1597,6 +1627,42 @@ export class ReportsService {
     }
 
     return created;
+  }
+
+  /**
+   * Whether the target is still there, with the image the snapshot names: the
+   * photo's file, the member's profile picture or the event's cover. Its rows
+   * stay locked until the report is saved, so a change of the image, and a
+   * member leaving, wait for it. The event comes first and then the photo or
+   * the account, as when one of them is deleted.
+   *
+   * FOR KEY SHARE is enough: each of these keys is unique in its table, so
+   * changing one takes the same lock as deleting its row.
+   */
+  private async isAsRead(
+    tx: Prisma.TransactionClient,
+    { targetType, eventId, photoId, reportedUserId }: ReportTarget,
+    snapshot: EvidenceSnapshot,
+  ): Promise<boolean> {
+    let image: string | null | undefined;
+    if (targetType === ReportTargetType.MEMBER) {
+      const userId = reportedUserId!;
+      await lockEventAndMember(tx, eventId, userId);
+      const members = await tx.$queryRaw<unknown[]>`
+        SELECT 1 FROM "EventAccess" WHERE "eventId" = ${eventId}::uuid AND "userId" = ${userId}::uuid FOR KEY SHARE`;
+      if (members.length === 0) return false;
+      await tx.$executeRaw`SELECT 1 FROM "UserDetails" WHERE "userId" = ${userId}::uuid FOR KEY SHARE`;
+      image = (await tx.userDetails.findUnique({ where: { userId }, select: { avatarS3Key: true } }))?.avatarS3Key;
+    } else {
+      await tx.$executeRaw`SELECT 1 FROM "Event" WHERE "id" = ${eventId}::uuid FOR KEY SHARE`;
+      if (photoId) {
+        await tx.$executeRaw`SELECT 1 FROM "Photo" WHERE "id" = ${photoId}::uuid FOR KEY SHARE`;
+        image = (await tx.photo.findUnique({ where: { id: photoId }, select: { s3Key: true } }))?.s3Key;
+      } else {
+        image = (await tx.event.findUnique({ where: { id: eventId }, select: { coverS3Key: true } }))?.coverS3Key;
+      }
+    }
+    return (image ?? null) === (snapshot.objectS3Key ?? null);
   }
 
   /**
@@ -1645,7 +1711,7 @@ export class ReportsService {
   ): Promise<number> {
     let queued = 0;
     if (args.photo?.addedById && args.photo.addedById !== args.removedMemberId) {
-      queued += await this.notifications.notify(tx, NotificationType.PHOTO_REMOVED, [args.photo.addedById], {
+      queued += await this.notifications.notifyPhotoRemoved(tx, args.photo.addedById, {
         eventId: args.eventId,
         photoId: args.photo.id,
       });

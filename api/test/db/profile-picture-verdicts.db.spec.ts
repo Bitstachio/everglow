@@ -79,7 +79,12 @@ describeDbSuite("profile picture verdicts")("decisions on a reported profile pic
   const prisma = newClient();
   const logger = quietLogger();
   const config = { getOrThrow: () => 365 };
-  const notifications = { notify: jest.fn().mockResolvedValue(1), notifyReportToCheck: jest.fn(), kick: jest.fn() };
+  const notifications = {
+    notify: jest.fn().mockResolvedValue(1),
+    notifyPhotoRemoved: jest.fn().mockResolvedValue(1),
+    notifyReportToCheck: jest.fn(),
+    kick: jest.fn(),
+  };
   const eventIds: string[] = [];
   const reportIds: string[] = [];
   let s3: ReturnType<typeof fakeS3>;
@@ -166,7 +171,7 @@ describeDbSuite("profile picture verdicts")("decisions on a reported profile pic
     avatars = new UserAvatarService(
       prisma as never,
       new UsersService(prisma as never, ...(Array(5) as [never, never, never, never, never]), logger as never),
-      new ImageUploadService(s3 as never, evidence, copies, logger as never),
+      new ImageUploadService(s3 as never, evidence, copies, purge, logger as never),
       logger as never,
     );
 
