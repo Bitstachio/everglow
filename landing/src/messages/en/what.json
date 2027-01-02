@@ -5,17 +5,17 @@
     {
       "eyebrow": "01 · Invite",
       "title": "Invite by link or QR.",
-      "body": "Make an event and send the link, or let people scan the QR on your phone. Only the people you invite can see it."
+      "body": "Make an event and send the link, or let people scan the QR on your phone. Only people with the invite can get in."
     },
     {
       "eyebrow": "02 · Add",
       "title": "Everyone adds their photos.",
-      "body": "Guests add photos from their own phones, during the event and after. Everyone sees the same gallery."
+      "body": "Guests add photos from their own phones, during the event and after. Everyone sees the same photos."
     },
     {
       "eyebrow": "03 · Save",
       "title": "Save them all before it closes.",
-      "body": "The gallery stays open for as long as you set, up to 30 days. Save every photo to your phone in one tap; then the photos are removed."
+      "body": "You pick how long the event stays open. Save every photo to your phone before it closes. Then they're deleted for everyone."
     }
   ]
 }
