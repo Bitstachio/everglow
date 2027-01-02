@@ -1785,7 +1785,7 @@ export const platformAccountControllerGetMeQueryKey = (options?: Options<Platfor
 /**
  * Get the signed-in platform moderator or admin
  *
- * Their account and role. Signing in to the dashboard never creates an Everglow account.
+ * Who they are as staff, and their role. Whether they have an account in the app doesn't matter.
  */
 export const platformAccountControllerGetMeOptions = (options?: Options<PlatformAccountControllerGetMeData>) =>
   queryOptions<

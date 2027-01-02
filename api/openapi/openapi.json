@@ -2538,12 +2538,12 @@
     },
     "/api/v2/admin/me": {
       "get": {
-        "description": "Their account and role. Signing in to the dashboard never creates an Everglow account.",
+        "description": "Who they are as staff, and their role. Whether they have an account in the app doesn't matter.",
         "operationId": "PlatformAccountController_getMe",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "The caller's account and role",
+            "description": "The staff member and their role",
             "content": {
               "application/json": {
                 "schema": {
@@ -2568,7 +2568,7 @@
             "description": "Missing or invalid access token"
           },
           "403": {
-            "description": "PLATFORM_MODERATOR_ONLY: the caller has no platform role, or no Everglow account. ACCOUNT_SUSPENDED: the account is suspended. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+            "description": "PLATFORM_MODERATOR_ONLY: the caller isn't staff, or was disabled. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -6298,17 +6298,18 @@
           "id": {
             "type": "string",
             "format": "uuid",
-            "description": "Their Everglow account, the id the audit log names."
+            "description": "Their staff id, which the audit log names. It doesn't lead to an account in the app."
           },
           "name": {
             "type": "string",
             "nullable": true,
-            "description": "Null until the account is onboarded in the app."
+            "description": "Never null."
           },
           "username": {
             "type": "string",
             "nullable": true,
-            "description": "Null until the account is onboarded in the app."
+            "deprecated": true,
+            "description": "Always null: staff have no username. Kept for a dashboard from before they had a table of their own."
           },
           "role": {
             "description": "An ADMIN can do everything a MODERATOR can.",
@@ -7272,7 +7273,7 @@
             "type": "string",
             "format": "uuid",
             "nullable": true,
-            "description": "Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), and once that account has been deleted."
+            "description": "Who closed the report, in the role closedByRole says: for PLATFORM the staff member, whose id GET /admin/me gives, for the others their account. Null while OPEN, when nobody acted (SYSTEM), and once that account has been deleted."
           },
           "escalationReasons": {
             "type": "array",
@@ -7530,7 +7531,7 @@
             "type": "string",
             "format": "uuid",
             "nullable": true,
-            "description": "Who closed the report, in the role closedByRole says. Null while OPEN, when nobody acted (SYSTEM), and once that account has been deleted."
+            "description": "Who closed the report, in the role closedByRole says: for PLATFORM the staff member, whose id GET /admin/me gives, for the others their account. Null while OPEN, when nobody acted (SYSTEM), and once that account has been deleted."
           },
           "escalationReasons": {
             "type": "array",
@@ -8039,12 +8040,12 @@
           "name": {
             "type": "string",
             "nullable": true,
-            "description": "Null once the account is deleted or being deleted, or when it was never onboarded."
+            "description": "Null once the account is deleted or being deleted, or when it was never onboarded. Staff keep theirs, also when they can't come in any more."
           },
           "username": {
             "type": "string",
             "nullable": true,
-            "description": "Null when the name is."
+            "description": "Null when the name is, and for staff, who have none."
           }
         },
         "required": [
@@ -8196,7 +8197,7 @@
             ]
           },
           "actor": {
-            "description": "Who did it.",
+            "description": "The staff member who did it.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/AdminAuditAccountDto"
