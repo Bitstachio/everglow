@@ -2871,6 +2871,114 @@
         ]
       }
     },
+    "/api/v2/admin/users/{userId}/picture": {
+      "get": {
+        "description": "Streams the raw image with Cache-Control: no-store; no URL is handed out. It opens for moderators also while it is hidden from everyone else. Every look is in the audit log as ACCOUNT_PICTURE_VIEWED. 409 CHANGED_SINCE_SHOWN when the account has another picture now, or none.",
+        "operationId": "AccountPictureController_view",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pictureVersion",
+            "required": true,
+            "in": "query",
+            "description": "`pictureVersion` of the account as the page showed it.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The profile picture",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+          },
+          "404": {
+            "description": "No account with this id, or the picture's file is gone"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Look at an account's profile picture (platform moderators)",
+        "tags": [
+          "admin"
+        ]
+      },
+      "delete": {
+        "description": "The account stays as it is otherwise, and nobody is notified. A picture that an OPEN report is about is copied to evidence first, and the report stays OPEN. 409 CHANGED_SINCE_SHOWN when the account has another picture now, or none: nothing is done, and lastChange says which moderator removed it. Sending the same request again is fine: the same moderator gets the same answer, and nothing is done twice. 403 OWN_REPORT_WAITS while a report about the moderator is OPEN, whoever the account is. 403 CANNOT_DECIDE_OWN_CASE for their own account, or when they have an OPEN report about it.",
+        "operationId": "AccountPictureController_remove",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pictureVersion",
+            "required": true,
+            "in": "query",
+            "description": "`pictureVersion` of the account as the page showed it.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Picture removed (empty data envelope at runtime)"
+          },
+          "401": {
+            "description": "Missing or invalid access token"
+          },
+          "403": {
+            "description": "PLATFORM_MODERATOR_ONLY: the caller is not a platform moderator. TOKEN_NOT_FOR_ROUTE: the token is the phone app's, where only the dashboard's are accepted."
+          },
+          "404": {
+            "description": "No account with this id, or it has been deleted"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "access-token": []
+          }
+        ],
+        "summary": "Remove an account's profile picture (platform moderators)",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v2/admin/events": {
       "get": {
         "description": "Newest first, with how full each one is. Every request is logged with the moderator's id (event.listed), without the search text.",
@@ -6566,6 +6674,11 @@
             "nullable": true,
             "description": "When it accepted the terms of use; null when it signed up before that was recorded."
           },
+          "pictureVersion": {
+            "type": "string",
+            "nullable": true,
+            "description": "Changes when the profile picture does, and null without one. It says nothing of the image, nor whether others see it. Send it back to look at the picture or to remove it."
+          },
           "reportsReceived": {
             "description": "Reports about the account, its photos or an event cover it set, in either queue, without those about the caller. On the caller's own account, every report GET /admin/reports lists under aboutCaller.",
             "allOf": [
@@ -6620,6 +6733,7 @@
           "deletionStartedAt",
           "eventCount",
           "termsAcceptedAt",
+          "pictureVersion",
           "reportsReceived",
           "reportsFiled",
           "blocksMade",
@@ -8175,6 +8289,10 @@
           "coverVersion": {
             "type": "string",
             "description": "EVENT_COVER_REMOVED: which cover it was, as `coverVersion` had it. It doesn't lead to the image."
+          },
+          "pictureVersion": {
+            "type": "string",
+            "description": "ACCOUNT_PICTURE_VIEWED and ACCOUNT_PICTURE_REMOVED: which picture it was, as `pictureVersion` had it. It doesn't lead to the image."
           }
         }
       },

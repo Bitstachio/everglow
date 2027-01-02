@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import { AccessLevel, Prisma, PrismaClient } from "generated/prisma/client";
 import { coverVersionOf } from "src/moderation/platform/event-covers";
+import { pictureVersionOf } from "src/moderation/platform/profile-pictures";
 import { buildPhotoS3Key } from "src/photos/photos.constants";
 import { cleanUp } from "../helpers";
 
@@ -109,6 +110,8 @@ export type World = {
   accountsSuspendedAt: Date;
   /** Tells its cover from another one. */
   coverVersion: string;
+  /** The profile picture of `target`. */
+  pictureVersion: string;
   /** When the report about the event was filed. */
   reportedAt: Date;
   participantToken: string;
@@ -163,6 +166,7 @@ export const createWorld = async (
   const people: Person[] = [...CALLERS.filter((caller) => caller !== "signedOut"), "host", "target"];
   const ids = Object.fromEntries(people.map((person) => [person, randomUUID()])) as Record<Person, string>;
   const now = new Date();
+  const avatarS3Key = `avatars/${ids.target}/${randomUUID()}`;
 
   await client.user.createMany({
     data: people.filter(hasAccount).map((person) => ({
@@ -177,7 +181,12 @@ export const createWorld = async (
   await client.userDetails.createMany({
     data: people
       .filter((person) => person !== "notOnboarded" && hasAccount(person))
-      .map((person) => ({ userId: ids[person], username: usernameOf(ids[person]), name: `Matrix ${person}` })),
+      .map((person) => ({
+        userId: ids[person],
+        username: usernameOf(ids[person]),
+        name: `Matrix ${person}`,
+        avatarS3Key: person === "target" ? avatarS3Key : null,
+      })),
   });
 
   const eventId = randomUUID();
@@ -313,6 +322,7 @@ export const createWorld = async (
     shown,
     accountsSuspendedAt: now,
     coverVersion: coverVersionOf(coverS3Key)!,
+    pictureVersion: pictureVersionOf(avatarS3Key)!,
     reportedAt: now,
     participantToken,
     viewerToken,

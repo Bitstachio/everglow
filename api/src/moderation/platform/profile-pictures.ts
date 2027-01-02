@@ -1,5 +1,14 @@
+import { createHash } from "node:crypto";
 import { Prisma, Report, ReportEvidence, ReportTargetType } from "generated/prisma/client";
 import { findReportsAbout } from "../own-case";
+
+/**
+ * Tells one profile picture of a person from another, as coverVersionOf does
+ * for an event's cover: an account's page names the picture it is about, and
+ * the object's key stays inside the API.
+ */
+export const pictureVersionOf = (avatarS3Key: string | null): string | null =>
+  avatarS3Key && createHash("sha256").update(`picture-version|${avatarS3Key}`).digest("hex");
 
 type ReportedPicture = Pick<ReportEvidence, "objectS3Key" | "sha256" | "subjectUserId"> | null;
 

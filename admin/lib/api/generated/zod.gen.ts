@@ -155,6 +155,7 @@ export const zAccountDetailResponseDto = z.object({
     deletionStartedAt: z.iso.datetime().nullable(),
     eventCount: z.number(),
     termsAcceptedAt: z.iso.datetime().nullable(),
+    pictureVersion: z.string().nullable(),
     reportsReceived: zReportCountsDto,
     reportsFiled: zReportCountsDto,
     blocksMade: z.number(),
@@ -532,7 +533,8 @@ export const zAdminAuditDetailsDto = z.object({
     referenceReplaced: z.boolean().optional(),
     titleChanged: z.boolean().optional(),
     descriptionChanged: z.boolean().optional(),
-    coverVersion: z.string().optional()
+    coverVersion: z.string().optional(),
+    pictureVersion: z.string().optional()
 });
 
 export const zAdminAuditEntryResponseDto = z.object({

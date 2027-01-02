@@ -26,7 +26,9 @@ import { AbilityFactory } from "src/casl/ability.factory";
 import { ApiException } from "src/common/errors/api.exception";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { PhotoVisibilityService } from "src/moderation/photo-visibility.service";
+import { AccountPictureService } from "src/moderation/platform/account-picture.service";
 import { coverVersionOf } from "src/moderation/platform/event-covers";
+import { pictureVersionOf } from "src/moderation/platform/profile-pictures";
 import { PlatformEnforcementService } from "src/moderation/platform/platform-enforcement.service";
 import { PlatformModerationService } from "src/moderation/platform/platform-moderation.service";
 import { PlatformUpholdService } from "src/moderation/platform/platform-uphold.service";
@@ -117,6 +119,7 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
         logger as never,
       ),
       deletion: accountDeletionOn(client, logger).platform,
+      pictures: new AccountPictureService(client as never, s3 as never, purge as never, logger as never),
     };
   };
   type Services = ReturnType<typeof servicesOn>;
@@ -146,7 +149,11 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
     await prisma.event.findMany({ where: { id: eventId }, include: { eventAccesses: true, bans: true } }),
     await prisma.report.findMany({ where: { eventId }, orderBy: { id: "asc" } }),
     await prisma.photo.findMany({ where: { eventId } }),
-    await prisma.user.findMany({ where: { id: { in: [memberId, moderatorId] } }, orderBy: { id: "asc" } }),
+    await prisma.user.findMany({
+      where: { id: { in: [memberId, moderatorId] } },
+      include: { details: true },
+      orderBy: { id: "asc" },
+    }),
     await prisma.deletedProviderSub.findMany({ where: { formerUserId: memberId } }),
   ];
 
@@ -181,6 +188,12 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
     const id = await createEvent(prisma);
     await addMember(prisma, id, userId, AccessLevel.ORGANIZER);
     return id;
+  };
+  /** Gives the member a profile picture, and says which the page would show. */
+  const withPicture = async () => {
+    const avatarS3Key = `avatars/${memberId}/db-test`;
+    await prisma.userDetails.update({ where: { userId: memberId }, data: { avatarS3Key } });
+    return pictureVersionOf(avatarS3Key)!;
   };
   const until = new Date(Date.now() + 30 * 24 * 60 * 60_000);
   const verdict =
@@ -374,6 +387,16 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
           entry: { eventId: null, targetUserId: memberId },
         }),
     ],
+    [
+      "ACCOUNT_PICTURE_REMOVED",
+      async () => {
+        const pictureVersion = await withPicture();
+        return {
+          act: ({ pictures }) => pictures.remove(memberId, moderatorId, pictureVersion),
+          entry: { eventId: null, targetUserId: memberId, details: { pictureVersion } },
+        };
+      },
+    ],
   ];
 
   describe.each(changes)("%s", (action, prepare) => {
@@ -427,6 +450,21 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
       // Both may be saved in the same millisecond, so ask for the second by its action.
       expect(await entriesOf({ actorId: moderatorId, action: "REPORT_EVIDENCE_VIEWED" })).toMatchObject([look]);
       expect(await entriesOf()).toHaveLength(2);
+    });
+
+    it("records opening a profile picture, and opens none when it can't", async () => {
+      const pictureVersion = await withPicture();
+
+      await expect(
+        servicesOn(withoutAudit(prisma)).pictures.open(memberId, moderatorId, pictureVersion),
+      ).rejects.toThrow(NOT_SAVED);
+      expect(evidenceBody.destroyed).toBe(true);
+      expect(await entriesOf()).toEqual([]);
+
+      await servicesOn(prisma).pictures.open(memberId, moderatorId, pictureVersion);
+      expect(await entriesOf()).toMatchObject([
+        { action: "ACCOUNT_PICTURE_VIEWED", targetUserId: memberId, eventId: null, details: { pictureVersion } },
+      ]);
     });
 
     it("shows neither when the look can't be recorded", async () => {

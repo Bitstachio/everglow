@@ -27,7 +27,6 @@ import {
   ApiUnauthorizedResponse,
 } from "@nestjs/swagger";
 import type { Response } from "express";
-import { pipeline } from "node:stream/promises";
 import type { AuthenticatedUser } from "src/auth/auth.types";
 import { CurrentUser } from "src/auth/current-user.decorator";
 import { DashboardOnly } from "src/auth/dashboard-only.decorator";
@@ -53,6 +52,7 @@ import {
   SuspendEventDto,
   UnsuspendUserDto,
 } from "./dto/platform-event-actions.dto";
+import { sendImage } from "./image-stream";
 import { PlatformAccountDeletionService } from "./platform-account-deletion.service";
 import { PlatformEnforcementService } from "./platform-enforcement.service";
 import { PlatformModerationService } from "./platform-moderation.service";
@@ -160,21 +160,7 @@ export class PlatformModerationController {
     @Param("reportId", ParseUUIDPipe) reportId: string,
     @Res() res: Response,
   ): Promise<void> {
-    const evidence = await this.platformModerationService.openEvidence(reportId, user.id);
-    res.status(HttpStatus.OK);
-    res.setHeader("Content-Type", evidence.contentType);
-    if (evidence.contentLength !== null) res.setHeader("Content-Length", String(evidence.contentLength));
-    // Nothing on the way may keep a copy: not the moderator's browser, not a proxy.
-    res.setHeader("Cache-Control", "no-store");
-    res.setHeader("Pragma", "no-cache");
-    res.setHeader("Content-Disposition", "inline");
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    try {
-      await pipeline(evidence.body, res);
-    } catch {
-      // The moderator went away mid-stream, or S3 did; the headers are gone,
-      // so there is nothing to answer. pipeline() has closed both ends.
-    }
+    await sendImage(res, await this.platformModerationService.openEvidence(reportId, user.id));
   }
 
   @Patch("reports/:reportId")

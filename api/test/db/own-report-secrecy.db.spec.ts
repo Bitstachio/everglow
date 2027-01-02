@@ -12,6 +12,7 @@ import {
   ReportTargetType,
 } from "generated/prisma/client";
 import { coverVersionOf } from "src/moderation/platform/event-covers";
+import { pictureVersionOf } from "src/moderation/platform/profile-pictures";
 import { ReportsService } from "src/moderation/reports.service";
 import { API_GLOBAL_PREFIX } from "src/swagger/swagger.config";
 import openApi from "../../openapi/openapi.json";
@@ -72,6 +73,11 @@ const eachEvent = (events: World["events"], request: (id: string, place: Place) 
   ...PLACES.map((place) => request(events[place], place)),
   request(NOBODY, "visited"),
 ];
+const pictureOf = (person: string) => `avatars/${person}/picture`;
+const pictureRequests = ({ ids }: World): Request[] =>
+  Object.entries({ ...ids, nobody: NOBODY }).map(([person, id]) => [
+    `/admin/users/${id}/picture?pictureVersion=${pictureVersionOf(pictureOf(person))}`,
+  ]);
 const inDays = (days: number) => new Date(Date.now() + days * 24 * HOUR_MS).toISOString();
 const each = (ids: Record<string, string>, path: (id: string) => string, ...bodies: object[]): Request[] =>
   [...Object.values(ids), NOBODY].flatMap((id) =>
@@ -175,6 +181,8 @@ const REQUESTS: Record<string, (world: World) => Request[]> = {
       `/admin/users/${id}/unsuspend`,
       { shown: { suspendedAt: id === ids.suspended ? suspendedAt : null } },
     ]),
+  "GET /admin/users/:userId/picture": pictureRequests,
+  "DELETE /admin/users/:userId/picture": pictureRequests,
   "DELETE /admin/users/:userId": ({ ids }) => each(ids, (id) => `/admin/users/${id}?photos=KEEP`),
 };
 
@@ -228,7 +236,13 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
           termsAcceptedAt: before(200),
           platformRole: person === "moderator" || person === "anotherModerator" ? "MODERATOR" : null,
           suspendedAt: person === "suspended" ? before(1) : null,
-          details: { create: { username: `sec${ids[person].replaceAll("-", "").slice(0, 20)}`, name: person } },
+          details: {
+            create: {
+              username: `sec${ids[person].replaceAll("-", "").slice(0, 20)}`,
+              name: person,
+              avatarS3Key: pictureOf(person),
+            },
+          },
         },
       });
     }
@@ -393,14 +407,17 @@ describeDbSuite("own report secrecy")("a moderator's own report, over the whole 
     for (const [route, requests] of Object.entries(REQUESTS)) {
       const [method] = route.split(" ");
       if (!isAsked(route)) continue;
-      // Opening a report is written down, and may hold it. Every other read leaves all as it was, whatever the order.
-      if (isRead(route) && !route.includes(":reportId")) {
+      // Opening a report or a picture is written down, and may hold the report. Every other read leaves all as it was,
+      // whatever the order.
+      if (isRead(route) && !route.includes(":reportId") && !route.endsWith("/picture")) {
         await Promise.all(requests(world).map((one) => answer(method, one)));
         continue;
       }
       for (const one of requests(world)) {
         // What went through may have changed what the next one is told.
         if ((await answer(method, one)) < 400) await renew?.();
+        // The audit log lists two looks of the same millisecond in either order.
+        await new Promise((resolve) => setTimeout(resolve, 2));
       }
     }
     return answers;

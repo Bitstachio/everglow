@@ -89,6 +89,8 @@ To go back, unset it and deploy.
 | `DELETE /admin/events/:eventId`                 | Delete the event, closing its OPEN reports as `EVENT_DELETED`, except the child-safety ones and those about a moderator |
 | `POST /admin/users/:userId/suspend`             | Suspend an account everywhere, and the events it organizes alone                                          |
 | `POST /admin/users/:userId/unsuspend`           | `{ shown: { suspendedAt } }`, as the account shows it, or null when all you have is a deleted account's id: lift an account's suspension (its events stay suspended until restored). Takes a deleted account's id too |
+| `GET /admin/users/:userId/picture`              | `?pictureVersion=`, as the account shows it: the profile picture, streamed by the API, never cached. It opens also while it is hidden from everyone else. Every look is in the audit log with your id |
+| `DELETE /admin/users/:userId/picture`           | `?pictureVersion=`, as the account shows it: remove the profile picture (copied to evidence first when a report is about it). The account stays as it is, and an open report still needs its verdict |
 | `DELETE /admin/users/:userId`                   | `?photos=KEEP` or `DELETE`, required: delete an account for the person it belongs to, for good ([how](#someone-asks-by-email-to-delete-their-account)) |
 
 **409 `CHANGED_SINCE_SHOWN`** means that the report, event or account changed after you opened it, or that the decision would now delete more than it said, and that nothing was done. `lastChange` says which moderator changed it, when that is known. Open it again and decide from what it shows now.

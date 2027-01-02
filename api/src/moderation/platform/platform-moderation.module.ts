@@ -5,6 +5,8 @@ import { UsersModule } from "src/users/users.module";
 import { ModerationModule } from "../moderation.module";
 import { AccountLookupController } from "./account-lookup.controller";
 import { AccountLookupService } from "./account-lookup.service";
+import { AccountPictureController } from "./account-picture.controller";
+import { AccountPictureService } from "./account-picture.service";
 import { AdminAuditLogController } from "./admin-audit-log.controller";
 import { AdminAuditLogService } from "./admin-audit-log.service";
 import { EventLookupController } from "./event-lookup.controller";
@@ -24,6 +26,7 @@ import { PlatformUpholdService } from "./platform-uphold.service";
   controllers: [
     PlatformAccountController,
     AccountLookupController,
+    AccountPictureController,
     EventLookupController,
     PlatformModerationController,
     AdminAuditLogController,
@@ -33,6 +36,7 @@ import { PlatformUpholdService } from "./platform-uphold.service";
     PlatformAccountService,
     PlatformAccountDeletionService,
     AccountLookupService,
+    AccountPictureService,
     EventLookupService,
     AdminAuditLogService,
     PlatformModerationService,

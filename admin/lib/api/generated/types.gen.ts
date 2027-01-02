@@ -200,6 +200,10 @@ export type AccountDetailResponseDto = {
      */
     termsAcceptedAt: string | null;
     /**
+     * Changes when the profile picture does, and null without one. It says nothing of the image, nor whether others see it. Send it back to look at the picture or to remove it.
+     */
+    pictureVersion: string | null;
+    /**
      * Reports about the account, its photos or an event cover it set, in either queue, without those about the caller. On the caller's own account, every report GET /admin/reports lists under aboutCaller.
      */
     reportsReceived: ReportCountsDto;
@@ -907,6 +911,10 @@ export type AdminAuditDetailsDto = {
      * EVENT_COVER_REMOVED: which cover it was, as `coverVersion` had it. It doesn't lead to the image.
      */
     coverVersion?: string;
+    /**
+     * ACCOUNT_PICTURE_VIEWED and ACCOUNT_PICTURE_REMOVED: which picture it was, as `pictureVersion` had it. It doesn't lead to the image.
+     */
+    pictureVersion?: string;
 };
 
 export type AdminAuditEntryResponseDto = {

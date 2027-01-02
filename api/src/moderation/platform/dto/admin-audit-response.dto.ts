@@ -115,6 +115,13 @@ export class AdminAuditDetailsDto {
     description: "EVENT_COVER_REMOVED: which cover it was, as `coverVersion` had it. It doesn't lead to the image.",
   })
   coverVersion?: string;
+
+  @ApiPropertyOptional({
+    description:
+      "ACCOUNT_PICTURE_VIEWED and ACCOUNT_PICTURE_REMOVED: which picture it was, as `pictureVersion` had it. It " +
+      "doesn't lead to the image.",
+  })
+  pictureVersion?: string;
 }
 
 /** One thing a moderator or admin did. */

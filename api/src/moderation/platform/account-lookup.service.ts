@@ -23,6 +23,7 @@ import {
 import { AccountStatus, SearchAccountsQueryDto } from "./dto/search-accounts-query.dto";
 import { escapeLike, LookupSearch, parseLookupSearch } from "./lookup-search";
 import { reportsAboutUser } from "./platform-report-filters";
+import { pictureVersionOf } from "./profile-pictures";
 
 /** Bans an account's page lists; `eventBanCount` has them all. */
 const LISTED_BANS = 50;
@@ -131,7 +132,11 @@ export class AccountLookupService {
   async open(moderatorId: string, userId: string): Promise<AccountDetailResponseDto> {
     const account = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { ...accountSelect, termsAcceptedAt: true },
+      select: {
+        ...accountSelect,
+        termsAcceptedAt: true,
+        details: { select: { ...accountSelect.details.select, avatarS3Key: true } },
+      },
     });
     if (!account) throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("User", "ID", userId));
 
@@ -153,6 +158,7 @@ export class AccountLookupService {
     return {
       ...toSummary(account, eventCounts.get(userId) ?? 0),
       termsAcceptedAt: account.termsAcceptedAt,
+      pictureVersion: pictureVersionOf(account.details?.avatarS3Key ?? null),
       reportsReceived,
       reportsFiled,
       blocksMade,

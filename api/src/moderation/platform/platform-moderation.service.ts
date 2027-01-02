@@ -9,7 +9,6 @@ import {
   ReportStatus,
 } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
-import { Readable } from "node:stream";
 import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { ApiException } from "src/common/errors/api.exception";
 import { ALERT_EVENTS, ALERT_SEVERITY } from "src/common/logging/alert-events.constants";
@@ -33,6 +32,7 @@ import { eventHasAnotherCover } from "./event-covers";
 import { memberHasAnotherPicture } from "./profile-pictures";
 import { eventLossAfter } from "./event-loss";
 import { lockEvent, ShownReview, whoEndedReview } from "./event-state";
+import { ImageStream, openOnRecord } from "./image-stream";
 import { matchingAboutCaller, matchingReports, statusesOf } from "./platform-report-filters";
 import {
   PlatformReportSort,
@@ -48,13 +48,6 @@ import { assertAsShown, assertNoMoreLost, findLastAction, isAlready } from "./sh
 
 /** The furthest ahead a moderator may set a hold (docs/moderation.md §7). */
 export const MAX_HOLD_YEARS = 3;
-
-/** Reported content on its way to a moderator (openEvidence). */
-export interface EvidenceStream {
-  body: Readable;
-  contentType: string;
-  contentLength: number | null;
-}
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -239,7 +232,7 @@ export class PlatformModerationService {
    * A closed report's evidence opens only while it is held: once decided,
    * there is nothing left to judge.
    */
-  async openEvidence(reportId: string, moderatorId: string, now: Date = new Date()): Promise<EvidenceStream> {
+  async openEvidence(reportId: string, moderatorId: string, now: Date = new Date()): Promise<ImageStream> {
     const report = await this.getReport(reportId);
     await assertNotAboutModerator(this.prisma, moderatorId, report);
     if (report.status !== ReportStatus.OPEN && !isHeld(report, now)) {
@@ -248,23 +241,15 @@ export class PlatformModerationService {
     const key = report.evidence?.evidenceS3Key ?? report.evidence?.objectS3Key;
     if (!key) throw new ApiException("EVIDENCE_NOT_AVAILABLE", { reportId });
 
-    const object = await this.s3Service.getObjectStream(key);
-    if (!object) throw new ApiException("EVIDENCE_NOT_AVAILABLE", { reportId });
-    // Nothing reads the stream until the entry is saved, and a stream that
-    // fails with nobody listening would end the process. The reader still
-    // finds it closed.
-    object.body.on("error", () => undefined);
-    try {
-      await recordAdminAction(this.prisma, {
+    const object = await openOnRecord(this.s3Service, key, () =>
+      recordAdminAction(this.prisma, {
         action: "REPORT_EVIDENCE_VIEWED",
         actorId: moderatorId,
         reportId,
         eventId: report.eventId,
-      });
-    } catch (error) {
-      object.body.destroy();
-      throw error;
-    }
+      }),
+    );
+    if (!object) throw new ApiException("EVIDENCE_NOT_AVAILABLE", { reportId });
 
     this.logger.warn(
       {
