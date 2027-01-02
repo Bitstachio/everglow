@@ -57,28 +57,29 @@ Photos insert a `PENDING` row before minting a URL, because they reserve quota. 
    - returns at once if the slot already references that key (idempotent; a retried confirm must never delete the image it just set);
    - `HeadObject`: missing → **404**; older than the confirm window (§6) → object discarded, **422**; type not allowed or size outside `1..MAX_IMAGE_SIZE_BYTES` → object discarded, **422**. Nothing was stored at mint time, so the check is against the module's limits rather than the declared values, which the signed URL already enforced;
    - reads the object once for its SHA-256. The bytes of an image the platform removed → object discarded, **422** `PHOTO_REJECTED_MATCHES_REMOVED_IMAGE`, as for an event photo ([moderation.md §7](./moderation.md#child-safety)). A read that fails never fails the confirm: the image is saved without a hash, and the hourly hash backfill reads it later;
-   - deletes the previously referenced object, then calls `slot.save({ key, sha256 })`, and looks for a removed image once more, for one removed in between.
+   - calls `slot.save({ key, sha256 })`, then deletes the previously referenced object (§3), and looks for a removed image once more, for one removed in between.
 4. **Read.** `getDownloadUrl(key)` presigns a GET (TTL 15 min), or returns `null` for an unset image. URLs are never stored. Signing is local CPU work with no network call, so presigning one URL per listed row is fine; what a listing must not do is add a database query per row.
-5. **Remove.** `remove(slot)` deletes the object, then calls `slot.save(null)`. No image → no-op.
+5. **Remove.** `remove(slot)` calls `slot.save(null)`, then deletes the object. No image → no-op.
 
 ---
 
 ## 3. Cleanup rules
 
-### Replace and remove: object first, row second
+### Replace and remove: row first, object second
 
-The reverse of a photo delete, whose row goes first ([photos-architecture.md §5](./photos-architecture.md#5-delete)). The request is user-driven, so it can be retried, and the order is chosen so that **every failure leaves a state the same request repairs**.
+The same order as every photo delete ([photos-architecture.md §5](./photos-architecture.md#5-delete)), through the same `PhotoPurgeService`. A report locks the row that names the image until it is saved ([moderation.md §7](./moderation.md)), so once the row has moved on, every report about the old image is there to be found. Then a reported image is copied to evidence, and after that its object is deleted. No lock and no database connection waits for S3.
 
-| Failure                                   | State left behind                                   | Repair                                                                     |
-| ----------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------- |
-| Deleting the old object fails             | Row and old image untouched; request fails with 500 | Retry. On a replace the new object is still in S3, waiting to be confirmed |
-| Row write fails after the old object went | Row references a deleted object until the retry     | Retry: `DeleteObject` on a missing key is a no-op, then the row is written |
+| Failure                       | State left behind                                                                                                                | Repair                                                             |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Row write fails               | Row and old image untouched; on a replace the new object is still in S3, waiting to be confirmed                                 | The same request again                                             |
+| Evidence copy fails           | The new state is saved; the old object stays, and the orphan reconciler leaves it alone                                          | The daily evidence job tries the copy again                        |
+| Deleting the old object fails | The new state is saved; the old object is referenced by nothing, logged as `event.photos.purged` or `user.account.photos_purged` | Orphan reconciler (§6), which therefore has to be on in production |
 
-The other order (row first, then a best-effort delete) was rejected: the moment that delete failed, the old object would be referenced by nothing, no request could ever find it again, and only the orphan reconciler could reclaim it. That job is opt-in and off in most environments (§6). Here a success response means the old bytes are gone, which is also what a person removing their picture expects.
+A success response means that the image is gone from the app. Its bytes go in the same request, or with the reconciler's next run when S3 refused.
 
 ### Account and entity deletion: row first, purge last
 
-Deleting the owning row cannot be retried once the row is gone, so it follows the event-delete order instead: collect the key, delete the row, purge S3 best effort afterwards. For avatars that is one more key in the list `AccountDeletionPrepService` already returns ([account-deletion.md §6](./account-deletion.md)); for event covers it is one more key next to the event's photo keys, in both places an event is deleted (§5). There is no separate path. A purge that fails leaves an orphan for the reconciler.
+The same order again: collect the key, delete the row, purge S3 best effort afterwards. For avatars that is one more key in the list `AccountDeletionPrepService` already returns ([account-deletion.md §6](./account-deletion.md)); for event covers it is one more key next to the event's photo keys, in both places an event is deleted (§5). There is no separate path. A purge that fails leaves an orphan for the reconciler.
 
 ### What leaves an orphan
 
@@ -87,6 +88,7 @@ Deleting the owning row cannot be retried once the row is gone, so it follows th
 | Upload minted and PUT, never confirmed                            | Orphan reconciler, once older than its minimum age (§6)              |
 | Upload rejected at confirm, and the discard `DeleteObject` failed | Orphan reconciler; logged as `image.upload_rejected.object_retained` |
 | Two confirms race; the loser gets 409 and does not retry          | Orphan reconciler (the loser's object was never referenced)          |
+| A replaced or removed image's object could not be deleted         | Orphan reconciler                                                    |
 | Account-deletion or event-deletion purge failed                   | Orphan reconciler                                                    |
 | Minted, never PUT                                                 | Nothing to reclaim: no row and no object exist                       |
 

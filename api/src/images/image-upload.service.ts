@@ -4,6 +4,7 @@ import { PinoLogger } from "nestjs-pino";
 import { ApiException } from "src/common/errors/api.exception";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { IdenticalCopiesService } from "src/moderation/evidence/identical-copies.service";
+import { type PhotoPurgeContext, PhotoPurgeService } from "src/photos/photo-purge.service";
 import { PHOTO_HASH_TIMEOUT_MS } from "src/photos/photos.constants";
 import { presignedUrlExpiresAt, S3Service } from "src/sdk/aws/s3/s3.service";
 import {
@@ -48,6 +49,8 @@ export interface ImageSlot {
   currentKey: string | null;
   /** Writes the new image's key and hash to the row, together; null clears both. */
   save(image: StoredImage | null): Promise<void>;
+  /** The log line of the delete that follows a replaced or removed image: its event name and whose image it was. */
+  purge: PhotoPurgeContext;
 }
 
 /**
@@ -66,6 +69,7 @@ export class ImageUploadService {
     private readonly s3Service: S3Service,
     private readonly evidenceService: EvidenceService,
     private readonly identicalCopiesService: IdenticalCopiesService,
+    private readonly photoPurgeService: PhotoPurgeService,
     private readonly logger: PinoLogger,
   ) {
     this.logger.setContext(this.constructor.name);
@@ -100,11 +104,11 @@ export class ImageUploadService {
    * no-op, so a retried confirm never deletes the image it just set. The bytes
    * of an image the platform removed are refused (docs/moderation.md §7).
    *
-   * Object before row, as in a manual photo delete: the previous object is
-   * deleted first and the row written last, so a failure at any point leaves a
-   * state the same request repairs when retried. Writing the row first would
-   * leave the old object referenced by nothing the moment its delete failed,
-   * reachable only by the opt-in reconciler.
+   * Row before object, as in a photo delete: a report is saved with the image
+   * the row names (ReportsService.isAsRead), so once the row has moved on every
+   * report about the previous image is there to be found, and its copy is made
+   * before the object goes. A failed row write leaves the previous image as it
+   * was, for the same request to be sent again.
    */
   async confirmUpload(target: ImageUploadTarget, uploadId: string, slot: ImageSlot): Promise<string> {
     const key = buildImageS3Key(target.prefix, target.ownerId, uploadId);
@@ -114,8 +118,8 @@ export class ImageUploadService {
     const sha256 = await this.hashUploadedObject(key, uploadId);
     if (sha256) await this.refuseRemovedImage(key, uploadId, sha256);
 
-    if (slot.currentKey) await this.deleteReplacedObject(slot.currentKey);
     await slot.save({ key, sha256 });
+    if (slot.currentKey) await this.purgeReplacedObject(slot.currentKey, slot);
     // A removal between the check above and the save looked for copies before
     // this was one. Asked again now, one of the two always catches it.
     if (sha256) await this.evidenceService.removeKnownImages([sha256]);
@@ -123,25 +127,23 @@ export class ImageUploadService {
     return key;
   }
 
-  /** Deletes the slot's object, then clears the row. False when there was nothing to remove. */
+  /** Clears the row, then deletes its object. False when there was nothing to remove. */
   async remove(slot: ImageSlot): Promise<boolean> {
     if (!slot.currentKey) return false;
 
-    // S3 first: if it fails the row survives and the removal can be retried.
-    await this.deleteReplacedObject(slot.currentKey);
     await slot.save(null);
+    await this.purgeReplacedObject(slot.currentKey, slot);
 
     return true;
   }
 
   /**
-   * A reported image (an event's cover, for a report about the event) is
-   * copied to evidence before it goes. If the copy fails the original stays
-   * for the evidence job, and the slot moves on all the same.
+   * A reported image is copied to evidence before it goes. If the copy fails
+   * the original stays for the evidence job. What S3 refuses to delete is left
+   * to the orphan reconciler, so this never fails the request.
    */
-  private async deleteReplacedObject(key: string): Promise<void> {
-    const { deletable } = await this.evidenceService.preserveBeforeDelete([key]);
-    if (deletable.length > 0) await this.s3Service.deleteObject(key);
+  private async purgeReplacedObject(key: string, { purge }: ImageSlot): Promise<void> {
+    await this.photoPurgeService.purgeObjects([key], purge);
   }
 
   /** A short-lived GET URL, or null for an unset image. Signing is local work, so per-row calls are fine. */

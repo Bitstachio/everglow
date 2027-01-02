@@ -842,13 +842,13 @@ describe("UsersController (integration)", () => {
     });
 
     describe("DELETE /users/me/avatar", () => {
-      it("returns 204 after deleting the object and clearing the column", async () => {
+      it("returns 204 after clearing the column and deleting the object", async () => {
         prisma.user.findUnique.mockResolvedValue(buildUserWithAvatar(AVATAR_S3_KEY));
         prisma.userDetails.updateMany.mockResolvedValue({ count: 1 });
 
         await request(httpServer).delete(avatarPath).set(authHeader()).expect(204);
 
-        expect(s3Service.deleteObject).toHaveBeenCalledWith(AVATAR_S3_KEY);
+        expect(s3Service.deleteObjects).toHaveBeenCalledWith([AVATAR_S3_KEY]);
         expect(prisma.userDetails.updateMany).toHaveBeenCalledWith({
           where: { userId: TEST_USER_ID, avatarS3Key: AVATAR_S3_KEY },
           data: { avatarS3Key: null, avatarSha256: null },
@@ -860,7 +860,7 @@ describe("UsersController (integration)", () => {
 
         await request(httpServer).delete(avatarPath).set(authHeader()).expect(204);
 
-        expect(s3Service.deleteObject).not.toHaveBeenCalled();
+        expect(s3Service.deleteObjects).not.toHaveBeenCalled();
       });
 
       it("returns 422 before onboarding", async () => {
