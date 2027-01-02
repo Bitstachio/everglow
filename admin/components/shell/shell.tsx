@@ -6,7 +6,7 @@ import { Sidebar } from "@/components/shell/sidebar";
 type ShellProps = { account: Account; groups: NavGroup[]; children: ReactNode };
 
 /** The sidebar and the page beside it. A layout decides who gets in before it renders this. */
-export const Shell = ({ account: { name, username, role }, groups, children }: ShellProps) => (
+export const Shell = ({ account: { name, role }, groups, children }: ShellProps) => (
   <div className="min-h-screen lg:flex">
     <a
       href="#main"
@@ -14,7 +14,7 @@ export const Shell = ({ account: { name, username, role }, groups, children }: S
     >
       Skip to Content
     </a>
-    <Sidebar account={{ name, username, role }} groups={groups} />
+    <Sidebar account={{ name, role }} groups={groups} />
     <main id="main" tabIndex={-1} className="min-w-0 flex-1 p-6 outline-none lg:p-8">
       <div className="mx-auto flex max-w-290 flex-col gap-6">{children}</div>
     </main>

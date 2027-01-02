@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { enterWork, stopAgentsOf } from "@/features/work/access";
+import { enterWork } from "@/features/work/access";
 import { getWorkAccess, requireWork } from "@/features/work/work-access";
 import { WorkError, type WorkErrorCode } from "@/features/work/work-error";
 import { getAdminMe } from "@/lib/api/admin-me";
@@ -10,14 +10,14 @@ const getSession = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/api/admin-me", () => ({ getAdminMe: vi.fn() }));
 vi.mock("@/lib/auth/auth0", () => ({ getAuth0: () => ({ getSession }) }));
-vi.mock("@/features/work/access", () => ({ enterWork: vi.fn(), stopAgentsOf: vi.fn() }));
+vi.mock("@/features/work/access", () => ({ enterWork: vi.fn() }));
 vi.mock("next/navigation", () => ({
   redirect: (path: string) => {
     throw new Error(`redirect to ${path}`);
   },
 }));
 
-const staff = { id: "id", name: "Dana Okafor", username: "dana", role: "MODERATOR" } as const;
+const staff = { id: "id", name: "Dana Okafor", role: "MODERATOR" } as const;
 const actor = { kind: "PERSON", id: "member" } as const;
 
 const apiRefuses = (status: number | null, code: string) =>
@@ -48,7 +48,7 @@ describe("requireWork", () => {
     await expect(requireWork()).resolves.toMatchObject({
       status: "in",
       actor,
-      account: { name: "Lena Moreau", username: "lena", role: null },
+      account: { name: "Lena Moreau", role: null },
     });
     expect(enterWork).toHaveBeenCalledExactlyOnceWith({ subject: SUBJECT, staff: null });
   });
@@ -57,7 +57,6 @@ describe("requireWork", () => {
     vi.mocked(getAdminMe).mockResolvedValue({ ...staff, role: "UNKNOWN" });
     await expect(requireWork()).resolves.toMatchObject({ status: "down", reason: "NEW_ROLE" });
     expect(enterWork).not.toHaveBeenCalled();
-    expect(stopAgentsOf).not.toHaveBeenCalled();
   });
 
   it("refuses them when the tracker doesn't know them", async () => {
@@ -67,7 +66,6 @@ describe("requireWork", () => {
   });
 
   it.each([
-    [403, "ACCOUNT_SUSPENDED", "/no-access"],
     [401, "UNAUTHORIZED", "/sign-in?notice=ended"],
     [401, "ACCOUNT_DELETION_IN_PROGRESS", "/sign-in?notice=ended"],
     [401, "ACCOUNT_DELETED", "/sign-in?notice=ended"],
@@ -97,30 +95,6 @@ describe("requireWork", () => {
     getSession.mockResolvedValue(null);
     await expect(requireWork()).rejects.toThrow("redirect to /sign-in?notice=ended");
     expect(enterWork).not.toHaveBeenCalled();
-  });
-});
-
-describe("the agents of someone who comes to the dashboard", () => {
-  it("stop when the API says the person is suspended", async () => {
-    apiRefuses(403, "ACCOUNT_SUSPENDED");
-    await expect(getWorkAccess()).resolves.toEqual({ status: "no-access", reason: "suspended" });
-    expect(stopAgentsOf).toHaveBeenCalledExactlyOnceWith(SUBJECT);
-  });
-
-  it.each([
-    [401, "UNAUTHORIZED"],
-    [null, "TIMEOUT"],
-    [503, "SERVICE_UNAVAILABLE"],
-  ])("keep working after %s %s, which says nothing about the person", async (status, code) => {
-    apiRefuses(status, code);
-    await getWorkAccess().catch(() => {});
-    expect(stopAgentsOf).not.toHaveBeenCalled();
-  });
-
-  it("don't matter to the refusal when the tracker is down", async () => {
-    apiRefuses(403, "ACCOUNT_SUSPENDED");
-    vi.mocked(stopAgentsOf).mockRejectedValue(new WorkError("UNAVAILABLE"));
-    await expect(requireWork()).rejects.toThrow("redirect to /no-access");
   });
 });
 

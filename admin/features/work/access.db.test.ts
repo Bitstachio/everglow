@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { enterWork, requireWrite, stopAgentsOf } from "@/features/work/access";
+import { enterWork, requireWrite } from "@/features/work/access";
 import { withWorkDatabase } from "@/features/work/database";
 
 const SUBJECT = "google-oauth2|sample";
-const dana = { name: "Dana Okafor", username: "dana" };
+const dana = { name: "Dana Okafor" };
 
 const members = () => withWorkDatabase((db) => db.member.findMany({ orderBy: { createdAt: "asc" } }));
 const addWorkOnly = (data: { deactivatedAt?: Date } = {}) =>
@@ -16,7 +16,7 @@ const addWorkOnly = (data: { deactivatedAt?: Date } = {}) =>
 describe("staff", () => {
   it("get a record on their first visit, and the same one after that", async () => {
     const first = await enterWork({ subject: SUBJECT, staff: dana });
-    expect(first).toMatchObject({ name: "Dana Okafor", handle: "dana", access: "WHOLE_DASHBOARD" });
+    expect(first).toMatchObject({ name: "Dana Okafor", handle: "dana.okafor", access: "WHOLE_DASHBOARD" });
     expect(await enterWork({ subject: SUBJECT, staff: dana })).toEqual(first);
     expect(await members()).toHaveLength(1);
   });
@@ -29,22 +29,25 @@ describe("staff", () => {
 
   it("get another handle when theirs is taken", async () => {
     await enterWork({ subject: "google-oauth2|other", staff: dana });
-    expect((await enterWork({ subject: SUBJECT, staff: dana })).handle).toBe("dana-2");
+    expect((await enterWork({ subject: SUBJECT, staff: dana })).handle).toBe("dana.okafor-2");
   });
 
   it.each([
-    [null, "staff"],
-    ["...", "staff"],
-    [".dana.", "dana"],
-  ])("come in without a name, and with the username %j", async (username, handle) => {
-    const visit = await enterWork({ subject: SUBJECT, staff: { name: null, username } });
-    expect(visit).toMatchObject({ name: username ?? "Staff member", handle });
+    [" Zoë  O’Neil-Brandt Jr. ", "zoe.oneil.brandt.jr"],
+    ["Дана", "staff"],
+  ])("are mentioned by their name, %j", async (name, handle) => {
+    expect(await enterWork({ subject: SUBJECT, staff: { name } })).toMatchObject({ name: name.trim(), handle });
   });
 
-  it("keep their handle when their username changes, but show their new name", async () => {
+  it.each([null, " "])("come in without a name, %j", async (name) => {
+    const visit = await enterWork({ subject: SUBJECT, staff: { name } });
+    expect(visit).toMatchObject({ name: "Staff member", handle: "staff" });
+  });
+
+  it("keep their handle when their name changes", async () => {
     await enterWork({ subject: SUBJECT, staff: dana });
-    const renamed = await enterWork({ subject: SUBJECT, staff: { name: "Dana O.", username: "dana.o" } });
-    expect(renamed).toMatchObject({ name: "Dana O.", handle: "dana" });
+    const renamed = await enterWork({ subject: SUBJECT, staff: { name: "Dana O." } });
+    expect(renamed).toMatchObject({ name: "Dana O.", handle: "dana.okafor" });
   });
 
   it("lose the tracker with their role, and get it back with it", async () => {
@@ -103,16 +106,6 @@ describe("when the API last let someone in", () => {
     await setConfirmedAt(minutesAgo(61));
     await enterWork({ subject: SUBJECT, staff: dana });
     expect((await confirmedAt())!.getTime()).toBeGreaterThan(recent.getTime());
-  });
-
-  it("isn't touched by a refusal, and is emptied for someone who is suspended", async () => {
-    await enterWork({ subject: SUBJECT, staff: dana });
-    await stopAgentsOf("google-oauth2|other");
-    expect(await confirmedAt()).not.toBeNull();
-    await stopAgentsOf(SUBJECT);
-    expect(await confirmedAt()).toBeNull();
-    await enterWork({ subject: SUBJECT, staff: dana });
-    expect(await confirmedAt()).not.toBeNull();
   });
 });
 

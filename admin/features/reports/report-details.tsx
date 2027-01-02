@@ -26,14 +26,12 @@ const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(
 const accountHref = (id: string | null) => (id ? `/accounts/${id}` : undefined);
 
 /**
- * Whether the reporter's account may be one click away. A moderator can open a report about themselves when nobody else
- * can take it, and a link would tell them who filed it. A report about an event is also about everyone who organizes
- * it, which it doesn't say, so none of those link.
+ * Whether the reporter's account may be one click away. The API never shows a moderator a report about themselves. A
+ * report about an event is also about everyone who organizes it, which it doesn't say, so none of those link.
  */
-const mayLeadToReporter = ({ targetType, reportedUserId, evidence }: Report, staffId: string) =>
-  targetType !== "EVENT" && reportedUserId !== staffId && evidence?.subjectUserId !== staffId;
+const mayLeadToReporter = ({ targetType }: Report) => targetType !== "EVENT";
 
-export const ReportDetails = ({ report, staffId }: { report: Report; staffId: string }) => {
+export const ReportDetails = ({ report }: { report: Report }) => {
   const subjectId = report.reportedUserId ?? report.evidence?.subjectUserId;
   // An event report names someone only when the event had a cover.
   const hasSubject = report.targetType !== "EVENT" || Boolean(report.evidence?.subjectUserId);
@@ -66,7 +64,7 @@ export const ReportDetails = ({ report, staffId }: { report: Report; staffId: st
               <CopyId
                 id={report.reporterId}
                 of="Reporter’s Account"
-                href={mayLeadToReporter(report, staffId) ? accountHref(report.reporterId) : undefined}
+                href={mayLeadToReporter(report) ? accountHref(report.reporterId) : undefined}
               />
             ) : (
               "A deleted account"

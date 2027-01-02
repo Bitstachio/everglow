@@ -33,7 +33,7 @@ const closed = (changes: Partial<Report> = {}) =>
   );
 
 beforeEach(() => {
-  vi.mocked(getAdminMe).mockResolvedValue({ id: ME, name: "Dana Okafor", username: "dana", role: "MODERATOR" });
+  vi.mocked(getAdminMe).mockResolvedValue({ id: ME, name: "Dana Okafor", role: "MODERATOR" });
   vi.mocked(resolveReport).mockRejectedValue(refusal("REPORT_ALREADY_RESOLVED", 409));
 });
 

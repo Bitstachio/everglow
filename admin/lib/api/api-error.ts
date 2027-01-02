@@ -2,7 +2,7 @@ import type { LastStaffChangeDto } from "@/lib/api/generated";
 import { digestOf } from "@/lib/api/too-many-requests";
 
 type ApiErrorOptions = {
-  /** The API's own code, such as ACCOUNT_SUSPENDED, or one of ours when it gave no usable answer. */
+  /** The API's own code, such as PLATFORM_MODERATOR_ONLY, or one of ours when it gave no usable answer. */
   code: string;
   /** Null when no answer came back at all. */
   status: number | null;

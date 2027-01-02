@@ -11,8 +11,8 @@ const { reportedUserId, reporterId, evidence } = sampleReport();
 const reported = `/accounts/${reportedUserId}`;
 const reporter = `/accounts/${reporterId}`;
 
-const show = (changes: Parameters<typeof sampleReport>[0] = {}, staffId = "someone-else") =>
-  render(<ReportDetails report={sampleReport(changes)} staffId={staffId} />);
+const show = (changes: Parameters<typeof sampleReport>[0] = {}) =>
+  render(<ReportDetails report={sampleReport(changes)} />);
 const accounts = () =>
   screen
     .getAllByRole("link")
@@ -34,14 +34,6 @@ describe("the people in a report's details", () => {
     expect(accounts()).toEqual([]);
     expect(screen.getByText("@petra.lund (deleted)")).toBeDefined();
     expect(screen.getByText("A deleted account")).toBeDefined();
-  });
-
-  it.each([
-    ["names them", {}],
-    ["is about their photo", { reportedUserId: null }],
-  ])("doesn't lead a moderator to who filed a report that %s", (_name, changes) => {
-    show(changes, reportedUserId!);
-    expect(accounts()).not.toContain(reporter);
   });
 
   it("doesn't lead to who reported an event, since the moderator may organize it", () => {

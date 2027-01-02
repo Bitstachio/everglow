@@ -2,11 +2,13 @@ import Link from "next/link";
 import { CopyId } from "@/components/ui/copy-id";
 import type { AuditEntry } from "@/lib/api/audit-log";
 
-type Person = AuditEntry["actor"];
+type Person = NonNullable<AuditEntry["account"]>;
+
+/** Who did it. Staff aren't accounts of the app: they have no username and no page to lead to. */
+export const staffNameOf = ({ name }: AuditEntry["actor"]) => name ?? "Unknown staff member";
 
 /** Without a name the API doesn't say which of the two it is, so neither can this. */
-export const nameOf = ({ name, username }: Person) =>
-  name ?? (username ? `@${username}` : "Deleted or unfinished account");
+const nameOf = ({ name, username }: Person) => name ?? (username ? `@${username}` : "Deleted or unfinished account");
 
 /** The name, leading to the account. Never fetched ahead: opening an account is logged. */
 export const AccountName = ({ person }: { person: Person }) =>

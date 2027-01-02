@@ -5,7 +5,7 @@ import { Sidebar } from "@/components/shell/sidebar";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
 
-const account = { name: "Dana Okafor", username: "dana", role: "MODERATOR" } as const;
+const account = { name: "Dana Okafor", role: "MODERATOR" } as const;
 
 afterEach(cleanup);
 
@@ -60,12 +60,9 @@ describe("AccountMenu", () => {
     expect(screen.getByRole("button", { name: /Dana Okafor.*Work Only/ })).toBeDefined();
   });
 
-  it.each([
-    [{ ...account, name: null }, "@dana"],
-    [{ name: null, username: null, role: "ADMIN" as const }, "Staff"],
-  ])("still names someone without a full name", (incomplete, shown) => {
-    render(<Sidebar account={incomplete} groups={navigation} />);
-    expect(screen.getByRole("button", { name: new RegExp(shown) })).toBeDefined();
+  it("still names someone without a name", () => {
+    render(<Sidebar account={{ name: null, role: "ADMIN" }} groups={navigation} />);
+    expect(screen.getByRole("button", { name: /Staff.*Admin/ })).toBeDefined();
   });
 });
 

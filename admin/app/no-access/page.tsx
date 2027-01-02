@@ -10,11 +10,7 @@ import { getAccess } from "@/lib/auth/staff";
 export const metadata: Metadata = { title: "No Access" };
 
 const messages = {
-  suspended: {
-    title: "You Don’t Have Access",
-    text: "but this account is suspended. If that’s wrong, ask whoever runs Everglow.",
-  },
-  "not-staff": {
+  refused: {
     title: "You Don’t Have Access",
     text: "but this account isn’t a moderator. If it should be, ask whoever runs Everglow to add it.",
   },
@@ -34,12 +30,11 @@ const NoAccessPage = async () => {
   if (access.status === "staff") redirect("/");
   if (access.status === "signed-out") redirect(signInUrl({ notice: "ended" }));
 
-  // Also for a suspended account: it doesn't get in, and asking is what stops its agents.
   const work = await getWorkAccess();
   if (work.status === "in") redirect("/issues");
   const isUnsure = work.status === "down" && work.reason === "UNAVAILABLE";
 
-  const { title, text } = messages[isUnsure ? "unsure" : access.reason];
+  const { title, text } = messages[isUnsure ? "unsure" : "refused"];
   const email = (await getAuth0().getSession())?.user.email;
 
   return (

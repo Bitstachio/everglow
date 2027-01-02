@@ -5,10 +5,7 @@ import { getAdminMe, type Staff } from "@/lib/api/admin-me";
 import { ApiError } from "@/lib/api/api-error";
 import { NO_ACCESS_PATH, signInUrl } from "@/lib/auth/paths";
 
-type Access =
-  | { status: "staff"; staff: Staff }
-  | { status: "signed-out" }
-  | { status: "no-access"; reason: "not-staff" | "suspended" };
+type Access = { status: "staff"; staff: Staff } | { status: "signed-out" } | { status: "no-access" };
 
 /**
  * Asks the API who this is, once per page view. Throws when the API gives no clear answer: an outage must show the
@@ -20,12 +17,9 @@ export const getAccess = cache(async (): Promise<Access> => {
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
     if (error.status === 401) return { status: "signed-out" };
-    // The API's one answer for an account without a role and for no Everglow account at all. The tracker lets some of
-    // these people in, so nothing vaguer may pass for it.
-    if (error.status === 403 && error.code === "PLATFORM_MODERATOR_ONLY") {
-      return { status: "no-access", reason: "not-staff" };
-    }
-    if (error.code === "ACCOUNT_SUSPENDED") return { status: "no-access", reason: "suspended" };
+    // The API's one answer for everyone who isn't staff, or no longer is. The tracker lets some of these people in, so
+    // nothing vaguer may pass for it.
+    if (error.status === 403 && error.code === "PLATFORM_MODERATOR_ONLY") return { status: "no-access" };
     throw error;
   }
 });
