@@ -88,6 +88,7 @@ describeDbSuite("moderator own cases")("a moderator's own cases against Postgres
     evidence,
     {
       notify: jest.fn().mockResolvedValue(0),
+      notifyPhotoRemoved: jest.fn().mockResolvedValue(0),
       notifyReportToCheck: jest.fn().mockResolvedValue(0),
       kick: jest.fn(),
     } as never,

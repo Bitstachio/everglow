@@ -169,6 +169,9 @@ describeDbSuite("notice delivery")("gallery notices on their way to a phone, aga
 
   describe("the closing reminder", () => {
     // Open since 28 June; "closes tomorrow" is due on 2 July at 09:00, and the gallery closes when 3 July ends.
+    // Everyone told before that day hears it once more at 18:00 on it; who first hears it that day does not.
+    const LAST_DAY = "03 18:00 An event closes today";
+
     it("reaches someone who allows notifications after 09:00, the same day and once", async () => {
       const userId = await schedule("2026-06-28", 6);
 
@@ -176,7 +179,7 @@ describeDbSuite("notice delivery")("gallery notices on their way to a phone, aga
       await phoneIn(userId);
       await run("2026-07-02T09:30", "2026-07-04T12:00");
 
-      expect(receivedBy(userId)).toEqual(["02 09:30 An event closes tomorrow"]);
+      expect(receivedBy(userId)).toEqual(["02 09:30 An event closes tomorrow", LAST_DAY]);
     });
 
     it("reaches someone whose phone was gone just as it was sent, once they have one again", async () => {
@@ -192,7 +195,7 @@ describeDbSuite("notice delivery")("gallery notices on their way to a phone, aga
       await phoneIn(userId);
       await run("2026-07-02T10:00", "2026-07-04T12:00");
 
-      expect(receivedBy(userId)).toEqual(["02 10:00 An event closes tomorrow"]);
+      expect(receivedBy(userId)).toEqual(["02 10:00 An event closes tomorrow", LAST_DAY]);
     });
 
     it("goes out after an outage that used up its attempts, once", async () => {
@@ -204,7 +207,10 @@ describeDbSuite("notice delivery")("gallery notices on their way to a phone, aga
 
       await run("2026-07-02T12:00", "2026-07-04T12:00");
 
-      expect(receivedBy(userId)).toEqual([expect.stringMatching(/^02 1[2-4]:\d\d An event closes tomorrow$/)]);
+      expect(receivedBy(userId)).toEqual([
+        expect.stringMatching(/^02 1[2-4]:\d\d An event closes tomorrow$/),
+        LAST_DAY,
+      ]);
     });
 
     it("says closes today after an outage of the whole day before", async () => {
@@ -230,7 +236,7 @@ describeDbSuite("notice delivery")("gallery notices on their way to a phone, aga
 
       await run("2026-07-02T08:00", "2026-07-04T12:00");
 
-      expect(receivedBy(userId)).toEqual(["02 09:00 An event closes tomorrow"]);
+      expect(receivedBy(userId)).toEqual(["02 09:00 An event closes tomorrow", LAST_DAY]);
     });
 
     describe("that Expo took and Apple or Google refused, which only the receipts say", () => {
@@ -245,7 +251,7 @@ describeDbSuite("notice delivery")("gallery notices on their way to a phone, aga
         receiptAnswer = () => "ok";
         await run("2026-07-02T11:00", "2026-07-04T12:00");
 
-        expect(receivedBy(userId)).toEqual([expect.stringMatching(/^02 11:\d\d An event closes tomorrow$/)]);
+        expect(receivedBy(userId)).toEqual([expect.stringMatching(/^02 11:\d\d An event closes tomorrow$/), LAST_DAY]);
       });
 
       it("says closes today when they refused it all of the day before", async () => {
@@ -284,8 +290,9 @@ describeDbSuite("notice delivery")("gallery notices on their way to a phone, aga
 
           await run("2026-07-02T08:00", "2026-07-04T12:00");
 
-          expect(receivedBy(userId)).toEqual(["02 09:00 An event closes tomorrow"]);
-          expect(refused).toHaveLength(answer === "refused" ? 1 : 0);
+          expect(receivedBy(userId)).toEqual(["02 09:00 An event closes tomorrow", LAST_DAY]);
+          // Once for each of the two reminders.
+          expect(refused).toHaveLength(answer === "refused" ? 2 : 0);
         },
       );
 
@@ -296,7 +303,7 @@ describeDbSuite("notice delivery")("gallery notices on their way to a phone, aga
 
         await run("2026-07-02T08:00", "2026-07-04T12:00");
 
-        expect(receivedBy(userId)).toEqual(["02 09:00 An event closes tomorrow"]);
+        expect(receivedBy(userId)).toEqual(["02 09:00 An event closes tomorrow", LAST_DAY]);
       });
     });
   });
@@ -330,7 +337,7 @@ describeDbSuite("notice delivery")("gallery notices on their way to a phone, aga
       await end("2026-07-05T14:02", eventId, hostId);
       await run("2026-07-05T14:05", "2026-07-08T12:00");
 
-      expect(receivedBy(guestId)).toEqual(["05 14:05 An event closes tomorrow"]);
+      expect(receivedBy(guestId)).toEqual(["05 14:05 An event ended early", "06 18:00 An event ended early"]);
       expect(receivedBy(hostId)).toEqual([]);
       expect((await eventOf(guestId)).galleryClosesAt).toEqual(at("2026-07-06T23:59:59.999"));
     });
@@ -341,17 +348,17 @@ describeDbSuite("notice delivery")("gallery notices on their way to a phone, aga
       await end("2026-07-05T23:10", eventId, hostId);
       await run("2026-07-05T23:15", "2026-07-08T12:00");
 
-      expect(receivedBy(guestId)).toEqual(["06 09:00 An event closes today"]);
+      expect(receivedBy(guestId)).toEqual(["06 09:00 An event ended early"]);
     });
 
-    it("says nothing new when they already heard that it closes that day", async () => {
+    it("says nothing at once when they already heard that it closes that day", async () => {
       const { eventId, guestId, hostId } = await openEvent();
       await run("2026-07-13T08:00", "2026-07-13T12:00");
 
       await end("2026-07-13T12:00", eventId, hostId);
       await run("2026-07-13T12:00", "2026-07-15T12:00");
 
-      expect(receivedBy(guestId)).toEqual(["13 09:00 An event closes tomorrow"]);
+      expect(receivedBy(guestId)).toEqual(["13 09:00 An event closes tomorrow", "14 18:00 An event ended early"]);
       expect((await eventOf(guestId)).galleryClosesAt).toEqual(at("2026-07-14T23:59:59.999"));
     });
 

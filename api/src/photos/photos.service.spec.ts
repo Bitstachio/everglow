@@ -4,7 +4,7 @@ import { RESPONSE_TEMPLATES } from "src/common/constants/templates.constants";
 import { resolveApiErrorMessage } from "src/common/errors/api-error-codes";
 import { ApiException } from "src/common/errors/api.exception";
 import { Test, TestingModule } from "@nestjs/testing";
-import { Event, EventAccess, Photo, Prisma, PrismaClient } from "generated/prisma/client";
+import { Event, EventAccess, Photo, PrismaClient } from "generated/prisma/client";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
 import { PinoLogger } from "nestjs-pino";
 import { AbilityFactory } from "src/casl/ability.factory";
@@ -17,6 +17,7 @@ import { UploadFileDto } from "./dto/create-upload-urls.dto";
 import { buildPhotoS3Key, PHOTO_HASH_TIMEOUT_MS, UPLOAD_URL_TTL_SECONDS } from "./photos.constants";
 import { PhotoStorageService } from "./photo-storage.service";
 import { UploadReservationRow } from "./photo-request-key";
+import { PhotoPurgeService } from "./photo-purge.service";
 import { PhotosService } from "./photos.service";
 import { EvidenceService } from "src/moderation/evidence/evidence.service";
 import { buildEvidenceServiceMock, EvidenceServiceMock } from "src/moderation/evidence/testing/evidence-service.mock";
@@ -188,6 +189,7 @@ describe("PhotosService", () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PhotosService,
+        PhotoPurgeService,
         AbilityFactory,
         { provide: PrismaService, useValue: prisma },
         { provide: S3Service, useValue: s3Service },
@@ -1547,13 +1549,6 @@ describe("PhotosService", () => {
 
   describe("deletePhoto", () => {
     const photoId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
-    // What Prisma throws when a delete targets a row that is already gone.
-    const recordNotFound = () =>
-      new Prisma.PrismaClientKnownRequestError("Record to delete does not exist", {
-        code: "P2025",
-        clientVersion: "7.8.0",
-      });
-
     const photoWithEvent = (access: EventAccess[], overrides: Partial<Photo> = {}) => ({
       ...buildPhoto(photoId, { status: "READY", ...overrides }),
       event: { ...event, eventAccesses: access },
@@ -1608,7 +1603,7 @@ describe("PhotosService", () => {
       expect(prisma.photo.delete).not.toHaveBeenCalled();
     });
 
-    it("lets an organizer delete any photo, removing the S3 object before the row", async () => {
+    it("lets an organizer delete any photo, removing the row before the S3 object", async () => {
       prisma.user.findUnique.mockResolvedValue(callerWithDetails);
       prisma.photo.findUnique.mockResolvedValue(
         photoWithEvent([callerAccess("ORGANIZER")], {
@@ -1620,8 +1615,8 @@ describe("PhotosService", () => {
 
       expect(s3Service.deleteObjects).toHaveBeenCalledWith(withDerivatives(buildPhotoS3Key(eventId, photoId)));
       expect(prisma.photo.delete).toHaveBeenCalledWith({ where: { id: photoId } });
-      expect(s3Service.deleteObjects.mock.invocationCallOrder[0]).toBeLessThan(
-        prisma.photo.delete.mock.invocationCallOrder[0],
+      expect(prisma.photo.delete.mock.invocationCallOrder[0]).toBeLessThan(
+        s3Service.deleteObjects.mock.invocationCallOrder[0],
       );
     });
 
@@ -1797,41 +1792,18 @@ describe("PhotosService", () => {
       );
     });
 
-    it("keeps the row when the S3 delete fails so the operation can be retried", async () => {
+    it("deletes the photo all the same when S3 can't be reached, leaving its object to the orphan reconciler", async () => {
       prisma.user.findUnique.mockResolvedValue(callerWithDetails);
       prisma.photo.findUnique.mockResolvedValue(photoWithEvent([callerAccess("ORGANIZER")]) as never);
       s3Service.deleteObjects.mockRejectedValueOnce(new Error("s3 down"));
 
-      await expect(service.deletePhoto(photoId, callerId)).rejects.toBeInstanceOf(Error);
-      expect(prisma.photo.delete).not.toHaveBeenCalled();
-      expect(prisma.report.updateMany).not.toHaveBeenCalled();
-    });
-
-    it("keeps the row when S3 refuses the original, even though its derived copies went", async () => {
-      const original = buildPhotoS3Key(eventId, photoId);
-      prisma.user.findUnique.mockResolvedValue(callerWithDetails);
-      prisma.photo.findUnique.mockResolvedValue(photoWithEvent([callerAccess("ORGANIZER")]) as never);
-      s3Service.deleteObjects.mockResolvedValueOnce({
-        deleted: withDerivatives(original).slice(1),
-        failed: [{ key: original, code: "AccessDenied" }],
-      });
-
-      await expect(service.deletePhoto(photoId, callerId)).rejects.toBeInstanceOf(Error);
-      expect(prisma.photo.delete).not.toHaveBeenCalled();
-    });
-
-    it("deletes the row when only a derived copy is refused, leaving it to the backstops", async () => {
-      const original = buildPhotoS3Key(eventId, photoId);
-      prisma.user.findUnique.mockResolvedValue(callerWithDetails);
-      prisma.photo.findUnique.mockResolvedValue(photoWithEvent([callerAccess("ORGANIZER")]) as never);
-      s3Service.deleteObjects.mockResolvedValueOnce({
-        deleted: [original, `derived/${original}/large.jpg`],
-        failed: [{ key: `derived/${original}/thumb.webp`, code: "InternalError" }],
-      });
-
       await service.deletePhoto(photoId, callerId);
 
       expect(prisma.photo.delete).toHaveBeenCalledWith({ where: { id: photoId } });
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.objectContaining({ event: "event.photos.purged", photoId, failed: 1 }),
+        expect.any(String),
+      );
     });
 
     it("keeps a reported photo's object and its derived copies when its evidence copy fails, and deletes the row all the same", async () => {
@@ -1850,9 +1822,10 @@ describe("PhotosService", () => {
     it("returns 404 NOT_FOUND, not 500, when a concurrent delete removed the row first", async () => {
       prisma.user.findUnique.mockResolvedValue(callerWithDetails);
       prisma.photo.findUnique.mockResolvedValue(photoWithEvent([callerAccess("ORGANIZER")]) as never);
-      prisma.photo.delete.mockRejectedValue(recordNotFound());
+      prisma.$queryRaw.mockResolvedValue([]);
 
       await expect(service.deletePhoto(photoId, callerId)).rejects.toBeInstanceOf(NotFoundException);
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
     });
 
     it("still fails with the database error when the delete fails for another reason", async () => {
@@ -1862,6 +1835,7 @@ describe("PhotosService", () => {
       prisma.photo.delete.mockRejectedValue(failure);
 
       await expect(service.deletePhoto(photoId, callerId)).rejects.toBe(failure);
+      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
     });
 
     it("returns 403 EVENT_SUSPENDED when an organizer deletes an ex-account's photo in a suspended event", async () => {
@@ -1891,19 +1865,6 @@ describe("PhotosService", () => {
       expect(error).toBeInstanceOf(ForbiddenException);
       expect(error).not.toBeInstanceOf(ApiException);
       expect(s3Service.deleteObjects).not.toHaveBeenCalled();
-      expect(prisma.photo.delete).not.toHaveBeenCalled();
-    });
-
-    it("returns 500 INTERNAL_ERROR and keeps the row when the evidence lookup itself fails", async () => {
-      const lookupFailure = new Error("evidence lookup failed");
-      prisma.user.findUnique.mockResolvedValue(callerWithDetails);
-      prisma.photo.findUnique.mockResolvedValue(photoWithEvent([callerAccess("ORGANIZER")]) as never);
-      evidenceService.preserveBeforeDelete.mockRejectedValue(lookupFailure);
-
-      // Not an HttpException, so the global filter answers 500 INTERNAL_ERROR.
-      await expect(service.deletePhoto(photoId, callerId)).rejects.toBe(lookupFailure);
-      expect(s3Service.deleteObjects).not.toHaveBeenCalled();
-      expect(prisma.report.updateMany).not.toHaveBeenCalled();
       expect(prisma.photo.delete).not.toHaveBeenCalled();
     });
   });

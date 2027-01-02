@@ -46,6 +46,7 @@ const serviceOn = (client: PrismaClient) =>
     {} as never,
     {} as never,
     {} as never,
+    {} as never,
     quietLogger() as never,
   );
 
