@@ -1,5 +1,6 @@
 import { AccessLevel, NotificationType } from "generated/prisma/client";
 import { PHOTO_UPLOAD_ACCESS_LEVELS } from "src/photos/photos.constants";
+import { afterEventName } from "./event-name";
 import { NewPhotosCount } from "./new-photos-push";
 import { ReportPushRound } from "./report-push-rounds";
 
@@ -39,8 +40,8 @@ export const NOTIFICATION_CHANNELS = ["account", "reports", "event_opens", "even
 export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
 
 /**
- * The ids each type is built from. Ids only: copy is written here, never
- * taken from what a person typed (docs/notifications.md §1).
+ * The ids each type is built from, and nothing a person typed: the event's
+ * name is read as the push is sent, and never stored (docs/notifications.md §1).
  */
 export type NotificationDataByType = {
   TEST: { nonce: string };
@@ -82,6 +83,12 @@ export interface EventAsSent {
   access: AccessLevel | null;
   /** Whether an organizer ended it before its time. */
   endedEarly: boolean;
+  /**
+   * Its name as a push may show it (event-name.ts). Null for someone who isn't
+   * in it, and while it is under review or suspended. Not for the copy of
+   * reports and removals.
+   */
+  name: string | null;
 }
 
 export interface NotificationDefinition<TData> {
@@ -134,7 +141,7 @@ export interface NotificationDefinition<TData> {
    * only replaces a second copy of itself. Apple takes at most 64 bytes.
    */
   replaceKey?: (data: TData) => string;
-  /** The copy in `locale`, built from ids, counts and what is true in its event as it is sent. */
+  /** The copy in `locale`, built from ids, counts and what is true of its event as it is sent. */
   render: (data: TData, locale: NotificationLocale, event: EventAsSent) => RenderedNotification;
 }
 
@@ -198,51 +205,43 @@ const MEMBER_REMOVED_COPY: Record<NotificationLocale, Omit<RenderedNotification,
   },
 };
 
-const GALLERY_OPENED_COPY: Record<NotificationLocale, (canAddPhotos: boolean) => Omit<RenderedNotification, "url">> = {
-  en: (canAddPhotos) => ({
+/**
+ * The copy of the pushes that say which event they are about. `name` is null
+ * when it may not be shown, so each sentence has to work without it.
+ */
+const GALLERY_OPENED_COPY: Record<
+  NotificationLocale,
+  (name: string | null, canAddPhotos: boolean) => Omit<RenderedNotification, "url">
+> = {
+  en: (name, canAddPhotos) => ({
     title: "An event is open",
-    body: canAddPhotos ? "Add your photos." : "See the photos as people add them.",
+    body: afterEventName(name, canAddPhotos ? "Add photos as you take them." : "See the photos as people add them."),
   }),
 };
 
-// Not that the photos are removed: those of an event under review are only hidden until it is decided.
 const GALLERY_CLOSING_COPY: Record<
-  GalleryClosingWindow,
-  Record<NotificationLocale, Omit<RenderedNotification, "url">>
+  NotificationLocale,
+  (name: string | null, window: GalleryClosingWindow) => Omit<RenderedNotification, "url">
 > = {
-  today: {
-    en: {
-      title: "An event closes today",
-      body: "You can't see the photos after that. Save the ones you want.",
-    },
-  },
-  "1d": {
-    en: {
-      title: "An event closes tomorrow",
-      body: "You can't see the photos after that. Save the ones you want.",
-    },
-  },
-  "7d": {
-    en: {
-      title: "An event closes in 7 days",
-      body: "You can't see the photos after that. Save the ones you want.",
-    },
-  },
+  en: (name, window) => ({
+    title: `An event closes ${{ today: "today", "1d": "tomorrow", "7d": "in 7 days" }[window]}`,
+    body: afterEventName(name, "Save the photos you want."),
+  }),
 };
 
 /** For an event an organizer ended. No "by tonight": it closes at 23:59 where the event is, 17:59 in Honolulu. */
-const ENDED_EARLY_COPY: Record<NotificationLocale, Omit<RenderedNotification, "url">> = {
-  en: { title: "An event ended early", body: "Save the photos you want now." },
+const ENDED_EARLY_COPY: Record<NotificationLocale, (name: string | null) => Omit<RenderedNotification, "url">> = {
+  en: (name) => ({ title: "An event ended early", body: afterEventName(name, "Save the photos you want now.") }),
 };
 
 /** Asks for photos only from people who can add them and haven't yet. */
 const NEW_PHOTOS_COPY: Record<
   NotificationLocale,
-  (count: NewPhotosCount, canAddPhotos: boolean) => Omit<RenderedNotification, "url">
+  (name: string | null, count: NewPhotosCount, canAddPhotos: boolean) => Omit<RenderedNotification, "url">
 > = {
-  en: ({ photos, addedOwn }, canAddPhotos) => ({
+  en: (name, { photos, addedOwn }, canAddPhotos) => ({
     title: photos === 1 ? "An event has 1 photo" : `An event has ${photos} photos`,
-    body: !canAddPhotos ? "Have a look." : addedOwn ? "See what others added." : "Add yours.",
+    body: afterEventName(name, !canAddPhotos ? "Have a look." : addedOwn ? "See what others added." : "Add yours."),
   }),
 };
 
@@ -339,8 +338,8 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
     isData: (data): data is NotificationDataByType["GALLERY_OPENED"] =>
       hasStringFields(data, "eventId") && hasValidUntil(data),
     dedupeKey: (userId, { eventId }) => `gallery_opened:${eventId}:${userId}`,
-    render: ({ eventId }, locale, { access }) => ({
-      ...GALLERY_OPENED_COPY[locale](canAdd(access)),
+    render: ({ eventId }, locale, { access, name }) => ({
+      ...GALLERY_OPENED_COPY[locale](name, canAdd(access)),
       url: `/events/${eventId}`,
     }),
   },
@@ -355,8 +354,8 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
     isData: (data): data is NotificationDataByType["GALLERY_CLOSING"] =>
       hasStringFields(data, "eventId", "window") && isGalleryClosingWindow(data.window) && hasValidUntil(data),
     dedupeKey: (userId, { eventId, window }) => `gallery_closing:${window}:${eventId}:${userId}`,
-    render: ({ eventId, window }, locale, { endedEarly }) => ({
-      ...(endedEarly ? ENDED_EARLY_COPY[locale] : GALLERY_CLOSING_COPY[window][locale]),
+    render: ({ eventId, window }, locale, { endedEarly, name }) => ({
+      ...(endedEarly ? ENDED_EARLY_COPY[locale](name) : GALLERY_CLOSING_COPY[locale](name, window)),
       url: `/events/${eventId}`,
     }),
   },
@@ -371,8 +370,8 @@ export const NOTIFICATION_CATALOGUE: Catalogue = {
     // The 1 is for the first of an event, so that a second one stays possible.
     dedupeKey: (userId, { eventId }) => `new_photos:1:${eventId}:${userId}`,
     replaceKey: ({ eventId }) => `new_photos:${eventId}`,
-    render: ({ eventId, photos = 1, addedOwn = false }, locale, { access }) => ({
-      ...NEW_PHOTOS_COPY[locale]({ photos, addedOwn }, canAdd(access)),
+    render: ({ eventId, photos = 1, addedOwn = false }, locale, { access, name }) => ({
+      ...NEW_PHOTOS_COPY[locale](name, { photos, addedOwn }, canAdd(access)),
       url: `/events/${eventId}`,
     }),
   },
