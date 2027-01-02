@@ -90,7 +90,11 @@ describeDbSuite("admin audit log")("the admin audit log against Postgres", () =>
       { removeCopies: () => Promise.resolve([]), findReportsWithCopiesLeft: () => Promise.resolve([]) } as never,
     );
     const purge = { purgeObjects: jest.fn() };
-    const notifications = { notify: jest.fn().mockResolvedValue(0), kick: jest.fn() };
+    const notifications = {
+      notify: jest.fn().mockResolvedValue(0),
+      notifyPhotoRemoved: jest.fn().mockResolvedValue(0),
+      kick: jest.fn(),
+    };
     return {
       reports: new ReportsService(
         client as never,

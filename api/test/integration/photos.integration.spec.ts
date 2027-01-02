@@ -1813,7 +1813,7 @@ describe("PhotosController (integration)", () => {
       prisma.photo.findUnique.mockResolvedValue(
         photoWithAccess([buildOrganizerAccess()], { addedById: TEST_OTHER_USER_ID }) as never,
       );
-      // Both requests read the row before either deletes it; the database lets only one delete go through.
+      // Both requests read the row before either deletes it.
       let rowExists = true;
       let arrived = 0;
       let bothArrived!: () => void;
@@ -1824,17 +1824,12 @@ describe("PhotosController (integration)", () => {
         await lookupsDone;
         return (fn as (tx: unknown) => Promise<unknown>)(prisma);
       });
-      prisma.photo.delete.mockImplementation((() => {
-        if (!rowExists) {
-          return Promise.reject(
-            new Prisma.PrismaClientKnownRequestError("Record to delete does not exist", {
-              code: "P2025",
-              clientVersion: "7.8.0",
-            }),
-          );
-        }
+      // The lock on the photo's row: only one of them still finds it.
+      prisma.$queryRaw.mockImplementation(((sql: TemplateStringsArray) => {
+        if (!sql.join("").includes('"Photo"')) return Promise.resolve([buildEvent()]);
+        const found = rowExists;
         rowExists = false;
-        return Promise.resolve(buildPhoto());
+        return Promise.resolve(found ? [{}] : []);
       }) as never);
 
       const responses = await Promise.all([1, 2].map(() => request(httpServer).delete(photoPath()).set(authHeader())));

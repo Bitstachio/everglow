@@ -1,6 +1,13 @@
 import { ConfigService } from "@nestjs/config";
-import { NotificationStatus, NotificationType, Prisma, PrismaClient, Report } from "generated/prisma/client";
-import { hasSevereArrival, summarizeOrganizerQueue, waitingForOrganizer } from "src/moderation/organizer-queue";
+import {
+  NotificationDeliveryStatus,
+  NotificationStatus,
+  NotificationType,
+  Prisma,
+  PrismaClient,
+  Report,
+} from "generated/prisma/client";
+import { severeReportsArrived, summarizeOrganizerQueue } from "src/moderation/organizer-queue";
 import { lockForTransaction } from "src/prisma/advisory-lock";
 import { ClaimedNotification } from "./notification-claim";
 import {
@@ -12,7 +19,8 @@ import {
  * Report pushes, grouped per organizer and event (docs/notifications.md §3,
  * "Report pushes are grouped"). The first report of a round pushes at once.
  * Later ones wait, and go out together as one push, after a wait that doubles
- * with every push of the round.
+ * with every push of the round. A round ends when no push went out for the
+ * longest wait, not when its reports are settled.
  *
  * There is no table for rounds: the outbox rows are the state. Filing a report
  * and preparing a push take turns on one lock per event, so every report is
@@ -35,6 +43,10 @@ export interface ReportPushRound {
   /** Reports waiting, and photos hidden by them, when it was prepared. */
   waiting?: number;
   hiddenPhotos?: number;
+  /** The 09:00 that ended the night it was sent in. Missing when it was sent during the day. */
+  night?: string;
+  /** Sent at night: the ids of the severe reports that were new in it. Not of those an earlier push told about. */
+  severe?: string[];
 }
 
 export interface ReportPushWaits {
@@ -151,34 +163,58 @@ const planReportPush = async (
   const { pending, lastSent } = await readPushes(tx, userId, report.eventId, now);
   const inFlight = pending.find((push) => push.inFlight);
   const last = inFlight ? { at: now, step: inFlight.step } : lastSent;
-  const othersWaiting = await tx.report.count({
-    where: { AND: [waitingForOrganizer(userId, report.eventId), { id: { not: report.id } }] },
-  });
   const nextSlot = last ? nextSlotAfter(last, waits) : now;
 
   const waiting = pending.find((push) => !push.inFlight);
   if (waiting) {
-    // Everything before this report was settled: a new round, so it no longer waits for the old one's turn.
-    const round =
-      othersWaiting === 0
-        ? { since: report.createdAt, step: 0, sendAt: now }
-        : { since: earliest([waiting.since, report.createdAt]), step: waiting.step, sendAt: nextSlot };
     const { count } = await tx.notification.updateMany({
       where: { id: waiting.id, status: NotificationStatus.PENDING },
       data: {
-        data: { ...waiting.data, since: round.since.toISOString(), step: round.step },
+        data: { ...waiting.data, since: earliest([waiting.since, report.createdAt]).toISOString() },
         // A push Expo did not take yet keeps its backoff, but starts its attempts again: they are this report's too.
-        ...(waiting.attempts > 0
-          ? { attempts: 0 }
-          : round.sendAt < waiting.nextAttemptAt && { nextAttemptAt: round.sendAt }),
+        ...(waiting.attempts > 0 ? { attempts: 0 } : nextSlot < waiting.nextAttemptAt && { nextAttemptAt: nextSlot }),
       },
     });
     if (count > 0) return { joined: true };
   }
 
   const quiet = last !== null && now.getTime() - last.at.getTime() >= waits.maxMinutes * 60_000;
-  if (!last || quiet || othersWaiting === 0) return { joined: false, step: 0, sendAt: now };
+  if (!last || quiet) return { joined: false, step: 0, sendAt: now };
   return { joined: false, step: last.step + 1, sendAt: nextSlot > now ? nextSlot : now };
+};
+
+/**
+ * Whether a push about these severe reports goes out in the night that ends at
+ * `morning`: when one of them is by someone none of whose severe reports was
+ * in a push that reached this organizer tonight.
+ */
+const soundsAtNight = async (
+  tx: Prisma.TransactionClient,
+  userId: string,
+  eventId: string,
+  arrived: Pick<Report, "reporterId">[],
+  morning: Date,
+): Promise<boolean> => {
+  if (arrived.length === 0) return false;
+  const tonight = await tx.notification.findMany({
+    where: {
+      userId,
+      type: { in: [...REPORT_PUSH_TYPES] },
+      status: NotificationStatus.SENT,
+      deliveries: { some: { status: { not: NotificationDeliveryStatus.FAILED } } },
+      AND: [
+        { data: { path: ["eventId"], equals: eventId } },
+        { data: { path: ["night"], equals: morning.toISOString() } },
+      ],
+    },
+    select: { data: true },
+  });
+  const heardOf = await tx.report.findMany({
+    where: { id: { in: tonight.flatMap(({ data }) => (data as ReportPushRound).severe ?? []) } },
+    select: { reporterId: true },
+  });
+  const heard = new Set(heardOf.map(({ reporterId }) => reporterId));
+  return arrived.some(({ reporterId }) => reporterId === null || !heard.has(reporterId));
 };
 
 /** What became of a claimed report push. All but `send` are already written to its row. */
@@ -192,7 +228,7 @@ export type PreparedReportPush = { kind: "send"; data: Prisma.JsonObject } | { k
  * never joins a push that is about to be skipped.
  *
  * `morning` is the organizer's next 09:00 when it is night where they are.
- * The push then waits for it, unless a severe report is among the new ones.
+ * The push then waits for it, unless `soundsAtNight`.
  */
 export const prepareReportPush = (
   prisma: Pick<PrismaClient, "$transaction">,
@@ -247,7 +283,8 @@ export const prepareReportPush = (
     const { waiting, arrived, hiddenPhotos } = await summarizeOrganizerQueue(tx, claim.userId, eventId, since);
     if (waiting === 0) return skip("nothing_waiting");
     if (arrived === 0) return skip("nothing_new");
-    if (morning && !(await hasSevereArrival(tx, claim.userId, eventId, since))) {
+    const severe = morning ? await severeReportsArrived(tx, claim.userId, eventId, since) : [];
+    if (morning && !(await soundsAtNight(tx, claim.userId, eventId, severe, morning))) {
       // A report filed meanwhile brings it forward again, so a severe one does not wait for the morning.
       const round = { ...own.data, since: since.toISOString(), step };
       await write({ data: round, nextAttemptAt: morning, claimedUntil: null, attempts: 0 });
@@ -261,6 +298,7 @@ export const prepareReportPush = (
       sendingUntil: claim.claimedUntil.toISOString(),
       waiting,
       hiddenPhotos,
+      ...(morning && { night: morning.toISOString(), severe: severe.map(({ id }) => id) }),
     };
     await write({ data });
     return { kind: "send", data };

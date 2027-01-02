@@ -36,6 +36,12 @@ export const galleryNoticeWaitsUntil = (
   return isEvening ? null : morning;
 };
 
+/** The first 09:00 in `timezone` of an event day that began at `dayStart`, which can be a day later further east. */
+const firstMorningOf = (dayStart: Date, timezone: string): DateTime => {
+  const start = DateTime.fromJSDate(dayStart, { zone: timezone });
+  return start <= morningOf(start) ? morningOf(start) : morningOf(start.plus({ days: 1 }));
+};
+
 /**
  * Whether a push about the event day that began at `dayStart` may go out at
  * `now` to someone in `timezone`: from their first 09:00 in that day on. An
@@ -45,10 +51,28 @@ export const galleryNoticeWaitsUntil = (
 export const isGalleryNoticeTime = (
   { timezone, dayStart, galleryClosesAt }: { timezone: string; dayStart: Date; galleryClosesAt: Date | null },
   now: Date,
+): boolean =>
+  now >= firstMorningOf(dayStart, timezone).toJSDate() &&
+  galleryNoticeWaitsUntil({ timezone, galleryClosesAt }, now) === null;
+
+/** When people hear once more, on a gallery's last day, that it closes: at this hour, or so long before it closes. */
+const LAST_DAY_REMINDER_HOUR = 18;
+const LAST_DAY_REMINDER_MS_BEFORE = 6 * 60 * 60 * 1000;
+
+/**
+ * Whether `now`, on the gallery's last day, is a time to remind someone in
+ * `timezone` who already knew: from 18:00 there, or from six hours before it
+ * closes when that is earlier, and never outside the notice hours.
+ */
+export const isLastDayReminderTime = (
+  event: { timezone: string; galleryClosesAt: Date },
+  timezone: string,
+  now: Date,
 ): boolean => {
-  const start = DateTime.fromJSDate(dayStart, { zone: timezone });
-  const firstMorning = start <= morningOf(start) ? morningOf(start) : morningOf(start.plus({ days: 1 }));
-  return now >= firstMorning.toJSDate() && galleryNoticeWaitsUntil({ timezone, galleryClosesAt }, now) === null;
+  if (nextNoticeMorning(timezone, now)) return false;
+  const dayStart = DateTime.fromJSDate(now, { zone: event.timezone }).startOf("day").toJSDate();
+  const evening = firstMorningOf(dayStart, timezone).set({ hour: LAST_DAY_REMINDER_HOUR });
+  return now.getTime() >= Math.min(evening.toMillis(), event.galleryClosesAt.getTime() - LAST_DAY_REMINDER_MS_BEFORE);
 };
 
 /** What `membersToNotify` reads: each member, with the time zone of the phone they last used. */

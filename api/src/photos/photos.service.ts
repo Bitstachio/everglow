@@ -19,7 +19,7 @@ import { PhotoVisibilityService } from "src/moderation/photo-visibility.service"
 import { closeReportsOnDeletedPhotos, lockEventReports } from "src/moderation/report-closure";
 import { logEscalations } from "src/moderation/report-escalation";
 import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
-import { isForeignKeyViolation, isRecordNotFound } from "src/prisma/prisma.errors";
+import { isForeignKeyViolation } from "src/prisma/prisma.errors";
 import { PrismaService } from "src/prisma/prisma.service";
 import { presignedUrlExpiresAt, S3Service } from "src/sdk/aws/s3/s3.service";
 import { UploadFileDto } from "./dto/create-upload-urls.dto";
@@ -28,6 +28,7 @@ import { PhotoWithUrl } from "./mappers/photo.mapper";
 import { settleCopiesInTheEvent } from "./photo-copies";
 import { hashPhotoOriginals } from "./photo-hashing";
 import { deleteObjectWithDerivatives } from "./photo-object-deletion";
+import { PhotoPurgeService } from "./photo-purge.service";
 import { PhotoStorageService } from "./photo-storage.service";
 import { PHOTO_ACTIONS, PHOTO_SUBJECT } from "./photos.abilities";
 import {
@@ -36,7 +37,6 @@ import {
   CONFIRM_PHOTO_STATUSES,
   ConfirmPhotoStatus,
   DOWNLOAD_URL_TTL_SECONDS,
-  PHOTO_DELETE_LOCK_TIMEOUT_MS,
 } from "./photos.constants";
 
 export interface UploadSlot {
@@ -65,6 +65,7 @@ export class PhotosService {
     private readonly photoVisibilityService: PhotoVisibilityService,
     private readonly evidenceService: EvidenceService,
     private readonly identicalCopiesService: IdenticalCopiesService,
+    private readonly photoPurgeService: PhotoPurgeService,
     private readonly logger: PinoLogger,
   ) {
     this.logger.setContext(this.constructor.name);
@@ -581,55 +582,30 @@ export class PhotosService {
       refusal: "ORGANIZER_ONLY",
     });
 
-    // S3 first: if it fails the row survives and the delete can be retried. A
-    // reported photo is copied to evidence before it goes; if that copy fails
-    // the original stays for the evidence job, with its derived copies, and
-    // the row goes all the same.
-    const { deletable } = await this.evidenceService.preserveBeforeDelete([photo.s3Key]);
-    const deleteObject = async () => {
-      if (deletable.length > 0) await deleteObjectWithDerivatives(this.s3Service, photo.s3Key);
-    };
-    if (isOwnPhoto) {
-      await deleteObject();
-    } else {
-      // Checked again with the event locked until the object is gone: once a
-      // suspension or a review has been answered, or the gallery has closed, no
-      // photo disappears any more. In a closed gallery it is a 404, as above.
-      await this.prisma.$transaction(
-        async (tx) => {
-          const event = await lockEventState(tx, photo.eventId);
-          if (event) {
-            assertNotHeldByPlatform(event);
-            if (galleryStateOf(event) === GALLERY_STATES.CLOSED) {
-              throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Photo", "ID", photoId));
-            }
-          }
-          await deleteObject();
-        },
-        { timeout: PHOTO_DELETE_LOCK_TIMEOUT_MS },
-      );
-    }
-    // The photo's OPEN reports are settled with it: closed, or moved to the
-    // platform when this delete isn't a verdict on them (closeReportsOnDeletedPhotos).
-    // A concurrent delete of the same photo (a double tap, a retry after a
-    // timeout) can remove the row first: this one then answers 404, as if it
-    // had looked a moment later, and its report changes roll back.
-    const reports = await this.prisma
-      .$transaction(async (tx) => {
-        await lockEventReports(tx, photo.eventId);
-        const settled = await closeReportsOnDeletedPhotos(tx, [photoId], {
-          id: callerId,
-          role: isOwnPhoto ? ReportActorRole.SUBJECT : ReportActorRole.ORGANIZER,
-        });
-        await tx.photo.delete({ where: { id: photoId } });
-        return settled;
-      })
-      .catch((error: unknown) => {
-        if (isRecordNotFound(error)) {
-          throw new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Photo", "ID", photoId));
-        }
-        throw error;
+    const { eventId } = photo;
+    const notFound = () => new NotFoundException(RESPONSE_TEMPLATES.RESOURCE.NOT_FOUND("Photo", "ID", photoId));
+    const reports = await this.prisma.$transaction(async (tx) => {
+      await lockEventReports(tx, eventId);
+      // Checked again with the event locked: once a suspension or a review has
+      // been answered, or the gallery has closed, no photo of someone else's
+      // disappears any more. In a closed gallery it is a 404, as above.
+      const event = isOwnPhoto ? null : await lockEventState(tx, eventId);
+      if (event) {
+        assertNotHeldByPlatform(event);
+        if (galleryStateOf(event) === GALLERY_STATES.CLOSED) throw notFound();
+      }
+      // A report being filed on it holds its row until it is saved; one that comes now waits and finds no photo.
+      // None left after a concurrent delete (a double tap, a retry after a timeout).
+      const [locked] = await tx.$queryRaw<unknown[]>`SELECT 1 FROM "Photo" WHERE "id" = ${photoId}::uuid FOR UPDATE`;
+      if (!locked) throw notFound();
+      // Closed, or moved to the platform when this delete isn't a verdict on them.
+      const settled = await closeReportsOnDeletedPhotos(tx, [photoId], {
+        id: callerId,
+        role: isOwnPhoto ? ReportActorRole.SUBJECT : ReportActorRole.ORGANIZER,
       });
+      await tx.photo.delete({ where: { id: photoId } });
+      return settled;
+    });
     logEscalations(this.logger, reports.escalated, ReportEscalation.TARGET_DELETED, { callerId });
 
     // closedReports > 0 with the uploader as caller is someone removing a
@@ -647,5 +623,15 @@ export class PhotosService {
       },
       "Photo deleted",
     );
+
+    // After the commit, so that no lock or connection waits for S3. A reported
+    // photo is copied to evidence first. What fails here is left to the orphan
+    // reconciler, which keeps a file that a report still needs.
+    await this.photoPurgeService.purgeObjects([photo.s3Key], {
+      event: ALERT_EVENTS.EVENT_PHOTOS_PURGED,
+      eventId,
+      photoId,
+      callerId,
+    });
   }
 }

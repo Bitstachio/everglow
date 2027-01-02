@@ -386,13 +386,14 @@ describeDb("notifications against Postgres", () => {
 
       const opened = await queueOne(NotificationType.GALLERY_OPENED, {});
       await a.eventAccess.update({ where: role, data: { accessLevel: AccessLevel.VIEWER } });
+      await a.event.update({ where: { id: eventId }, data: { title: "Maya's 30th" } });
       await opened.deliver();
-      expect(shown(opened.expo)).toEqual(["See the photos as people add them.", `/events/${eventId}`]);
+      expect(shown(opened.expo)).toEqual(["“Maya's 30th.” See the photos as people add them.", `/events/${eventId}`]);
 
       const removed = await queueOne(NotificationType.PHOTO_REMOVED, { photoId: randomUUID() });
       await a.eventAccess.delete({ where: role });
       await removed.deliver();
-      expect(shown(removed.expo)).toEqual(["One of your photos was removed from an event.", "/"]);
+      expect(shown(removed.expo)).toEqual(["It's no longer in the event.", "/"]);
 
       await a.event.delete({ where: { id: eventId } });
     });

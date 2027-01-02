@@ -44,6 +44,7 @@ describeDb("photo list paging against Postgres", () => {
       new PhotoVisibilityService(a as never),
       {} as never,
       {} as never,
+      {} as never,
       quietLogger() as never,
     );
   });

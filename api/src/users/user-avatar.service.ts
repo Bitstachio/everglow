@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { PinoLogger } from "nestjs-pino";
 import { ApiException } from "src/common/errors/api.exception";
+import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
 import {
   ImageFile,
   ImageSlot,
@@ -79,6 +80,7 @@ export class UserAvatarService {
 
     return {
       currentKey,
+      purge: { event: ALERT_EVENTS.ACCOUNT_PHOTOS_PURGED, userId: user.id },
       // Conditional on the key that was read: of two confirms racing each
       // other only one writes, and the loser is told to retry instead of
       // silently leaving the winner's object referenced by nothing.

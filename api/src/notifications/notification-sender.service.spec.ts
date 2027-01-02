@@ -9,6 +9,7 @@ import {
 } from "generated/prisma/client";
 import { DeepMockProxy, mockDeep } from "jest-mock-extended";
 import { DateTime } from "luxon";
+import { inspect } from "util";
 import { PinoLogger } from "nestjs-pino";
 import { ALERT_EVENTS } from "src/common/logging/alert-events.constants";
 import { backgroundWorkDone } from "src/common/shutdown/background-work";
@@ -57,12 +58,14 @@ describe("NotificationSenderService", () => {
 
   /** An event whose gallery opened an hour ago and closes in an hour, where it is noon. */
   const liveEvent = {
+    title: "Maya's 30th",
     timezone: zoneAt(12),
     suspendedAt: null as Date | null,
     galleryOpensAt: new Date(Date.now() - 3_600_000),
     galleryClosesAt: new Date(Date.now() + 3_600_000) as Date | null,
     galleryClosedAt: null as Date | null,
     deactivatedAt: null as Date | null,
+    underReviewAt: null as Date | null,
   };
 
   /** One person with one phone, in these events, which are all live unless `event` says otherwise. */
@@ -76,6 +79,10 @@ describe("NotificationSenderService", () => {
         eventAccesses: eventAccesses.map((access) => ({ ...access, event })),
       },
     ] as never);
+
+  /** The event a removal notice is about, which keeps its recipient out. */
+  const withRemovalIn = (eventId: string, event: object = {}) =>
+    prisma.event.findMany.mockResolvedValue([{ id: eventId, ...liveEvent, bans: [{ userId }], ...event }] as never);
 
   const claimOnce = (...claims: ClaimedNotification[]) =>
     prisma.$queryRaw.mockResolvedValueOnce(claims as never).mockResolvedValue([] as never);
@@ -301,12 +308,13 @@ describe("NotificationSenderService", () => {
         expect(settledAs()).toMatchObject({ status: NotificationStatus.SKIPPED, lastError: "expired" });
       });
 
-      it("sends a notice about the person themselves at once", async () => {
+      it("puts a notice about a removal back too, for someone who is no longer in the event", async () => {
         claimOnce(claim({ type: NotificationType.MEMBER_REMOVED, data: { eventId, reportId: "r1" } }));
-        withMember([member], at3);
-        expo.send.mockResolvedValue([{ status: "ok", id: "ticket-a" }]);
+        withMember([]);
+        // Closing at 06:00 there makes no difference to what it says.
+        withRemovalIn(eventId, { timezone: at3.timezone, galleryClosesAt: new Date(Date.now() + 3 * 3_600_000) });
 
-        expect(await service.sendPending()).toMatchObject({ sent: 1, deferred: 0 });
+        expect(await service.sendPending()).toMatchObject({ sent: 0, deferred: 1 });
       });
     });
 
@@ -384,7 +392,11 @@ describe("NotificationSenderService", () => {
       await service.sendPending();
 
       expect(render).toHaveBeenCalledTimes(1);
-      expect(render).toHaveBeenCalledWith({ nonce: "n1" }, "en", null);
+      expect(render).toHaveBeenCalledWith({ nonce: "n1" }, "en", {
+        access: null,
+        endedEarly: false,
+        name: null,
+      });
       const [messages] = expo.send.mock.calls[0] as [{ body: string }[]];
       expect(messages[0].body).toBe(messages[1].body);
     });
@@ -916,15 +928,16 @@ describe("NotificationSenderService", () => {
       const sentMessage = async (type: NotificationType, role: AccessLevel | null) => {
         claimOnce(claim({ type, data: { eventId, photoId: "p1", reportId: "r1" } }));
         withMember(role === null ? [] : [{ eventId, accessLevel: role }]);
+        withRemovalIn(eventId);
         expo.send.mockResolvedValue([{ status: "ok", id: "ticket-1" }]);
         await service.sendPending();
         return (expo.send.mock.calls as unknown as [[{ body: string; data: { url: string } }]][])[0][0][0];
       };
 
       it.each([
-        [AccessLevel.ORGANIZER, "Add your photos."],
-        [AccessLevel.PARTICIPANT, "Add your photos."],
-        [AccessLevel.VIEWER, "See the photos as people add them."],
+        [AccessLevel.ORGANIZER, "“Maya's 30th.” Add photos as you take them."],
+        [AccessLevel.PARTICIPANT, "“Maya's 30th.” Add photos as you take them."],
+        [AccessLevel.VIEWER, "“Maya's 30th.” See the photos as people add them."],
       ])("tells a %s that an event opened: %s", async (role, body) => {
         expect((await sentMessage(NotificationType.GALLERY_OPENED, role)).body).toBe(body);
       });
@@ -936,6 +949,39 @@ describe("NotificationSenderService", () => {
       ])("opens from %s for role %s: %s", async (type, role, url) => {
         expect((await sentMessage(type, role)).data.url).toBe(url);
       });
+    });
+
+    it("doesn't name an event that is under review", async () => {
+      const eventId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+      claimOnce(claim({ type: NotificationType.GALLERY_CLOSING, data: { eventId, window: "1d" } }));
+      withMember([{ eventId, accessLevel: AccessLevel.PARTICIPANT }], { ...liveEvent, underReviewAt: new Date() });
+      expo.send.mockResolvedValue([{ status: "ok", id: "ticket-a" }]);
+
+      await service.sendPending();
+
+      expect(expo.send).toHaveBeenCalledWith([expect.objectContaining({ body: "Save the photos you want." })]);
+    });
+
+    it.each([
+      ["sent", () => expo.send.mockResolvedValue([{ status: "ok", id: "ticket-a" }])],
+      ["refused", () => expo.send.mockResolvedValue([{ status: "error", message: "Maya", details: { error: "X" } }])],
+      ["not answered", () => expo.send.mockRejectedValue(new ExpoPushRequestError("timeout", null))],
+    ])("keeps the event's name out of the outbox and the logs: %s", async (_, answer) => {
+      const eventId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+      claimOnce(claim({ type: NotificationType.GALLERY_OPENED, data: { eventId }, attempts: 3 }));
+      withMember([{ eventId, accessLevel: AccessLevel.PARTICIPANT }]);
+      answer();
+
+      await service.sendPending();
+
+      expect(JSON.stringify(expo.send.mock.calls)).toContain("Maya");
+      const written = [
+        ...prisma.notification.updateMany.mock.calls,
+        ...prisma.notificationDelivery.createMany.mock.calls,
+        ...[logger.info, logger.warn, logger.error].flatMap((log) => log.mock.calls as unknown[]),
+      ];
+      expect(written.length).toBeGreaterThan(1);
+      expect(inspect(written, { depth: null })).not.toContain("Maya");
     });
 
     const suspended = { ...liveEvent, suspendedAt: new Date("2026-11-05T11:00:00.000Z") };
@@ -970,7 +1016,9 @@ describe("NotificationSenderService", () => {
     it.each([
       [NotificationType.GALLERY_OPENED, {}, { skipped: 1, sent: 0 }],
       [NotificationType.GALLERY_CLOSING, { window: "1d" }, { skipped: 0, sent: 1 }],
-    ])("asks for no photos in an event that was ended: a queued %s", async (type, data, expected) => {
+      // It closes the night after now.
+      [NotificationType.GALLERY_CLOSING, { window: "7d" }, { skipped: 1, sent: 0 }],
+    ])("says nothing untrue about an event that was ended: a queued %s %j", async (type, data, expected) => {
       const eventId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
       claimOnce(claim({ type, data: { eventId, ...data } }));
       withMember([{ eventId, accessLevel: AccessLevel.ORGANIZER }], { ...liveEvent, deactivatedAt: new Date() });
@@ -978,6 +1026,7 @@ describe("NotificationSenderService", () => {
 
       expect(await service.sendPending()).toMatchObject(expected);
       if (expected.skipped) expect(settledAs()).toMatchObject({ lastError: "event_ended" });
+      else expect(expo.send).toHaveBeenCalledWith([expect.objectContaining({ title: "An event ended early" })]);
     });
 
     it.each([
@@ -987,6 +1036,7 @@ describe("NotificationSenderService", () => {
       const eventId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
       claimOnce(claim({ type, data: { eventId, ...data } }));
       withMember([{ eventId, accessLevel: AccessLevel.PARTICIPANT }], { ...suspended, ...closed });
+      withRemovalIn(eventId);
       expo.send.mockResolvedValue([{ status: "ok", id: "ticket-a" }]);
 
       const result = await service.sendPending();
@@ -1015,6 +1065,7 @@ describe("NotificationSenderService", () => {
           data: { eventId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", reportId: "rrrrrrrr-rrrr-4rrr-8rrr-rrrrrrrrrrrr" },
         }),
       );
+      withRemovalIn("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee");
       prisma.user.findMany.mockResolvedValue([
         {
           id: userId,

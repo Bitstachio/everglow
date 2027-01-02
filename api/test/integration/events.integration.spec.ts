@@ -2312,13 +2312,13 @@ describe("EventsController (integration)", () => {
     });
 
     describe("DELETE /events/:eventId/cover", () => {
-      it("returns 204 after deleting the object and clearing the column", async () => {
+      it("returns 204 after clearing the column and deleting the object", async () => {
         prisma.event.findUnique.mockResolvedValue(organizedEvent(COVER_S3_KEY));
         prisma.event.updateMany.mockResolvedValue({ count: 1 });
 
         await request(httpServer).delete(coverPath()).set(authHeader()).expect(204);
 
-        expect(s3Service.deleteObject).toHaveBeenCalledWith(COVER_S3_KEY);
+        expect(s3Service.deleteObjects).toHaveBeenCalledWith([COVER_S3_KEY]);
         expect(prisma.event.updateMany).toHaveBeenCalledWith({
           where: { id: TEST_EVENT_ID, coverS3Key: COVER_S3_KEY },
           data: { coverS3Key: null, coverSha256: null, coverUpdatedById: null },
@@ -2330,7 +2330,7 @@ describe("EventsController (integration)", () => {
 
         await request(httpServer).delete(coverPath()).set(authHeader()).expect(204);
 
-        expect(s3Service.deleteObject).not.toHaveBeenCalled();
+        expect(s3Service.deleteObjects).not.toHaveBeenCalled();
       });
 
       describe("authorization", () => {

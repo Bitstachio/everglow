@@ -12,6 +12,7 @@ import { NOTIFICATION_CATALOGUE, NotificationDataByType, NotificationDefinition 
 import { NotificationPreferencesService } from "./notification-preferences.service";
 import { NotificationSenderService } from "./notification-sender.service";
 import { NEVER_SENT_REASONS } from "./notifications.constants";
+import { planRemovedPhotoPush } from "./removed-photos-push";
 import { planReportPushes, reportPushWaitsFrom } from "./report-push-rounds";
 
 export interface NotifyOptions {
@@ -168,6 +169,22 @@ export class NotificationsService {
       );
     }
     return queued;
+  }
+
+  /**
+   * Tells someone that a photo of theirs was removed from an event, in the
+   * transaction that removes it: together with others removed around then
+   * (removed-photos-push.ts). Returns how many pushes are due or waiting.
+   */
+  async notifyPhotoRemoved(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    { eventId, photoId }: { eventId: string; photoId: string },
+  ): Promise<number> {
+    const plan = await planRemovedPhotoPush(tx, userId, eventId);
+    if (plan.joined) return 1;
+    const { photos, sendAt } = plan;
+    return this.notify(tx, NotificationType.PHOTO_REMOVED, [userId], { eventId, photoId, photos }, { sendAt });
   }
 
   /** Outside a transaction: queue, then send at once. */
