@@ -3,7 +3,7 @@ import { Event, NotificationType, Prisma } from "generated/prisma/client";
 import { PinoLogger } from "nestjs-pino";
 import { trackBackgroundWork } from "src/common/shutdown/background-work";
 import { NotificationsService } from "src/notifications/notifications.service";
-import { membersToNotify, noticeMemberSelect } from "src/plans/gallery-notice-hours";
+import { membersToNotify, noticeMemberSelect, openedSince } from "src/plans/gallery-notice-hours";
 import { GALLERY_STATES, galleryStateOf } from "src/plans/plans.constants";
 import { PrismaService } from "src/prisma/prisma.service";
 
@@ -16,14 +16,6 @@ export interface GalleryOpenNotifyResult {
 }
 
 type OpenedGallery = Pick<Event, "id" | "timezone" | "galleryOpensAt" | "galleryClosesAt">;
-
-/**
- * How far back a pass looks for galleries that opened. One that opened at
- * midnight waits 9 hours for its push where the event is, and up to a day for
- * a member far away. This reaches past the morning after that too, so jobs
- * that missed a whole day still send it.
- */
-const LOOKBACK_MS = 48 * 60 * 60 * 1000;
 
 /**
  * Queues the gallery-opened push from EV-141 / design 07.3: one notice per
@@ -64,11 +56,10 @@ export class GalleryOpenNotifyService {
 
   /** One pass over every gallery that opened lately, or over one event's. */
   async notifyOpenedGalleries(now: Date = new Date(), eventId?: string): Promise<GalleryOpenNotifyResult> {
-    const since = new Date(now.getTime() - LOOKBACK_MS);
     const events = await this.prisma.event.findMany({
       where: {
         ...(eventId && { id: eventId }),
-        galleryOpensAt: { lte: now, gt: since },
+        galleryOpensAt: { lte: now, gt: openedSince(now) },
         galleryClosedAt: null,
         deactivatedAt: null,
         suspendedAt: null,

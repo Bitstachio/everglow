@@ -1,3 +1,4 @@
+import { pinDate } from "@/testing/pin-date";
 import "../testing/native-mocks";
 import { createApiError, createConnectionError, createSignInCheckError, toApiError } from "@/lib/api/errors";
 import { clearPendingInvite, takeLandingRoute, takePendingInvite } from "@/lib/pending-invite";
@@ -78,6 +79,8 @@ const renderScreen = (client = newClient()) => renderWithI18n(app(client));
 const stampText = (text: string) => screen.getByText(text, { includeHiddenElements: true });
 
 const press = async (name: string | RegExp) => userEvent.setup().press(screen.getByRole("button", { name }));
+
+pinDate("2026-12-15T12:00:00.000Z");
 
 beforeEach(() => {
   jest.clearAllMocks();

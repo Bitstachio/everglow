@@ -1,5 +1,6 @@
 import { MaxTextScale } from "@/constants/text-scale";
 import { pressInPhotoMenu } from "@/testing/photo-menu";
+import { pinDate } from "@/testing/pin-date";
 import "../testing/native-mocks";
 // eslint-disable-next-line no-restricted-imports
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -117,6 +118,8 @@ const renderScreen = async (
   await render(settings(client));
   return client;
 };
+
+pinDate("2026-12-15T12:00:00.000Z");
 
 beforeEach(() => {
   mockUser = { id: "user-1" };

@@ -4,6 +4,7 @@ import { runAccountCleared } from "@/lib/account-cleared";
 import { runBeforeSignOut } from "@/lib/before-sign-out";
 import { forgetThisDevice, resetDeviceRegistration, unregisterThisDevice } from "../lib/device-registration";
 import { forgetTaps } from "../lib/notification-taps";
+import { useOpenEventReload } from "../hooks/use-open-event-reload";
 import { NotificationsProvider } from "./notifications-provider";
 
 const ROLL = "11111111-1111-4111-8111-111111111111";
@@ -32,6 +33,7 @@ jest.mock("expo-file-system", () => ({
 }));
 jest.mock("expo-router", () => ({ usePathname: () => mockPathname }));
 jest.mock("../hooks/use-push-registration", () => ({ usePushRegistration: jest.fn() }));
+jest.mock("../hooks/use-open-event-reload", () => ({ useOpenEventReload: jest.fn() }));
 jest.mock("../hooks/use-notification-taps", () => ({ useNotificationTaps: jest.fn() }));
 jest.mock("../lib/device-registration", () => ({
   unregisterThisDevice: jest.fn(() => Promise.resolve()),
@@ -44,6 +46,14 @@ const setHandler = jest.mocked(Notifications.setNotificationHandler);
 
 const arriving = (url: string) =>
   ({ request: { identifier: "system-1", content: { data: { url, notificationId: "n1" } } } }) as never;
+
+/** Others added photos: a kind the app has no rule for, so its link decides. */
+const newPhotos = {
+  request: {
+    identifier: "system-1",
+    content: { data: { url: `/events/${ROLL}`, type: "PHOTOS_ADDED", notificationId: "n1" } },
+  },
+} as never;
 
 const handler = () => {
   const current = setHandler.mock.calls.at(-1)?.[0];
@@ -154,6 +164,12 @@ test("the rest of the clean-up doesn't depend on that list", async () => {
   await unmount();
 });
 
+test("the open event hears of a notification about it", async () => {
+  const { unmount } = await render(<NotificationsProvider />);
+  expect(useOpenEventReload).toHaveBeenCalled();
+  await unmount();
+});
+
 test("unmounting undoes the wiring", async () => {
   const { unmount } = await render(<NotificationsProvider />);
   await unmount();
@@ -196,6 +212,19 @@ describe("in the foreground", () => {
 
     await expect(handler().handleNotification(arriving(`/events/${ROLL}`))).resolves.toEqual(
       expect.objectContaining({ shouldShowBanner: true }),
+    );
+    await unmount();
+  });
+
+  it.each([
+    ["shows no banner about new photos in the event that is open", `/events/${ROLL}`, false],
+    ["shows one about new photos in another event", `/events/${OTHER_ROLL}`, true],
+  ])("%s", async (_, path, shouldShowBanner) => {
+    mockPathname = path;
+    const { unmount } = await render(<NotificationsProvider />);
+
+    await expect(handler().handleNotification(newPhotos)).resolves.toEqual(
+      expect.objectContaining({ shouldShowBanner, shouldShowList: true }),
     );
     await unmount();
   });
