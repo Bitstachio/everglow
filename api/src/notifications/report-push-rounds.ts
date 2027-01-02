@@ -1,6 +1,6 @@
 import { ConfigService } from "@nestjs/config";
 import { NotificationStatus, NotificationType, Prisma, PrismaClient, Report } from "generated/prisma/client";
-import { hasSevereArrival, summarizeOrganizerQueue, waitingForOrganizer } from "src/moderation/organizer-queue";
+import { hasSevereArrival, summarizeOrganizerQueue } from "src/moderation/organizer-queue";
 import { lockForTransaction } from "src/prisma/advisory-lock";
 import { ClaimedNotification } from "./notification-claim";
 import {
@@ -12,7 +12,8 @@ import {
  * Report pushes, grouped per organizer and event (docs/notifications.md §3,
  * "Report pushes are grouped"). The first report of a round pushes at once.
  * Later ones wait, and go out together as one push, after a wait that doubles
- * with every push of the round.
+ * with every push of the round. A round ends when no push went out for the
+ * longest wait, not when its reports are settled.
  *
  * There is no table for rounds: the outbox rows are the state. Filing a report
  * and preparing a push take turns on one lock per event, so every report is
@@ -151,33 +152,23 @@ const planReportPush = async (
   const { pending, lastSent } = await readPushes(tx, userId, report.eventId, now);
   const inFlight = pending.find((push) => push.inFlight);
   const last = inFlight ? { at: now, step: inFlight.step } : lastSent;
-  const othersWaiting = await tx.report.count({
-    where: { AND: [waitingForOrganizer(userId, report.eventId), { id: { not: report.id } }] },
-  });
   const nextSlot = last ? nextSlotAfter(last, waits) : now;
 
   const waiting = pending.find((push) => !push.inFlight);
   if (waiting) {
-    // Everything before this report was settled: a new round, so it no longer waits for the old one's turn.
-    const round =
-      othersWaiting === 0
-        ? { since: report.createdAt, step: 0, sendAt: now }
-        : { since: earliest([waiting.since, report.createdAt]), step: waiting.step, sendAt: nextSlot };
     const { count } = await tx.notification.updateMany({
       where: { id: waiting.id, status: NotificationStatus.PENDING },
       data: {
-        data: { ...waiting.data, since: round.since.toISOString(), step: round.step },
+        data: { ...waiting.data, since: earliest([waiting.since, report.createdAt]).toISOString() },
         // A push Expo did not take yet keeps its backoff, but starts its attempts again: they are this report's too.
-        ...(waiting.attempts > 0
-          ? { attempts: 0 }
-          : round.sendAt < waiting.nextAttemptAt && { nextAttemptAt: round.sendAt }),
+        ...(waiting.attempts > 0 ? { attempts: 0 } : nextSlot < waiting.nextAttemptAt && { nextAttemptAt: nextSlot }),
       },
     });
     if (count > 0) return { joined: true };
   }
 
   const quiet = last !== null && now.getTime() - last.at.getTime() >= waits.maxMinutes * 60_000;
-  if (!last || quiet || othersWaiting === 0) return { joined: false, step: 0, sendAt: now };
+  if (!last || quiet) return { joined: false, step: 0, sendAt: now };
   return { joined: false, step: last.step + 1, sendAt: nextSlot > now ? nextSlot : now };
 };
 
