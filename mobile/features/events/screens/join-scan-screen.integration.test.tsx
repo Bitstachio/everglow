@@ -258,7 +258,7 @@ describe("06.2 Paste a link", () => {
   });
 
   test("offers the link in a message on the clipboard", async () => {
-    getClipboard.mockResolvedValue(`Sam & Jo’s wedding · join the event\n${LINK}`);
+    getClipboard.mockResolvedValue(`Join Sam & Jo’s wedding on Everglow. Everyone’s photos go in one place.\n${LINK}`);
     await renderWithI18n(<JoinScanScreen />);
 
     await press("Paste a link instead");

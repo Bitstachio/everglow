@@ -12,7 +12,7 @@
   },
   "guests": {
     "label": "Description · optional",
-    "placeholder": "Weekend in Lisbon",
+    "placeholder": "Bring a jacket, we’re on the roof",
     "a11y": "Description, optional"
   },
   "duration": {

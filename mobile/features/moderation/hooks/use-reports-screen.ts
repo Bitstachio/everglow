@@ -12,7 +12,7 @@ const first = (value: string | string[] | undefined) => (Array.isArray(value) ? 
 
 /** 10.8 To check: one ticket per frame or person, with its reasons and how many. Reporters are never shown. */
 export const useReportsScreen = () => {
-  const { t } = useTranslation("report");
+  const { t } = useTranslation(["report", "event"]);
   const { id } = useLocalSearchParams<{ id: string }>();
   const eventId = first(id) ?? "";
   const [now] = useState(() => new Date());
@@ -34,11 +34,11 @@ export const useReportsScreen = () => {
   const rows = groups.map((group) => {
     const person = group.userId ? people.get(group.userId) : undefined;
     const number = group.photoId ? numbers.get(group.photoId) : undefined;
-    // Someone who left the roll, or deleted their account, is no longer in the roll call.
-    const byName = person?.name.split(" ")[0] || t("check.leftInline");
+    // Not in the list of people: they left, were removed, deleted their account, or joined after it loaded.
+    const byName = person?.name.split(" ")[0] || t("check.someone");
     const title =
       group.kind === "person"
-        ? person?.name || t("check.left")
+        ? person?.name || t("event:people.unknown")
         : number
           ? t("check.photoRow", { number, name: byName })
           : t("check.photoRowNoNumber", { name: byName });

@@ -4,8 +4,8 @@ import { screen } from "@testing-library/react-native";
 import { GallerySelectionBar, GalleryUnsaved, SaveEventDialog } from "./gallery-controls";
 
 test.each([
-  [1, "Save this photo?", /^It goes to Photos\./],
-  [3, "Save 3 photos?", /^They go to Photos\./],
+  [1, "Save this photo?", /^It goes to your phone’s photos\./],
+  [3, "Save 3 photos?", /^They go to your phone’s photos\./],
 ])("says where %s go in words that fit the count", async (count, title, body) => {
   await renderWithI18n(
     <SaveEventDialog

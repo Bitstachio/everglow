@@ -177,7 +177,7 @@ test("offers Retry for files that didn't take, not Cancel", async () => {
 test("an empty upload queue does not claim cancelled photos uploaded", async () => {
   mockEntries = [];
   await renderScreen();
-  expect(title()).toHaveTextContent("No uploads.\nNothing waiting here.");
+  expect(title()).toHaveTextContent("No uploads.\nPhotos you add show here while they upload.");
 });
 
 test("each recoverable failure can be retried or removed independently", async () => {

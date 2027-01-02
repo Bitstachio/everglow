@@ -479,7 +479,7 @@ The mobile side lives in `mobile/features/notifications/`.
 
 - **Asking.** When someone joins an event ("Want a reminder before photos are deleted?"), or has just created one, over
   its invite ("Want to know when your event needs you?"), and only while the system has not asked yet. Never at
-  launch. After a join the slip carries the arrival note ("You’re in the event") on its edge, and the
+  launch. After a join the slip carries the arrival note ("Welcome, you’re in") on its edge, and the
   event hides its own strip meanwhile. Once the system has asked, the slip never shows again: the row on You is
   the way then. Android 13+ reads the same before the prompt and after one refusal, so there the app keeps
   its own note that it has asked. On an iPhone it goes by what the phone says: a new one restored from a backup has the

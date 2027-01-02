@@ -8,12 +8,12 @@ How Everglow talks. The app is drawn as a contact sheet, but the copy uses plain
 | ---------------------------- | ----------------------------- | -------------------------------------------------- |
 | event                        | event, or its name            | "Sam & Jo's wedding", "Start an event"             |
 | photo on the event           | photo                         | "148 photos", "Delete 2 photos?"                   |
-| photo in the phone's library | photo                         | "Add photos", "Saved to Photos"                    |
+| photo in the phone's library | photo                         | "Add photos", "Saved to your phone"                |
 | gallery open / closed        | the event is open / closed    | "This event has closed."                           |
 | gallery length               | duration: 3, 7, 14 or 30 days | "Duration"                                         |
 | organizer                    | organizer                     | "Only organizers can do that."                     |
 | participant                  | participant                   | "Join and add photos"                              |
-| viewer                       | viewer                        | "Join to look"                                     |
+| viewer                       | viewer                        | "Join and see photos"                              |
 | member, members              | in the event                  | "You're already in this event."                    |
 | invite link, QR code         | invite                        | "Reset which invite?"                              |
 | deactivate                   | end the event                 | "End the event now, or wait for it to close."      |

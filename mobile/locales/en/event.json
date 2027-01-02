@@ -34,7 +34,7 @@
   },
   "footer": {
     "saveAll": "Save all",
-    "saveAllLabel": "Save all photos to Photos",
+    "saveAllLabel": "Save all photos to your phone",
     "saving": "Saving {{done}} of {{total}}",
     "invite": "Invite",
     "inviteLabel": "Invite",
@@ -45,14 +45,7 @@
     "onHoldLabel": "Event on hold",
     "cut": "End now",
     "cutLabel": "End event now",
-    "firstShotNotes": [
-      "first shot’s yours",
-      "someone gotta start",
-      "first photo’s waiting",
-      "yours to start",
-      "let’s kick it off",
-      "let’s break the ice"
-    ],
+    "firstShotNotes": ["first photo’s yours", "yours to start"],
     "full": "Full",
     "fullLabel": "Full, no space left for photos",
     "fullOrganizerLabel": "Full, no space left for photos. Free up space"
@@ -285,7 +278,7 @@
     "unconfirmed": "We couldn’t confirm the role was changed",
     "organizerBody": "Invites, changes roles, removes people, deletes any photo",
     "participantBody": "Adds photos, saves any, deletes their own",
-    "viewerBody": "Looks and saves",
+    "viewerBody": "Sees and saves photos",
     "organizerWarning": "Invites, changes roles, removes people, and can delete the whole event"
   },
   "remove": {
@@ -333,15 +326,15 @@
     "deleteDeleted": "Delete this photo",
     "loading": "Loading photo",
     "loadFailed": "Couldn’t load this photo.",
-    "save": "Save to Photos",
+    "save": "Save to your phone",
     "deleteConfirm_one": "Delete it",
     "deleteConfirm_other": "Delete them",
     "deleteCancel_one": "Keep it",
     "deleteCancel_other": "Keep them"
   },
   "result": {
-    "saved_one": "Saved to Photos.",
-    "saved_other": "{{count}} photos saved to Photos.",
+    "saved_one": "Saved to your phone.",
+    "saved_other": "{{count}} photos saved to your phone.",
     "savedSome": "{{saved}} of {{total}} saved. The rest didn’t save; try again.",
     "savedBeforeStop": "Stopped. {{saved}} of {{total}} saved.",
     "saveFailed": "Didn’t save. Try again.",
@@ -383,8 +376,8 @@
     },
     "dropped": {
       "title": "Photos not added",
-      "body_one": "You can’t add photos to this event anymore, so {{count}} photo wasn’t added. It’s still in your Photos.",
-      "body_other": "You can’t add photos to this event anymore, so {{count}} photos weren’t added. They’re still in your Photos."
+      "body_one": "You can’t add photos to this event anymore, so {{count}} photo wasn’t added. It’s still on your phone.",
+      "body_other": "You can’t add photos to this event anymore, so {{count}} photos weren’t added. They’re still on your phone."
     },
     "headInFlight": "{{count}} uploading,",
     "headInFlightOnly": "{{count}} uploading.",
@@ -393,7 +386,7 @@
     "headUploaded": "{{count}} uploaded.",
     "inEvent": "{{count}} already in the event.",
     "emptyTitle": "No uploads.",
-    "emptyDim": "Nothing waiting here.",
+    "emptyDim": "Photos you add show here while they upload.",
     "rows": "Files in the upload queue",
     "row": {
       "uploaded": "Uploaded",
@@ -495,7 +488,6 @@
     "previous": "Previous photo",
     "next": "Next photo",
     "photoBy": "Photo by {{name}}",
-    "unknownUploader": "Unknown photographer",
     "shareFailed": "Couldn’t share. Try again.",
     "shareLeftOut_one": "{{count}} photo was deleted and left out.",
     "shareLeftOut_other": "{{count}} photos were deleted and left out.",
@@ -520,8 +512,8 @@
     "deleteUnconfirmed_one": "We couldn’t confirm the photo was deleted. Check your connection.",
     "deleteUnconfirmed_other": "We couldn’t confirm {{count}} photos were deleted. Check your connection.",
     "saveEvent": "Save the event",
-    "saveBody_one": "It goes to Photos. Keep Everglow open until it’s done.",
-    "saveBody_other": "They go to Photos. Keep Everglow open until it’s done.",
+    "saveBody_one": "It goes to your phone’s photos. Keep Everglow open until it’s done.",
+    "saveBody_other": "They go to your phone’s photos. Keep Everglow open until it’s done.",
     "includeMine": "Include {{count}} you added",
     "retrySave": "Retry {{count}} unsaved",
     "preparing": "Preparing photos",

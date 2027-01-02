@@ -224,12 +224,12 @@ const ReportCheckScreen = () => {
         onClose={screen.onCancelConfirm}
         kind="confirm"
         accessibilityLabel={t("event:remove.title", {
-          name: (screen.subject?.name || t("check.left")).split(" ")[0],
+          name: (screen.subject?.name || t("event:people.unknown")).split(" ")[0],
         })}
       >
         {screen.subject ? (
           <RemovePersonDialog
-            name={screen.subject.name || t("check.left")}
+            name={screen.subject.name || t("event:people.unknown")}
             photoCount={screen.subjectPhotoCount}
             reportedFrame={screen.kind === "frame"}
             joining={screen.joining}

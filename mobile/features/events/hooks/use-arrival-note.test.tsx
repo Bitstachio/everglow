@@ -20,7 +20,7 @@ const render = (viewsOnly = false) => renderHook(() => useArrivalNote(viewsOnly)
 test("says you're in after joining", async () => {
   mockParams = { arrival: "joined" };
   const { result } = await render();
-  expect(result.current).toBe("You’re in the event");
+  expect(result.current).toBe("Welcome, you’re in");
 });
 
 test("says when they were already on the roll", async () => {

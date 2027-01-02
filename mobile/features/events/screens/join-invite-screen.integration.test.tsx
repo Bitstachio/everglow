@@ -128,7 +128,7 @@ describe("06.4 The envelope", () => {
     mockPreview.mockImplementation(() => previewed({ accessLevel: "VIEWER" }));
     await renderScreen();
 
-    expect(await screen.findByRole("button", { name: "Join to look" })).toBeOnTheScreen();
+    expect(await screen.findByRole("button", { name: "Join and see photos" })).toBeOnTheScreen();
     expect(screen.getByLabelText("Invite for Sam & Jo’s wedding from Sam Rivera")).toBeOnTheScreen();
   });
 

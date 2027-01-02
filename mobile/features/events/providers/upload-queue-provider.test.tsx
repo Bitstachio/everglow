@@ -32,7 +32,7 @@ test("says how many photos an event stopped taking, wherever the person is", asy
 
   expect(alert).toHaveBeenCalledWith(
     "Photos not added",
-    "You can’t add photos to this event anymore, so 3 photos weren’t added. They’re still in your Photos.",
+    "You can’t add photos to this event anymore, so 3 photos weren’t added. They’re still on your phone.",
   );
   await unmount();
   expect(mockDropped).toBeNull();
